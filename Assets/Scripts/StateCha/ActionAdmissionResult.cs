@@ -1,4 +1,4 @@
-public enum CharacterAction { Move, Dash, FireRequest, Shoot, Reload, Skill, Melee, Rotate, Sprint, Crouch, Slide, Aim, Block, Chain }
+public enum CharacterAction { Move, Dash, FireRequest, Shoot, Reload, Skill, Melee, Rotate, Sprint, Crouch, Slide, Aim, Parry, Chain }
 public enum ActionBlockReason { None, NotInitialized, MissingModule, NotAlive, ControlBlocked, MenuOpen, Busy, Reloading, EmptyMagazine }
 
 public readonly struct ActionAdmissionResult

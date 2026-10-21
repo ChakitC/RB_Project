@@ -36,7 +36,7 @@ internal static class NodeAbilityAuthoringService
     // section 3 decision 23, risk register "shared tree ownership is ambiguous").
     public static bool TryResolveSingleOwner(
         SkillUpgradeTreeDefinition tree,
-        out SkillGemDefinition owner,
+        out SkillDefinition owner,
         List<PayloadAuthoringIssue> issues)
     {
         return TryResolveSingleOwner(
@@ -49,16 +49,16 @@ internal static class NodeAbilityAuthoringService
     // tree overload from an IMGUI repaint path would scan the AssetDatabase every frame while the
     // graph is panned or a node is dragged.
     internal static bool TryResolveSingleOwner(
-        IReadOnlyList<SkillGemDefinition> owners,
-        out SkillGemDefinition owner,
+        IReadOnlyList<SkillDefinition> owners,
+        out SkillDefinition owner,
         List<PayloadAuthoringIssue> issues)
     {
         owner = null;
-        owners ??= Array.Empty<SkillGemDefinition>();
+        owners ??= Array.Empty<SkillDefinition>();
         if (owners.Count == 0)
         {
             issues?.Add(PayloadAuthoringIssue.Error(
-                "Tree has no owning SkillGemDefinition. Node-centric ability authoring requires exactly one owner."));
+                "Tree has no owning SkillDefinition. Node-centric ability authoring requires exactly one owner."));
             return false;
         }
 
@@ -78,7 +78,7 @@ internal static class NodeAbilityAuthoringService
     // ---- Convert single payload to composite, preserving execution (plan section 12.1) -------
 
     public static bool ConvertToCompositePreservingExecution(
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         out CompositeSkillPayloadDef composite,
         List<PayloadAuthoringIssue> issues)
     {
@@ -161,7 +161,7 @@ internal static class NodeAbilityAuthoringService
     // its serialized data as the new step's payload; the caller's draft is never embedded as-is.
     public static AbilityResult CreateNodeAbility(
         SkillUpgradeTreeDefinition tree,
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         SkillUpgradeNodeData node,
         SkillPayloadDef configuredDraft,
         List<PayloadAuthoringIssue> issues)
@@ -248,7 +248,7 @@ internal static class NodeAbilityAuthoringService
     // Undo step. Step 5 (cancel) needs no service call -- the wizard just destroys its draft.
     public static bool ApplyEditedAbility(
         SkillUpgradeTreeDefinition tree,
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         SkillUpgradeNodeData node,
         SkillPayloadDef realPayload,
         SkillPayloadDef configuredDraft,
@@ -290,7 +290,7 @@ internal static class NodeAbilityAuthoringService
 
     public static AbilityResult DuplicateNodeAbility(
         SkillUpgradeTreeDefinition tree,
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         SkillUpgradeNodeData node,
         PayloadStep sourceStep,
         List<PayloadAuthoringIssue> issues)
@@ -355,7 +355,7 @@ internal static class NodeAbilityAuthoringService
 
     public static bool RemoveNodeAbility(
         SkillUpgradeTreeDefinition tree,
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         SkillUpgradeNodeData node,
         PayloadStep step,
         List<PayloadAuthoringIssue> issues)
@@ -431,7 +431,7 @@ internal static class NodeAbilityAuthoringService
 
     public static string GenerateAbilityId(
         SkillUpgradeTreeDefinition tree,
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         SkillUpgradeNodeData node,
         Type payloadType)
     {

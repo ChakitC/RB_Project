@@ -35,7 +35,7 @@ public sealed class PartyFollowUpSkillDef : ScriptableObject
     public Sprite iconOverride;
 
     [Header("Skill")]
-    public SkillGemDefinition executionSkill;
+    public SkillDefinition executionSkill;
     [Tooltip("Upgrade tree owned by this FollowUp, independent of battle-slot upgrades.")]
     public SkillUpgradeTreeDefinition upgradeTree;
     public PartyFollowUpTriggerRule trigger = new PartyFollowUpTriggerRule();

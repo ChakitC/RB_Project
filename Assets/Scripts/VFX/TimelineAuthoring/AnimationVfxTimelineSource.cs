@@ -8,7 +8,7 @@ public static class AnimationVfxTimelineSourceFactory
 {
     public static IAnimationVfxTimelineSource Create(ScriptableObject asset, string entryId)
     {
-        if (asset is SkillGemDefinition skill)
+        if (asset is SkillDefinition skill)
         {
             if (skill.IsCombo) return new SkillComboVfxTimelineSource(skill, entryId);
             if (string.Equals(entryId, "cutscene", System.StringComparison.Ordinal) && skill.IsCutsceneSkill)
@@ -27,7 +27,7 @@ public static class AnimationVfxTimelineSourceFactory
     public static List<AnimationVfxTimelineEntry> GetEntries(ScriptableObject asset)
     {
         var entries = new List<AnimationVfxTimelineEntry>();
-        if (asset is SkillGemDefinition comboSkill && comboSkill.IsCombo)
+        if (asset is SkillDefinition comboSkill && comboSkill.IsCombo)
         {
             for (int i = 0; i < comboSkill.MeleeStepCount; i++)
             {
@@ -37,7 +37,7 @@ public static class AnimationVfxTimelineSourceFactory
                 entries.Add(new AnimationVfxTimelineEntry(step.EntryId, $"Step {i + 1}: {clip}"));
             }
         }
-        else if (asset is SkillGemDefinition skill)
+        else if (asset is SkillDefinition skill)
         {
             entries.Add(new AnimationVfxTimelineEntry("main", "Main Skill"));
             if (skill.IsCutsceneSkill)

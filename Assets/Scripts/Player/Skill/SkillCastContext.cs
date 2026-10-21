@@ -6,7 +6,7 @@ public sealed class SkillCastContext
     public MeleeType MeleeType { get; }
     public bool IsBasicMelee => ExecutionKind == SkillExecutionKind.BasicMelee;
     public ISkillUser User { get; }
-    public SkillGemDefinition SkillDef { get; }
+    public SkillDefinition SkillDef { get; }
     public SkillPayloadDef Execution { get; }
     public FinalSkillStats SkillStats { get; }
     public SkillUpgradeStatSnapshot Upgrades { get; }
@@ -68,7 +68,7 @@ public sealed class SkillCastContext
 
     public SkillCastContext(
         ISkillUser user,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         FinalSkillStats skillStats,
         CharacterAnimBrain animBrain = null,
         int requestId = 0,

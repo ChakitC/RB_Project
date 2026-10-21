@@ -22,7 +22,7 @@ MonoBehaviour:
     entryId: 352adabb60ba43f5a873f61d2882d05d
     chainWindowN: {x: 0, y: 0.85}
     dropBufferOnWindowExpire: 1
-  defensiveBlock: {fileID: 0}
+  defensiveParry: {fileID: 0}
   icon: {fileID: 0}
   displayName: LightMeleeComboSO
   skillId: combo.d16447a5b5fa9274b8bf020390af7750
@@ -82,7 +82,7 @@ MonoBehaviour:
     fadeOutDuration: 0.12
     barThickness: 0.08
     cutsceneVfxEvents: []
-  blockablePreCast: 0
+  parryablePreCast: 0
   preCastOpenTimelineEvent: 200
   preCastCloseTimelineEvent: 201
   useFallbackPreCastWindow: 1

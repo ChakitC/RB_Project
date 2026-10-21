@@ -26,7 +26,7 @@ public sealed class CompositeSkillPayloadEditorTests
     [Test]
     public void ValidatorAllowsMultipleReachableEmbeddedPayloads()
     {
-        SkillGemDefinition skill = CreateCompositeSkill("ValidGraph.asset", out CompositeSkillPayloadDef composite);
+        SkillDefinition skill = CreateCompositeSkill("ValidGraph.asset", out CompositeSkillPayloadDef composite);
         ApplyStatusSkillPayloadDef child = AddEmbeddedPayload<ApplyStatusSkillPayloadDef>(skill, "Status Child");
         AddPayloadStep(composite, child);
         Save(skill, composite, child);
@@ -42,7 +42,7 @@ public sealed class CompositeSkillPayloadEditorTests
     [Test]
     public void ValidatorRejectsOrphanExternalAndDuplicateChildren()
     {
-        SkillGemDefinition skill = CreateCompositeSkill("InvalidGraph.asset", out CompositeSkillPayloadDef composite);
+        SkillDefinition skill = CreateCompositeSkill("InvalidGraph.asset", out CompositeSkillPayloadDef composite);
         ApplyStatusSkillPayloadDef shared = AddEmbeddedPayload<ApplyStatusSkillPayloadDef>(skill, "Shared Child");
         ApplyStatusSkillPayloadDef orphan = AddEmbeddedPayload<ApplyStatusSkillPayloadDef>(skill, "Orphan Child");
         AddPayloadStep(composite, shared);
@@ -65,7 +65,7 @@ public sealed class CompositeSkillPayloadEditorTests
     [Test]
     public void ReplacingCompositeDestroysItsEmbeddedDescendantsOnly()
     {
-        SkillGemDefinition skill = CreateCompositeSkill("Replace.asset", out CompositeSkillPayloadDef composite);
+        SkillDefinition skill = CreateCompositeSkill("Replace.asset", out CompositeSkillPayloadDef composite);
         ApplyStatusSkillPayloadDef child = AddEmbeddedPayload<ApplyStatusSkillPayloadDef>(skill, "Owned Child");
         AddPayloadStep(composite, child);
         Save(skill, composite, child);
@@ -84,7 +84,7 @@ public sealed class CompositeSkillPayloadEditorTests
     [Test]
     public void ReplacingCompositeCanBeUndoneWithItsChildren()
     {
-        SkillGemDefinition skill = CreateCompositeSkill("UndoReplace.asset", out CompositeSkillPayloadDef composite);
+        SkillDefinition skill = CreateCompositeSkill("UndoReplace.asset", out CompositeSkillPayloadDef composite);
         ApplyStatusSkillPayloadDef child = AddEmbeddedPayload<ApplyStatusSkillPayloadDef>(skill, "Undo Child");
         AddPayloadStep(composite, child);
         Save(skill, composite, child);
@@ -103,7 +103,7 @@ public sealed class CompositeSkillPayloadEditorTests
     [Test]
     public void RemovingCompositeCanBeUndoneWithItsChildren()
     {
-        SkillGemDefinition skill = CreateCompositeSkill("UndoRemove.asset", out CompositeSkillPayloadDef composite);
+        SkillDefinition skill = CreateCompositeSkill("UndoRemove.asset", out CompositeSkillPayloadDef composite);
         ApplyStatusSkillPayloadDef child = AddEmbeddedPayload<ApplyStatusSkillPayloadDef>(skill, "Removed Child");
         AddPayloadStep(composite, child);
         Save(skill, composite, child);
@@ -126,7 +126,7 @@ public sealed class CompositeSkillPayloadEditorTests
     [Test]
     public void CreatingStepPayloadDoesNotSaveAnotherDirtyAsset()
     {
-        SkillGemDefinition skill = CreateCompositeSkill("ScopedSave.asset", out CompositeSkillPayloadDef composite);
+        SkillDefinition skill = CreateCompositeSkill("ScopedSave.asset", out CompositeSkillPayloadDef composite);
         AddPayloadStep(composite, null);
         Save(skill, composite);
 
@@ -149,7 +149,7 @@ public sealed class CompositeSkillPayloadEditorTests
     [Test]
     public void CompositeHitboxAddsTimelineAuthoringLane()
     {
-        SkillGemDefinition skill = CreateCompositeSkill("HitboxLane.asset", out CompositeSkillPayloadDef composite);
+        SkillDefinition skill = CreateCompositeSkill("HitboxLane.asset", out CompositeSkillPayloadDef composite);
         PrefabHitboxSkillPayloadDef hitbox = AddEmbeddedPayload<PrefabHitboxSkillPayloadDef>(skill, "Hitbox Child");
         AddPayloadStep(composite, hitbox);
 
@@ -161,7 +161,7 @@ public sealed class CompositeSkillPayloadEditorTests
     [Test]
     public void MissingRequiredTimelineEventIsAnAuthoringError()
     {
-        SkillGemDefinition skill = CreateSkill("MissingTimeline.asset");
+        SkillDefinition skill = CreateSkill("MissingTimeline.asset");
         TauntSkillPayloadDef taunt = AddEmbeddedPayload<TauntSkillPayloadDef>(skill, "Taunt Root");
         skill.payload = taunt;
 
@@ -174,7 +174,7 @@ public sealed class CompositeSkillPayloadEditorTests
     [Test]
     public void AiresCompositeMatchesOwnershipGraphAndTimelineRequirements()
     {
-        SkillGemDefinition skill = AssetDatabase.LoadAssetAtPath<SkillGemDefinition>(
+        SkillDefinition skill = AssetDatabase.LoadAssetAtPath<SkillDefinition>(
             "Assets/Data/Skills/Aires/Aires_Skill_3.asset");
         Assert.That(skill, Is.Not.Null);
         Assert.That(skill.payload, Is.TypeOf<CompositeSkillPayloadDef>());
@@ -188,27 +188,27 @@ public sealed class CompositeSkillPayloadEditorTests
         Assert.That(timelineIssues, Is.Empty, string.Join("\n", timelineIssues));
     }
 
-    static SkillGemDefinition CreateCompositeSkill(
+    static SkillDefinition CreateCompositeSkill(
         string fileName,
         out CompositeSkillPayloadDef composite)
     {
-        SkillGemDefinition skill = CreateSkill(fileName);
+        SkillDefinition skill = CreateSkill(fileName);
         composite = AddEmbeddedPayload<CompositeSkillPayloadDef>(skill, "Composite Root");
         skill.payload = composite;
         EditorUtility.SetDirty(skill);
         return skill;
     }
 
-    static SkillGemDefinition CreateSkill(string fileName)
+    static SkillDefinition CreateSkill(string fileName)
     {
-        var skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        var skill = ScriptableObject.CreateInstance<SkillDefinition>();
         skill.name = fileName.Replace(".asset", string.Empty);
         skill.skillId = $"test.{skill.name}";
         AssetDatabase.CreateAsset(skill, $"{TempFolder}/{fileName}");
         return skill;
     }
 
-    static T AddEmbeddedPayload<T>(SkillGemDefinition skill, string name)
+    static T AddEmbeddedPayload<T>(SkillDefinition skill, string name)
         where T : SkillPayloadDef
     {
         var payload = ScriptableObject.CreateInstance<T>();
@@ -234,7 +234,7 @@ public sealed class CompositeSkillPayloadEditorTests
         EditorUtility.SetDirty(composite);
     }
 
-    static void Save(SkillGemDefinition skill, params Object[] objects)
+    static void Save(SkillDefinition skill, params Object[] objects)
     {
         EditorUtility.SetDirty(skill);
         for (int i = 0; i < objects.Length; i++)

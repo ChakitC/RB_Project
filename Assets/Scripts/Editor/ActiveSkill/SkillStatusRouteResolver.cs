@@ -84,9 +84,9 @@ public static class SkillStatusRouteResolver
 {
     const string StepsArrayFormat = "steps.Array.data[{0}]";
 
-    public static List<SkillStatusRoute> Resolve(SkillGemDefinition skill) => ResolveDetailed(skill).Routes;
+    public static List<SkillStatusRoute> Resolve(SkillDefinition skill) => ResolveDetailed(skill).Routes;
 
-    public static SkillStatusRouteResolutionResult ResolveDetailed(SkillGemDefinition skill)
+    public static SkillStatusRouteResolutionResult ResolveDetailed(SkillDefinition skill)
     {
         var result = new SkillStatusRouteResolutionResult();
         if (skill == null || skill.payload == null)

@@ -4,7 +4,7 @@ internal enum MeleeSessionAction { Continue, Advance, Complete }
 
 internal sealed class MeleeComboSession
 {
-    SkillGemDefinition _combo;
+    SkillDefinition _combo;
     int _step;
     int _bufferedPresses;
     bool _windowExpired;
@@ -15,10 +15,10 @@ internal sealed class MeleeComboSession
 
     public int CurrentStepIndex => _step;
     public SkillComboStep CurrentStep => _cfg;
-    public SkillGemDefinition Combo => _combo;
+    public SkillDefinition Combo => _combo;
     public bool IsActive => _combo != null;
 
-    public void Start(SkillGemDefinition combo)
+    public void Start(SkillDefinition combo)
     {
         _combo = combo;
         _step = 0;

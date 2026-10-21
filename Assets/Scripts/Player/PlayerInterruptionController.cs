@@ -31,7 +31,7 @@ public sealed class PlayerInterruptionController : MonoBehaviour
 
     State _state;
     InterruptionTargetContext _target;
-    PreCastBlockReservation _blockReservation;
+    PreCastParryReservation _parryReservation;
     int _activeRequestId;
     float _timeoutTimer;
 
@@ -45,14 +45,14 @@ public sealed class PlayerInterruptionController : MonoBehaviour
     bool _movementWasEnabled;
     bool _movementSuspended;
     bool _visualHiddenForSnap;
-    bool _blockCompletedSuccessfully;
+    bool _parryCompletedSuccessfully;
     bool _guaranteeCommitted;
-    bool _blockCompletionAttempted;
+    bool _parryCompletionAttempted;
     bool _impactReached;
     bool _hitLagFired;
     bool _hitLagPending;
     bool _cleanupRunning;
-    ReservedBlockResult _blockCompletionResult;
+    ReservedParryResult _parryCompletionResult;
     TargetedSkillPlacementResult _placementResult;
     Vector3 _originalActorPosition;
     Quaternion _originalActorRotation;
@@ -125,7 +125,7 @@ public sealed class PlayerInterruptionController : MonoBehaviour
             return false;
         }
 
-        SkillGemDefinition skillDef = interruptionSkill != null ? interruptionSkill.skillAsset : null;
+        SkillDefinition skillDef = interruptionSkill != null ? interruptionSkill.skillAsset : null;
         if (skillDef == null)
         {
             result = TargetedSkillPlacementResult.Failed("Interruption skill asset is missing.");
@@ -188,7 +188,7 @@ public sealed class PlayerInterruptionController : MonoBehaviour
         return resolved;
     }
 
-    static float ResolveInterruptionImpactNormalized(SkillGemDefinition skillDef)
+    static float ResolveInterruptionImpactNormalized(SkillDefinition skillDef)
     {
         return skillDef != null
             ? skillDef.GetPlacementPointNormalized(preferHitStartForLegacy: true)
@@ -197,7 +197,7 @@ public sealed class PlayerInterruptionController : MonoBehaviour
 
     public bool BeginInterruption(
         InterruptionTargetContext target,
-        PreCastBlockReservation blockReservation,
+        PreCastParryReservation parryReservation,
         TargetedSkillPlacementResult placementResult)
     {
         ResolveRefs();
@@ -209,27 +209,27 @@ public sealed class PlayerInterruptionController : MonoBehaviour
             return false;
         }
 
-        if (!blockReservation.IsValid || !placementResult.IsValid)
+        if (!parryReservation.IsValid || !placementResult.IsValid)
         {
             LogFlow("begin rejected reason=InvalidReservationOrPlacement", warning: true);
             return false;
         }
 
         _target = target;
-        _blockReservation = blockReservation;
+        _parryReservation = parryReservation;
         _placementResult = placementResult;
-        _blockCompletedSuccessfully = false;
+        _parryCompletedSuccessfully = false;
         _guaranteeCommitted = false;
-        _blockCompletionAttempted = false;
-        _blockCompletionResult = default;
+        _parryCompletionAttempted = false;
+        _parryCompletionResult = default;
         _impactReached = false;
         _hitLagFired = false;
         _hitLagPending = false;
         CacheOriginalActorPose();
         _state = State.Reserved;
         LogFlow(
-            $"begin target='{ResolveName(target.Transform)}' targetRequestId={blockReservation.RequestId} " +
-            $"reservationId={blockReservation.ReservationId} mode={placementResult.Mode} " +
+            $"begin target='{ResolveName(target.Transform)}' targetRequestId={parryReservation.RequestId} " +
+            $"reservationId={parryReservation.ReservationId} mode={placementResult.Mode} " +
             $"startPosition={placementResult.StartPosition}");
 
         SuspendPlayerMovement();
@@ -240,8 +240,8 @@ public sealed class PlayerInterruptionController : MonoBehaviour
             FaceTarget();
         _state = State.Warping;
         LogFlow(
-            $"snap applied targetRequestId={blockReservation.RequestId} " +
-            $"reservationId={blockReservation.ReservationId} position={placementResult.StartPosition}");
+            $"snap applied targetRequestId={parryReservation.RequestId} " +
+            $"reservationId={parryReservation.ReservationId} position={placementResult.StartPosition}");
 
         if (_skillManager == null)
         {
@@ -265,7 +265,7 @@ public sealed class PlayerInterruptionController : MonoBehaviour
         }
 
         _activeRequestId = result.RequestId;
-        SkillGemDefinition placementSkill = interruptionSkill.skillAsset;
+        SkillDefinition placementSkill = interruptionSkill.skillAsset;
         placementPoseCheck = TargetedSkillPlacementPoseCheck.Create(
             _animBrain, _actorTransform, _activeRequestId, placementSkill,
             ResolveInterruptionImpactNormalized(placementSkill), placementResult);
@@ -273,7 +273,7 @@ public sealed class PlayerInterruptionController : MonoBehaviour
         _state = State.Casting;
         _timeoutTimer = impactTimeoutSeconds;
         LogFlow(
-            $"skill started kind={result.Kind} playerRequestId={result.RequestId} targetRequestId={blockReservation.RequestId} reservationId={blockReservation.ReservationId}");
+            $"skill started kind={result.Kind} playerRequestId={result.RequestId} targetRequestId={parryReservation.RequestId} reservationId={parryReservation.ReservationId}");
         BeginVisualFadeIn();
 
         if (_animBrain != null)
@@ -298,7 +298,7 @@ public sealed class PlayerInterruptionController : MonoBehaviour
         if (eventName == CombatTimelineEventName.HitStart && _state == State.Casting)
         {
             LogFlow(
-                $"timeline event={eventName} playerRequestId={requestId} targetRequestId={_blockReservation.RequestId} reservationId={_blockReservation.ReservationId}");
+                $"timeline event={eventName} playerRequestId={requestId} targetRequestId={_parryReservation.RequestId} reservationId={_parryReservation.ReservationId}");
 
             OnImpact();
             return;
@@ -306,7 +306,7 @@ public sealed class PlayerInterruptionController : MonoBehaviour
 
         if (eventName == CombatTimelineEventName.HitLag)
         {
-            if (_impactReached && _blockCompletedSuccessfully && !_hitLagFired)
+            if (_impactReached && _parryCompletedSuccessfully && !_hitLagFired)
                 TriggerHitLag();
             else if (!_hitLagFired)
                 _hitLagPending = true;
@@ -318,8 +318,8 @@ public sealed class PlayerInterruptionController : MonoBehaviour
         _state = State.Impact;
         _impactReached = true;
 
-        ReservedBlockResult blockResult = CompleteReservedBlockOnce("HitStart");
-        if (blockResult == ReservedBlockResult.Success)
+        ReservedParryResult parryResult = CompleteReservedParryOnce("HitStart");
+        if (parryResult == ReservedParryResult.Success)
         {
             ApplyImpactKnockback();
 
@@ -333,7 +333,7 @@ public sealed class PlayerInterruptionController : MonoBehaviour
         _hitLagFired = true;
         _hitLagPending = false;
 
-        SkillGemDefinition skillDef = interruptionSkill != null ? interruptionSkill.skillAsset : null;
+        SkillDefinition skillDef = interruptionSkill != null ? interruptionSkill.skillAsset : null;
         if (skillDef == null || !skillDef.HasHitLag)
             return;
 
@@ -395,33 +395,33 @@ public sealed class PlayerInterruptionController : MonoBehaviour
     {
         _state = State.Completed;
         LogFlow(
-            $"completed playerRequestId={_activeRequestId} targetRequestId={_blockReservation.RequestId} reservationId={_blockReservation.ReservationId}");
+            $"completed playerRequestId={_activeRequestId} targetRequestId={_parryReservation.RequestId} reservationId={_parryReservation.ReservationId}");
         Cleanup();
     }
 
-    ReservedBlockResult CompleteReservedBlockOnce(string source)
+    ReservedParryResult CompleteReservedParryOnce(string source)
     {
-        if (_blockCompletionAttempted)
-            return _blockCompletionResult;
+        if (_parryCompletionAttempted)
+            return _parryCompletionResult;
 
-        _blockCompletionAttempted = true;
+        _parryCompletionAttempted = true;
         if (!_target.IsCurrentLife)
         {
-            _blockCompletionResult = ReservedBlockResult.InvalidReservation;
-            _blockCompletedSuccessfully = false;
-            return _blockCompletionResult;
+            _parryCompletionResult = ReservedParryResult.InvalidReservation;
+            _parryCompletedSuccessfully = false;
+            return _parryCompletionResult;
         }
 
-        ReservedBlockResult result = _blockReservation.IsValid &&
-                                     _blockReservation.Controller != null
-            ? _blockReservation.Controller.CompleteReservedBlock(_blockReservation)
-            : ReservedBlockResult.InvalidReservation;
-        _blockCompletionResult = result;
-        _blockCompletedSuccessfully = result == ReservedBlockResult.Success;
+        ReservedParryResult result = _parryReservation.IsValid &&
+                                     _parryReservation.Controller != null
+            ? _parryReservation.Controller.CompleteReservedParry(_parryReservation)
+            : ReservedParryResult.InvalidReservation;
+        _parryCompletionResult = result;
+        _parryCompletedSuccessfully = result == ReservedParryResult.Success;
         LogFlow(
-            $"block completion source={source} result={result} playerRequestId={_activeRequestId} " +
-            $"targetRequestId={_blockReservation.RequestId} reservationId={_blockReservation.ReservationId}",
-            warning: result == ReservedBlockResult.InvalidReservation);
+            $"parry completion source={source} result={result} playerRequestId={_activeRequestId} " +
+            $"targetRequestId={_parryReservation.RequestId} reservationId={_parryReservation.ReservationId}",
+            warning: result == ReservedParryResult.InvalidReservation);
         return result;
     }
 
@@ -434,11 +434,11 @@ public sealed class PlayerInterruptionController : MonoBehaviour
         }
 
         LogFlow(
-            $"rollback reason={reason} state={_state} targetRequestId={_blockReservation.RequestId} " +
-            $"reservationId={_blockReservation.ReservationId}",
+            $"rollback reason={reason} state={_state} targetRequestId={_parryReservation.RequestId} " +
+            $"reservationId={_parryReservation.ReservationId}",
             warning: true);
         UnsubscribeSkillEvents();
-        _blockReservation.Controller?.CancelReservedBlock(_blockReservation);
+        _parryReservation.Controller?.CancelReservedParry(_parryReservation);
         RestoreOriginalActorPose();
         _state = State.Cancelled;
         Cleanup();
@@ -454,13 +454,13 @@ public sealed class PlayerInterruptionController : MonoBehaviour
 
         LogFlow(
             $"guaranteed fallback reason={reason} state={_state} playerRequestId={_activeRequestId} " +
-            $"targetRequestId={_blockReservation.RequestId} reservationId={_blockReservation.ReservationId}",
+            $"targetRequestId={_parryReservation.RequestId} reservationId={_parryReservation.ReservationId}",
             warning: true);
 
         _state = State.Cancelled;
         UnsubscribeSkillEvents();
         StopActiveSkillPlayback();
-        CompleteReservedBlockOnce(reason);
+        CompleteReservedParryOnce(reason);
         Cleanup();
     }
 
@@ -482,8 +482,8 @@ public sealed class PlayerInterruptionController : MonoBehaviour
 
         State finalState = _state;
         int playerRequestId = _activeRequestId;
-        int targetRequestId = _blockReservation.RequestId;
-        int reservationId = _blockReservation.ReservationId;
+        int targetRequestId = _parryReservation.RequestId;
+        int reservationId = _parryReservation.ReservationId;
 
         UnsubscribeSkillEvents();
         RestoreVisibleState();
@@ -491,13 +491,13 @@ public sealed class PlayerInterruptionController : MonoBehaviour
         CharacterPlacementReservationRegistry.Shared.ReleaseOwner(_actorTransform);
 
         _target = default;
-        _blockReservation = default;
+        _parryReservation = default;
         _activeRequestId = 0;
         _timeoutTimer = 0f;
-        _blockCompletedSuccessfully = false;
+        _parryCompletedSuccessfully = false;
         _guaranteeCommitted = false;
-        _blockCompletionAttempted = false;
-        _blockCompletionResult = default;
+        _parryCompletionAttempted = false;
+        _parryCompletionResult = default;
         _impactReached = false;
         _hitLagFired = false;
         _hitLagPending = false;

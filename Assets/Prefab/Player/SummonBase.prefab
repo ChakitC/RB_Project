@@ -414,8 +414,8 @@ MonoBehaviour:
   StaminaSystem: {fileID: 4917278530332384066}
   DashSystem: {fileID: 6582203035813745574}
   KnockbackMotor: {fileID: 5866700442643536325}
-  DefensiveBlockAttack: {fileID: 0}
-  DefensiveBlock: {fileID: 0}
+  DefensiveParryAttack: {fileID: 0}
+  DefensiveParry: {fileID: 0}
   FieldAllyMember: {fileID: 0}
   VerticalMotor: {fileID: 4226233165371465348}
   PassiveController: {fileID: 0}

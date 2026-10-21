@@ -1,5 +1,27 @@
 # Face Switcher Visibility
 
+## Mesh preparation (2.9.0)
+
+Add Selected and Add Expressions from Collection offer Attach to Head (default),
+Use Existing Weights, and Already Prepared. Existing valid Armature bindings remain
+unchanged. Head preparation adds full head weights without changing existing groups,
+compensates for the current head pose to keep the visible mesh position, and converts
+parenting to the same head bone into object parenting. Shape keys and masks remain.
+Existing Weights adds the missing modifier only when every vertex has a matching
+deform influence; the current pose then deforms it using those existing weights.
+
+Head preparation refuses other deform influences and partial existing head weights;
+the user must choose Existing Weights or prepare the skin explicitly. It also refuses
+foreign rigs/parents, constrained or animated transforms, unsupported modifiers, and
+shared mesh data requiring new weights. Deleted groups cannot be recovered without
+a source preset or backup. Automatic rig remapping is not provided.
+
+The complete collection is checked before mutation. A failed Add rolls back new
+bindings, helpers, expression IDs and preparation changes. A successful Add is one
+Undo operation; later Remove Expression retains the prepared Armature binding.
+Core APIs accept optional `preparation='NONE'` for backward-compatible strict behavior;
+UI defaults to `HEAD`. Live fixtures: `tests/test_mesh_preparation.py`.
+
 ## Linked preview images (2.8.0)
 
 Local source rigs store packed Image pointers on `FSExpression.preview_image`.

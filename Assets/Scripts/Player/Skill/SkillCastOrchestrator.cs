@@ -15,7 +15,7 @@ public sealed class SkillCastOrchestrator
         /// rolled back on cancellation.
         /// </summary>
         public SkillCastReservation Reservation;
-        public SkillGemDefinition SkillDef;
+        public SkillDefinition SkillDef;
         public ISkillUser SkillUser;
         public CharacterAnimDriver AnimationDriver;
         public int RequestId;
@@ -136,7 +136,7 @@ public sealed class SkillCastOrchestrator
         if (pendingCast != null)
             return Rejected();
 
-        if (!TryResolveStartState(request, out SkillInstance runtimeSkill, out ISkillUser skillUser, out SkillGemDefinition skillDef))
+        if (!TryResolveStartState(request, out SkillInstance runtimeSkill, out ISkillUser skillUser, out SkillDefinition skillDef))
             return Rejected();
 
         int requestId = ResolveRequestId(request.RequestedId);
@@ -313,7 +313,7 @@ public sealed class SkillCastOrchestrator
         in SkillCastRequest request,
         out SkillInstance runtimeSkill,
         out ISkillUser skillUser,
-        out SkillGemDefinition skillDef)
+        out SkillDefinition skillDef)
     {
         runtimeSkill = request.RuntimeSkill;
         skillUser = request.SkillUser;
@@ -425,7 +425,7 @@ public sealed class SkillCastOrchestrator
         if (result.Success)
             return;
 
-        SkillGemDefinition skillDef = runtimeSkill != null ? runtimeSkill.def : null;
+        SkillDefinition skillDef = runtimeSkill != null ? runtimeSkill.def : null;
         if (!string.IsNullOrEmpty(result.DebugMessage))
         {
             Debug.Log(
@@ -540,7 +540,7 @@ public sealed class SkillCastOrchestrator
     /// non-null for a real definition, so a skill that has never been cast reads as full rather
     /// than as "unknown".
     /// </summary>
-    public SkillChargeState GetOrCreateCharges(SkillGemDefinition skillDef)
+    public SkillChargeState GetOrCreateCharges(SkillDefinition skillDef)
         => chargeRegistry.GetOrCreateCharges(skillDef);
 
     /// <summary>Refills every pool. Used on load, where charges are deliberately not persisted.</summary>
@@ -565,7 +565,7 @@ public sealed class SkillCastOrchestrator
             return;
 
         bool burnsCooldown =
-            reason == SkillCastCancelReason.Blocked &&
+            reason == SkillCastCancelReason.Parried &&
             context.Request.StampCooldown &&
             !IsSummonSkill(context.SkillDef);
 
@@ -575,7 +575,7 @@ public sealed class SkillCastOrchestrator
             reservation.Release();
     }
 
-    private static bool IsSummonSkill(SkillGemDefinition skillDef)
+    private static bool IsSummonSkill(SkillDefinition skillDef)
     {
         return skillDef != null && (skillDef.tags & SkillTag.Minion) != 0;
     }
@@ -608,7 +608,7 @@ public sealed class SkillCastOrchestrator
         AudioService.Instance.PlayAttached(skill.def.castCue, castOrigin, Vector3.zero);
     }
 
-    private void WarnMissingTimelineDriver(SkillGemDefinition skillDef, string debugSource)
+    private void WarnMissingTimelineDriver(SkillDefinition skillDef, string debugSource)
     {
         string skillLabel = skillDef != null ? skillDef.name : "<unknown>";
         string sourceLabel = string.IsNullOrWhiteSpace(debugSource) ? string.Empty : $" ({debugSource})";

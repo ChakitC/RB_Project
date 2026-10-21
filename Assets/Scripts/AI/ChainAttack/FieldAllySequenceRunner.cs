@@ -164,7 +164,7 @@ internal sealed class FieldAllySequenceRunner
         if (!skillCastBridge.TryResolveAttackSkill(
                 step,
                 out SkillInstance resolvedRuntimeSkill,
-                out SkillGemDefinition resolvedSkillDef))
+                out SkillDefinition resolvedSkillDef))
         {
             owner.LogExecution($"Step '{step.RuntimeId}' cannot start because no chain skill is configured for actor '{owner.ActorName}'.");
             autonomyScope.Restore();

@@ -71,9 +71,9 @@ public sealed class SkillHitboxSetupTests
     {
         var actor = Own(new GameObject("Actor")); var ctx = actor.AddComponent<IdentityProbeContext>();
         ctx.baseStats = Own(ScriptableObject.CreateInstance<CharacterStats>());
-        var first = Own(ScriptableObject.CreateInstance<SkillGemDefinition>()); first.name = "First";
-        var second = Own(ScriptableObject.CreateInstance<SkillGemDefinition>()); second.name = "Second";
-        var third = Own(ScriptableObject.CreateInstance<SkillGemDefinition>()); third.name = "Enemy attack";
+        var first = Own(ScriptableObject.CreateInstance<SkillDefinition>()); first.name = "First";
+        var second = Own(ScriptableObject.CreateInstance<SkillDefinition>()); second.name = "Second";
+        var third = Own(ScriptableObject.CreateInstance<SkillDefinition>()); third.name = "Enemy attack";
         ctx.baseStats.skillSlots.Add(new CharacterSkillLoadoutSlot { options = new List<CharacterSkillLoadoutOption> {
             new() { skillAsset = first, displayName = "Variant A" }, new() { skillAsset = second, displayName = "Variant B" } } });
         ctx.baseStats.helperCommandSlot.options.Add(new CharacterSkillLoadoutOption { skillAsset = first });

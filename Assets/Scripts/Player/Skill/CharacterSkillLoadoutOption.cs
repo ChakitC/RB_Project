@@ -19,7 +19,7 @@ public sealed class CharacterSkillLoadoutOption
 
     public bool IsConfigured => skillAsset != null;
     public bool IsPassive => skillAsset is PassiveDefinition;
-    public SkillGemDefinition ActiveSkillAsset => skillAsset as SkillGemDefinition;
+    public SkillDefinition ActiveSkillAsset => skillAsset as SkillDefinition;
     public PassiveDefinition PassiveAsset => skillAsset as PassiveDefinition;
 
     public SkillUpgradeTreeDefinition ResolvedUpgradeTree => upgradeTreeOverride != null

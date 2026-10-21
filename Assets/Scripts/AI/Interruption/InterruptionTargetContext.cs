@@ -6,7 +6,8 @@ public struct InterruptionTargetContext
     public SkillTargetHandle LifeHandle;
     public Transform Transform;
     public Transform Anchor;
-    public PreCastBlockController Block;
+    [UnityEngine.Serialization.FormerlySerializedAs("Block")]
+    public PreCastParryController Parry;
     public CharacterKnockbackMotor Knockback;
     public HealthSystem Health;
 

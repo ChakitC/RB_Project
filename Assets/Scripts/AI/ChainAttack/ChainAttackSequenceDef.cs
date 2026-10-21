@@ -70,7 +70,7 @@ public sealed class ChainAttackStepDef
 
     [Header("Execution")]
     public ChainStepSkillSource skillSource = ChainStepSkillSource.ExplicitOverride;
-    public SkillGemDefinition skillDef;
+    public SkillDefinition skillDef;
     public bool ignoreResourceCosts = true;
     public bool faceLockedTargetOnStart;
     public bool faceLockedTargetOnCast = true;

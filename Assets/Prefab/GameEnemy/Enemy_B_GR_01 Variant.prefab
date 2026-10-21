@@ -157,7 +157,7 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 4028730012979697595}
     - target: {fileID: 4463375380434640548, guid: 6e3801d708972a846aa41395176971c7, type: 3}
-      propertyPath: DefensiveBlockAttack
+      propertyPath: DefensiveParryAttack
       value: 
       objectReference: {fileID: 1704717516417894563}
     - target: {fileID: 5993987419785758348, guid: 6e3801d708972a846aa41395176971c7, type: 3}
@@ -929,7 +929,7 @@ MonoBehaviour:
   m_Subtree: {fileID: 0}
 --- !u!114 &4780316844371962174
 MonoBehaviour:
-  m_ObjectHideFlags: 2
+  m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -1689,7 +1689,7 @@ MonoBehaviour:
     m_SharedVariableGroupsData: []
 --- !u!114 &286513822275338959
 MonoBehaviour:
-  m_ObjectHideFlags: 2
+  m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}

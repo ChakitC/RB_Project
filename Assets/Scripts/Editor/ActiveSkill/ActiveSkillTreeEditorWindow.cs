@@ -31,7 +31,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
     CompositeSkillPayloadDef _stepsComposite;
     SerializedObject _serializedComposite;
     bool _skillDirty;
-    SkillGemDefinition _skillDirtyTarget;
+    SkillDefinition _skillDirtyTarget;
     Type _pendingStepType;
     Type _pendingStepPayloadType;
     static List<Type> _cachedStepTypes;
@@ -47,10 +47,10 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
 
     // Status Effect authoring: which owning skill the wizard writes to (only ambiguous on a shared
     // tree) and the applications already attached to the selected node's granted ids.
-    SkillGemDefinition _statusOwner;
+    SkillDefinition _statusOwner;
     List<StatusEffectApplicationHandle> _cachedStatusApplications;
     SkillUpgradeNodeData _statusApplicationsNode;
-    SkillGemDefinition _statusApplicationsOwner;
+    SkillDefinition _statusApplicationsOwner;
 
     // Node-centric ability cards (Docs/ARCHITECTURE/NODE_CENTRIC_PAYLOAD_AUTHORING_PLAN.md section 14).
     // Cards are a live projection of node.grantedUpgradeIds + the owning skill's composite steps --
@@ -400,7 +400,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         EditorGUI.indentLevel--;
     }
 
-    void EnsureStatusOwnerResolved(List<SkillGemDefinition> skillOwners)
+    void EnsureStatusOwnerResolved(List<SkillDefinition> skillOwners)
     {
         if (skillOwners.Count == 0)
             return;
@@ -420,7 +420,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         EditorGUILayout.Space(2f);
         EditorGUILayout.LabelField("Additional Gated Status Effects", EditorStyles.miniBoldLabel);
 
-        List<SkillGemDefinition> skillOwners = ResolveSkillOwners();
+        List<SkillDefinition> skillOwners = ResolveSkillOwners();
         if (skillOwners.Count == 0)
         {
             EditorGUILayout.HelpBox(
@@ -447,7 +447,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         if (GUILayout.Button("+ Add Additional Status Effect"))
         {
             SkillUpgradeNodeData capturedNode = node;
-            List<SkillGemDefinition> capturedOwners = skillOwners;
+            List<SkillDefinition> capturedOwners = skillOwners;
             EditorApplication.delayCall += () => OpenStatusWizard(capturedNode, capturedOwners, null);
         }
 
@@ -467,7 +467,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
 
     void DrawStatusApplicationCard(
         SkillUpgradeNodeData node,
-        List<SkillGemDefinition> skillOwners,
+        List<SkillDefinition> skillOwners,
         StatusEffectApplicationHandle handle)
     {
         EditorGUILayout.BeginVertical(EditorStyles.helpBox);
@@ -500,7 +500,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
             {
                 StatusEffectApplicationHandle captured = handle;
                 SkillUpgradeNodeData capturedNode = node;
-                List<SkillGemDefinition> capturedOwners = skillOwners;
+                List<SkillDefinition> capturedOwners = skillOwners;
                 EditorApplication.delayCall += () => OpenStatusWizard(capturedNode, capturedOwners, captured);
             }
 
@@ -528,13 +528,13 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
 
     void OpenStatusWizard(
         SkillUpgradeNodeData node,
-        List<SkillGemDefinition> skillOwners,
+        List<SkillDefinition> skillOwners,
         StatusEffectApplicationHandle existing)
     {
         if (_tree == null || node == null)
             return;
 
-        SkillGemDefinition owner = _statusOwner != null ? _statusOwner : skillOwners.FirstOrDefault();
+        SkillDefinition owner = _statusOwner != null ? _statusOwner : skillOwners.FirstOrDefault();
         if (owner == null)
             return;
 
@@ -595,9 +595,9 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         OnStatusAuthoringApplied();
     }
 
-    List<SkillGemDefinition> ResolveSkillOwners()
+    List<SkillDefinition> ResolveSkillOwners()
     {
-        return ResolveOwners().OfType<SkillGemDefinition>().ToList();
+        return ResolveOwners().OfType<SkillDefinition>().ToList();
     }
 
     List<StatusEffectApplicationHandle> ResolveStatusApplications(SkillUpgradeNodeData node)
@@ -793,7 +793,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
     // owning skills can have different base stats, so the owner is named whenever the tree is shared.
     void DrawRequiredPathPreview(SkillUpgradeNodeData node, UpgradeIdUsage usage)
     {
-        var owner = usage.OwningSkill as SkillGemDefinition;
+        var owner = usage.OwningSkill as SkillDefinition;
         if (owner == null || _tree == null)
             return;
 
@@ -901,7 +901,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
 
         var ownerIssues = new List<PayloadAuthoringIssue>();
         if (!NodeAbilityAuthoringService.TryResolveSingleOwner(
-                ResolveSkillOwners(), out SkillGemDefinition owner, ownerIssues))
+                ResolveSkillOwners(), out SkillDefinition owner, ownerIssues))
         {
             for (int i = 0; i < ownerIssues.Count; i++)
                 EditorGUILayout.HelpBox(ownerIssues[i].Message, MessageType.Error);
@@ -914,7 +914,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
 
         if (GUILayout.Button("+ Add Ability"))
         {
-            SkillGemDefinition capturedOwner = owner;
+            SkillDefinition capturedOwner = owner;
             SkillUpgradeNodeData capturedNode = node;
             EditorApplication.delayCall += () => OpenAbilityWizardCreate(capturedOwner, capturedNode);
         }
@@ -926,7 +926,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
     // "unused id" warning in Unlocked Abilities above, and the latter is an Advanced/Developer
     // diagnostic (payload types without a descriptor cannot appear in the normal wizard picker
     // either, so nothing normal-flow authored this).
-    List<AbilityCardInfo> ResolveAbilityCards(SkillGemDefinition owner, SkillUpgradeNodeData node)
+    List<AbilityCardInfo> ResolveAbilityCards(SkillDefinition owner, SkillUpgradeNodeData node)
     {
         var result = new List<AbilityCardInfo>();
         if (owner?.payload is not CompositeSkillPayloadDef composite || node?.grantedUpgradeIds == null)
@@ -965,7 +965,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         return result;
     }
 
-    void DrawAbilityCard(SkillGemDefinition owner, SkillUpgradeNodeData node, AbilityCardInfo card)
+    void DrawAbilityCard(SkillDefinition owner, SkillUpgradeNodeData node, AbilityCardInfo card)
     {
         EditorGUILayout.BeginVertical(EditorStyles.helpBox);
 
@@ -1024,7 +1024,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         {
             if (GUILayout.Button("Edit", GUILayout.Width(48f)))
             {
-                SkillGemDefinition capturedOwner = owner;
+                SkillDefinition capturedOwner = owner;
                 SkillUpgradeNodeData capturedNode = node;
                 PayloadStep capturedStep = card.Step;
                 EditorApplication.delayCall += () => OpenAbilityWizardEdit(capturedOwner, capturedNode, capturedStep);
@@ -1032,7 +1032,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
 
             if (GUILayout.Button("Duplicate", GUILayout.Width(70f)))
             {
-                SkillGemDefinition capturedOwner = owner;
+                SkillDefinition capturedOwner = owner;
                 SkillUpgradeNodeData capturedNode = node;
                 PayloadStep capturedStep = card.Step;
                 EditorApplication.delayCall += () => DuplicateAbility(capturedOwner, capturedNode, capturedStep);
@@ -1041,7 +1041,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("Remove", GUILayout.Width(70f)))
             {
-                SkillGemDefinition capturedOwner = owner;
+                SkillDefinition capturedOwner = owner;
                 SkillUpgradeNodeData capturedNode = node;
                 PayloadStep capturedStep = card.Step;
                 string capturedDisplayName = card.Descriptor.DisplayName;
@@ -1052,7 +1052,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         EditorGUILayout.EndVertical();
     }
 
-    void OpenAbilityWizardCreate(SkillGemDefinition owner, SkillUpgradeNodeData node)
+    void OpenAbilityWizardCreate(SkillDefinition owner, SkillUpgradeNodeData node)
     {
         if (_tree == null || owner == null || node == null)
             return;
@@ -1060,7 +1060,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         ActiveSkillAbilityWizardWindow.OpenCreate(_tree, owner, node, () => OnAbilityAuthoringApplied(owner));
     }
 
-    void OpenAbilityWizardEdit(SkillGemDefinition owner, SkillUpgradeNodeData node, PayloadStep step)
+    void OpenAbilityWizardEdit(SkillDefinition owner, SkillUpgradeNodeData node, PayloadStep step)
     {
         if (_tree == null || owner == null || node == null || step == null)
             return;
@@ -1068,7 +1068,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         ActiveSkillAbilityWizardWindow.OpenEdit(_tree, owner, node, step, () => OnAbilityAuthoringApplied(owner));
     }
 
-    void DuplicateAbility(SkillGemDefinition owner, SkillUpgradeNodeData node, PayloadStep step)
+    void DuplicateAbility(SkillDefinition owner, SkillUpgradeNodeData node, PayloadStep step)
     {
         var issues = new List<PayloadAuthoringIssue>();
         NodeAbilityAuthoringService.AbilityResult result =
@@ -1087,7 +1087,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
     // Removal itself is reference-safe and Undoable at the service layer (plan section 12.5); this
     // dialog is only the designer-facing confirmation the plan asks for before an irreversible-
     // feeling click.
-    void RemoveAbility(SkillGemDefinition owner, SkillUpgradeNodeData node, PayloadStep step, string displayName)
+    void RemoveAbility(SkillDefinition owner, SkillUpgradeNodeData node, PayloadStep step, string displayName)
     {
         if (!EditorUtility.DisplayDialog(
                 "Remove Ability",
@@ -1110,7 +1110,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         OnAbilityAuthoringApplied(owner);
     }
 
-    void OnAbilityAuthoringApplied(SkillGemDefinition owner)
+    void OnAbilityAuthoringApplied(SkillDefinition owner)
     {
         _skillDirty = true;
         _skillDirtyTarget = owner;
@@ -1138,7 +1138,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
 
         var ownerIssues = new List<PayloadAuthoringIssue>();
         if (!NodeAbilityAuthoringService.TryResolveSingleOwner(
-                ResolveSkillOwners(), out SkillGemDefinition owner, ownerIssues))
+                ResolveSkillOwners(), out SkillDefinition owner, ownerIssues))
         {
             for (int i = 0; i < ownerIssues.Count; i++)
                 EditorGUILayout.HelpBox(ownerIssues[i].Message, MessageType.Info);
@@ -1177,7 +1177,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         }
     }
 
-    void DrawAlwaysActiveCard(SkillGemDefinition owner, PayloadStep step, int stepIndex)
+    void DrawAlwaysActiveCard(SkillDefinition owner, PayloadStep step, int stepIndex)
     {
         EditorGUILayout.BeginVertical(EditorStyles.helpBox);
 
@@ -1235,7 +1235,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
 
         if (GUILayout.Button("Edit", GUILayout.Width(48f)))
         {
-            SkillGemDefinition capturedOwner = owner;
+            SkillDefinition capturedOwner = owner;
             PayloadStep capturedStep = step;
             EditorApplication.delayCall += () =>
                 ActiveSkillAbilityWizardWindow.OpenEditAlwaysActive(
@@ -1502,7 +1502,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
             return;
         }
 
-        if (owners[0] is not SkillGemDefinition skill)
+        if (owners[0] is not SkillDefinition skill)
         {
             EditorGUILayout.HelpBox(
                 $"This tree is owned by '{owners[0].name}', a Passive definition. Passives have " +
@@ -1534,7 +1534,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         DrawCompositeSteps(skill, composite);
     }
 
-    void DrawSkillStepsBlocked(SkillGemDefinition skill, string message)
+    void DrawSkillStepsBlocked(SkillDefinition skill, string message)
     {
         EditorGUILayout.HelpBox(message, MessageType.Info);
         if (GUILayout.Button("Select Skill Asset"))
@@ -1580,7 +1580,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         _cachedStatusApplications = null;
     }
 
-    void DrawCompositeSteps(SkillGemDefinition skill, CompositeSkillPayloadDef composite)
+    void DrawCompositeSteps(SkillDefinition skill, CompositeSkillPayloadDef composite)
     {
         EnsureStepsSerializedObject(composite);
         _serializedComposite.Update();
@@ -1624,7 +1624,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
     }
 
     void DrawStepRow(
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         CompositeSkillPayloadDef composite,
         SerializedProperty stepsProp,
         int index,
@@ -1737,7 +1737,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
             {
                 if (GUILayout.Button("Up", GUILayout.Width(40f)))
                 {
-                    SkillGemDefinition capturedSkill = skill;
+                    SkillDefinition capturedSkill = skill;
                     CompositeSkillPayloadDef capturedComposite = composite;
                     int capturedIndex = index;
                     EditorApplication.delayCall += () => MoveStep(capturedSkill, capturedComposite, capturedIndex, -1);
@@ -1747,7 +1747,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
             {
                 if (GUILayout.Button("Down", GUILayout.Width(50f)))
                 {
-                    SkillGemDefinition capturedSkill = skill;
+                    SkillDefinition capturedSkill = skill;
                     CompositeSkillPayloadDef capturedComposite = composite;
                     int capturedIndex = index;
                     EditorApplication.delayCall += () => MoveStep(capturedSkill, capturedComposite, capturedIndex, 1);
@@ -1756,7 +1756,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("Remove", GUILayout.Width(70f)))
             {
-                SkillGemDefinition capturedSkill = skill;
+                SkillDefinition capturedSkill = skill;
                 CompositeSkillPayloadDef capturedComposite = composite;
                 int capturedIndex = index;
                 EditorApplication.delayCall += () => RemoveStep(capturedSkill, capturedComposite, capturedIndex);
@@ -1780,7 +1780,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         _inspector?.MarkDirtyRepaint();
     }
 
-    void DrawAddStepRow(SkillGemDefinition skill, CompositeSkillPayloadDef composite)
+    void DrawAddStepRow(SkillDefinition skill, CompositeSkillPayloadDef composite)
     {
         List<Type> stepTypes = GetStepTypes();
         if (stepTypes.Count == 0)
@@ -1824,7 +1824,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         {
             if (GUILayout.Button("Add"))
             {
-                SkillGemDefinition capturedSkill = skill;
+                SkillDefinition capturedSkill = skill;
                 Type capturedStepType = _pendingStepType;
                 Type capturedPayloadType = payloadTypeToCreate;
                 EditorApplication.delayCall += () => AddStep(capturedSkill, capturedStepType, capturedPayloadType);
@@ -1834,7 +1834,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         EditorGUILayout.EndVertical();
     }
 
-    void AddStep(SkillGemDefinition skill, Type stepType, Type payloadType)
+    void AddStep(SkillDefinition skill, Type stepType, Type payloadType)
     {
         if (skill == null || skill.payload is not CompositeSkillPayloadDef composite || stepType == null)
             return;
@@ -1874,7 +1874,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         _inspector?.MarkDirtyRepaint();
     }
 
-    void RemoveStep(SkillGemDefinition skill, CompositeSkillPayloadDef composite, int index)
+    void RemoveStep(SkillDefinition skill, CompositeSkillPayloadDef composite, int index)
     {
         if (skill == null || composite == null)
             return;
@@ -1921,7 +1921,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         _inspector?.MarkDirtyRepaint();
     }
 
-    void MoveStep(SkillGemDefinition skill, CompositeSkillPayloadDef composite, int index, int delta)
+    void MoveStep(SkillDefinition skill, CompositeSkillPayloadDef composite, int index, int delta)
     {
         if (skill == null || composite == null)
             return;

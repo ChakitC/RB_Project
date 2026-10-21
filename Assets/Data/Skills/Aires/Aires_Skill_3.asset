@@ -149,7 +149,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   comboEnabled: 0
   comboSteps: []
-  blockSettings:
+  parrySettings:
     enabled: 0
     mode: 0
     timedApproachSeconds: 0.22
@@ -301,7 +301,7 @@ MonoBehaviour:
     fadeOutDuration: 0.12
     barThickness: 0.08
     cutsceneVfxEvents: []
-  blockablePreCast: 0
+  parryablePreCast: 0
   preCastOpenTimelineEvent: 200
   preCastCloseTimelineEvent: 201
   useFallbackPreCastWindow: 1

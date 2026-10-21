@@ -43,7 +43,7 @@ public static class SkillHitboxCharacterSetup
     {
         public string Category, Label, EntryId;
         public ScriptableObject Source;
-        public SkillGemDefinition Skill;
+        public SkillDefinition Skill;
     }
 
     public static CharacteContext ResolveCharacter(GameObject selected)
@@ -90,15 +90,15 @@ public static class SkillHitboxCharacterSetup
         var result = new List<Attack>();
         if (ctx == null && modelStats == null) return result;
         var stats = ctx != null ? ctx.baseStats : modelStats;
-        var seenSkills = new HashSet<SkillGemDefinition>();
-        void AddSkill(SkillGemDefinition skill, string label)
+        var seenSkills = new HashSet<SkillDefinition>();
+        void AddSkill(SkillDefinition skill, string label)
         {
             if (skill == null || !seenSkills.Add(skill)) return;
             string title = string.IsNullOrWhiteSpace(label) ? skill.SkillDefinitionDisplayName : label;
             if (string.IsNullOrWhiteSpace(title)) title = skill.name;
             result.Add(new Attack { Category = "Skills", Label = title, Source = skill, EntryId = "main", Skill = skill });
         }
-        void AddCombo(SkillGemDefinition combo, string category)
+        void AddCombo(SkillDefinition combo, string category)
         {
             if (combo == null) return;
             for (int i = 0; i < combo.MeleeStepCount; i++)
@@ -140,8 +140,8 @@ public static class SkillHitboxCharacterSetup
             var so = new SerializedObject(manager);
             var slots = so.FindProperty("autonomousSlots");
             for (int i = 0; slots != null && i < slots.arraySize; i++)
-                AddSkill(slots.GetArrayElementAtIndex(i).FindPropertyRelative("skillAsset").objectReferenceValue as SkillGemDefinition, null);
-            AddSkill(so.FindProperty("chainAttackSkill")?.FindPropertyRelative("skillAsset")?.objectReferenceValue as SkillGemDefinition, "Chain Attack");
+                AddSkill(slots.GetArrayElementAtIndex(i).FindPropertyRelative("skillAsset").objectReferenceValue as SkillDefinition, null);
+            AddSkill(so.FindProperty("chainAttackSkill")?.FindPropertyRelative("skillAsset")?.objectReferenceValue as SkillDefinition, "Chain Attack");
         }
         return result;
     }

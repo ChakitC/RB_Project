@@ -4,7 +4,7 @@
 public class CharacterSkillEntry
 {
     [Header("Active Gems")]
-    public SkillGemDefinition skillAsset;
+    public SkillDefinition skillAsset;
 
     [HideInInspector]
     public SkillInstance runtimeSkill;
@@ -18,7 +18,7 @@ public class SkillSlot
     public KeyCode hotkey;
 
     [Header("Active Gems")]
-    public SkillGemDefinition skillAsset;
+    public SkillDefinition skillAsset;
 
     [HideInInspector]
     public SkillInstance runtimeSkill;

@@ -66,7 +66,7 @@ public sealed class PlayerPrefabGroupingFixture
         var peers = new Component[] { ctx.StatsHub, ctx.stateHub, ctx.SkillManager, ctx.EnegySystem, ctx.inventory,
             ctx.StatusEffects, ctx.PassiveController, ctx.CharacterLoad, ctx.Visibility, ctx.AimRig, ctx.AnimBrain,
             ctx.AnimDriver, ctx.partyFormation, ctx.partyFollowUpController, ctx.partyFollowUpExecutor,
-            ctx.thirdPersonAim, ctx.Targeting, ctx.inputHandler, ctx.interruptionController, ctx.DefensiveBlock };
+            ctx.thirdPersonAim, ctx.Targeting, ctx.inputHandler, ctx.interruptionController, ctx.DefensiveParry };
         foreach (var field in typeof(PlayerContext).GetFields(BindingFlags.Instance | BindingFlags.Public))
             if (typeof(Component).IsAssignableFrom(field.FieldType)) field.SetValue(ctx, null);
         ctx.ResolveReferences();
@@ -111,8 +111,8 @@ public sealed class PlayerPrefabGroupingFixture
     {
         var ctx = CreatePlayer();
         ctx.transform.SetPositionAndRotation(new Vector3(11, 2, 5), Quaternion.Euler(0, 72, 0));
-        var block = ctx.DefensiveBlock;
-        typeof(DefensiveBlockController).GetMethod("Awake", Hidden).Invoke(block, null);
+        var block = ctx.DefensiveParry;
+        typeof(DefensiveParryController).GetMethod("Awake", Hidden).Invoke(block, null);
         Vector3 center = block.GuardCenter;
         block.transform.localPosition = new Vector3(4, 6, 2);
         block.transform.localRotation = Quaternion.Euler(0, 110, 0);

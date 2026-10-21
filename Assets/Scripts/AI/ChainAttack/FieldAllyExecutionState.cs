@@ -23,7 +23,7 @@ internal sealed class PendingSequenceExecution
     public SkillTargetHandle lockedTargetHandle;
     public ISkillUser attackSkillUser;
     public SkillInstance attackRuntimeSkill;
-    public SkillGemDefinition attackSkillDef;
+    public SkillDefinition attackSkillDef;
     public bool ignoreResourceCosts;
     public bool entrySnapApplied;
     /// <summary>

@@ -925,7 +925,7 @@ public sealed class PartyCommandController : MonoBehaviour
         if (!TryResolveAllyCommandTarget(command.allyCommandActorRole, out FieldAllyMember member, out CharacterSkillManager skillManager))
             return false;
 
-        SkillGemDefinition skill = skillManager.PlayerCommandSkill?.skillAsset;
+        SkillDefinition skill = skillManager.PlayerCommandSkill?.skillAsset;
         if (!skillManager.HasConfiguredPlayerCommandSkill &&
             !skillManager.TryGetSlotSkillDefinition(command.ClampedAllyCommandSlotIndex, out skill))
             return false;
@@ -1101,14 +1101,14 @@ public sealed class PartyCommandController : MonoBehaviour
             return "none";
 
         if (command.executionKind == PartyCommandExecutionKind.AllyCommandSlot)
-            return TryGetAllyCommandSkillDefinition(command, out SkillGemDefinition allySkill)
+            return TryGetAllyCommandSkillDefinition(command, out SkillDefinition allySkill)
                 ? allySkill.SkillDefinitionDisplayName : "Not available yet";
 
         if (!string.IsNullOrWhiteSpace(command.displayName))
             return command.displayName.Trim();
 
         if (command.executionKind == PartyCommandExecutionKind.HelperCommandSlot &&
-            TryGetHelperCommandSkillDefinition(out SkillGemDefinition skillDef))
+            TryGetHelperCommandSkillDefinition(out SkillDefinition skillDef))
         {
             if (!string.IsNullOrWhiteSpace(skillDef.displayName))
                 return skillDef.displayName.Trim();
@@ -1127,14 +1127,14 @@ public sealed class PartyCommandController : MonoBehaviour
             return null;
 
         if (command.executionKind == PartyCommandExecutionKind.AllyCommandSlot)
-            return TryGetAllyCommandSkillDefinition(command, out SkillGemDefinition allySkill)
+            return TryGetAllyCommandSkillDefinition(command, out SkillDefinition allySkill)
                 ? allySkill.SkillDefinitionIcon : null;
 
         if (command.icon != null)
             return command.icon;
 
         if (command.executionKind == PartyCommandExecutionKind.HelperCommandSlot &&
-            TryGetHelperCommandSkillDefinition(out SkillGemDefinition skillDef))
+            TryGetHelperCommandSkillDefinition(out SkillDefinition skillDef))
         {
             return skillDef.icon;
         }
@@ -1147,7 +1147,7 @@ public sealed class PartyCommandController : MonoBehaviour
     /// Helper Command Skill deliberately resolves to no skill; command slots are Stryker data and
     /// are never a fallback for the runtime helper.
     /// </summary>
-    bool TryGetAllyCommandSkillDefinition(PartyCommandDefinition command, out SkillGemDefinition skillDef)
+    bool TryGetAllyCommandSkillDefinition(PartyCommandDefinition command, out SkillDefinition skillDef)
     {
         skillDef = null;
         if (!TryResolveAllyCommandTarget(command.allyCommandActorRole, out _, out CharacterSkillManager manager))
@@ -1160,7 +1160,7 @@ public sealed class PartyCommandController : MonoBehaviour
         return manager.TryGetSlotSkillDefinition(command.ClampedAllyCommandSlotIndex, out skillDef);
     }
 
-    bool TryGetHelperCommandSkillDefinition(out SkillGemDefinition skillDef)
+    bool TryGetHelperCommandSkillDefinition(out SkillDefinition skillDef)
     {
         skillDef = null;
 
@@ -1261,7 +1261,7 @@ public sealed class PartyCommandDefinition
 
     [Header("Execution")]
     public PartyCommandExecutionKind executionKind = PartyCommandExecutionKind.HelperSkill;
-    public SkillGemDefinition helperSkill;
+    public SkillDefinition helperSkill;
     public bool helperHideOnComplete = true;
     [Min(0)] public int helperCommandSlotIndex;
     public HelperChainAttackSequenceDef helperChainAttackSequence;
@@ -1334,7 +1334,7 @@ public sealed class PartyCommandDefinition
         }
     }
 
-    static string ResolveSkillName(SkillGemDefinition skill, string fallback)
+    static string ResolveSkillName(SkillDefinition skill, string fallback)
     {
         if (skill == null)
             return fallback;

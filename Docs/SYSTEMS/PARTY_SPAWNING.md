@@ -146,7 +146,7 @@ charge state, the locked target, and any active delivery runtime are runtime sta
 party actor and its managers.
 
 The charge pool for a helper assist lives in the helper's own `CharacterSkillManager` orchestrator,
-keyed by `SkillGemDefinition`. That survives the helper being hidden between summons, and because
+keyed by `SkillDefinition`. That survives the helper being hidden between summons, and because
 `SkillChargeState` recharges on timestamps rather than ticks, the cooldown keeps running while the
 helper GameObject is inactive. Charges are not persisted across a scene load - they reset to full,
 matching every other skill in the game.
@@ -168,7 +168,7 @@ For C# validation, use `Assets/Scripts/CheckAssemblyBuild.ps1` as documented in
 party index before `PartyRuntimeBinder` activates the actors. Empty entries follow
 the normal saved-party/fallback path. The loader's nonserialized runtime override
 also applies to later load callbacks for that instance; it does not change the save.
-The Defensive Block regression scene uses this to guarantee its Aires fixture while
+The Defensive Parry regression scene uses this to guarantee its Aires fixture while
 keeping real prefabs, visual loaders, UI and input.
 
 `DespawnParty()` deactivates and destroys only the party/UI owned by that spawn point

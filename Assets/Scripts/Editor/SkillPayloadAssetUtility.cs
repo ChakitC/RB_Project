@@ -54,7 +54,7 @@ internal static class SkillPayloadAssetUtility
         return builder.Length > 0 ? builder.ToString() : payloadType.Name;
     }
 
-    public static bool IsEmbedded(SkillGemDefinition skill, SkillPayloadDef payload)
+    public static bool IsEmbedded(SkillDefinition skill, SkillPayloadDef payload)
     {
         if (skill == null || payload == null || !AssetDatabase.IsSubAsset(payload))
             return false;
@@ -64,7 +64,7 @@ internal static class SkillPayloadAssetUtility
                string.Equals(skillPath, AssetDatabase.GetAssetPath(payload), StringComparison.OrdinalIgnoreCase);
     }
 
-    public static List<SkillPayloadDef> GetEmbeddedPayloads(SkillGemDefinition skill)
+    public static List<SkillPayloadDef> GetEmbeddedPayloads(SkillDefinition skill)
     {
         var result = new List<SkillPayloadDef>();
         if (skill == null)
@@ -120,7 +120,7 @@ internal static class SkillPayloadAssetUtility
     }
 
     private static List<SkillPayloadDef> GetEmbeddedPayloadGraphPostOrder(
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         SkillPayloadDef root)
     {
         var ordered = new List<SkillPayloadDef>();
@@ -132,7 +132,7 @@ internal static class SkillPayloadAssetUtility
     }
 
     private static void CollectPayloadGraphPostOrder(
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         SkillPayloadDef candidate,
         HashSet<SkillPayloadDef> visited,
         List<SkillPayloadDef> ordered)
@@ -187,7 +187,7 @@ internal static class SkillPayloadAssetUtility
     }
 
     public static SkillPayloadDef ReplaceWithEmbedded(
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         Type payloadType,
         bool recordUndo = true)
     {
@@ -198,7 +198,7 @@ internal static class SkillPayloadAssetUtility
 
         string skillPath = AssetDatabase.GetAssetPath(skill);
         if (string.IsNullOrEmpty(skillPath))
-            throw new InvalidOperationException("Save the SkillGemDefinition as an asset before creating its execution payload.");
+            throw new InvalidOperationException("Save the SkillDefinition as an asset before creating its execution payload.");
 
         SkillPayloadDef previousPayload = skill.payload;
         List<SkillPayloadDef> previousPayloadGraph =
@@ -227,7 +227,7 @@ internal static class SkillPayloadAssetUtility
         return newPayload;
     }
 
-    public static void RemoveExecution(SkillGemDefinition skill, bool recordUndo = true)
+    public static void RemoveExecution(SkillDefinition skill, bool recordUndo = true)
     {
         if (skill == null || skill.payload == null)
             return;
@@ -245,11 +245,11 @@ internal static class SkillPayloadAssetUtility
         DestroyEmbeddedPayloads(previousPayloadGraph, recordUndo);
     }
 
-    // Moved from SkillGemDefinitionEditor so the skill Inspector and Active Skill Tree Editor can
+    // Moved from SkillDefinitionEditor so the skill Inspector and Active Skill Tree Editor can
     // share the same ownership mutation. Callers own Save/Discard; this utility only records Undo
     // and marks the affected skill asset dirty.
     public static SkillPayloadDef CreateEmbeddedStepPayload(
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         CompositeSkillPayloadDef composite,
         int stepIndex,
         Type payloadType,
@@ -290,7 +290,7 @@ internal static class SkillPayloadAssetUtility
     }
 
     public static void RemoveEmbeddedStepPayload(
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         CompositeSkillPayloadDef composite,
         int stepIndex,
         SkillPayloadDef wrapped)

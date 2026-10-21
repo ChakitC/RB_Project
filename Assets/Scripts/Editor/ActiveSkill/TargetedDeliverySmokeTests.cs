@@ -155,7 +155,7 @@ public sealed class TargetedDeliverySmokeTests
     public void AnAssistPaysNoEnergyButStillNeedsACharge()
     {
         SkillUserSystem user = CreateEnergyUser(0f);
-        SkillGemDefinition def = CreateSkill("test.assist", manaCost: 40f, cooldown: 30f);
+        SkillDefinition def = CreateSkill("test.assist", manaCost: 40f, cooldown: 30f);
         var instance = new SkillInstance { def = def };
         instance.BindCharges(new SkillChargeState());
 
@@ -177,7 +177,7 @@ public sealed class TargetedDeliverySmokeTests
     public void AnInterruptionStyleCastStillIgnoresAnEmptyPool()
     {
         SkillUserSystem user = CreateEnergyUser(0f);
-        SkillGemDefinition def = CreateSkill("test.interrupt", manaCost: 40f, cooldown: 30f);
+        SkillDefinition def = CreateSkill("test.interrupt", manaCost: 40f, cooldown: 30f);
         var instance = new SkillInstance { def = def };
         instance.BindCharges(new SkillChargeState());
 
@@ -193,7 +193,7 @@ public sealed class TargetedDeliverySmokeTests
     public void FailingBeforeCommitRefundsTheChargeAndCommittingKeepsIt()
     {
         SkillUserSystem user = CreateEnergyUser(0f);
-        SkillGemDefinition def = CreateSkill("test.settle", manaCost: 0f, cooldown: 30f);
+        SkillDefinition def = CreateSkill("test.settle", manaCost: 0f, cooldown: 30f);
         var instance = new SkillInstance { def = def };
         instance.BindCharges(new SkillChargeState());
 
@@ -378,9 +378,9 @@ public sealed class TargetedDeliverySmokeTests
 
     // ---- Helpers ----------------------------------------------------------------------------------
 
-    SkillGemDefinition CreateSkill(string id, float manaCost, float cooldown)
+    SkillDefinition CreateSkill(string id, float manaCost, float cooldown)
     {
-        SkillGemDefinition def = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        SkillDefinition def = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         def.skillId = id;
         def.baseManaCost = manaCost;
         def.baseCooldown = cooldown;
@@ -406,7 +406,7 @@ public sealed class TargetedDeliverySmokeTests
 
         var user = host.AddComponent<ProbeSkillUserBehaviour>();
 
-        SkillGemDefinition def = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        SkillDefinition def = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         def.skillId = "test.delivery";
         def.payload = payload;
 

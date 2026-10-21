@@ -217,7 +217,7 @@ public sealed class CharacterVoiceAudioCueGeneratorWindow : EditorWindow
             if (item.Clips.Count == 0)
                 item.BlockReason = "No AudioClip was found for this group.";
             else if (item.Kind == VoiceCueKind.SkillLine && item.Skill == null)
-                item.AssignWarning = "Skill line cue will be created, but it cannot be assigned until a matching SkillGemDefinition exists.";
+                item.AssignWarning = "Skill line cue will be created, but it cannot be assigned until a matching SkillDefinition exists.";
             else if (assignToCharacterStats && item.CanAssignToStats && item.Stats == null)
                 item.AssignWarning = "Cue will be created, but no matching CharacterStats asset was found.";
 
@@ -425,7 +425,7 @@ public sealed class CharacterVoiceAudioCueGeneratorWindow : EditorWindow
         return true;
     }
 
-    static void AssignSkillLine(CharacterVoiceProfile profile, SkillGemDefinition skill, AudioCue cue)
+    static void AssignSkillLine(CharacterVoiceProfile profile, SkillDefinition skill, AudioCue cue)
     {
         if (profile.skillCastLines == null)
             profile.skillCastLines = new List<CharacterSkillVoiceLine>();
@@ -686,7 +686,7 @@ public sealed class CharacterVoiceAudioCueGeneratorWindow : EditorWindow
         public string SkillWarning;
         public AudioCue ExistingCue;
         public CharacterStats Stats;
-        public SkillGemDefinition Skill;
+        public SkillDefinition Skill;
 
         public PreviewItem(VoiceClipInfo clipInfo)
         {
@@ -1058,27 +1058,27 @@ public sealed class CharacterVoiceAudioCueGeneratorWindow : EditorWindow
 
     sealed class SkillGemLookup
     {
-        readonly List<SkillGemDefinition> skills = new List<SkillGemDefinition>();
+        readonly List<SkillDefinition> skills = new List<SkillDefinition>();
 
         public SkillGemLookup()
         {
-            string[] guids = AssetDatabase.FindAssets("t:SkillGemDefinition");
+            string[] guids = AssetDatabase.FindAssets("t:SkillDefinition");
             for (int i = 0; i < guids.Length; i++)
             {
-                SkillGemDefinition skill = AssetDatabase.LoadAssetAtPath<SkillGemDefinition>(AssetDatabase.GUIDToAssetPath(guids[i]));
+                SkillDefinition skill = AssetDatabase.LoadAssetAtPath<SkillDefinition>(AssetDatabase.GUIDToAssetPath(guids[i]));
                 if (skill != null)
                     skills.Add(skill);
             }
         }
 
-        public SkillGemDefinition FindBestMatch(string skillName, out string warning)
+        public SkillDefinition FindBestMatch(string skillName, out string warning)
         {
             warning = string.Empty;
             string target = Canonical(skillName);
             if (string.IsNullOrEmpty(target))
                 return null;
 
-            SkillGemDefinition best = null;
+            SkillDefinition best = null;
             int bestScore = 0;
             int tieCount = 0;
 
@@ -1101,12 +1101,12 @@ public sealed class CharacterVoiceAudioCueGeneratorWindow : EditorWindow
             }
 
             if (tieCount > 1)
-                warning = "Multiple SkillGemDefinition assets matched this skill name. The highest-priority asset was selected.";
+                warning = "Multiple SkillDefinition assets matched this skill name. The highest-priority asset was selected.";
 
             return best;
         }
 
-        static int GetScore(SkillGemDefinition skill, string target)
+        static int GetScore(SkillDefinition skill, string target)
         {
             int score = 0;
             if (Canonical(skill.displayName) == target)

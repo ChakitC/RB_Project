@@ -64,7 +64,7 @@ MonoBehaviour:
     _Clip: {fileID: -4024483227394934224, guid: d9452ce0df1ec044ea7c44b5f7c1e8e2, type: 3}
     _NormalizedStartTime: NaN
   castPointNormalized: 0.6064421
-  blockablePreCast: 0
+  parryablePreCast: 0
   preCastOpenTimelineEvent: 200
   preCastCloseTimelineEvent: 201
   useFallbackPreCastWindow: 1

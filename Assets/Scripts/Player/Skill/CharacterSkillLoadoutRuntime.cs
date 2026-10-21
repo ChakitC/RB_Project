@@ -116,7 +116,7 @@ internal sealed class CharacterSkillLoadoutRuntime
     /// path below keeps the selected variant snapshot on a proc-keyed runtime entry; this map is
     /// retained for other external skill callers and compatibility with the older entry builder.
     /// </summary>
-    readonly Dictionary<SkillGemDefinition, SkillUpgradeStatSnapshot> helperExecutionSnapshots = new();
+    readonly Dictionary<SkillDefinition, SkillUpgradeStatSnapshot> helperExecutionSnapshots = new();
 
     /// <summary>
     /// Runtime entries are keyed by proc variant, not only by execution skill. Variants can then
@@ -130,8 +130,8 @@ internal sealed class CharacterSkillLoadoutRuntime
     /// Entries for skills driven from outside the serialized loadout (helper assists, scripted
     /// casts). Kept for the component's lifetime so each definition keeps one runtime instance.
     /// </summary>
-    private readonly Dictionary<SkillGemDefinition, CharacterSkillEntry> externalSkillEntries =
-        new Dictionary<SkillGemDefinition, CharacterSkillEntry>();
+    private readonly Dictionary<SkillDefinition, CharacterSkillEntry> externalSkillEntries =
+        new Dictionary<SkillDefinition, CharacterSkillEntry>();
 
 
     /// <summary>
@@ -139,7 +139,7 @@ internal sealed class CharacterSkillLoadoutRuntime
     /// read of the resolved loadout: it does not build a runtime skill or touch the charge pool,
     /// so a HUD can poll it alongside <see cref="CharacterSkillManager.TryGetSlotChargeStatus"/> without paying twice.
     /// </summary>
-    public bool TryGetSlotSkillDefinition(int slotIndex, out SkillGemDefinition skillDef)
+    public bool TryGetSlotSkillDefinition(int slotIndex, out SkillDefinition skillDef)
     {
         skillDef = null;
 
@@ -456,7 +456,7 @@ internal sealed class CharacterSkillLoadoutRuntime
     /// lives in the shared registry keyed by definition, so it would survive a rebuilt entry
     /// anyway - caching keeps allocation and cast diagnostics stable.
     /// </summary>
-    public CharacterSkillEntry GetOrCreateExternalEntry(SkillGemDefinition skillDef)
+    public CharacterSkillEntry GetOrCreateExternalEntry(SkillDefinition skillDef)
     {
         if (skillDef == null)
             return null;
@@ -572,7 +572,7 @@ internal sealed class CharacterSkillLoadoutRuntime
         }
     }
 
-    public void AssignSkillToSlot(int index, SkillGemDefinition asset)
+    public void AssignSkillToSlot(int index, SkillDefinition asset)
     {
         if (!TryResolveCastSlotIndex(index, out index) ||
             (TryGetCommandSlotState(index, out ResolvedCommandSlotState state) && IsRunLoadoutLocked(state)))
@@ -594,7 +594,7 @@ internal sealed class CharacterSkillLoadoutRuntime
         }
     }
 
-    private SkillInstance BuildRuntimeSkill(SkillSlot slot, SkillGemDefinition asset)
+    private SkillInstance BuildRuntimeSkill(SkillSlot slot, SkillDefinition asset)
     {
         if (slot == null || asset == null)
             return null;
@@ -602,7 +602,7 @@ internal sealed class CharacterSkillLoadoutRuntime
         return CreateRuntimeSkill(asset);
     }
 
-    private SkillInstance BuildRuntimeSkill(CharacterSkillEntry entry, SkillGemDefinition asset)
+    private SkillInstance BuildRuntimeSkill(CharacterSkillEntry entry, SkillDefinition asset)
     {
         if (entry == null || asset == null)
             return null;
@@ -614,7 +614,7 @@ internal sealed class CharacterSkillLoadoutRuntime
     }
 
     private SkillInstance CreateRuntimeSkill(
-        SkillGemDefinition asset,
+        SkillDefinition asset,
         SkillUpgradeStatSnapshot upgradeSnapshot = null)
     {
         var instance = new SkillInstance
@@ -874,7 +874,7 @@ internal sealed class CharacterSkillLoadoutRuntime
 
         // A passive can be authored into a loadout slot, but a manual command has to be castable;
         // treating a passive as "the command" would leave the party command button doing nothing.
-        SkillGemDefinition definition = option != null ? option.ActiveSkillAsset : null;
+        SkillDefinition definition = option != null ? option.ActiveSkillAsset : null;
 
         SkillUpgradeStatSnapshot snapshot = null;
         if (definition != null)
@@ -950,7 +950,7 @@ internal sealed class CharacterSkillLoadoutRuntime
         state.runtimeEntry = null;
 
         SkillHelperDef helperProc = option != null ? option.helperProc : null;
-        SkillGemDefinition execution = helperProc != null ? helperProc.executionSkill : null;
+        SkillDefinition execution = helperProc != null ? helperProc.executionSkill : null;
         if (execution == null)
             return;
 
@@ -983,7 +983,7 @@ internal sealed class CharacterSkillLoadoutRuntime
     /// Charge ownership remains in the registry when the snapshot changes.
     /// </summary>
     private void ApplyHelperExecutionSnapshot(
-        SkillGemDefinition execution,
+        SkillDefinition execution,
         SkillUpgradeStatSnapshot snapshot)
     {
         if (execution == null)
@@ -1156,7 +1156,7 @@ internal sealed class CharacterSkillLoadoutRuntime
         if (option.IsPassive)
             return state.IsPassive;
 
-        SkillGemDefinition activeAsset = option.ActiveSkillAsset;
+        SkillDefinition activeAsset = option.ActiveSkillAsset;
         return activeAsset != null &&
                state.slot.skillAsset == activeAsset &&
                state.slot.runtimeSkill != null &&

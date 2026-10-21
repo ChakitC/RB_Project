@@ -20,13 +20,13 @@ public sealed class HelperProcLoadoutOption
 
     public bool IsConfigured => helperProc != null && helperProc.executionSkill != null;
 
-    public SkillGemDefinition ExecutionSkill => helperProc != null ? helperProc.executionSkill : null;
+    public SkillDefinition ExecutionSkill => helperProc != null ? helperProc.executionSkill : null;
 
     public SkillUpgradeTreeDefinition ResolvedUpgradeTree
     {
         get
         {
-            SkillGemDefinition execution = ExecutionSkill;
+            SkillDefinition execution = ExecutionSkill;
             return execution != null ? execution.UpgradeTree : null;
         }
     }

@@ -111,7 +111,7 @@ contracts ต่อไปนี้เป็น prerequisite ของ vertical s
 
 ### 2.3 Cooldown มีแหล่งข้อมูลเดียว
 
-ใช้ `SkillInstance`/shared `SkillChargeState` ของ `SkillGemDefinition` เป็น authoritative cooldown
+ใช้ `SkillInstance`/shared `SkillChargeState` ของ `SkillDefinition` เป็น authoritative cooldown
 
 อย่าสร้าง cooldown อีกชั้นใน `PartyFollowUpSkillDef` ถ้าไม่มีเหตุผลที่แยกจาก skill charge จริง ๆ เพราะจะเกิดปัญหา UI บอกพร้อมแต่ trigger controller บอกไม่พร้อม หรือกลับกัน
 
@@ -126,7 +126,7 @@ stampCooldown: true
 
 **กฎบังคับเรื่อง charge pool:** cooldown query ของ HUD และ cast ของ executor ต้อง resolve จาก
 `CharacterSkillEntry` ตัวเดียวกันที่ได้จาก `CharacterSkillManager` เท่านั้น
-`CharacterSkillManager.TryStartExternalSkill(SkillGemDefinition, ...)` เรียก
+`CharacterSkillManager.TryStartExternalSkill(SkillDefinition, ...)` เรียก
 `GetOrCreateExternalEntry` ซึ่งเป็นสิ่งที่ผูก `SkillInstance` เข้ากับ shared charge pool ของตัวละคร
 การสร้าง `new SkillInstance` เองจะได้ private pool: ถ้าสร้างใหม่ต่อ cast/query cooldown จะถูก reset
 แบบเงียบ ๆ และแม้ cache instance ไว้ก็ยังไม่แชร์ charge กับ entry อื่น ทำให้ single-source-of-truth
@@ -135,8 +135,8 @@ stampCooldown: true
 
 ข้อจำกัดที่ต้องไม่มองข้าม:
 
-- external entry ที่สร้างจาก `SkillGemDefinition` อย่างเดียวรักษา shared charge ได้ แต่ปัจจุบัน
-  `BuildRuntimeSkill(CharacterSkillEntry, ...)` lookup Helper snapshot ด้วย `SkillGemDefinition`
+- external entry ที่สร้างจาก `SkillDefinition` อย่างเดียวรักษา shared charge ได้ แต่ปัจจุบัน
+  `BuildRuntimeSkill(CharacterSkillEntry, ...)` lookup Helper snapshot ด้วย `SkillDefinition`
   และ `ApplyHelperExecutionSnapshot` push snapshot เข้า cached external entry ของ definition เดียวกัน
   ดังนั้น Follow-Up ที่ใช้ definition ซ้ำกับ Helper proc อาจรับ Helper upgrade แบบเงียบ ๆ
 - MVP ล็อกให้ Follow-Up Skill เป็น fixed character skill ที่ไม่มี upgrade แต่คำว่า fixed ไม่ได้ทำให้
@@ -145,7 +145,7 @@ stampCooldown: true
   และไม่ถูก `ApplyHelperExecutionSnapshot` แตะ
 - HUD และ executor ต้อง resolve follow-up-owned entry เดียวกัน; ห้ามให้ HUD query definition-only entry
   แต่ executor cast follow-up-owned entry เพราะ final stats อาจไม่ตรงกันแม้ charge pool เดียวกัน
-- shared charge pool ยัง keyed ด้วย `SkillGemDefinition`; การใช้ definition เดียวกันข้าม Battle,
+- shared charge pool ยัง keyed ด้วย `SkillDefinition`; การใช้ definition เดียวกันข้าม Battle,
   Helper และ Follow-Up จึงแชร์ charge/cooldown แต่ snapshot ownership ไม่เหมือนกัน สำหรับ MVP ให้
   authoring validator **reject** การ reuse definition ข้าม role เหล่านี้ เว้นแต่ภายหลังจะมี
   explicit shared-role policy พร้อม tests
@@ -529,7 +529,7 @@ public sealed class PartyFollowUpSkillDef : ScriptableObject
     [TextArea] public string description;
     public Sprite iconOverride;
 
-    public SkillGemDefinition executionSkill;
+    public SkillDefinition executionSkill;
     public PartyFollowUpTriggerRule trigger;
 
     [Min(0.1f)] public float offerDurationSeconds = 3f;
@@ -1484,7 +1484,7 @@ focused/manual Play Mode check จนกว่าจะย้าย runtime ท�
 - immediate path ยิง request-scoped Committed/Failed ก่อน start API คืนค่าได้โดย state ไม่ถูกเขียนทับ
 - immediate และ animated path publish Committed เพียงครั้งเดียวต่อ RequestId/offer
 - Follow-Up fixed runtime entry มี snapshot เป็น `null` แม้ character มี Helper proc ที่ใช้ระบบ external cast
-- validator reject SkillGemDefinition ที่ reuse ข้าม Battle/Helper/Follow-Up ใน MVP
+- validator reject SkillDefinition ที่ reuse ข้าม Battle/Helper/Follow-Up ใน MVP
 - save/load ไม่เขียน Follow-Up ลง `selectedSkillOptions`; `OnLoad` และ late-resolved follow-up entry เริ่มด้วย
   full charge ตาม non-persistent charge contract
 - pre-commit interruption refunds reservation/charge ตาม skill transaction
@@ -1698,7 +1698,7 @@ Arts Reaction และ Infliction ทำเฉพาะเมื่อมี po
 - Follow-Up trigger จาก commit หรือ hit สำหรับ content แต่ละตัว
 - post-MVP จะเพิ่ม Follow-Up skill-tree/loadout variants หรือไม่; MVP ล็อกเป็น fixed identity,
   ไม่อยู่ใน `CharacterStats.skillSlots` และใช้ null snapshot
-- post-MVP จะอนุญาต shared `SkillGemDefinition` ข้าม Battle/Helper/Follow-Up หรือไม่; MVP validator reject
+- post-MVP จะอนุญาต shared `SkillDefinition` ข้าม Battle/Helper/Follow-Up หรือไม่; MVP validator reject
 - `AllyHelperProcController` ยังคง auto-cast ต่อไป หรือย้ายเข้า opportunity model เดียวกัน
   (ตาม §10.3)
 - Arts Reaction จะถูกสร้างเป็น workstream แยกเมื่อไร หรือถอดออกจาก trigger set ถาวร (§3.7)

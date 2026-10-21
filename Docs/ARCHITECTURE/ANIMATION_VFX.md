@@ -24,6 +24,22 @@ not inherited. Other anchor modes retain their existing parenting behavior.
 
 ## Timeline Binding
 
+Hitbox Scene preview uses green for active groups and gray for inactive groups,
+including the selected group. Selection is indicated by edit handles and a
+`SELECTED` label with the group name, currently active hit numbers, and
+`ACTIVE` / `INACTIVE` status; selection never overrides the activity color.
+
+Timeline authoring uses the right-click context menu to add/remove events and set
+Cast Point / Placement Point at the clicked time. The redundant Set At Playhead
+and Event At Playhead toolbar rows are removed; point tracks remain editable by
+dragging their markers. Playback controls remain above the timeline.
+
+The Source Asset picker maps items using their final IDs after `AddChild` (Unity
+assigns hierarchy-derived IDs). VFX dirty
+detection ignores preview transform round-off up to 0.0001 units (position/scale)
+or degrees (rotation); other cue settings are compared exactly. Actual pending
+edits still require Save All, Discard, or Cancel before switching sources.
+
 `AnimationVfxEventBinder` binds the shared Animancer event name `Vfx` on a
 runtime event sequence. Occurrences are numbered from zero in sequence order.
 Several cue records may share one cue index, and a marker may intentionally have
@@ -201,7 +217,7 @@ spawn pose.
 
 ## Skill Compatibility
 
-Skill assets continue to serialize `SkillVfxEvent` in `SkillGemDefinition`.
+Skill assets continue to serialize `SkillVfxEvent` in `SkillDefinition`.
 `SkillVfxCueSource` exposes that existing list through the shared runtime
 contract without duplicating or migrating asset data. `AnimationTimelineBinding`
 owns Skill/Chain/Melee VFX leases keyed by playback channel and generation. It

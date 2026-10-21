@@ -48,7 +48,7 @@ MonoBehaviour:
   combatRole: 0
   chainAttackSkill: {fileID: 0}
   partyComboSkill: {fileID: 0}
-  defensiveBlock: {fileID: 0}
+  defensiveParry: {fileID: 0}
   introChainCutscene: {fileID: 0}
   partyRole: 0
   skillSlots: []

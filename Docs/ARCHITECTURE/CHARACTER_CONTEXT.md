@@ -449,7 +449,7 @@ Stamina, fire cadence, combo windows and ammo transactions remain in their owner
 StateHub.ApplyAcceptedAction applies the decision before start notifications and refuses
 reentrant commands during cancellation. Skill, Dash and manual Chain starts also guard
 preparation against reentry. Public owner commands and StateHub requests share the policy.
-CanContinue ignores menus and the action's own activity for accepted Reload/Skill/Melee/Block.
+CanContinue ignores menus and the action's own activity for accepted Reload/Skill/Melee/Parry.
 Menus clear movement/fire/aim intent and Sprint/Slide. Stun cancels ordinary combat actions;
 active Chain/cinematic playback retains its existing authority. Down allows crawl/rotation;
 Dead allows neither. Root-motion and reaction displacement remain with their motor owners.
@@ -477,7 +477,7 @@ The migration changes the following previously scattered behavior:
 | Sprint | Locomotion restrictions plus no reload, aim, firing, crouch or slide; pending held-Dash completion may keep waiting for that Dash |
 | Crouch / Slide | Locomotion restrictions; UpperBody reload coexists; FullBody reload blocks; accepted Slide captures Dash velocity before cancellation |
 | Aim | Shared life/UI/stun rules and Shoot lock; accepted aim cancels Sprint, preserves Slide |
-| Block / Chain | Shared life/UI/stun rules; Chain uses Skill lock; existing target/window/party/presentation readiness stays with owners; accepted commands cancel Sprint/Slide |
+| Parry / Chain | Shared life/UI/stun rules; Chain uses Skill lock; existing target/window/party/presentation readiness stays with owners; accepted commands cancel Sprint/Slide |
 
 Initialized, enabled admission and required module availability are prerequisites.
 A held-fire resumption cannot cancel reload. A new request may cancel it and

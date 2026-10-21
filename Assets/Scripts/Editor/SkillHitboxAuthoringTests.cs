@@ -40,9 +40,9 @@ public sealed class SkillHitboxAuthoringTests
         return report;
     }
 
-    SkillGemDefinition Skill(bool composite = false)
+    SkillDefinition Skill(bool composite = false)
     {
-        var skill = Track(ScriptableObject.CreateInstance<SkillGemDefinition>()); skill.name = "Hitbox Authoring Test";
+        var skill = Track(ScriptableObject.CreateInstance<SkillDefinition>()); skill.name = "Hitbox Authoring Test";
         var clip = Track(new AnimationClip());
         clip.SetCurve("", typeof(Transform), "localPosition.x", AnimationCurve.Linear(0, 0, 1, 0));
         skill.skillClip = new ClipTransition { Clip = clip };
@@ -81,7 +81,7 @@ public sealed class SkillHitboxAuthoringTests
         }
         so.ApplyModifiedPropertiesWithoutUndo(); return payload;
     }
-    static void AddEvent(SkillGemDefinition skill, float time, CombatTimelineEventName name)
+    static void AddEvent(SkillDefinition skill, float time, CombatTimelineEventName name)
     {
         var asset = StringAsset.Find(CombatTimelineEventNames.ToStringReference(name), out _);
         Assert.That(asset, Is.Not.Null);
@@ -89,7 +89,7 @@ public sealed class SkillHitboxAuthoringTests
         skill.skillClip.SerializedEvents.AddEvent(time, name: asset);
         skill.skillClip.SerializedEvents.Events = null;
     }
-    SkillHitboxAuthoringSession Session(SkillGemDefinition skill) => Track(SkillHitboxAuthoringSession.Create(skill));
+    SkillHitboxAuthoringSession Session(SkillDefinition skill) => Track(SkillHitboxAuthoringSession.Create(skill));
 
     string[] TimelineRows(SkillAnimationVfxEditorWindow window, IAnimationVfxTimelineSource source)
     {
@@ -122,23 +122,23 @@ public sealed class SkillHitboxAuthoringTests
         Assert.That(menu.GetItemCount(), Is.GreaterThan(0), "Hidden rows must remain authorable from the background.");
     }
 
-    [Test] public void TimelineBlockRowFollowsDraftAndRectorComboKeepsRequiredRows()
+    [Test] public void TimelineParryRowFollowsDraftAndRectorComboKeepsRequiredRows()
     {
         var skill = Skill();
-        var draft = Track(DefensiveBlockTimelineSession.Create(skill));
+        var draft = Track(DefensiveParryTimelineSession.Create(skill));
         var window = Track(ScriptableObject.CreateInstance<SkillAnimationVfxEditorWindow>());
-        var field = typeof(SkillAnimationVfxEditorWindow).GetField("blockSession", Hidden);
+        var field = typeof(SkillAnimationVfxEditorWindow).GetField("parrySession", Hidden);
         field.SetValue(window, draft);
         try
         {
-            Assert.That(TimelineRows(window, new SkillVfxTimelineSource(skill)).Any(r => r.StartsWith("Block Window")), Is.False);
-            draft.AddBlock();
-            CollectionAssert.Contains(TimelineRows(window, new SkillVfxTimelineSource(skill)), "Block Window *");
+            Assert.That(TimelineRows(window, new SkillVfxTimelineSource(skill)).Any(r => r.StartsWith("Parry Window")), Is.False);
+            draft.AddParry();
+            CollectionAssert.Contains(TimelineRows(window, new SkillVfxTimelineSource(skill)), "Parry Window *");
             draft.Reload();
-            Assert.That(TimelineRows(window, new SkillVfxTimelineSource(skill)).Any(r => r.StartsWith("Block Window")), Is.False);
+            Assert.That(TimelineRows(window, new SkillVfxTimelineSource(skill)).Any(r => r.StartsWith("Parry Window")), Is.False);
         }
         finally { field.SetValue(window, null); }
-        var combo = AssetDatabase.LoadAssetAtPath<SkillGemDefinition>("Assets/Data/Combat/ComboSkills/ef78d3c80f0621e49a6b64aeab7f4a83.asset");
+        var combo = AssetDatabase.LoadAssetAtPath<SkillDefinition>("Assets/Data/Combat/ComboSkills/ef78d3c80f0621e49a6b64aeab7f4a83.asset");
         string before = EditorJsonUtility.ToJson(combo);
         var rows = TimelineRows(window, new SkillComboVfxTimelineSource(combo, combo.ComboSteps[0].EntryId));
         CollectionAssert.AreEqual(new[] { "Animation", "Hitbox", "Chain Window", "VFX" }, rows);
@@ -152,8 +152,8 @@ public sealed class SkillHitboxAuthoringTests
         assets.Add(leafPath); AssetDatabase.CreateAsset(leaf, leafPath);
         AssetDatabase.AddObjectToAsset(leaf.payload, leaf); AssetDatabase.AddObjectToAsset(leaf.skillClip.Clip, leaf);
         EditorUtility.SetDirty(leaf); AssetDatabase.SaveAssetIfDirty(leaf);
-        var combo = Track(ScriptableObject.CreateInstance<SkillGemDefinition>()); combo.comboEnabled = true;
-        typeof(SkillGemDefinition).GetField("comboSteps", Hidden).SetValue(combo,
+        var combo = Track(ScriptableObject.CreateInstance<SkillDefinition>()); combo.comboEnabled = true;
+        typeof(SkillDefinition).GetField("comboSteps", Hidden).SetValue(combo,
             new List<SkillComboStep> { new SkillComboStep(leaf, "stable-step", new Vector2(.3f, .7f), false) });
         string comboPath = "Assets/__ComboRoot_" + Guid.NewGuid().ToString("N") + ".asset";
         assets.Add(comboPath); AssetDatabase.CreateAsset(combo, comboPath); AssetDatabase.SaveAssetIfDirty(combo);
@@ -172,14 +172,14 @@ public sealed class SkillHitboxAuthoringTests
         stale.SetRangeValue(new Vector2(.6f, .9f));
         Assert.That(combo.ComboSteps[0].chainWindowN, Is.EqualTo(new Vector2(.1f, .2f)));
         string comboBytes = File.ReadAllText(comboPath);
-        var draft = Track(DefensiveBlockTimelineSession.Create((SkillGemDefinition)source.SourceAsset));
-        draft.AddBlock(); Assert.That(draft.Save(out var error), Is.True, error);
-        Assert.That(leaf.defensiveBlock, Is.Not.Null);
-        Assert.That(combo.defensiveBlock, Is.Null);
-        Assert.That(File.ReadAllText(comboPath), Is.EqualTo(comboBytes), "Block Save belongs only to the selected execution Skill.");
+        var draft = Track(DefensiveParryTimelineSession.Create((SkillDefinition)source.SourceAsset));
+        draft.AddParry(); Assert.That(draft.Save(out var error), Is.True, error);
+        Assert.That(leaf.defensiveParry, Is.Not.Null);
+        Assert.That(combo.defensiveParry, Is.Null);
+        Assert.That(File.ReadAllText(comboPath), Is.EqualTo(comboBytes), "Parry Save belongs only to the selected execution Skill.");
         var window = Track(ScriptableObject.CreateInstance<SkillAnimationVfxEditorWindow>());
-        var field = typeof(SkillAnimationVfxEditorWindow).GetField("blockSession", Hidden); field.SetValue(window, draft);
-        try { CollectionAssert.Contains(TimelineRows(window, new SkillComboVfxTimelineSource(combo, "stable-step")), "Block Window"); }
+        var field = typeof(SkillAnimationVfxEditorWindow).GetField("parrySession", Hidden); field.SetValue(window, draft);
+        try { CollectionAssert.Contains(TimelineRows(window, new SkillComboVfxTimelineSource(combo, "stable-step")), "Parry Window"); }
         finally { field.SetValue(window, null); }
     }
 
@@ -194,8 +194,8 @@ public sealed class SkillHitboxAuthoringTests
         AssetDatabase.CreateAsset(other, otherPath); AssetDatabase.AddObjectToAsset(other.payload, other);
         AssetDatabase.AddObjectToAsset(other.skillClip.Clip, other); AssetDatabase.SaveAssetIfDirty(other);
         string otherBytes = File.ReadAllText(otherPath); other.baseDamage = 987; EditorUtility.SetDirty(other);
-        var combo = Track(ScriptableObject.CreateInstance<SkillGemDefinition>()); combo.comboEnabled = true;
-        typeof(SkillGemDefinition).GetField("comboSteps", Hidden).SetValue(combo, new List<SkillComboStep> {
+        var combo = Track(ScriptableObject.CreateInstance<SkillDefinition>()); combo.comboEnabled = true;
+        typeof(SkillDefinition).GetField("comboSteps", Hidden).SetValue(combo, new List<SkillComboStep> {
             new SkillComboStep(skill, "first", new Vector2(.3f, .7f), false),
             new SkillComboStep(other, "second", new Vector2(.3f, .7f), false) });
         string comboPath = "Assets/__SaveAllCombo_" + Guid.NewGuid().ToString("N") + ".asset"; assets.Add(comboPath);
@@ -209,22 +209,22 @@ public sealed class SkillHitboxAuthoringTests
         var entryObject = new GameObject("Effect"); entryObject.transform.SetParent(root.transform, false);
         var entry = entryObject.AddComponent<SkillVfxAuthoringEntry>(); entry.Configure(new AnimationVfxCue { prefab = prefab });
         var hitbox = Session(skill); hitbox.payloads[0].hitboxLayout.Groups[0].Shapes[0].Radius = .81f;
-        var block = Track(DefensiveBlockTimelineSession.Create(skill)); block.AddBlock(); block.start = .12f; block.end = .32f;
-        block.SetMode(DefensiveBlockMode.TimedApproach); block.timedApproachSeconds = .33f; block.approachStandOff = 1.1f;
+        var parry = Track(DefensiveParryTimelineSession.Create(skill)); parry.AddParry(); parry.start = .12f; parry.end = .32f;
+        parry.SetMode(DefensiveParryMode.TimedApproach); parry.timedApproachSeconds = .33f; parry.approachStandOff = 1.1f;
         var window = Track(ScriptableObject.CreateInstance<SkillAnimationVfxEditorWindow>());
         var type = typeof(SkillAnimationVfxEditorWindow);
         type.GetField("authoringTarget", Hidden).SetValue(window, tool);
         type.GetField("hitboxSession", Hidden).SetValue(window, hitbox);
-        type.GetField("blockSession", Hidden).SetValue(window, block);
+        type.GetField("parrySession", Hidden).SetValue(window, parry);
         try
         {
             Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
-            Assert.That(hitbox.IsDirty || block.IsDirty || window.hasUnsavedChanges, Is.False);
+            Assert.That(hitbox.IsDirty || parry.IsDirty || window.hasUnsavedChanges, Is.False);
             Assert.That(skill.SkillVfxEvents.Count, Is.EqualTo(1));
-            Assert.That(skill.defensiveBlock.windowStartNormalized, Is.EqualTo(.12f));
-            Assert.That(skill.defensiveBlock.mode, Is.EqualTo(DefensiveBlockMode.TimedApproach));
-            Assert.That(skill.defensiveBlock.ApproachDuration, Is.EqualTo(.33f));
-            Assert.That(skill.defensiveBlock.approachStandOff, Is.EqualTo(1.1f));
+            Assert.That(skill.defensiveParry.windowStartNormalized, Is.EqualTo(.12f));
+            Assert.That(skill.defensiveParry.mode, Is.EqualTo(DefensiveParryMode.TimedApproach));
+            Assert.That(skill.defensiveParry.ApproachDuration, Is.EqualTo(.33f));
+            Assert.That(skill.defensiveParry.approachStandOff, Is.EqualTo(1.1f));
             Assert.That(File.ReadAllText(otherPath), Is.EqualTo(otherBytes));
             Assert.That(EditorUtility.IsDirty(other), Is.True);
             Assert.That(File.ReadAllText(comboPath), Is.EqualTo(comboBytes));
@@ -240,7 +240,7 @@ public sealed class SkillHitboxAuthoringTests
         finally
         {
             type.GetField("hitboxSession", Hidden).SetValue(window, null);
-            type.GetField("blockSession", Hidden).SetValue(window, null);
+            type.GetField("parrySession", Hidden).SetValue(window, null);
             type.GetField("authoringTarget", Hidden).SetValue(window, null);
             type.GetMethod("UpdateAuthoringDirtyState", Hidden).Invoke(window, null);
         }
@@ -254,34 +254,34 @@ public sealed class SkillHitboxAuthoringTests
         AssetDatabase.AddObjectToAsset(skill.skillClip.Clip, skill); EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
         var root = Track(new GameObject("Save All Actor")); var tool = root.AddComponent<SetAnimationVfxData>(); tool.SetTimelineSource(skill, "main");
         var hitbox = Session(skill); hitbox.payloads[0].hitboxLayout.Groups[0].Shapes[0].Radius = .81f;
-        var block = Track(DefensiveBlockTimelineSession.Create(skill)); block.AddBlock(); block.start = .7f; block.end = .2f;
+        var parry = Track(DefensiveParryTimelineSession.Create(skill)); parry.AddParry(); parry.start = .7f; parry.end = .2f;
         var window = Track(ScriptableObject.CreateInstance<SkillAnimationVfxEditorWindow>());
         var type = typeof(SkillAnimationVfxEditorWindow);
         type.GetField("authoringTarget", Hidden).SetValue(window, tool);
         type.GetField("hitboxSession", Hidden).SetValue(window, hitbox);
-        type.GetField("blockSession", Hidden).SetValue(window, block);
+        type.GetField("parrySession", Hidden).SetValue(window, parry);
         string before = File.ReadAllText(path), payload = JsonUtility.ToJson(skill.payload);
         try
         {
-            Assert.That(window.TrySaveAllChanges(out var error), Is.False); StringAssert.Contains("Block:", error);
+            Assert.That(window.TrySaveAllChanges(out var error), Is.False); StringAssert.Contains("Parry:", error);
             Assert.That(File.ReadAllText(path), Is.EqualTo(before)); Assert.That(JsonUtility.ToJson(skill.payload), Is.EqualTo(payload));
-            block.start = .1f; block.end = .2f;
+            parry.start = .1f; parry.end = .2f;
             var badEntry = new GameObject("Missing prefab"); badEntry.transform.SetParent(root.transform, false);
             badEntry.AddComponent<SkillVfxAuthoringEntry>();
             Assert.That(window.TrySaveAllChanges(out error), Is.False); StringAssert.Contains("VFX:", error);
-            Assert.That(File.ReadAllText(path), Is.EqualTo(before)); Assert.That(skill.defensiveBlock, Is.Null);
+            Assert.That(File.ReadAllText(path), Is.EqualTo(before)); Assert.That(skill.defensiveParry, Is.Null);
             Object.DestroyImmediate(badEntry);
-            // An external payload edit makes the Hitbox draft stale; Block must remain untouched.
+            // An external payload edit makes the Hitbox draft stale; Parry must remain untouched.
             var external = new SerializedObject(skill.payload);
             external.FindProperty("steps").GetArrayElementAtIndex(0).FindPropertyRelative("damageMultiplier").floatValue = 777f;
             external.ApplyModifiedPropertiesWithoutUndo();
             Assert.That(window.TrySaveAllChanges(out error), Is.False); StringAssert.Contains("Hitbox:", error);
-            Assert.That(File.ReadAllText(path), Is.EqualTo(before)); Assert.That(skill.defensiveBlock, Is.Null);
+            Assert.That(File.ReadAllText(path), Is.EqualTo(before)); Assert.That(skill.defensiveParry, Is.Null);
         }
         finally
         {
             type.GetField("hitboxSession", Hidden).SetValue(window, null);
-            type.GetField("blockSession", Hidden).SetValue(window, null);
+            type.GetField("parrySession", Hidden).SetValue(window, null);
             type.GetField("authoringTarget", Hidden).SetValue(window, null);
             type.GetMethod("UpdateAuthoringDirtyState", Hidden).Invoke(window, null);
         }

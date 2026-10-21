@@ -7,7 +7,7 @@ using UnityEngine;
 [InitializeOnLoad]
 public static class SkillExecutionUsageIndex
 {
-    static Dictionary<SkillGemDefinition, HashSet<SkillExecutionKind>> usages;
+    static Dictionary<SkillDefinition, HashSet<SkillExecutionKind>> usages;
     static readonly SkillExecutionKind[] Standard = { SkillExecutionKind.StandardSkill };
 
     static SkillExecutionUsageIndex()
@@ -20,13 +20,13 @@ public static class SkillExecutionUsageIndex
 
     public static void Invalidate() => usages = null;
 
-    public static bool HasKnownUsage(SkillGemDefinition skill)
+    public static bool HasKnownUsage(SkillDefinition skill)
     {
         if (usages == null) Rebuild();
         return skill != null && usages.ContainsKey(skill);
     }
 
-    public static IReadOnlyList<SkillExecutionKind> GetKinds(SkillGemDefinition skill)
+    public static IReadOnlyList<SkillExecutionKind> GetKinds(SkillDefinition skill)
     {
         if (usages == null) Rebuild();
         if (skill == null || !usages.TryGetValue(skill, out var kinds) || kinds.Count == 0)
@@ -38,12 +38,12 @@ public static class SkillExecutionUsageIndex
 
     public static void Rebuild()
     {
-        usages = new Dictionary<SkillGemDefinition, HashSet<SkillExecutionKind>>();
-        var skillPaths = new Dictionary<string, SkillGemDefinition>(StringComparer.OrdinalIgnoreCase);
-        foreach (string guid in AssetDatabase.FindAssets("t:SkillGemDefinition", new[] { "Assets" }))
+        usages = new Dictionary<SkillDefinition, HashSet<SkillExecutionKind>>();
+        var skillPaths = new Dictionary<string, SkillDefinition>(StringComparer.OrdinalIgnoreCase);
+        foreach (string guid in AssetDatabase.FindAssets("t:SkillDefinition", new[] { "Assets" }))
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
-            var skill = AssetDatabase.LoadAssetAtPath<SkillGemDefinition>(path);
+            var skill = AssetDatabase.LoadAssetAtPath<SkillDefinition>(path);
             if (skill == null) continue;
             skillPaths[path] = skill;
             if (!skill.TryGetCombo(out var steps)) continue;
@@ -82,7 +82,7 @@ public static class SkillExecutionUsageIndex
                 var property = serialized.GetIterator();
                 while (property.Next(true))
                     if (property.propertyType == SerializedPropertyType.ObjectReference &&
-                        property.objectReferenceValue is SkillGemDefinition skill)
+                        property.objectReferenceValue is SkillDefinition skill)
                         Add(skill, SkillExecutionKind.StandardSkill);
             }
 
@@ -94,14 +94,14 @@ public static class SkillExecutionUsageIndex
             if (skillPaths.TryGetValue(dependency, out var skill)) Add(skill, SkillExecutionKind.StandardSkill);
     }
 
-    static void Add(SkillGemDefinition skill, SkillExecutionKind kind)
+    static void Add(SkillDefinition skill, SkillExecutionKind kind)
     {
         if (skill == null) return;
         if (!usages.TryGetValue(skill, out var kinds)) usages.Add(skill, kinds = new HashSet<SkillExecutionKind>());
         kinds.Add(kind);
     }
 
-    public static void CollectIssues(SkillGemDefinition skill, List<SkillValidationIssue> issues)
+    public static void CollectIssues(SkillDefinition skill, List<SkillValidationIssue> issues)
     {
         if (skill == null || issues == null) return;
         // A Combo validates each step with BasicMelee itself, regardless of its references.

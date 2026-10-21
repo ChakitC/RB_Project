@@ -28,7 +28,7 @@ public static class SkillTimelineMarkerAudit
     }
 
     /// <summary>True when the skill has a clip that can carry markers at all.</summary>
-    public static bool HasClip(SkillGemDefinition skill)
+    public static bool HasClip(SkillDefinition skill)
     {
         ClipTransition transition = skill != null ? skill.skillClip : null;
         return transition != null && transition.IsValid && transition.Clip != null;
@@ -37,7 +37,7 @@ public static class SkillTimelineMarkerAudit
     /// <summary>
     /// Every marker on the skill's clip, in authored order. Empty when there is no clip.
     /// </summary>
-    public static List<Marker> ReadMarkers(SkillGemDefinition skill)
+    public static List<Marker> ReadMarkers(SkillDefinition skill)
     {
         var markers = new List<Marker>();
 
@@ -73,7 +73,7 @@ public static class SkillTimelineMarkerAudit
     }
 
     /// <summary>Markers on the clip matching one event name.</summary>
-    public static List<Marker> ReadMarkers(SkillGemDefinition skill, CombatTimelineEventName eventName)
+    public static List<Marker> ReadMarkers(SkillDefinition skill, CombatTimelineEventName eventName)
     {
         var matches = new List<Marker>();
         foreach (Marker marker in ReadMarkers(skill))

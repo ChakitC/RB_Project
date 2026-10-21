@@ -111,7 +111,7 @@ public sealed class StateHubArchitectureTests
                 }
             }
         }
-        foreach (var action in new[] { CharacterAction.Reload, CharacterAction.Skill, CharacterAction.Melee, CharacterAction.Block })
+        foreach (var action in new[] { CharacterAction.Reload, CharacterAction.Skill, CharacterAction.Melee, CharacterAction.Parry })
         {
             var f = Ready; f.UI = UIStateId.Inventory;
             Assert.That(CharacterActionPolicy.Evaluate(action, f, true).Allowed, Is.True, action.ToString());

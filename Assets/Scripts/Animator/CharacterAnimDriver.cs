@@ -348,12 +348,12 @@ public sealed class CharacterAnimDriver : MonoBehaviour
             brain.PlaySkill();
     }
 
-    public bool TryPlayCommanBlock()
+    public bool TryPlayCommanParry()
     {
-        return CanIssueCommand(nameof(TryPlayCommanBlock)) && brain.TryPlayCommanBlock();
+        return CanIssueCommand(nameof(TryPlayCommanParry)) && brain.TryPlayCommanParry();
     }
 
-    public void PlaySkill(SkillGemDefinition skillDef)
+    public void PlaySkill(SkillDefinition skillDef)
     {
         if (CanIssueCommand(nameof(PlaySkill)))
             brain.PlaySkill(skillDef);
@@ -365,7 +365,7 @@ public sealed class CharacterAnimDriver : MonoBehaviour
                brain.TryPlaySkill(requestId, castPointNormalized);
     }
 
-    public bool TryPlaySkill(int requestId, SkillGemDefinition skillDef, float castPointNormalized)
+    public bool TryPlaySkill(int requestId, SkillDefinition skillDef, float castPointNormalized)
     {
         return CanIssueCommand(nameof(TryPlaySkill)) &&
                brain.TryPlaySkill(requestId, skillDef, castPointNormalized);
@@ -373,7 +373,7 @@ public sealed class CharacterAnimDriver : MonoBehaviour
 
     public bool TryPlaySkill(
         int requestId,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         float castPointNormalized,
         IReadOnlyList<CombatTimelineEventName> timelineEventNames)
     {
@@ -383,7 +383,7 @@ public sealed class CharacterAnimDriver : MonoBehaviour
 
     public bool TryPlaySkill(
         int requestId,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         float castPointNormalized,
         IReadOnlyList<CombatTimelineEventName> timelineEventNames,
         bool usePlanarRootMotion,
@@ -468,7 +468,7 @@ public sealed class CharacterAnimDriver : MonoBehaviour
 
     public bool TryPlayChainSkill(
         int requestId,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         float castPointNormalized,
         bool requestAdvanceMoment,
         float advancePointNormalized)
@@ -484,7 +484,7 @@ public sealed class CharacterAnimDriver : MonoBehaviour
 
     public bool TryPlayChainSkill(
         int requestId,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         float castPointNormalized,
         bool requestAdvanceMoment,
         float advancePointNormalized,
@@ -537,23 +537,23 @@ public sealed class CharacterAnimDriver : MonoBehaviour
     }
 
     // Compatibility for explicit legacy callers. Normal gameplay uses the character-owned overload below.
-    public bool TryBeginBlock(int requestId, BlockAnimationProfile profile) =>
-        CanIssueCommand(nameof(TryBeginBlock)) && brain.TryBeginBlock(requestId, profile);
+    public bool TryBeginParry(int requestId, ParryAnimationProfile profile) =>
+        CanIssueCommand(nameof(TryBeginParry)) && brain.TryBeginParry(requestId, profile);
 
-    public bool TryBeginBlock(int requestId) =>
-        CanIssueCommand(nameof(TryBeginBlock)) && brain.TryBeginBlock(requestId);
+    public bool TryBeginParry(int requestId) =>
+        CanIssueCommand(nameof(TryBeginParry)) && brain.TryBeginParry(requestId);
 
-    public bool TryBlockImpact(int requestId, float minimumDuration = 0f) =>
-        CanIssueCommand(nameof(TryBlockImpact)) && brain.TryBlockImpact(requestId, minimumDuration);
+    public bool TryParryImpact(int requestId, float minimumDuration = 0f) =>
+        CanIssueCommand(nameof(TryParryImpact)) && brain.TryParryImpact(requestId, minimumDuration);
 
     public void BeginCooperativeStruggle(int requestId)
     {
         if (CanIssueCommand(nameof(BeginCooperativeStruggle))) brain.BeginCooperativeStruggle(requestId);
     }
 
-    public void EndBlock(int requestId, bool immediate = false)
+    public void EndParry(int requestId, bool immediate = false)
     {
-        if (CanIssueCommand(nameof(EndBlock))) brain.EndBlock(requestId, immediate);
+        if (CanIssueCommand(nameof(EndParry))) brain.EndParry(requestId, immediate);
     }
 
     bool CanIssueCommand(string commandName)

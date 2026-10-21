@@ -34,7 +34,7 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
         public Window(Marker start, Marker end) { Start = start; End = end; }
     }
 
-    public SkillGemDefinition skill;
+    public SkillDefinition skill;
     public List<PayloadDraft> payloads = new();
     public List<Marker> markers = new();
     [SerializeField] string baselineClip;
@@ -48,7 +48,7 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
     }
     string DraftJson() => JsonUtility.ToJson(new DraftSnapshot { payloads = payloads, markers = markers });
 
-    public static SkillHitboxAuthoringSession Create(SkillGemDefinition skill)
+    public static SkillHitboxAuthoringSession Create(SkillDefinition skill)
     {
         var session = CreateInstance<SkillHitboxAuthoringSession>();
         session.hideFlags = HideFlags.HideAndDontSave;

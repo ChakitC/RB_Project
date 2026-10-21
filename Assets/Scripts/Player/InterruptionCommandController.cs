@@ -43,18 +43,20 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
     [SerializeField] private bool logInterruptionFlow;
 
     int _attemptCounter;
-    [Header("Defensive Block")]
-    public bool defensiveBlockEnabled;
-    [Tooltip("Normal Ally Block is unavailable at or inside this planar gap between the Player and attacker body colliders and falls back to the Player. Cooperative Block is exempt. Zero disables the distance restriction.")]
-    [SerializeField, Min(0f)] private float allyBlockMinimumDistance = 1.5f;
+    [UnityEngine.Serialization.FormerlySerializedAs("defensiveBlockEnabled")]
+    [Header("Defensive Parry")]
+    public bool defensiveParryEnabled;
+    [UnityEngine.Serialization.FormerlySerializedAs("allyBlockMinimumDistance")]
+    [Tooltip("Normal Ally Parry is unavailable at or inside this planar gap between the Player and attacker body colliders and falls back to the Player. Cooperative Parry is exempt. Zero disables the distance restriction.")]
+    [SerializeField, Min(0f)] private float allyParryMinimumDistance = 1.5f;
 
-    bool IsTooCloseForAllyBlock(DefensiveBlockAttack attack)
+    bool IsTooCloseForAllyParry(DefensiveParryAttack attack)
     {
-        if (playerContext == null || attack == null || attack.IsCooperative || allyBlockMinimumDistance <= 0f) return false;
-        return GetBlockBodyGap(playerContext, attack.CasterContext) <= allyBlockMinimumDistance;
+        if (playerContext == null || attack == null || attack.IsCooperative || allyParryMinimumDistance <= 0f) return false;
+        return GetParryBodyGap(playerContext, attack.CasterContext) <= allyParryMinimumDistance;
     }
 
-    internal static float GetBlockBodyGap(CharacteContext player, CharacteContext attacker)
+    internal static float GetParryBodyGap(CharacteContext player, CharacteContext attacker)
     {
         if (player == null || attacker == null) return float.PositiveInfinity;
         Collider playerBody = player.cc != null && player.cc.enabled ? player.cc : player.ColliderRefs?.CharacterPositionCollider;
@@ -65,11 +67,11 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
         delta.y = 0f;
         if (delta.sqrMagnitude < .000001f) return 0f;
         Vector3 direction = delta.normalized;
-        return Mathf.Max(0f, delta.magnitude - BlockBodyExtent(player, playerBody, direction) -
-            BlockBodyExtent(attacker, attackerBody, direction));
+        return Mathf.Max(0f, delta.magnitude - ParryBodyExtent(player, playerBody, direction) -
+            ParryBodyExtent(attacker, attackerBody, direction));
     }
 
-    static float BlockBodyExtent(CharacteContext actor, Collider body, Vector3 direction)
+    static float ParryBodyExtent(CharacteContext actor, Collider body, Vector3 direction)
     {
         if (body == null || !body.enabled || !CharacterPlacementFootprintUtility.TryGetColliderFootprint(
             body, actor.transform, out var shape, out _)) return 0f;
@@ -84,13 +86,13 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
     }
 
     // Shared by the command and ready cue. No camera, aim target, overlap query or reservation.
-    public bool TrySelectDefensiveBlockAttack(out DefensiveBlockAttack selected)
-        => TrySelectDefensiveBlockThreat(out selected, true);
+    public bool TrySelectDefensiveParryAttack(out DefensiveParryAttack selected)
+        => TrySelectDefensiveParryThreat(out selected, true);
 
-    public bool TrySelectDefensiveBlockThreat(out DefensiveBlockAttack selected, bool requireReady = false)
+    public bool TrySelectDefensiveParryThreat(out DefensiveParryAttack selected, bool requireReady = false)
     {
         selected = null;
-        if (!defensiveBlockEnabled || playerContext == null) return false;
+        if (!defensiveParryEnabled || playerContext == null) return false;
         float bestTime = float.PositiveInfinity, bestDistance = float.PositiveInfinity;
         int bestId = int.MaxValue;
         var contexts = CharacterContextRegistry.ActiveContexts;
@@ -98,45 +100,45 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
         {
             var actor = contexts[i];
             if (actor == null || !actor.isActiveAndEnabled || actor.TargetIdentity != AITargetIdentity.Enemy) continue;
-            var attack = actor.DefensiveBlockAttack;
+            var attack = actor.DefensiveParryAttack;
             if (attack == null || !attack.TryGetIncomingThreat(playerContext, out float time, requireReady)) continue;
             Vector3 delta = actor.transform.position - playerContext.transform.position;
             delta.y = 0f;
             float distance = delta.sqrMagnitude;
             int id = actor.GetInstanceID();
-            if (!DefensiveBlockGeometry.PreferThreat(time, distance, id, bestTime, bestDistance, bestId) ||
-                (requireReady && !TrySelectDefensiveBlockDefender(attack, out _))) continue;
+            if (!DefensiveParryGeometry.PreferThreat(time, distance, id, bestTime, bestDistance, bestId) ||
+                (requireReady && !TrySelectDefensiveParryDefender(attack, out _))) continue;
             selected = attack; bestTime = time; bestDistance = distance; bestId = id;
         }
         return selected != null;
     }
 
-    public bool TrySelectDefensiveBlockDefender(DefensiveBlockAttack attack, out DefensiveBlockController selected)
+    public bool TrySelectDefensiveParryDefender(DefensiveParryAttack attack, out DefensiveParryController selected)
     {
         selected = null;
-        if (!defensiveBlockEnabled || playerContext == null || attack == null || !attack.CanAcceptCommand(playerContext)) return false;
+        if (!defensiveParryEnabled || playerContext == null || attack == null || !attack.CanAcceptCommand(playerContext)) return false;
         if (attack.IsCooperative) return TrySelectCooperativeAlly(attack, out selected);
-        if (TrySelectDefensiveBlockAlly(attack, out var companion)) selected = companion.DefensiveBlock;
-        else if (playerContext.DefensiveBlock != null && playerContext.DefensiveBlock.CanBeginSelf(playerContext, attack) &&
-            attack.CanApproachGuard(playerContext, playerContext.DefensiveBlock))
-            selected = playerContext.DefensiveBlock;
+        if (TrySelectDefensiveParryAlly(attack, out var companion)) selected = companion.DefensiveParry;
+        else if (playerContext.DefensiveParry != null && playerContext.DefensiveParry.CanBeginSelf(playerContext, attack) &&
+            attack.CanApproachGuard(playerContext, playerContext.DefensiveParry))
+            selected = playerContext.DefensiveParry;
         return selected != null;
     }
 
-    public bool TrySelectDefensiveBlockAlly(DefensiveBlockAttack attack, out AllyContext selected)
+    public bool TrySelectDefensiveParryAlly(DefensiveParryAttack attack, out AllyContext selected)
     {
         selected = null;
-        if (IsTooCloseForAllyBlock(attack)) return false;
-        if (!defensiveBlockEnabled || playerContext == null || playerContext.fieldAllyManager == null ||
+        if (IsTooCloseForAllyParry(attack)) return false;
+        if (!defensiveParryEnabled || playerContext == null || playerContext.fieldAllyManager == null ||
             attack == null || !attack.CanAcceptCommand(playerContext)) return false;
         int bestRole = int.MaxValue;
         foreach (var member in playerContext.fieldAllyManager.RegisteredMembers)
         {
             if (member == null || member.ActorRole == ChainActorRole.Player || member.IsBusy || member.IsReserved ||
                 member.IsInKnockback || !(member.ActorContext is AllyContext actor) ||
-                !actor.isActiveAndEnabled || actor.DefensiveBlock == null ||
-                !actor.DefensiveBlock.CanBegin(playerContext, attack) ||
-                !attack.CanApproachGuard(playerContext, actor.DefensiveBlock)) continue;
+                !actor.isActiveAndEnabled || actor.DefensiveParry == null ||
+                !actor.DefensiveParry.CanBegin(playerContext, attack) ||
+                !attack.CanApproachGuard(playerContext, actor.DefensiveParry)) continue;
             int role = (int)member.ActorRole;
             if (role >= bestRole) continue;
             selected = actor;
@@ -165,33 +167,33 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
 
     public InterruptionCommandResult TryExecuteInterruptionCommand()
     {
-        if (blockCommandActive || playerContext == null || playerContext.stateHub == null)
+        if (parryCommandActive || playerContext == null || playerContext.stateHub == null)
             return InterruptionCommandResult.SkillRejected;
-        blockAdmission = playerContext.stateHub.GetAdmission(CharacterAction.Block);
-        if (!blockAdmission.Allowed) return InterruptionCommandResult.SkillRejected;
-        blockCommandActive = true;
-        blockCommandAccepted = false;
+        parryAdmission = playerContext.stateHub.GetAdmission(CharacterAction.Parry);
+        if (!parryAdmission.Allowed) return InterruptionCommandResult.SkillRejected;
+        parryCommandActive = true;
+        parryCommandAccepted = false;
         try { return ExecuteInterruptionCommand(); }
-        finally { blockCommandActive = false; }
+        finally { parryCommandActive = false; }
     }
 
-    bool blockCommandActive, blockCommandAccepted;
-    ActionAdmissionResult blockAdmission;
-    internal void AcceptBlockCommand()
+    bool parryCommandActive, parryCommandAccepted;
+    ActionAdmissionResult parryAdmission;
+    internal void AcceptParryCommand()
     {
-        if (!blockCommandActive || blockCommandAccepted) return;
-        blockCommandAccepted = true;
-        playerContext.stateHub.ApplyAcceptedAction(blockAdmission);
+        if (!parryCommandActive || parryCommandAccepted) return;
+        parryCommandAccepted = true;
+        playerContext.stateHub.ApplyAcceptedAction(parryAdmission);
     }
 
     InterruptionCommandResult ExecuteInterruptionCommand()
     {
-        if (ActiveCooperativeBlock != null)
+        if (ActiveCooperativeParry != null)
         {
-            return ActiveCooperativeBlock.Press() ? InterruptionCommandResult.Success : InterruptionCommandResult.SkillRejected;
+            return ActiveCooperativeParry.Press() ? InterruptionCommandResult.Success : InterruptionCommandResult.SkillRejected;
         }
         int attemptId = ++_attemptCounter;
-        LogDefensiveBlockAttempt(attemptId);
+        LogDefensiveParryAttempt(attemptId);
 
         if (playerContext == null)
             return Finish(attemptId, InterruptionCommandResult.MissingConfiguration, "player context is missing");
@@ -199,8 +201,8 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
         if (playerInterruptionController != null && playerInterruptionController.IsExecuting)
             return Finish(attemptId, InterruptionCommandResult.SkillRejected, "player interruption already executing");
 
-        if (TrySelectDefensiveBlockAttack(out var incoming))
-            return Finish(attemptId, incoming.RequestBlock(playerContext), incoming.LastResult);
+        if (TrySelectDefensiveParryAttack(out var incoming))
+            return Finish(attemptId, incoming.RequestParry(playerContext), incoming.LastResult);
 
         if (playerContext.Targeting == null)
             return Finish(attemptId, InterruptionCommandResult.NoValidTarget, "no incoming defensive attack");
@@ -210,7 +212,7 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
         if (playerContext.Targeting.TryGetTarget(out CharacteContext defensiveTarget))
         {
             defensiveTarget.ResolveReferences();
-            var defensive = defensiveTarget.DefensiveBlockAttack;
+            var defensive = defensiveTarget.DefensiveParryAttack;
             if (defensive != null && defensive.OwnsCurrentSkill)
                 return Finish(attemptId, InterruptionCommandResult.NoValidTarget, "no ready defensive receiver; legacy interruption is not used for this cast");
         }
@@ -227,7 +229,7 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
             ? targetCtx.Anchor
             : ResolveTargetAnchor(targetCtx.Transform);
         LogCommand(attemptId,
-            $"target selected name='{ResolveName(targetCtx.Transform)}' requestId={targetCtx.Block.ActiveRequestId}; {targetDiagnostics}");
+            $"target selected name='{ResolveName(targetCtx.Transform)}' requestId={targetCtx.Parry.ActiveRequestId}; {targetDiagnostics}");
 
         bool playerReady = playerInterruptionController != null && playerInterruptionController.IsReadyForInterruption();
         float playerDist = playerReady ? XZDistance(playerContext.transform, targetAnchor) : float.MaxValue;
@@ -277,24 +279,24 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
             return Finish(attemptId, InterruptionCommandResult.NoValidTarget,
                 "target life changed before player reservation");
 
-        if (!targetCtx.Block.TryReserveBlock(gameObject, holdSpeedMultiplier, holdSafetyMargin, out PreCastBlockReservation reservation))
+        if (!targetCtx.Parry.TryReserveParry(gameObject, holdSpeedMultiplier, holdSafetyMargin, out PreCastParryReservation reservation))
             return Finish(attemptId, InterruptionCommandResult.TargetWindowClosed,
-                $"target='{ResolveName(targetCtx.Transform)}' block reservation was rejected");
+                $"target='{ResolveName(targetCtx.Transform)}' parry reservation was rejected");
 
         LogCommand(attemptId,
-            $"block reserved requestId={reservation.RequestId} reservationId={reservation.ReservationId}");
+            $"parry reserved requestId={reservation.RequestId} reservationId={reservation.ReservationId}");
 
         if (!playerInterruptionController.BeginInterruption(targetCtx, reservation, placement))
         {
             if (targetCtx.IsCurrentLife)
-                targetCtx.Block.CancelReservedBlock(reservation);
+                targetCtx.Parry.CancelReservedParry(reservation);
             return Finish(attemptId, InterruptionCommandResult.SkillRejected,
                 "player rejected interruption start");
         }
 
         string playerName = playerContext != null ? playerContext.transform.name : name;
         string targetName = targetCtx.Transform != null ? targetCtx.Transform.name : "<unknown>";
-        AcceptBlockCommand();
+        AcceptParryCommand();
         CommandStarted?.Invoke(new InterruptionCommandExecution
         {
             AllyName = playerName,
@@ -338,21 +340,21 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
             $"ally selected name='{ResolveName(allyMember.TransformRef)}' mode={placement.Mode} " +
             $"startPosition={placement.StartPosition}; {allyDiagnostics}");
 
-        if (!targetCtx.Block.TryReserveBlock(gameObject, holdSpeedMultiplier, holdSafetyMargin, out PreCastBlockReservation reservation))
+        if (!targetCtx.Parry.TryReserveParry(gameObject, holdSpeedMultiplier, holdSafetyMargin, out PreCastParryReservation reservation))
         {
             allyMember.ReleaseReservation(allyCtrl);
             result = Finish(attemptId, InterruptionCommandResult.TargetWindowClosed,
-                $"target='{ResolveName(targetCtx.Transform)}' block reservation was rejected");
+                $"target='{ResolveName(targetCtx.Transform)}' parry reservation was rejected");
             return true;
         }
 
         LogCommand(attemptId,
-            $"block reserved requestId={reservation.RequestId} reservationId={reservation.ReservationId}");
+            $"parry reserved requestId={reservation.RequestId} reservationId={reservation.ReservationId}");
 
         if (!allyCtrl.BeginInterruption(targetCtx, reservation, placement))
         {
             if (targetCtx.IsCurrentLife)
-                targetCtx.Block.CancelReservedBlock(reservation);
+                targetCtx.Parry.CancelReservedParry(reservation);
             allyMember.ReleaseReservation(allyCtrl);
             result = Finish(attemptId, InterruptionCommandResult.SkillRejected,
                 $"ally='{ResolveName(allyMember.TransformRef)}' rejected interruption start");
@@ -361,7 +363,7 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
 
         string allyName = allyMember.TransformRef != null ? allyMember.TransformRef.name : allyMember.name;
         string targetName = targetCtx.Transform != null ? targetCtx.Transform.name : "<unknown>";
-        AcceptBlockCommand();
+        AcceptParryCommand();
         CommandStarted?.Invoke(new InterruptionCommandExecution
         {
             AllyName = allyName,
@@ -388,26 +390,26 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
         }
 
         targetContext.ResolveReferences();
-        PreCastBlockController block = targetContext.GetComponent<PreCastBlockController>();
-        if (block == null)
-            block = targetContext.GetComponentInChildren<PreCastBlockController>(true);
-        if (block == null)
-            block = targetContext.GetComponentInParent<PreCastBlockController>();
+        PreCastParryController parry = targetContext.GetComponent<PreCastParryController>();
+        if (parry == null)
+            parry = targetContext.GetComponentInChildren<PreCastParryController>(true);
+        if (parry == null)
+            parry = targetContext.GetComponentInParent<PreCastParryController>();
 
-        if (block == null)
+        if (parry == null)
         {
-            diagnostics = $"target '{targetContext.name}' has no pre-cast block controller";
+            diagnostics = $"target '{targetContext.name}' has no pre-cast parry controller";
             return false;
         }
 
-        if (!block.CanBlockActiveCast())
+        if (!parry.CanParryActiveCast())
         {
             windowExistButClosed = true;
             diagnostics = $"target '{targetContext.name}' has no open interruption window";
             return false;
         }
 
-        if (block.HasActiveReservation)
+        if (parry.HasActiveReservation)
         {
             diagnostics = $"target '{targetContext.name}' interruption window is already reserved";
             return false;
@@ -427,7 +429,7 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
             LifeHandle = SkillTargetHandle.For(targetContext),
             Transform = targetContext.transform,
             Anchor = ResolveTargetAnchor(targetContext.transform),
-            Block = block,
+            Parry = parry,
             Knockback = knockback,
             Health = health
         };
@@ -548,8 +550,8 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
 
     InterruptionCommandResult Finish(int attemptId, InterruptionCommandResult result, string details)
     {
-        if (result == InterruptionCommandResult.Success) AcceptBlockCommand();
-        LogDefensiveBlock($"Attempt {attemptId} result={result}; {details}");
+        if (result == InterruptionCommandResult.Success) AcceptParryCommand();
+        LogDefensiveParry($"Attempt {attemptId} result={result}; {details}");
         CommandFinished?.Invoke(result);
         bool warning = result == InterruptionCommandResult.MissingConfiguration
             || result == InterruptionCommandResult.NoAvailableAlly

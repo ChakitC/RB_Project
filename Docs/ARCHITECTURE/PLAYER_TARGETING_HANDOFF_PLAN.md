@@ -142,7 +142,7 @@ Serialized search radius/mask/preferChainReady ที่เลิกใช้ต
 ## 4. กติกา context และ prefab
 
 - target เป็น CharacteContext ตลอด common logic อ่าน HealthSystem/TargetInfo/KnockbackMotor ผ่าน context
-- ถ้าต้อง resolve PreCastBlockController หรือ StaggerMeter ซ้ำ ให้ตรวจเจ้าของ reference และเพิ่มใน context ที่เหมาะสม โดย shared reference อยู่ใน base และ subtype-only อยู่ใน subtype override
+- ถ้าต้อง resolve PreCastParryController หรือ StaggerMeter ซ้ำ ให้ตรวจเจ้าของ reference และเพิ่มใน context ที่เหมาะสม โดย shared reference อยู่ใน base และ subtype-only อยู่ใน subtype override
 - ห้ามให้ parent-only lookup เป็น gameplay gate ต้องรองรับ component บน root และ child ที่ต่างกันใน prefab
 - ตั้ง controller และ UI ด้วย workflow prefab/scene ของโปรเจกต์ ใช้ Unity CLI/MCP เมื่อแก้ Unity assets ไม่แก้ generated project files เพื่อให้ compiler พบคลาสใหม่
 - C# class ใหม่แยกไฟล์ของตน ตรวจ .meta และ serialized bindings ไม่เกิด missing script

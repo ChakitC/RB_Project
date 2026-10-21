@@ -9,7 +9,7 @@ public readonly struct SkillValidationIssue
 {
     public readonly string Code;
     public readonly SkillValidationSeverity Severity;
-    public readonly SkillGemDefinition Skill;
+    public readonly SkillDefinition Skill;
     public readonly string Location;
     public readonly string StepId;
     public readonly SkillPayloadDef Payload;
@@ -17,7 +17,7 @@ public readonly struct SkillValidationIssue
     public readonly string Message;
 
     public SkillValidationIssue(string code, SkillValidationSeverity severity,
-        SkillGemDefinition skill, string location, string stepId, string message,
+        SkillDefinition skill, string location, string stepId, string message,
         SkillPayloadDef payload = null, string requiredUpgradeId = null)
     {
         Code = code;

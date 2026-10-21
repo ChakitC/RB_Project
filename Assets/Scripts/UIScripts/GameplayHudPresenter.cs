@@ -47,17 +47,17 @@ public sealed class GameplayHudPresenter : MonoBehaviour
             aimLayout = gameObject.AddComponent<GameplayHudAimLayout>();
         aimLayout.Bind(player);
 
-        GameplayHudBlockVisibility blockVisibility = GetComponent<GameplayHudBlockVisibility>();
-        if (blockVisibility == null)
-            blockVisibility = gameObject.AddComponent<GameplayHudBlockVisibility>();
-        blockVisibility.Bind(player);
+        GameplayHudParryVisibility parryVisibility = GetComponent<GameplayHudParryVisibility>();
+        if (parryVisibility == null)
+            parryVisibility = gameObject.AddComponent<GameplayHudParryVisibility>();
+        parryVisibility.Bind(player);
 
         PassiveHudHost passiveHud = GetComponentInChildren<PassiveHudHost>(true);
         if (passiveHud != null) passiveHud.Bind(player);
 
-        CooperativeBlockHud blockHud = GetComponentInChildren<CooperativeBlockHud>(true);
-        if (blockHud != null)
-            blockHud.Bind(player != null ? player.interruptionCommand : null);
+        CooperativeParryHud parryHud = GetComponentInChildren<CooperativeParryHud>(true);
+        if (parryHud != null)
+            parryHud.Bind(player != null ? player.interruptionCommand : null);
 
         actorViews[0] = CreateActorView("PlayerHpStamina", false);
         actorViews[1] = CreateActorView("AllyTop", true);
@@ -257,7 +257,7 @@ public sealed class GameplayHudPresenter : MonoBehaviour
         if (view.illustration != null)
         {
             view.illustration.sprite = manager != null &&
-                manager.TryGetSlotSkillDefinition(0, out SkillGemDefinition skill) && skill.icon != null
+                manager.TryGetSlotSkillDefinition(0, out SkillDefinition skill) && skill.icon != null
                     ? skill.icon
                     : view.defaultIllustration;
         }

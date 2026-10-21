@@ -1,5 +1,62 @@
 # Validation
 
+## Skill definition rename (2026-10-21)
+
+- Compilation: `CheckAssemblyBuild.ps1` passed, 0 errors / 110 warnings.
+  Unity recompile completed without errors, including Editor and renamed test assembly.
+- Automated: `SkillDefinitionTests` passed 40/40 in Unity EditMode.
+- Assets: all 43 skill assets load as `SkillDefinition`; the main MonoScript GUID
+  remains `2bf1e9671b0aa4244b9b18308a3dc403`. All nine renamed metadata files
+  are byte-identical. All 73 skill/direct-reference serialized files, including
+  scenes, retain their pre-rename hashes after compilation and tests.
+- Live asset/prefab inspection: 20,932 serialized reference fields match the
+  pre-rename snapshot exactly. The 28 existing missing references are unchanged
+  (enemy prefab override/projectile references and defensive-parry test meshes/
+  projectile); no new missing scripts or references were introduced in this scope.
+- Runtime: no PlayMode/gameplay session was run for this type-only rename.
+  Scene contents were checked by file hashes; scenes were not opened for traversal.
+- Console: the first audit used LoadAllAssetsAtPath on scene paths and emitted
+  ReadObjectThreaded errors. The helper was corrected to load SceneAsset metadata;
+  its rerun emitted no new errors. Existing Inspector/Animancer exceptions remain;
+  this is not a claim that the entire Console is error-free.
+
+Evidence: `../BuildArtifacts/SkillDefinitionRename/` contains before/after
+reference snapshots, metadata/asset hashes, build log and summary. The corrected
+snapshot additionally includes SceneAsset metadata references; compare non-scene
+entries when diffing it against the original baseline.
+
+## Repeated scene-save prompt: character dashboard validation (2026-10-17)
+
+Reproduced with a clean copy of Map_TestAI: force-reimporting
+`Assets/Prefab/Test_Modlue/Test_Chain.prefab` marked its scene dirty. The captured
+`sceneDirtied` stack points to `ZLZ_CharacterDashboard.OnValidate` calling
+`EditorUtility.SetDirty` on the head-direction binder even when its head bone was
+already correct. Validation now synchronizes and dirties only a changed binding.
+Actual head-bone edits still require a save; scene-save dialogs are not suppressed.
+
+The initial Map_TestAI snapshot differed from disk only in Unity's Mesh/Renderer/
+Light serialization upgrades. That snapshot was saved, but opening and playing an
+old-format copy alone did not reproduce the dirty state. The prefab reimport did;
+do not attribute the recurring prompt to serialization upgrades alone.
+
+- Compilation: CheckAssemblyBuild.ps1 passed, 0 errors / 110 warnings. Unity
+  compiled runtime and Editor tests successfully.
+- Automated: `SceneDirtyRegressionTests` passed 3/3 (unchanged binding, changed
+  binding, real Test_Chain prefab reimport). The fixture uses disposable scenes;
+  Test Runner restores the original setup. Earlier setup-only failures were fixed
+  to accommodate the Runner's untitled scene. Existing scripted Chain tests also
+  passed 20/20 before this fix, without a Save dialog.
+- Editor/runtime: GameSetup and Map_TestAI remained clean after opening and
+  entering/exiting Play Mode. After the fix, two consecutive forced imports of
+  Test_Chain in the production Map_TestAI scene left it clean. Save JSON hashes
+  remained unchanged. Physical save-dialog interaction was not automated.
+- Console still contains existing Unity Inspector and Animancer SoloAnimationEditor
+  exceptions; this is not a claim of an error-free Console.
+
+Evidence: `../BuildArtifacts/SceneDirtyInvestigation/` contains the original and
+in-memory scene snapshots, the pre-fix dirty-event stack, build log and test results.
+No gameplay logic or Chain selection feature was reintroduced.
+
 ## Milano Basement menu assets (2026-10-12)
 
 - **Compilation:** no default-assembly or Editor source changes; no assembly build
@@ -206,7 +263,7 @@ entry resolution as Accessory/GunMenu.
   tuning check; automated inputs exercise the production handlers.
 - **Cleanup:** stopped Play Mode and restored all 23 save files byte-for-byte from
   the pre-runtime backup. Editor remains in GameSetup: automatic approval rejected
-  restoring the previously open unrelated DefensiveBlock scene.
+  restoring the previously open unrelated DefensiveParry scene.
 - **Evidence:** `../BuildArtifacts/BasementDragSway/` contains EditMode/PlayMode JSON,
   `Runtime/slots.txt`, `Runtime/roster.txt` and screenshots. Repeatable runtime audit:
   `AgentScripts/BasementDragSwayRuntimeAudit.cs`. Setup/tuning instructions are in
@@ -604,7 +661,7 @@ assembly definitions or validation tooling were changed.
 ### Automated tests
 
 - Final EditMode run: **362/363 passed** across `StateHub.Tests`,
-  `SkillGemDefinition.Tests`, `PartyCommands.Tests` and `BlockReadyCue.Tests`.
+  `SkillDefinition.Tests`, `PartyCommands.Tests` and `ParryReadyCue.Tests`.
   The sole failure is the previously recorded
   `PartyFollowUpRunnerTests.FollowUp.PartyHudTests.SeparatePrefabKeepsFourColumnsAndThreeHpOnlyAllies`
   prefab expectation. Evidence: `../BuildArtifacts/ActionPolicyFinalEditTests.json`.
@@ -714,7 +771,7 @@ were removed from Assets after archiving them under `ArchivedTemporary/`.
 | AICombatP0.Tests | Edit: 13/13 passed |
 | PartyCommands.Tests | Edit: 37/37 passed |
 | PlayerPrefabGrouping.Tests | Edit: 5/5 passed |
-| Movement, formation, follow-up, DefensiveBlock and Special Shoot Point filters | Edit: 191/192 passed; HUD authoring failure below |
+| Movement, formation, follow-up, DefensiveParry and Special Shoot Point filters | Edit: 191/192 passed; HUD authoring failure below |
 | StateHub, AICombatP0, AITargetSensor, PlayerPrefabGrouping, UnifiedWeaponPassives and AllyEnemyPrefabGrouping Play Mode assemblies | 82/82 passed across final runs |
 | PartySpawnsWhenMarkerActivatesInPlayMode, isolated empty scene | 1/1 passed through the Edit runner's EnterPlayMode test |
 | PartyAuthoringAndEditModeCompositionAreValid | Failed on missing prefabs in State_1, below |
@@ -763,7 +820,7 @@ not certified. The existing URP AutodeskInteractive shadergraph error remains.
 Unity also crashed once while reading animation data after the first Edit run;
 the Editor reconnected and subsequent validation completed.
 
-Final state: Play Mode stopped, original clean `RectorDefensiveBlock.unity`
+Final state: Play Mode stopped, original clean `RectorDefensiveParry.unity`
 restored, toolbar enable/override settings and time scale **0.1** restored, and
 the Test Runner's Enter Play Mode option change reverted to its original value.
 
@@ -773,7 +830,7 @@ the Test Runner's Enter Play Mode option change reverted to its original value.
   0 errors, 110 warnings. Unity also compiled the Editor fixture, test assemblies
   and the updated defensive-block production authoring command successfully.
 - **Edit Mode:** PlayerPrefabGrouping.Tests 5/5,
-  CharacterMovementIntegrationTests 17/17, and the DefensiveBlockTests filter
+  CharacterMovementIntegrationTests 17/17, and the DefensiveParryTests filter
   31/31 runner cases passed. The defensive-block filter includes bridge executions
   of existing cases; these are not 31 distinct scenarios.
 - **Play Mode:** PlayerPrefabGrouping.PlayMode.Tests 1/1,
@@ -1045,7 +1102,7 @@ option, regeneration pause and exhaustion behavior.
   93 warnings. Log: `P:/Game_RB_Project/BuildArtifacts/PairOffsetBuild.log`.
   Unity compiled the Editor and test changes; the compile-error Console query
   returned no entries. URP Volume Inspector reload exceptions remain separate.
-- **Edit Mode:** `CommanBlockRunnerTests` passed **34/34**. Coverage includes
+- **Edit Mode:** `CommanParryRunnerTests` passed **34/34**. Coverage includes
   evaluated mixer child weights, simultaneous base/action fades, interrupted
   three-state fades, absent profiles, order-independent rotation accumulation,
   preview/runtime evaluator parity, capture protection, full-body suppression,
@@ -1262,7 +1319,7 @@ Updated movement, context, animation-flow and prefab-authoring documentation.
   `(0,0,1)`, looping `Roma_Run`, and `RootMotionActive=false`. A paused visual
   capture used a suspended actor to isolate the pose. Evidence:
   `../BuildArtifacts/SprintProductionRuntime.json` and `RomaSprint.png`.
-- The original RectorDefensiveBlock scene is restored after the probe. A visual
+- The original RectorDefensiveParry scene is restored after the probe. A visual
   traversal of production stairs/slopes remains unverified. Sprint now keeps the
   single run clip for every facing direction; the directional mixer resumes on exit.
 - Existing URP AutodeskInteractive shadergraph/Volume Inspector errors remain
@@ -1483,7 +1540,7 @@ also timed out; no passing test count is claimed for this migration.
 `AnimationPlayback` now owns per-clip events, callback/VFX cleanup and timing
 options. Named simple states share action/locomotion bases; Skill/Chain retain
 phase/request rules. Reload's helper, the separate action admission class and
-CommanBlock lease wrapper were removed. Public/serialized authoring, priority,
+CommanParry lease wrapper were removed. Public/serialized authoring, priority,
 End Time, Cancel and update order remain as before. The command-flow document
 includes a minimal state example.
 
@@ -1501,7 +1558,7 @@ includes a minimal state example.
 
 - **Edit Mode: 169/169 passed, zero skipped**. The previous 159 cases plus ten
   new cases ran through `AnimationTransitionRegressionRunnerTests`,
-  `CommanBlockRunnerTests` and `SkillCastArchitectureTests`.
+  `CommanParryRunnerTests` and `SkillCastArchitectureTests`.
   Evidence: `EditMode.xml`, `FinalEditResults.json` (job
   `e8b9e93384134d8788d90c560cf21d4b`).
 - **Play Mode: 3/3 passed, zero skipped**: same-frame Live/Crawl intent and
@@ -1522,9 +1579,9 @@ includes a minimal state example.
 
 ### Runtime and visual checks
 
-Fresh Unity MCP probes in `RectorDefensiveBlock.unity` after the final runtime edit:
+Fresh Unity MCP probes in `RectorDefensiveParry.unity` after the final runtime edit:
 
-- **Roma:** CommanBlock, replay during fade, shooting and world slow 0.2.
+- **Roma:** CommanParry, replay during fade, shooting and world slow 0.2.
   Across 234 samples, all 114 outgoing fade samples had movement/rotation
   released; final full-body weight was zero. Actor graph speeds reflected their
   world-slow policy. Evidence: `RuntimeRoma.json`.
@@ -1545,7 +1602,7 @@ Fresh Unity MCP probes in `RectorDefensiveBlock.unity` after the final runtime e
   generations; each applied generation matched. A paused normal graph remained
   at generation 76, manual Evaluate advanced to 77, and resume continued at 78.
   Evidence: `RuntimeAutomaticFixed.json`, `RuntimeFixedEvaluation.json`.
-- **Defensive Block:** one successful command/impact, Player/Ally HP 900/1250,
+- **Defensive Parry:** one successful command/impact, Player/Ally HP 900/1250,
   guard ended, Rector root motion off and navigation position ownership restored.
   Evidence: `RuntimeDefensiveBlockResult.json`.
 - **Visual:** inspected automatic Roma command pose, intermediate fade weight
@@ -1558,7 +1615,7 @@ All evidence in this section is under
 returned to stopped Edit Mode, the prior time scale 0.1 restored, and temporary
 runtime models/profile substitutions and the result observer removed. No scene,
 profile or prefab migration was made for this change. The full long-running
-DefensiveBlock matrix and every authored Skill/Chain/cutscene visual remain
+DefensiveParry matrix and every authored Skill/Chain/cutscene visual remain
 outside these representative checks.
 
 ## Animation module separation and lifecycle fixes (2026-09-30, validated 2026-10-01)
@@ -1570,7 +1627,7 @@ Skill/Utility/Chain cancellation reports one interruption after cleanup.
 
 ### Fix found during validation
 
-On the real Roma rig, a second CommanBlock used End Time `1` instead of the
+On the real Roma rig, a second CommanParry used End Time `1` instead of the
 profile's `0.436716437`. Animancer 8.4 assigns transition events when creating a
 state; it does not restore them on every replay. Our cleanup correctly detached
 callbacks but replay then created an empty event sequence. Presentation now
@@ -1599,10 +1656,10 @@ the previously documented `-0.55` versus `-1.95` fixture failure.
 ### Automated tests
 
 - **Edit Mode: 159/159 passed**, zero skipped, after the final runtime change.
-  Suites: `AnimationTransitionRegressionRunnerTests`, `CommanBlockRunnerTests`,
+  Suites: `AnimationTransitionRegressionRunnerTests`, `CommanParryRunnerTests`,
   and `SkillCastArchitectureTests`. The regression bridge includes Brain smoke,
-  transition priority, root-motion collision, Melee, Block animation ownership,
-  and DefensiveBlock fixtures. Evidence: `EditFinal.xml`, `EditResults5.json`.
+  transition priority, root-motion collision, Melee, Parry animation ownership,
+  and DefensiveParry fixtures. Evidence: `EditFinal.xml`, `EditResults5.json`.
 - **Play Mode: 3/3 passed**, zero skipped, after the final runtime change:
   Live/Crawl same-frame movement and smoothing; StateHub reload/actor lifecycle;
   UI/Dash ownership. Evidence: `PlayFinal.xml`.
@@ -1619,9 +1676,9 @@ animation evaluation, temporary-state retirement and importer execution orders.
 
 ### Runtime and visual checks
 
-Checked through Unity MCP in `RectorDefensiveBlock.unity` after the replay fix:
+Checked through Unity MCP in `RectorDefensiveParry.unity` after the replay fix:
 
-- **Roma:** real CommanBlock, replay during fade, shooting after completion and
+- **Roma:** real CommanParry, replay during fade, shooting after completion and
   world slow `0.2`. Across 152 samples, movement/rotation were already released
   in 23 outgoing fade frames; final full-body weight was zero and root motion
   stayed off. Player graph speed was `1`; Aires, Feno and enemy graphs were `0.2`.
@@ -1632,7 +1689,7 @@ Checked through Unity MCP in `RectorDefensiveBlock.unity` after the replay fix:
   root motion off and navigation updatePosition/updateRotation restored.
   Feno was loaded through the runtime definition/model path on Ally 2, also
   exercising actual model replacement. Evidence: `RuntimeAlliesSamples.json`.
-  These profiles have no CommanBlock clip; their authoring was not changed.
+  These profiles have no CommanParry clip; their authoring was not changed.
 - **Enemy:** actual Rector skill/approach/hold followed by a temporary struggle
   using its existing MiniStun clip (this scene has no authored struggle clip).
   Cancel preserved the frozen outgoing pose as its weight decreased, then
@@ -1645,7 +1702,7 @@ Checked through Unity MCP in `RectorDefensiveBlock.unity` after the replay fix:
   and resume restarted evaluation. Evidence: `RuntimeAutomaticFixed.json` and
   `RuntimeFixedEvaluation.json`. Changing a running graph from Normal to Fixed
   does not test this: Animancer documents that runtime switch as unsupported.
-- **Defensive Block integration:** the real skill/command sequence succeeded once;
+- **Defensive Parry integration:** the real skill/command sequence succeeded once;
   Player/Ally HP remained 900/1250, guard ended, enemy root motion ended and
   navigation position ownership returned. Evidence: `RuntimeDefensiveBlockResult.json`.
 - **Visual sampling:** inspected Roma from command pose through an intermediate
@@ -1661,7 +1718,7 @@ migration was made. The scene was returned to stopped Edit Mode; temporary runti
 rigs/model substitutions and the result observer were removed. The pre-existing
 runtime time scale `0.1` was restored after checks run at scale `1`.
 
-Remaining scope: the complete long-running DefensiveBlock harness matrix and a
+Remaining scope: the complete long-running DefensiveParry harness matrix and a
 visual review of every Skill/Chain/Melee/cutscene clip were not run. Automated
 priority/lifecycle coverage and the specific runtime checks above must not be
 reported as an exhaustive gameplay or visual pass. The shutdown Console issue
@@ -1670,8 +1727,8 @@ listed above also remains open.
 ## Shared animation fades and fixed masks (2026-09-30)
 
 `CharacterAnimBrain.Transitions.cs` owns presentation playback, layer fades and
-temporary pose cleanup. CommanBlock now uses a separate full-body action layer,
-respects its authored End Time and keeps its mask throughout fade-out. Block
+temporary pose cleanup. CommanParry now uses a separate full-body action layer,
+respects its authored End Time and keeps its mask throughout fade-out. Parry
 keeps its sampled pose frozen on exit; temporary enemy struggle poses survive
 until their outgoing blend reaches zero. Pair offsets follow each contributing
 action state and the coverage of the full-body layer.
@@ -1685,10 +1742,10 @@ action state and the coverage of the full-body layer.
 
 ### Automated tests
 
-- `CommanBlockRunnerTests`: **16/16 passed**. Coverage includes authored End Time,
+- `CommanParryRunnerTests`: **16/16 passed**. Coverage includes authored End Time,
   actual interpolation of a leg excluded by the upper-body mask, action overlap,
   replay during fade, weighted pair offsets, delayed temporary-state destruction,
-  reclaiming a state, disable/rebind cleanup, control lock ownership and Block pose
+  reclaiming a state, disable/rebind cleanup, control lock ownership and Parry pose
   preservation.
 - `AnimationTransitionRegressionRunnerTests`: **45/46 passed** across the existing
   `CharacterAnimBrainSmokeTests` and `CharacterAnimationTransitionPolicyTests`.
@@ -1705,8 +1762,8 @@ action state and the coverage of the full-body layer.
 
 - Inspected all 11 production prefab Brain layer indices: locomotion/action are
   0/1, so the new runtime full-body layer uses 2 without a serialized migration.
-- In `Assets/Tests/DefensiveBlock/RectorDefensiveBlock.unity`, invoked the live
-  Roma Driver's CommanBlock command. The real clip reached authored normalized
+- In `Assets/Tests/DefensiveParry/RectorDefensiveParry.unity`, invoked the live
+  Roma Driver's CommanParry command. The real clip reached authored normalized
   End Time `0.436716437`; full-body weight then fell through intermediate values
   to zero over the configured `0.1` second fade. Both masks stayed unchanged,
   locomotion remained active and `applyRootMotion` remained false.
@@ -1746,7 +1803,7 @@ unchanged after import. Project gameplay sources were not edited by this import.
 ### Automated tests
 
 Requested Edit Mode suites: `SkillManagerRefactorTests`,
-`CommanBlockRunnerTests`, `SkillCastArchitectureTests`, and
+`CommanParryRunnerTests`, `SkillCastArchitectureTests`, and
 `SkillPlacementTimingTests`. The first job timed out before starting tests.
 A retry with a 120-second initialization timeout encountered MCP command
 timeouts and a disconnected Unity session. No completed results were obtained.
@@ -1779,7 +1836,7 @@ APIs and serialized fields retain their names.
 | `SkillManagerRefactorTests` | **12/12** |
 | `SkillCastArchitectureTests` | **17/17** |
 | `SkillCastTransactionSmokeTests` | **25/25** |
-| `SkillGemDefinitionTests` | **40/40** |
+| `SkillDefinitionTests` | **40/40** |
 | `MeleeSkillIntegrationTests` | **23/24** |
 | `SkillPlacementTimingTests` | **13/13** |
 | `TargetedDeliverySmokeTests` | **21/21** |
@@ -1799,7 +1856,7 @@ Final suite summaries, including the rerun after fixture cleanup:
 
 The two failures are outside the extracted code:
 
-- The previously recorded Defensive Block Contact test still expects Z `-0.55`
+- The previously recorded Defensive Parry Contact test still expects Z `-0.55`
   and receives `-1.95`.
 - `SkillLoadoutUiTests.UnmappedCharactersDoNotInventCombatOptions("Aires")`
   expects zero Active/Ultimate options; the current Aires asset supplies two.
@@ -1831,7 +1888,7 @@ root/nested modules, and external playback retaining its request and owner.
   `autonomousSlots` / `chainAttackSkill` serialized fields on Player, Ally Stryker,
   Ally Helper and Enemy Base prefabs. Root/nested resolution is also covered by
   the fixtures. No production prefab or skill asset migration was performed.
-- The original `Assets/Tests/DefensiveBlock/RectorDefensiveBlock.unity` scene was
+- The original `Assets/Tests/DefensiveParry/RectorDefensiveParry.unity` scene was
   restored, clean, with the Editor stopped after the smoke run.
 
 ## Skill cast architecture repairs (2026-09-30)
@@ -1864,7 +1921,7 @@ the current reservation and validation contracts.
 | Suite | Result |
 | --- | --- |
 | `SkillCastArchitectureTests` | **17/17** |
-| `SkillGemDefinitionTests` | **40/40** |
+| `SkillDefinitionTests` | **40/40** |
 | `SkillCastTransactionSmokeTests` | **25/25** |
 | `TargetedDeliverySmokeTests` | **21/21** |
 | `CompositeSkillPayloadEditorTests` | **9/9** |
@@ -1873,7 +1930,7 @@ the current reservation and validation contracts.
 
 Total: **148/149**. The remaining failure is the same existing
 `ContactMeleeInterceptsAtCloseRangeWithoutTimedApproach` case described below
-(expected Z `-0.55`, actual `-1.95`). Defensive Block production code and its
+(expected Z `-0.55`, actual `-1.95`). Defensive Parry production code and its
 assertion were not changed.
 
 New coverage includes exceptions before and after commit, real energy-pool
@@ -1889,10 +1946,10 @@ through Combo or animation profiles with optional StandardSkill usage.
   definitions, including all **7 Combo roots**, both production Composites, and
   `Milano.Skill_3` under the Delivery timing rule. The same six incomplete assets
   listed in the earlier section remain invalid; no new asset failures appeared.
-- The active `RectorDefensiveBlock` test scene is stopped and clean. Temporary
+- The active `RectorDefensiveParry` test scene is stopped and clean. Temporary
   test assets were removed by fixtures; production assets were not migrated.
 
-## SkillGemDefinition architecture follow-up (2026-09-30)
+## SkillDefinition architecture follow-up (2026-09-30)
 
 This follow-up supersedes the timing and validation entry-point details in the
 earlier review below. The current contract is documented in
@@ -1925,7 +1982,7 @@ earlier review below. The current contract is documented in
 
 | Suite | Result |
 | --- | --- |
-| `SkillGemDefinitionTests` | **34/34** |
+| `SkillDefinitionTests` | **34/34** |
 | `CompositeSkillPayloadEditorTests` | **9/9** |
 | `TargetedDeliverySmokeTests` | **21/21** |
 | `SkillCastTransactionSmokeTests` | **25/25** |
@@ -1941,7 +1998,7 @@ placement order independence, and rejection before resource reservation.
 The remaining legacy failure is unchanged from the earlier review:
 `ContactMeleeInterceptsAtCloseRangeWithoutTimedApproach` expects root-motion Z
 `-0.55`, receives `-1.95`; its guard fixture does not initialize the guard forward
-offset. No production Defensive Block implementation or assertion was changed.
+offset. No production Defensive Parry implementation or assertion was changed.
 
 ### Runtime and asset checks
 
@@ -1969,7 +2026,7 @@ Full gameplay in the open scene and manual Inspector interaction remain unverifi
 the animation checks above run in Edit Mode. Temporary test assets are removed by
 their fixtures. No production asset migration is required or performed.
 
-## SkillGemDefinition validation and Combo authoring (2026-09-30)
+## SkillDefinition validation and Combo authoring (2026-09-30)
 
 - `CollectExecutionValidationIssues` now checks payload configuration and required
   timeline markers for both normal skills and `ValidateMelee` steps. Invalid
@@ -1983,8 +2040,8 @@ their fixtures. No production asset migration is required or performed.
   without compiler errors. The first sandboxed build could not read the Windows
   SDK directory; the approved retry completed successfully. Console also contained
   unrelated URP `AutodeskInteractive.shadergraph` load errors.
-- Automated tests through Unity MCP: `SkillGemDefinitionTests` **16/16 passed**
-  in `SkillGemDefinition.Tests`; `SkillPlacementTimingTests` **13/13 passed**;
+- Automated tests through Unity MCP: `SkillDefinitionTests` **16/16 passed**
+  in `SkillDefinition.Tests`; `SkillPlacementTimingTests` **13/13 passed**;
   `CompositeSkillPayloadEditorTests` **9/9 passed**. New runtime assertions reuse
   the existing typed rig helpers in `MeleeSkillIntegrationTests` through reflection
   because asmdef tests cannot reference default-assembly gameplay types directly.
@@ -2008,7 +2065,7 @@ their fixtures. No production asset migration is required or performed.
 
 ## Per-skill party command placement modes (2026-09-30)
 
-- `SkillGemDefinition` exposes Placement Mode, No Target Placement, Target
+- `SkillDefinition` exposes Placement Mode, No Target Placement, Target
   Distance and Player Distance under Gameplay > Party Command Placement.
   Existing assets retain Player Target / In Front Of Player / 3 m defaults.
   Player-relative modes ignore selected enemy handles, capture Player pose and
@@ -2048,7 +2105,7 @@ their fixtures. No production asset migration is required or performed.
   departure/arrival ordering, no skill charge before arrival, and repeat rejection.
   Coverage also includes target loss during either fade, disable cleanup, in-range
   casts without fades, and preserving the Helper's ongoing summon appearance.
-- Live `RectorDefensiveBlock` Play Mode used the real HUD column 2 method with Aires
+- Live `RectorDefensiveParry` Play Mode used the real HUD column 2 method with Aires
   and a captured enemy target. Frame samples showed dither increasing to 1 at the
   original pose, relocation while hidden, then dither decreasing to 0. The actual
   cast started at **0.362 s**, after arrival completed; the skill committed, jumped
@@ -2081,7 +2138,7 @@ their fixtures. No production asset migration is required or performed.
   pre-existing scene colliders during the fixtures removed that interference;
   every collider was restored in `finally`. Report:
   `../BuildArtifacts/InRangePlacementRegression.txt`.
-- Live `RectorDefensiveBlock` probe: Aires used the real HUD column 3 route from
+- Live `RectorDefensiveParry` probe: Aires used the real HUD column 3 route from
   a pose within its sampled skill reach. Immediate position displacement was
   **0 m**, the skill committed, root Y rose **3.316 m**, and aim cleanup completed.
   AI and target selection were held stable for the probe and restored afterward.
@@ -2202,12 +2259,12 @@ their fixtures. No production asset migration is required or performed.
 
 Use this document for local C# validation. These rules are project policy.
 
-## Multiple Block Windows (2026-09-20)
+## Multiple Parry Windows (2026-09-20)
 
 - Added optional ordered windows, step bindings and per-window Interrupt Skill /
   Continue Skill outcomes. Legacy profiles keep their original single window.
 - Editor checks passed **42/42**: 4 new window/damage/step-suppression checks,
-  14 timeline draft/save/Undo/ownership checks, and 24 existing Block checks.
+  14 timeline draft/save/Undo/ownership checks, and 24 existing Parry checks.
   Report: `../BuildArtifacts/BlockWindowsEditorTests.txt`.
 - `CheckAssemblyBuild.ps1`: **0 errors, 80 warnings**, in
   `../BuildArtifacts/BlockWindowsBuild.log`.
@@ -2232,13 +2289,13 @@ Use this document for local C# validation. These rules are project policy.
 - Exited Play Mode and confirmed the original `GameSetup` scene was restored with
   18 roots and its pre-existing unsaved state. No scene save was performed.
 
-## Defensive Block ready sound (2026-09-19)
+## Defensive Parry ready sound (2026-09-19)
 
-- Added optional `GuardSetting.readyCue`; `DefensiveBlockReadyCue` plays it when
+- Added optional `GuardSetting.readyCue`; `DefensiveParryReadyCue` plays it when
   the actionable on-screen flare appears and stamps caster/request/life to avoid
   repeated playback while the same selected attack remains active. Dim and
   offscreen signals do not announce readiness.
-- Created `BlockOpen.asset` through the Editor API using
+- Created `ParryOpen.asset` through the Editor API using
   `RB_Project_BlockOpen_SFX.mp3`, global 2D, Sfx category, non-looping. Confirmed
   the saved reference and preserved the current 0.22 s approach and impact cue.
 - `CheckAssemblyBuild.ps1`: **0 errors, 80 warnings** in
@@ -2247,9 +2304,9 @@ Use this document for local C# validation. These rules are project policy.
   because GameSetup was dirty. Brief Play Mode entry was stopped; returned to
   GameSetup in Edit Mode without saving or replacing the dirty scene.
 
-## Defensive Block timed approach prototype (2026-09-18)
+## Defensive Parry timed approach prototype (2026-09-18)
 
-- Before implementation, committed the existing immediate-contact Block work as
+- Before implementation, committed the existing immediate-contact Parry work as
   `5bc78176` (`Checkpoint immediate defensive block before timed approach`).
   Unrelated material, package, prefab and save changes were excluded.
 - Added the timed approach implementation and `ValidateTimedApproach` in the test
@@ -2272,7 +2329,7 @@ Use this document for local C# validation. These rules are project policy.
   and late inputs produced one impact after 0.494–0.543 real seconds for the 0.5 s
   setting and 1.022–1.079 seconds for 1 s. Animation advanced without root motion,
   endpoint checks passed, costs/releases occurred once, and both actors kept HP.
-  Player fallback, no-Block damage, late rejection, ten interruption/reset cases,
+  Player fallback, no-Parry damage, late rejection, ten interruption/reset cases,
   a new obstacle, pause/world slow, unrelated damage and 15 FPS also passed.
 - Inspected Game View at mid-approach and Impact: Aires is ahead of Player in
   Loop, then Impact/VFX and Rector knockback activate once with HP 1250/1250.
@@ -2284,7 +2341,7 @@ Use this document for local C# validation. These rules are project policy.
   so its results do not establish that the full GameSetup/Basement/BossRush route
   or unrestricted enemy AI is validated.
 
-## Defensive Block immediate-contact restoration (2026-09-18)
+## Defensive Parry immediate-contact restoration (2026-09-18)
 
 - Removed the rejected minimum-impact-delay experiment and restored synchronous
   contact → stop hitboxes/playback → knockback/Impact/HitLag/VFX. Begin can skip
@@ -2295,7 +2352,7 @@ Use this document for local C# validation. These rules are project policy.
   Rector preparation remains disabled (`windupSeconds = 0`).
 - Editor smoke/contact-order/grounding checks passed **24/24**.
 - Rollback Play Mode regression passed Player fallback **11/11**, contact ordering
-  **3/3**, and continuous motion/normal damage without Block. The first 4 m Begin
+  **3/3**, and continuous motion/normal damage without Parry. The first 4 m Begin
   trial missed; a focused rerun passed all three Begin/arrival checks and early
   commands at 4/6/8 m (impact 0.283–0.293 real seconds, one success, no HP loss).
   Preserve the initial failure as evidence rather than treating it as a passing run.
@@ -2305,7 +2362,7 @@ Use this document for local C# validation. These rules are project policy.
   `../BuildArtifacts/DefensiveBlockRevertDelayBuild.log`. Returned to Edit Mode in
   the original clean regression scene; no scene save was needed.
 
-## Defensive Block minimum impact interval experiment — reverted (2026-09-18)
+## Defensive Parry minimum impact interval experiment — reverted (2026-09-18)
 
 The user rejected the feel of this experiment. Runtime now resolves actual guard
 contact immediately again. The minimum-delay setting, attacker Contact phase,
@@ -2314,7 +2371,7 @@ The results below describe the reverted experiment, not current behavior.
 
 - `GuardSetting.minimumImpactDelaySeconds = 0.5` measures accepted input to reaction
   in the defender's actor clock. Early real contact stops the matching hitboxes and
-  skill motion, then reuses the charge clip as moving Block Contact presentation.
+  skill motion, then reuses the charge clip as moving Parry Contact presentation.
   `RectorCharge.windupSeconds` remains zero. No new animation asset was introduced.
 - Initial Play Mode checks passed **18/18**: 0.5/1 s settings at 4/6/8 m, stationary
   root with advancing clip pose, no premature reaction/HP loss, nine contact cleanup
@@ -2323,7 +2380,7 @@ The results below describe the reverted experiment, not current behavior.
   Evidence: `../BuildArtifacts/DefensiveBlockContactDelayValidation.txt`.
 - Final focused checks passed **23/23**: 19 contact-delay checks (adding immediate
   reaction when contact arrives after the minimum), three Begin/arrival checks and
-  continuous charge/normal damage without Block. Begin checks extend only a cloned
+  continuous charge/normal damage without Parry. Begin checks extend only a cloned
   guard clip timing so reaction still occurs during Begin despite the minimum delay.
   Evidence: `DefensiveBlockContactDelayFinalValidation.txt` in the same folder.
 - Player fallback and contact-order regression passed **14/14**, including 1.501 m
@@ -2336,11 +2393,11 @@ The results below describe the reverted experiment, not current behavior.
   same guard position, with no knockback or HP loss while Contact is pending:
   `Temp/DefensiveBlockValidation/ContactDelayA.png` and `ContactDelayB.png`.
   The preview used a temporary 1 s delay; it was restored to 0.5 s afterwards.
-  Returned to Edit Mode in `RectorDefensiveBlock.unity` without saving the scene.
+  Returned to Edit Mode in `RectorDefensiveParry.unity` without saving the scene.
 - Tests use the regression scene's paused automatic AI. Existing Opsive Burst
   BC1055 errors remain; this is not a new GameSetup → Basement → BossRush validation.
 
-## Defensive Block charge timing investigation (2026-09-18)
+## Defensive Parry charge timing investigation (2026-09-18)
 
 - Follow-up: the user rejected holding the skill animation because it breaks
   continuity. Production `RectorCharge.windupSeconds` is now **0**, and the authoring
@@ -2349,7 +2406,7 @@ The results below describe the reverted experiment, not current behavior.
   That revision restored continuous skill playback and the original contact timing;
   the subsequent minimum-impact experiment was also reverted as recorded above.
   Follow-up Play Mode checks **2/2 passed**: zero-windup movement/normal damage,
-  and one successful Block without Player/Ally HP loss. C# validation passed with
+  and one successful Parry without Player/Ally HP loss. C# validation passed with
   **0 errors, 80 warnings**. Evidence: `DefensiveBlockContinuousValidation.txt`
   and `DefensiveBlockContinuousBuild.log` in `../BuildArtifacts`. Returned to Edit Mode.
 - Early 8 m input intercepted step 0 at about 0.27 real seconds. The recorded
@@ -2361,7 +2418,7 @@ The results below describe the reverted experiment, not current behavior.
   Step 0 still dealt damage before the newly restricted interception opportunity.
   The original skill profile and steps 0/1 were restored; the experimental copy
   was destroyed. No timing change was saved to production assets.
-- Adding actual Rector windup would change the skill even without Block; delaying
+- Adding actual Rector windup would change the skill even without Parry; delaying
   only the impact presentation would instead require stopping the confirmed charge
   at contact. The user selected a 0.4 s preparation before Rector actually charges.
   `RectorCharge.windupSeconds` now controls this caster-owned preparation through
@@ -2371,7 +2428,7 @@ The results below describe the reverted experiment, not current behavior.
 - Final implementation: **12/12** windup Play Mode checks passed. Early and late
   commands at 4/6/8 m kept Rector stationary and payload unreleased during preparation,
   then intercepted once with no HP loss. Measured impact times were 0.59–0.71 s
-  after skill start at the test frame rate. Without Block, the delayed charge still
+  after skill start at the test frame rate. Without Parry, the delayed charge still
   dealt normal damage. Global pause, World Slow and actor exemption behaved correctly;
   reset/disable/death during preparation cleared the hold and defender reservation.
 - Player fallback regression **11/11**, editor smoke/grounding checks **24/24**.
@@ -2384,16 +2441,16 @@ The results below describe the reverted experiment, not current behavior.
   and Rector remained at its starting position: `Temp/DefensiveBlockValidation/RectorWindupCue.png`.
   Cleared preview pause and returned to Edit Mode in the original test scene without saving it.
 
-## Defensive Block airborne guard pose (2026-09-18)
+## Defensive Parry airborne guard pose (2026-09-18)
 
-- Reproduced in `RectorDefensiveBlock`: actor root stayed at Y 0.083 while Begin
-  raised both feet and Loop held the lower toe near Y 0.51. Sampling `Aires_Block`
+- Reproduced in `RectorDefensiveParry`: actor root stayed at Y 0.083 while Begin
+  raised both feet and Loop held the lower toe near Y 0.51. Sampling `Aires_Parry`
   confirmed its old 0.00-to-0.35 interval includes the jump, not a grounded guard.
-- Added `beginStartNormalized` and authored only `AiresBlockAnimation.asset` through
+- Added `beginStartNormalized` and authored only `AiresParryAnimation.asset` through
   the Editor API: Begin now samples 0.55-to-0.65, Loop holds 0.65. No source FBX,
   impact clip, GuardSetting values or scene were saved/changed.
 - Also reproduced acceptance over a disabled physical floor with stale NavMesh.
-  The Block placement validator now requires nearby solid world support before
+  The Parry placement validator now requires nearby solid world support before
   acceptance and before committing the warp. Real-scene probes passed both missing
   floor rejection and cancellation/reservation cleanup when the floor disappeared
   during fade-out. Temporary floor collider changes were restored.
@@ -2403,21 +2460,21 @@ The results below describe the reverted experiment, not current behavior.
   1.501 m recoil and wall/cleanup cases. Visually inspected the grounded Loop in
   `Temp/DefensiveBlockValidation/GroundedBlockLoop.png`. Returned the Editor to the
   original Play Mode test scene, unpaused with a fresh 8 m trial; no scene save.
-- `DefensiveBlockGroundingTests.Run()` passed its two regression tests (sampled
+- `DefensiveParryGroundingTests.Run()` passed its two regression tests (sampled
   clip interval and nearby-solid-floor requirements); existing smoke checks 22/22
   passed. `CheckAssemblyBuild.ps1`: **0 errors, 104 warnings**.
 - Console still reports Burst BC1055 from Opsive Behavior Designer's
   `BeforeTraversalCore.Reevaluate`; no package files were changed. The paused-AI
-  Block harness passed, but this does not validate automatic AI traversal or the
+  Parry harness passed, but this does not validate automatic AI traversal or the
   full production scene route.
 - Evidence: `../BuildArtifacts/BlockFeetBefore.txt`, `BlockClipSamples.txt`,
   `BlockUnsupportedBefore.txt`, `BlockGroundAfter.txt`, `BlockGroundInvalidation.txt`
   `BlockGroundFallbackRegression.txt` and `DefensiveBlockGroundingBuild.log`.
 
-## Player Defensive Block fallback and telegraph (2026-09-17)
+## Player Defensive Parry fallback and telegraph (2026-09-17)
 
 - Follow-up: removed the Space key label and its runtime overlay Canvas. Readiness
-  now uses only the existing bright/dim flare; Block input is unchanged. C# validation
+  now uses only the existing bright/dim flare; Parry input is unchanged. C# validation
   passed with **0 errors, 80 warnings** (`DefensiveBlockRemovePromptBuild.log`).
   Play Mode was not rerun for this presentation removal; the prompt screenshots below
   describe the earlier version.
@@ -2452,7 +2509,7 @@ Evidence in `../BuildArtifacts/`: `DefensiveBlockPlayerFallbackBuild.log`,
 `DefensiveBlockPlayerFallbackRecoilFinal.txt`, `BlockReadyPrompt.png`,
 `BlockUnavailableTelegraph.png`, `RomaSelfGuard.png`, and `FenoSelfGuard.png`.
 
-## Defensive Block contact ordering (2026-09-17)
+## Defensive Parry contact ordering (2026-09-17)
 
 - `CheckAssemblyBuild.ps1`: **0 errors, 80 warnings**. Unity compilation and the
   existing 17 smoke checks passed; **5 contact-order smoke tests** passed after
@@ -2461,7 +2518,7 @@ Evidence in `../BuildArtifacts/`: `DefensiveBlockPlayerFallbackBuild.log`,
 - Final production-fixture Play Mode run: **48/51 passed**. All new contact-order
   cases passed: Player damaged before command, damage during departure, and Player
   moving ahead of an arrived guard. Commands cannot retroactively cancel damage
-  or produce a later successful Block. Range 4/6/8, Begin impact, 15 FPS, no-block
+  or produce a later successful Parry. Range 4/6/8, Begin impact, 15 FPS, no-block
   damage, request isolation and the wall test also passed.
 - The first implementation conservatively rejected every initial-overlap tie and
   failed 4 m/Begin-4 m. The final rule lets a ready guard ahead of Player catch a
@@ -2731,7 +2788,7 @@ checks `SkillUpgradeTreeDefinition` assets. Beyond blank/duplicate node ids, cos
 unsupported `StatType` stat modifiers, prerequisite cycles, and node overlap, it also validates:
 
 - `grantedUpgradeIds`: blank entries, duplicates within one node, and (when the tree has an
-  owning `SkillGemDefinition`, resolved via an `AssetDatabase` scan for `upgradeTree`/
+  owning `SkillDefinition`, resolved via an `AssetDatabase` scan for `upgradeTree`/
   `upgradeTreeOverride` references) ids that don't match anything the owning skill's payload
   declares through `CollectUpgradeIds`. The two directions carry different severities:
   a node granting an id nothing consumes is a **Warning** (the normal state while a tree is
@@ -2769,7 +2826,7 @@ running the validate menu / editor window, not by trusting a green `CheckAssembl
 The tree editor's **Skill Steps** panel edits the owning skill's
 `CompositeSkillPayloadDef.steps` directly (add/reorder/remove/`requiredUpgradeId` only; deep
 payload fields still go through the skill Inspector). It is gated behind
-`SkillUpgradeTreeValidator.FindOwningAssets` resolving to exactly one `SkillGemDefinition` owner
+`SkillUpgradeTreeValidator.FindOwningAssets` resolving to exactly one `SkillDefinition` owner
 with an embedded composite root, and shares `SkillPayloadAssetUtility.CreateEmbeddedStepPayload` /
 `RemoveEmbeddedStepPayload` with the skill's own inspector so a step never ends up unassigned or
 orphaned. It tracks its own dirty/save state, separate from the tree asset's — closing the window
@@ -2903,7 +2960,7 @@ usage." This file adds what that validator cannot see:
 - **Always-active steps are never attributed to a node** — a blank-gated `PayloadStep` is not owned
   by any node (plan section 14.4); its own authoring issues are not surfaced by this validator today
   (no Advanced/skill-level "Always Active Skill Effects" panel exists yet). The Skill Inspector's own
-  `SkillGemDefinition`/`CompositeSkillPayloadDef.CollectValidationIssues` still covers it separately.
+  `SkillDefinition`/`CompositeSkillPayloadDef.CollectValidationIssues` still covers it separately.
 
 ## Save integration
 
@@ -3400,18 +3457,18 @@ dedicated null-snapshot combo runtime entry. The broader runtime matrix and
 prefab wiring checklist live in
 [`Docs/SYSTEMS/PARTY_FOLLOW_UP.md`](SYSTEMS/PARTY_FOLLOW_UP.md).
 
-## Defensive Block validation
+## Defensive Parry validation
 
-Run `Tools > RB > Defensive Block > Run Smoke Tests` for guard sweep, rear/miss,
+Run `Tools > RB > Defensive Parry > Run Smoke Tests` for guard sweep, rear/miss,
 transition ownership and hitbox request-isolation checks. In the isolated Rector
-test scene, `DefensiveBlockTestHarness.RunValidation()` exercises 4/6/8/10 m,
+test scene, `DefensiveParryTestHarness.RunValidation()` exercises 4/6/8/10 m,
 no-block baseline and 15 FPS through the same interruption command route. Results
 are available in `ValidationReport`. The 28-case suite also checks a wall behind
 Rector and disable/death/down/control-loss/reset across Begin/Loop/Impact/Exit.
 Run it from the harness component's **Run Play Mode Validation** context menu.
 Manually focus Game View and check C then Space, plus recoil framing and VFX.
 Compile through `Assets/Scripts/CheckAssemblyBuild.ps1`, with artifacts outside Assets.
-See [test instructions](SYSTEMS/DEFENSIVE_BLOCK_TEST.md).
+See [test instructions](SYSTEMS/DEFENSIVE_PARRY_TEST.md).
 
 Verified 2026-09-16: five focused smoke tests and all 28 Play Mode cases passed.
 The required C# build completed with 0 errors and 79 existing warnings. A focused
@@ -3420,11 +3477,11 @@ Impact reset released ownership. Reports are in the workspace's
 `BuildArtifacts/DefensiveBlockPlayMode.txt` and `DefensiveBlockBuild.log`.
 The Editor still reports an unrelated AutodeskInteractive shadergraph import
 issue during refresh; the final Play Mode suite emitted no new errors.
-### Block-ready cue checks
+### Parry-ready cue checks
 
 With auto-block off, focus Rector and press C: the gold flare should expand into
-view while Block is admissible. Check that `IsReady` becomes false immediately
-out of range, behind a wall, while Aires is reserved, or after accepting Block;
+view while Parry is admissible. Check that `IsReady` becomes false immediately
+out of range, behind a wall, while Aires is reserved, or after accepting Parry;
 `IsVisible` may remain true only for the short shrinking/fading exit (default
 0.12 s). The readiness query must leave Aires unreserved. Disable/reset removes
 the cue immediately. Check entry interrupted by exit and reopening during exit
@@ -3443,8 +3500,8 @@ tests; C# validation had 0 errors (79 existing warnings). The lifecycle probe no
 allows five seconds for Editor stalls and reports `reached` separately from
 `clean`, so a missed phase is distinguishable from a failed cleanup. The final
 report and image are `BuildArtifacts/BlockReadyCueRegression.txt` and
-`BuildArtifacts/BlockReadyCue.png` at workspace root.
-### Defensive Block warp fade checks
+`BuildArtifacts/ParryReadyCue.png` at workspace root.
+### Defensive Parry warp fade checks
 
 Verify departure stays at the original position until `Visibility.Disappeared`,
 then arrival starts fully hidden at the reserved guard point and fades back in.
@@ -3464,15 +3521,15 @@ penetration while still rejecting the wall. Reports:
 `BuildArtifacts/DefensiveBlockWarpFadeChecks.txt`. C# build: 0 errors, 79 existing
 warnings (`BuildArtifacts/DefensiveBlockWarpFadeBuild.log`).
 
-### Defensive Block camera checks
+### Defensive Parry camera checks
 
 The smoke runner now includes three camera tests: exact pose/lens return with
 entry/hold/exit blending, reset/disable and consecutive Blocks during return,
 and no camera acquisition before warp arrival. Play Mode validation also checks
 camera release after ordinary trials and the disable/death/down/control-loss/
 reset phase matrix. Visually check the low over-shoulder angle during Impact,
-then the smooth return to the pre-Block view. Inspector tuning lives on
-`Main Camera > DefensiveBlockCameraShot` in the test scene.
+then the smooth return to the pre-Parry view. Inspector tuning lives on
+`Main Camera > DefensiveParryCameraShot` in the test scene.
 
 Verified 2026-09-17: all eight smoke tests and all 28 Play Mode cases passed;
 camera release passed in the ordinary trials and all 20 phase/interruption
@@ -3492,7 +3549,7 @@ framing-only correction.
 
 ### Begin-to-Impact interception
 
-The Play Mode runner now has 31 cases. Two additional 4/8 m trials request Block
+The Play Mode runner now has 31 cases. Two additional 4/8 m trials request Parry
 at charge normalized time 0.06, reproducing damage during the old post-warp Begin
 gap. They require contact during Begin after arrival, direct Impact, one Rector
 knockback/block success, no Aires knockback or HP loss, and normal cleanup/camera
@@ -3509,13 +3566,13 @@ success; pre-arrival interception was rejected. Build completed with 0 errors
 and 79 existing warnings. Reports: `BuildArtifacts/DefensiveBlockBeginImpactRegression.txt`
 and `BuildArtifacts/DefensiveBlockBeginImpactBuild.log`.
 
-## Production Defensive Block integration (2026-09-17)
+## Production Defensive Parry integration (2026-09-17)
 
-The upgraded `RectorDefensiveBlock.unity` runs production prefabs, original Rector
-Skill 1, normal Ctrl Block input, party spawn/binding, HUD and Cinemachine. The
+The upgraded `RectorDefensiveParry.unity` runs production prefabs, original Rector
+Skill 1, normal Ctrl Parry input, party spawn/binding, HUD and Cinemachine. The
 older validation entries above describe historical prototype runs.
 
-Run `Tools > RB > Defensive Block > Run Production Smoke Tests` (17 checks), then
+Run `Tools > RB > Defensive Parry > Run Production Smoke Tests` (17 checks), then
 the harness's `Run Play Mode Validation`. The expanded suite includes original
 range/contact/lifecycle checks plus party selection, reservation exclusion, unsupported
 character definitions, collision/vulnerability, feature disable, actual recoil,
@@ -3534,7 +3591,7 @@ checks retain authored fade timing. Temporary animation profiles are runtime clo
 Reports: `../BuildArtifacts/DefensiveBlockProductionBuild.log`,
 `../BuildArtifacts/DefensiveBlockProductionPlayMode.txt` and save-file hashes in
 `../BuildArtifacts/DefensiveBlockSaveHashesBefore.json`. Production-asset smoke checks
-reject dependencies under `Assets/Tests/DefensiveBlock`; old copied assets are retained
+reject dependencies under `Assets/Tests/DefensiveParry`; old copied assets are retained
 for compatibility but are not used by the upgraded scene.
 
 At the time of this historical run, production logged missing Light/Heavy
@@ -3568,22 +3625,22 @@ user approval, and temporary root activation overrides were removed. For future 
 store stable GlobalObjectIds and active states before Play Mode or building, and
 retain the snapshot until every expected root has been restored.
 
-### Dash / Block keyboard bindings (2026-09-17)
+### Dash / Parry keyboard bindings (2026-09-17)
 
 The production `Inputmaneger.inputactions` now binds Dash to `<Keyboard>/shift`
-(left or right Shift) and Block to `<Keyboard>/space`, retaining action/binding IDs
+(left or right Shift) and Parry to `<Keyboard>/space`, retaining action/binding IDs
 and prefab event wiring. The test HUD and authoring docs reflect these controls.
 Play Mode callback checks on a clone of the imported asset passed 5/5: each Shift
-triggered only Dash, Space only Block, and neither Ctrl triggered either action.
+triggered only Dash, Space only Parry, and neither Ctrl triggered either action.
 The temporary virtual keyboard and focus settings were removed/restored afterward.
 These are binding-event checks, not a new full combat regression run.
 C# validation passed with 0 errors / 79 existing warnings. Reports:
 `../BuildArtifacts/BlockDashBindingsValidation.txt` and `BlockDashBindingsBuild.log`.
 
-### Defensive Block camera settings SO (2026-09-17)
+### Defensive Parry camera settings SO (2026-09-17)
 
 Camera tuning now lives on the bound defender profile, currently
-`Assets/Data/DefensiveBlock/GuardSetting.asset`. Production authoring follows the
+`Assets/Data/DefensiveParry/GuardSetting.asset`. Production authoring follows the
 character's existing reference so renaming the asset does not create a replacement.
 C# validation passed with 0 errors / 79 existing warnings; smoke tests passed 17/17.
 Three focused Play Mode cases passed with automatic AI paused and runtime profile
@@ -3597,9 +3654,9 @@ Evidence: `../BuildArtifacts/DefensiveBlockCameraSettingsBuild.log`,
 `DefensiveBlockCameraSettingsPlayMode.txt`, and
 `DefensiveBlockCameraSettingsPlayModeRepeat.txt` in the same directory.
 
-### Defensive Block reaction clocks (2026-09-17)
+### Defensive Parry reaction clocks (2026-09-17)
 
-Block recoil/timeout and the shared knockback motor's displacement/recovery now
+Parry recoil/timeout and the shared knockback motor's displacement/recovery now
 use the actor clock (`WorldDeltaTime` when `UsesWorldSlow`, otherwise scaled delta).
 C# validation passed with 0 errors / 79 existing warnings; smoke tests passed 17/17.
 The four new Play Mode checks passed: World Slow + HitLag kept the non-exempt
@@ -3618,9 +3675,9 @@ world and global scales restored to 1. Report:
 `../BuildArtifacts/DefensiveBlockClockPlayModeRepeat.txt`. This validates the
 production regression scene; it does not replace the separate live Boss Rush check.
 
-### Defensive Block settings SO (2026-09-17)
+### Defensive Parry settings SO (2026-09-17)
 
-`DefensiveBlockActorProfile` now owns impact HitLag, guard center height and VFX
+`DefensiveParryActorProfile` now owns impact HitLag, guard center height and VFX
 lifetime alongside the existing guard/placement/animation/recoil/fade settings.
 Controller tuning copies remain serialized for compatibility but are hidden.
 Verified the original Aires definition still references AiresGuard and that the
@@ -3633,7 +3690,7 @@ scale restored to 1. Persistent gameplay profiles were not changed by these prob
 Evidence: `../BuildArtifacts/DefensiveBlockSettingsBuild.log` and
 `../BuildArtifacts/DefensiveBlockSettingsPlayMode.txt`.
 
-### Defensive Block without aiming (2026-09-17)
+### Defensive Parry without aiming (2026-09-17)
 
 The command and cue now select the incoming opted-in attack independently of
 Player targeting. C# validation passed with 0 errors / 79 existing warnings;
@@ -3668,11 +3725,11 @@ pointer-click event opened its previously closed panel. Exited Play Mode and sav
 GameSetup. This correction changes scene activation and docs only; no C# build was
 required.
 
-### Live Boss Rush route: Defensive Block (2026-09-17)
+### Live Boss Rush route: Defensive Parry (2026-09-17)
 
-**Result: route/bootstrap passed; live Block impact acceptance remains unverified.**
+**Result: route/bootstrap passed; live Parry impact acceptance remains unverified.**
 This is a separate run from the isolated 41-case test suite and must not be reported
-as a successful production Block impact test.
+as a successful production Parry impact test.
 
 - Entered Play Mode from GameSetup, reached Basement with SaveManager/EventSystem
   alive and all four saved roster previews: Roma, Aires, Feno and Abbygail.
@@ -3680,7 +3737,7 @@ as a successful production Block impact test.
   StagePlacardButton loaded MapRun with Boss Rush 01 Map Run Config and production
   party actors. Walked with the Move input and pressed F at the door, reaching
   BossTest.DeadEnd.Up through the real room transition.
-- Rector spawned from the production prefab with its DefensiveBlockAttack. Its AI
+- Rector spawned from the production prefab with its DefensiveParryAttack. Its AI
   naturally cast Skills 1, 2 and 3; no skill, cooldown, HP or actor-position overrides
   were used. Skill 1 alone opened the defensive window.
 - Test input used temporary paired virtual keyboard/mouse devices. Later probes
@@ -3689,7 +3746,7 @@ as a successful production Block impact test.
   cloned for background input and restored, and test devices removed afterward.
 - The second probe pressed Ctrl three times while the ready cue reported both
   ready and visible. All three commands were accepted; two reached arrival and
-  activated the Block camera. All finished without impact: **0 successful blocks**.
+  activated the Parry camera. All finished without impact: **0 successful blocks**.
   One cancelled before arrival. The exact cancellation cause was not captured;
   late/off-axis approaches occurred and need a focused live-session trace.
 - Cleanup after these attempts returned the camera and released Aires's reservation.
@@ -3846,9 +3903,9 @@ no gameplay context added. Editor compilation and the required runtime build bot
 passed (0 errors, 80 existing warnings); see
 `../BuildArtifacts/hitbox-model-setup-build.txt`.
 
-### Defensive Block timeline timing (2026-09-19)
+### Defensive Parry timeline timing (2026-09-19)
 
-`DefensiveBlockTimelineTests.RunSmokeChecks()` exercises draft Undo/Redo/Revert,
+`DefensiveParryTimelineTests.RunSmokeChecks()` exercises draft Undo/Redo/Revert,
 isolated asset-specific save and round trip, unchanged Skill data and non-timing
 profile fields, external profile/binding conflicts, invalid ranges, inclusive
 runtime endpoints, main-clip coordinate mapping with a cutscene offset, and the
@@ -3857,39 +3914,39 @@ Six checks passed; Unity Editor compilation and `CheckAssemblyBuild.ps1` passed
 (0 errors, 80 existing warnings). This change is Editor-only; no new combat
 Play Mode regression run was performed.
 
-The combined regression run passed all 27 checks (6 Block timing, 14 Hitbox
+The combined regression run passed all 27 checks (6 Parry timing, 14 Hitbox
 authoring, 7 setup). The open Rector timeline reported `Rector_Skill_1`,
-`RectorCharge`, range `0-0.62`, Block track visible, and no unsaved draft. Production
+`RectorCharge`, range `0-0.62`, Parry track visible, and no unsaved draft. Production
 Rector profile and Skill files remained unchanged. Console inspection found no
-Block timeline errors; existing Odin `VFX Source` group errors in the untouched
+Parry timeline errors; existing Odin `VFX Source` group errors in the untouched
 `SetAnimationVfxData` Inspector and a URP shadergraph load error remain separate.
 
 Manual authoring check: open Rector Skill 1 in Animation / VFX, drag both edges of
-Block Window, scrub forward/backward and loop, Undo/Redo, then Revert. Confirm that
+Parry Window, scrub forward/backward and loop, Undo/Redo, then Revert. Confirm that
 the window turns green only inside the configured range and the profile remains
-unchanged before Save Block. Check Save/Discard/Cancel on source changes and window
+unchanged before Save Parry. Check Save/Discard/Cancel on source changes and window
 close, and use a copied profile to test shared-profile saves without changing
 production timing. Cutscene VFX and Basic Melee combo entries must not expose this
 as their own defensive window. Preview uses only the existing animation/VFX session.
 
-### Skill-owned Block Profile sub-assets (2026-09-19, superseded by inline settings)
+### Skill-owned Parry Profile sub-assets (2026-09-19, superseded by inline settings)
 
-The current Block authoring contract supersedes shared attack profiles: each enabled
-Skill owns its `DefensiveBlockAttackProfile` sub-asset. Add Block remains a draft
+The current Parry authoring contract supersedes shared attack profiles: each enabled
+Skill owns its `DefensiveBlockAttackProfile` sub-asset. Add Parry remains a draft
 until Save, foreign profiles are copied, and the Inspector binding is read-only.
 Defender profiles remain character-owned. Run
-`DefensiveBlockTimelineTests.RunSmokeChecks()` for 12 checks, including Add draft
+`DefensiveParryTimelineTests.RunSmokeChecks()` for 12 checks, including Add draft
 Undo/Redo/Revert, creation only on Save, one sub-asset per Skill, independent Skill
 duplication, legacy/foreign-profile copies, idempotent migration, conflict detection,
 and preserving open unsaved timing drafts during ownership migration.
 
-All 33 combined checks passed (12 Block, 14 Hitbox authoring, 7 setup). Unity Editor
+All 33 combined checks passed (12 Parry, 14 Hitbox authoring, 7 setup). Unity Editor
 compilation and `CheckAssemblyBuild.ps1` passed: 0 errors, 80 existing warnings.
 Reports: `../BuildArtifacts/block-timeline-tests.txt`,
 `../BuildArtifacts/block-subasset-build.txt`, and
 `../BuildArtifacts/block-subasset-migration.txt`.
 
-Rector Skill 1 now binds its embedded `Block Profile`. Migration preserved every
+Rector Skill 1 now binds its embedded `Parry Profile`. Migration preserved every
 attack setting, left the external RectorCharge and defender GuardSetting files
 unchanged, and retained the open timing draft without saving it. The stored window
 remains 0–0.62. Unity also serialized the already-default Hitbox anchor fields in
@@ -3898,14 +3955,14 @@ configuration command uses the owned profile so it cannot reintroduce the legacy
 external binding. No new combat Play Mode regression run was performed because
 runtime execution was unchanged.
 
-Block context-menu follow-up: right-click authoring now exposes Block commands in
+Parry context-menu follow-up: right-click authoring now exposes Parry commands in
 the same menu as Hitbox/VFX. Unity Editor compilation passed. Menu inspection in
 the live Rector window confirmed the existing-window Open/Close commands and
-preserved its unsaved draft; a transient Skill without a profile exposes Add Block
+preserved its unsaved draft; a transient Skill without a profile exposes Add Parry
 Window Here. No runtime build was repeated for this Editor-only menu wiring.
 
-The upper Block panel was subsequently removed. Save Block, Revert Block, legacy
-Embed Profile on Save, and conflict/validation notices now live in the Block
+The upper Parry panel was subsequently removed. Save Parry, Revert Parry, legacy
+Embed Profile on Save, and conflict/validation notices now live in the Parry
 context menu. The timeline row marks pending changes with an asterisk. Unity
 Editor compilation passed; this UI-only change does not alter runtime or asset data.
 
@@ -4079,12 +4136,12 @@ existing runtime warnings (`../BuildArtifacts/source-picker-combo-build.txt`).
 
 Animation/VFX keeps required source lanes and hides unused optional rows. VFX
 considers both cues and markers, including a combined cutscene reference;
-Block follows its enabled draft/profile; unmapped and unknown events keep Other
+Parry follows its enabled draft/profile; unmapped and unknown events keep Other
 Events visible. Animation and empty-space context menus can add hidden content.
 Missing track lookup returns -1 instead of misrouting to the last visible row.
 
 Focused checks pass for adding/removing VFX and unknown markers, an empty skill,
-required Hitbox visibility, Block draft Add/Revert, background menu availability,
+required Hitbox visibility, Parry draft Add/Revert, background menu availability,
 and Rector Heavy's Animation/Hitbox/Chain Window/VFX rows with unchanged combo
 data (`../BuildArtifacts/timeline-visible-rows-tests.txt`). Unity Editor compilation
 and CheckAssemblyBuild.ps1 pass (0 errors, 80 existing runtime warnings;
@@ -4094,7 +4151,7 @@ row across 57 source entries, including 4 combined cutscene entries.
 
 ### Combo Skills migration (2026-09-20)
 
-Seven legacy combos (eight execution steps) now have root SkillGemDefinition
+Seven legacy combos (eight execution steps) now have root SkillDefinition
 assets under `Assets/Data/Combat/ComboSkills`. Four Animation Profiles (Rector,
 GR04, Roma, Milano) use the new basic-attack Skill slots. Migration preserves all
 execution references, step IDs, chain windows and buffer rules; rerunning it does
@@ -4102,9 +4159,9 @@ not rewrite destination combo data. See `../BuildArtifacts/skill-combo-migration
 and `../BuildArtifacts/skill-combo-migration-checks.txt`. GameSetup's authoring
 source selection was updated in memory; the dirty scene was not saved.
 
-Runtime checks: 24 passed, including Basic Melee's opt-in Block binding to the
+Runtime checks: 24 passed, including Basic Melee's opt-in Parry binding to the
 actual hitbox runtime, interruption/buffer cleanup, continuation into a new step,
-stale Block request rejection, stable IDs, nested-combo rejection, costs, damage,
+stale Parry request rejection, stable IDs, nested-combo rejection, costs, damage,
 input buffering and root/nested module layouts (`../BuildArtifacts/melee-skill-smoke.txt`).
 Seven character setup checks passed (`../BuildArtifacts/skill-combo-setup-tests.txt`).
 Three authoring checks passed: correct root versus leaf saves and conflict rejection,
@@ -4116,7 +4173,7 @@ existing runtime warnings (`../BuildArtifacts/skill-combo-build.txt`). The new
 combo root is sequenced through Basic Attack slots; paid multi-step Active Skill
 sequencing is not introduced by this migration.
 The live Rector Heavy window resolves through SkillComboVfxTimelineSource and
-exposes Block/Add Block Window Here in its background menu
+exposes Parry/Add Parry Window Here in its background menu
 (`../BuildArtifacts/skill-combo-ui-check.txt`). The final Timeline view was
 captured and visually checked (`../BuildArtifacts/skill-combo-timeline.png`).
 
@@ -4154,7 +4211,7 @@ preservation claim above is specifically for combat Skill assets.
 ### Timeline Save All Changes (2026-09-20)
 
 Both Timeline tabs now share Save All Changes below their source/attack selector.
-The coordinator preflights pending Hitbox, Block and hierarchy VFX data before
+The coordinator preflights pending Hitbox, Parry and hierarchy VFX data before
 writing the selected entry. The VFX snapshot is read without rebuilding hierarchy;
 an unloaded entry preserves its stored cues. Dirty status includes VFX hierarchy
 edits. Close/navigation confirmation uses the combined save, while Load / Sync
@@ -4163,7 +4220,7 @@ Chain Window edits retain their existing save-on-release behavior.
 
 Five focused checks passed in `../BuildArtifacts/timeline-save-all-tests.txt`:
 combined persistence and repeated-save stability, VFX dirty indication, unchanged
-other combo Step/root files, invalid Block/VFX and stale Hitbox rejection before
+other combo Step/root files, invalid Parry/VFX and stale Hitbox rejection before
 any writes, existing shape round-trip and conflict guards. Test assets are
 temporary and removed afterward. No live character assets or scenes were saved
 to exercise the button. Profile/Cutscene VFX sources now also save only their
@@ -4175,12 +4232,12 @@ Unity Editor compilation passed. CheckAssemblyBuild.ps1 passed with 0 errors and
 The live Rector Heavy Timeline was captured and visually checked with the new
 save bar and Saved indicator (../BuildArtifacts/timeline-save-all-ui.png).
 
-### Inline Skill Block settings and Contact mode (2026-09-20)
+### Inline Skill Parry settings and Contact mode (2026-09-20)
 
-- Attack settings now serialize directly on `SkillGemDefinition.blockSettings` as
-  `SkillDefensiveBlockSettings`. The runtime `defensiveBlock` accessor returns null
+- Attack settings now serialize directly on `SkillDefinition.parrySettings` as
+  `SkillDefensiveParrySettings`. The runtime `defensiveParry` accessor returns null
   when Can Be Blocked is disabled. Receiver configuration remains in
-  `DefensiveBlockActorProfile`; approach duration is now attack-owned.
+  `DefensiveParryActorProfile`; approach duration is now attack-owned.
 - Migrated the two opted-in Skills, preserving every old attack field. Rector
   Heavy uses Contact; Rector Skill 1 uses Timed Approach with the saved 0.22 s
   duration. Removed both embedded profiles, the orphan `RectorCharge.asset`, the
@@ -4199,7 +4256,7 @@ save bar and Saved indicator (../BuildArtifacts/timeline-save-all-ui.png).
 - Production checks: 8 passed plus 9 existing geometry/animation/camera checks.
   The old production assertion assumed step 2 was always excluded; it now accepts
   the existing authored multi-window bindings and checks invalid step sentinels.
-- Source comparison confirms unchanged non-Block data on both Skills and unchanged
+- Source comparison confirms unchanged non-Parry data on both Skills and unchanged
   receiver data except removal of the migrated duration. Unity also materialized
   the previously absent disabled/empty Combo defaults on Rector Skill 1.
 - Reports: `../BuildArtifacts/block-inline-migration.txt`,
@@ -4238,20 +4295,20 @@ release, tap/jitter Play-Pause and text editing guards. Original playhead restor
 Report: `../BuildArtifacts/timeline-space-no-click.txt`. Editor-only change; the
 runtime assembly scan does not include the modified scripts.
 
-### Shared Enemy Base Block component (2026-09-20)
+### Shared Enemy Base Parry component (2026-09-20)
 
-Moved Rector's added `DefensiveBlockAttack` to `Enemy_Base.prefab` with
+Moved Rector's added `DefensiveParryAttack` to `Enemy_Base.prefab` with
 `PrefabUtility.ApplyAddedComponent` and bound the Base Context reference. Verified
 the Base and all four dependent enemy variants: exactly one enabled component,
 Context bound, and inherited on each variant. Existing Skill settings and windows
-were not changed. No scene was saved; interactive Block behavior was not replayed.
+were not changed. No scene was saved; interactive Parry behavior was not replayed.
 No C# source changed, so the runtime assembly build was not needed.
 Report: `../BuildArtifacts/enemy-base-block-validation.txt`.
 Original prefabs and metadata: `../.codex-temp/enemy-base-block-20260920`.
 
-### Selectable Block test scene and Roma Player (2026-09-20)
+### Selectable Parry test scene and Roma Player (2026-09-20)
 
-- `RectorDefensiveBlock.unity` now contains four Enemy choices (Rector, GR04 and
+- `RectorDefensiveParry.unity` now contains four Enemy choices (Rector, GR04 and
   the two regular enemy variants), with 5/3/3/3 execution Skills respectively.
   The scene roster overrides Player to Roma and retains Aires in the other slots.
 - Unity loaded the new runtime/Editor scripts. Two focused Editor checks passed:
@@ -4266,15 +4323,15 @@ Original prefabs and metadata: `../.codex-temp/enemy-base-block-20260920`.
   build could not read the Windows SDK; rerunning the same script with access to
   the installed SDK passed. Report: `../BuildArtifacts/block-test-selector-build.log`.
 - Selection/scene report: `../BuildArtifacts/block-test-selector-validation.txt`.
-  Original test scene: `../.codex-temp/block-test-selector/RectorDefensiveBlock.before.unity`.
+  Original test scene: `../.codex-temp/block-test-selector/RectorDefensiveParry.before.unity`.
 - Interactive Play Mode combat and Game View visual verification were not run:
   GameSetup had unsaved edits. Open the test scene after preserving those edits,
   select Rector/GR04 and several Skills, cast, change selection mid-cast, and verify
-  fresh actors/HP and release of old Block/camera state. Test Block-off Skills too.
+  fresh actors/HP and release of old Parry/camera state. Test Parry-off Skills too.
   The old full Rector regression suite has fixed trial expectations and is not a
   general pass/fail suite for arbitrary selected Enemy/Skill pairs.
 
-### Block test panel cursor access (2026-09-20)
+### Parry test panel cursor access (2026-09-20)
 
 The scene-local harness now starts in mouse/menu mode. F1 toggles gameplay control;
 Cast Skill returns to gameplay. The harness runs after the camera, releases the
@@ -4290,7 +4347,7 @@ both existing selection/catalog checks passed. The input fixture explicitly bind
 its action map because Edit Mode does not run PlayerInput.OnEnable. Report:
 `../BuildArtifacts/block-test-cursor-validation.txt`.
 
-### Aires airborne Block recoil (2026-09-20)
+### Aires airborne Parry recoil (2026-09-20)
 
 Reproduced in the live selectable fixture with Roma, Aires, GR04 Heavy Contact at
 1.5 m. Before the fix, Aires' root jumped from 0.0833 m to 1.3083 m at Impact;
@@ -4302,7 +4359,7 @@ settings were restored byte-for-byte after testing an inapplicable Feet-root opt
 Companion recoil now uses the already-swept NavMesh position directly; self guard
 retains CharacterController.Move. The animation profile supports an impact range
 with compatible 0–1 defaults. Aires is authored to 0.55–0.68, preserving durations,
-Block windows, damage and HitLag. Existing production settings are preserved by
+Parry windows, damage and HitLag. Existing production settings are preserved by
 Configure; newly created Aires animation profiles receive the grounded range.
 
 Three Editor checks passed: Begin feet, Impact supporting foot across 61 samples,
@@ -4311,7 +4368,7 @@ and nearby solid landing support. `CheckAssemblyBuild.ps1` passed with 0 errors 
 `block-aires-height-before.csv` and `block-aires-no-cc.csv` under `../BuildArtifacts`.
 Original profile/import metadata: `../.codex-temp/block-grounding`.
 
-Live replay of Rector Skill 1 Timed Approach at 8 m passed: Block impact occurred,
+Live replay of Rector Skill 1 Timed Approach at 8 m passed: Parry impact occurred,
 root height stayed at 0.0833 m and the highest supporting-foot position was approximately 0.23 m.
 GR04 Contact replay at 1.5 m and 3 m did not reach Impact: it reported
 `Missed: Player contacted before guard`. This is a remaining contact-order/eligibility
@@ -4332,7 +4389,7 @@ The frontal interception check rejected the attack and Player lost 9.43396 HP;
 
 Contact guards now cap their forward offset at the attacker's position on arrival
 and hold that offset for the session. Both root-motion adapters ask the actor's
-context-owned DefensiveBlockAttack to constrain forward movement at a ready guard.
+context-owned DefensiveParryAttack to constrain forward movement at a ready guard.
 This applies only to the accepted Contact window and releases on resolution,
 cancellation, or window closure. Pending departure, Timed Approach, already-passed
 actors, retreat, and lateral misses are not clamped. Actual hitbox interception
@@ -4343,12 +4400,12 @@ Validation passed:
 - `CheckAssemblyBuild.ps1`: 0 errors, 80 existing warnings; Unity Editor compiled.
 - Seven contact-order/geometry checks and all 24 Melee Skill integration cases.
   The integration case checks ready/pending guard, Timed Approach bypass, and release.
-- Live Rector Heavy at 1, 1.5, 2, and 4 m: one Block success and zero Player HP loss.
-- Live Heavy at 1.5 m without Block: zero successes and 9.43396 HP loss.
+- Live Rector Heavy at 1, 1.5, 2, and 4 m: one Parry success and zero Player HP loss.
+- Live Heavy at 1.5 m without Parry: zero successes and 9.43396 HP loss.
 - Live Rector Skill 1 Timed Approach at 8 m: one success and zero Player HP loss.
 
 Console also reported two URP AutodeskInteractive shadergraph load errors during
-asset refresh. They are outside the changed Block code; the console is not clean.
+asset refresh. They are outside the changed Parry code; the console is not clean.
 
 Reports: `../BuildArtifacts/block-close-build.log`, `block-close-report.txt`,
 `block-close-detail.txt`, `block-close-controls.txt`, and `melee-skill-smoke.txt`.
@@ -4381,23 +4438,23 @@ replay uses frame game time to match the runtime clock instead.
 
 Planning checks confirmed close acceptance plus rejection for missing ground,
 facing away, and an attacker behind the guard. Reset before Impact produced no
-success and released the reservation; without Block the original attack still
+success and released the reservation; without Parry the original attack still
 damaged Player. Reports: `../BuildArtifacts/timed-close-build.log`,
 `timed-close-playmode.txt`, `timed-close-initial-playmode.txt`, and `melee-skill-smoke.txt`.
 The original fixture selection is restored after replay; no scene was saved.
 Console still contains the URP AutodeskInteractive shadergraph load errors noted
 above; these were not changed by this fix.
 
-### Block camera jump while walking backwards (2026-09-21)
+### Parry camera jump while walking backwards (2026-09-21)
 
 Reproduced with Rector Skill 1 at 8 m using the real PlayerMovementCC move input.
-The Block shot's sphere cast treated Player as an obstacle when Player walked into
+The Parry shot's sphere cast treated Player as an obstacle when Player walked into
 the ray from the snapshotted shot origin. At near-full shot weight, the maximum
 observed camera displacement between frames was 2.769 m versus 0.026 m while still.
 A temporary runtime mask experiment excluding Player reduced it to 0.029 m; the
 mask was restored before implementing the fix.
 
-The Block camera now filters its own Player controller and descendant colliders
+The Parry camera now filters its own Player controller and descendant colliders
 from all sphere-cast hits, then chooses the nearest remaining obstacle. It uses
 a reusable buffer and an all-hits fallback if that buffer fills, so ignored Player
 colliders cannot hide a wall. The shared follow/aim collision mask is unchanged.
@@ -4414,16 +4471,16 @@ Validation:
 Reports: `../BuildArtifacts/block-camera-before.txt`, `block-camera-before.csv`,
 `block-camera-exclude-player.txt`, `block-camera-after.txt`, `block-camera-after.csv`,
 and `block-camera-build.log`. Run the focused checks via
-**Tools > RB > Defensive Block > Run Camera Obstacle Tests**.
+**Tools > RB > Defensive Parry > Run Camera Obstacle Tests**.
 The fixture selection was restored, move input cleared and mouse released. No
 scene or gameplay asset was saved. The existing URP AutodeskInteractive shadergraph
 load errors remain unrelated to this camera fix.
 
-### Opt-in real-play Block diagnostics (2026-09-21)
+### Opt-in real-play Parry diagnostics (2026-09-21)
 
 Follow-up fix for the MapRun capture: companion placement resolves the enabled
 context CharacterController instead of Aires' animated `root.x/Position` collider.
-`DefensiveBlockGroundingTests.Run` passes all 4 checks, including animation-independent
+`DefensiveParryGroundingTests.Run` passes all 4 checks, including animation-independent
 footprint selection, a clear floor, wall rejection, missing-floor/trigger rejection,
 and compatibility fallback. The landing-support reflection test now resolves its
 two-argument overload explicitly after diagnostics added a second overload.
@@ -4442,10 +4499,10 @@ identity and penetration, reservation scoring, and final world tolerance).
 and `PlacementTraceIdentifiesMissingNavMeshWithoutChangingResult` passed in the
 Editor, comparing traced and ordinary resolution. `CheckAssemblyBuild.ps1` passed
 with 0 errors / 80 existing warnings; Unity Editor compilation also passed.
-Real-game reproduction in MapRun is left to the user's next capture. No Block
+Real-game reproduction in MapRun is left to the user's next capture. No Parry
 eligibility thresholds, profiles, prefabs, or scenes were changed for this trace.
 
-`InterruptionCommandController.logDefensiveBlock` defaults off. Enabled commands
+`InterruptionCommandController.logDefensiveParry` defaults off. Enabled commands
 capture the enemy cast/window and companion readiness before selection; guard and
 attack lifecycle events correlate by attack instance and request ID. A capture-only
 context-menu/panel action does not issue a command. The test harness owns the same
@@ -4641,7 +4698,7 @@ The movement refactor is covered by these Unity Test Runner fixtures:
   disabled/off-mesh restoration, initially disabled agents, pooling/stale tokens,
   adapter rebind, actual root-motion/knockback/airborne overlap, runtime component
   creation, and planar/full-Y/suppressed-Y adapter lifetime behaviour.
-- `DefensiveBlockTests.NestedKnockbackMotorMovesContextRoot`: existing regression,
+- `DefensiveParryTests.NestedKnockbackMotorMovesContextRoot`: existing regression,
   now with an authored collision body instead of relying on unchecked movement.
 
 Run each fixture by name from the Editor Test Runner. The navigation matrix must
@@ -4705,7 +4762,7 @@ Skipped 0. Serialized object/reference comparison found no original nonzero
 references missing or changed; report:
 ../BuildArtifacts/StateHub-serialized-references.json. Legacy fields are retained.
 
-In the RectorDefensiveBlock scene, Player, Ally and Enemy owner snapshots, fresh
+In the RectorDefensiveParry scene, Player, Ally and Enemy owner snapshots, fresh
 fire reload cancellation, stopped reload audio handles, and stun blocking were
 checked using temporary runtime gun copies. Original gun assets retain their
 shootInterruptsReload=false values. Player and Enemy basic melee started/stopped.
@@ -4759,7 +4816,7 @@ parent directory. No new Play Mode Test Runner fixture was added or run.
 
 ### Runtime checks and limits
 
-- In the RectorDefensiveBlock Play Mode harness, the real executor accepted and
+- In the RectorDefensiveParry Play Mode harness, the real executor accepted and
   committed Feno's Combo after repair. `TauntApply` dispatched once on replay.
   FOV moved between 90 and 86; world scale moved between 0.11 and 1.
 - Aires also accepted and committed through the real executor, with FOV 90 to 86
@@ -4797,7 +4854,7 @@ compilation errors were reported after the final import.
   ownership, shared parents, invalidation, pooled lives, memory, threat,
   selection locks and thresholds, deterministic ties, real LOS under Taunt,
   source refresh/fallback, and snapshot/event reentrancy.
-- `SkillGemDefinition.Tests`: **69 passed, 0 failed** after the final changes,
+- `SkillDefinition.Tests`: **69 passed, 0 failed** after the final changes,
   including the existing Taunt timeline and skill/cast regression cases.
 - `AITargetSensor.PlayMode.Tests`: final revision passed **3/3**, 0 failed,
   0 skipped through Unity Test Runner on 2026-10-03 at 01:50 UTC. These tests exercised
@@ -4846,7 +4903,7 @@ from the vFolders asset scan. These authoring/presentation warnings and the
 existing URP import error did not fail the sensor tests; they were not repaired
 by this validation run. No source code changed in the final rerun, so the
 previous assembly-build result remains applicable. Unity reports no compilation
-failure and has exited Play Mode; `RectorDefensiveBlock.unity` is clean.
+failure and has exited Play Mode; `RectorDefensiveParry.unity` is clean.
 
 ## Roma Combat Surge upgrade tree (2026-10-06)
 
@@ -4949,7 +5006,7 @@ is `../../BuildArtifacts/WeaponAimMigration/test-results.json`.
 
 ## VFX lifetime, pooling and session completion (2026-10-07)
 
-Gameplay impact paths for DefensiveBlock and TargetedDelivery now use VfxSpawner,
+Gameplay impact paths for DefensiveParry and TargetedDelivery now use VfxSpawner,
 with positive explicit lifetimes on the normal game clock. Grenade, pre-cast and
 status fallback spawns no longer bypass it. Retained animation/status/projectile/
 pre-cast/cooperative-block references use VfxLease generation checks. Existing
@@ -4977,7 +5034,7 @@ estimation uses base simulation/trail speeds to avoid applying world slow twice.
 ### Automated tests
 
 - **Edit Mode: 200/200 passed, zero skipped**. Includes 11 new VfxLifecycleTests
-  plus AnimationTransitionRegressionRunnerTests, CommanBlockRunnerTests and
+  plus AnimationTransitionRegressionRunnerTests, CommanParryRunnerTests and
   SkillCastArchitectureTests. Final job: `48e9c8a156514619a163fdc6d8fb7fa2`.
 - **Play Mode: 4/4 passed, zero skipped** in VfxLifecyclePlayMode.Tests. Final job:
   `117e3294d99a40efaab8289efc48d9e7`.
@@ -5004,7 +5061,7 @@ returned to the pool at their authored test deadline and reused the same instanc
 The production Cartoon FX source's clear behavior remained unchanged across ten
 rent/return cycles. Image: `P:/Game_RB_Project/BuildArtifacts/VfxLifecycle/production-vfx.png`.
 
-The original RectorDefensiveBlock scene was restored with `isDirty=false`; no scene
+The original RectorDefensiveParry scene was restored with `isDirty=false`; no scene
 or production prefab was saved by this change. Full combat input playtesting and
 art approval of each existing skill are not claimed: runtime checks used isolated
 production effects and automated lifecycle/gameplay-entry fixtures. Newly exposed
@@ -5251,7 +5308,7 @@ screenshot reviewed: outputs/Basement-GunMenu-DragParity.png in the Codex task.
 Build log and test result JSON are in work/gunmenu-parity. No manual equip was
 performed in this smoke check; all 23 save JSON files match their pre-smoke hashes.
 Play Mode stopped; the previous play-mode start-scene setting was restored and
-RectorDefensiveBlock remains the active clean edit scene. Authoring docs updated.
+RectorDefensiveParry remains the active clean edit scene. Authoring docs updated.
 Physical mouse input and a standalone build were not exercised.
 
 GunMenu list reordering validation (2026-10-10): CheckAssemblyBuild.ps1 passed
@@ -5265,7 +5322,7 @@ raycast targets: Dorothy's weapon swapped inventory indices 1 and 0, its portrai
 followed, 8 owner badges remained, source faded/restored, order saved, and Aires's
 FenoGun and ownership assignments stayed unchanged. Screenshot captured after
 swap. This is EventSystem dispatch, not physical mouse automation. Play Mode was
-stopped, original RectorDefensiveBlock edit scene/start-scene setting retained,
+stopped, original RectorDefensiveParry edit scene/start-scene setting retained,
 and smoke-test save changes restored from a fresh pre-run backup.
 
 ## Basement Supply preview validation (2026-10-15)

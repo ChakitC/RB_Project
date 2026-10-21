@@ -136,7 +136,7 @@ public sealed class GameplayFollowUpHudTests
         stats.icon = portrait;
         context.baseStats = stats;
         var followUp = Track(ScriptableObject.CreateInstance<PartyFollowUpSkillDef>());
-        followUp.executionSkill = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        followUp.executionSkill = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         stats.partyFollowUpSkill = followUp;
         FieldAllyMember member = go.AddComponent<FieldAllyMember>();
         Set(member, "actorRole", role);

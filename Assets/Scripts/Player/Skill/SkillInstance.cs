@@ -28,7 +28,7 @@ public class FinalSkillStats
 [System.Serializable]
 public class SkillInstance
 {
-    public SkillGemDefinition def;
+    public SkillDefinition def;
 
     [System.NonSerialized]
     public SkillUpgradeStatSnapshot upgradeSnapshot;
@@ -38,7 +38,7 @@ public class SkillInstance
 
     /// <summary>
     /// Charge pool for this skill. Every slot pointing at the same
-    /// <see cref="SkillGemDefinition"/> is bound to one shared pool by
+    /// <see cref="SkillDefinition"/> is bound to one shared pool by
     /// <see cref="CharacterSkillManager"/>, so spending a charge in one slot is immediately
     /// visible in the other. The lazy fallback only exists for instances created outside the
     /// manager (tests, tooling).

@@ -364,16 +364,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   indicatorAnchor: {fileID: 2482698924855760932}
-  blockWindowVfxPrefab: {fileID: 8433079331162208932, guid: f107cbdff5c32dd43ab634d92cfca023, type: 3}
-  blockWindowVfxAnchor: {fileID: 2482698924855760932}
-  blockWindowVfxLocalOffset: {x: 0, y: 1, z: 0}
-  blockWindowVfxRotationEuler: {x: 0, y: 0, z: 0}
-  blockWindowVfxScale: 1
-  parentBlockWindowVfxToAnchor: 1
-  useAnchorRotationForBlockWindowVfx: 1
-  allowBlockWindowVfxParticlesToFinish: 1
-  blockWindowVfxExtraLife: 0
-  logBlocks: 1
+  parryWindowVfxPrefab: {fileID: 8433079331162208932, guid: f107cbdff5c32dd43ab634d92cfca023, type: 3}
+  parryWindowVfxAnchor: {fileID: 2482698924855760932}
+  parryWindowVfxLocalOffset: {x: 0, y: 1, z: 0}
+  parryWindowVfxRotationEuler: {x: 0, y: 0, z: 0}
+  parryWindowVfxScale: 1
+  parentParryWindowVfxToAnchor: 1
+  useAnchorRotationForParryWindowVfx: 1
+  allowParryWindowVfxParticlesToFinish: 1
+  parryWindowVfxExtraLife: 0
+  logParries: 1
   logPreCastFlow: 0
 --- !u!114 &349580822164122871
 MonoBehaviour:
@@ -1389,8 +1389,8 @@ MonoBehaviour:
   StaminaSystem: {fileID: 3620542892003728669}
   DashSystem: {fileID: 2821387260181010644}
   KnockbackMotor: {fileID: 772699195717107350}
-  DefensiveBlockAttack: {fileID: 349580822164122871}
-  DefensiveBlock: {fileID: 0}
+  DefensiveParryAttack: {fileID: 349580822164122871}
+  DefensiveParry: {fileID: 0}
   FieldAllyMember: {fileID: 0}
   VerticalMotor: {fileID: 3025199990531463313}
   PassiveController: {fileID: 4454710438963013852}

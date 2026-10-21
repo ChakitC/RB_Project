@@ -72,24 +72,24 @@ the current branch.
 `CharacterAnimationPresentation` owns layer masks, action fades and deferred
 destruction of temporary animation states. `CharacterAnimBrain.Transitions.cs` is
 the public facade and playback factory. Clip states use `AnimationPlayback`;
-continuous mixers and sampled Block/struggle poses use Presentation directly.
+continuous mixers and sampled Parry/struggle poses use Presentation directly.
 `CharacterAnimationTransitionPolicy` separates locomotion admission from
-`AllowsAction` for Shoot, Reload and CommanBlock. Each state retains clip and lock checks.
+`AllowsAction` for Shoot, Reload and CommanParry. Each state retains clip and lock checks.
 
 The configured locomotion/action indices keep their existing meanings. The Brain
 reserves `max(locomotionLayerIndex, actionLayerIndex) + 1` for full-body actions,
 above the upper-body layer. Do not use that layer for other systems. Masks stay
 fixed for a binding: the profile's upper-body mask and a Brain-owned full-body
-mask. CommanBlock uses the latter. Completion/interruption fades its layer without
+mask. CommanParry uses the latter. Completion/interruption fades its layer without
 changing either mask; shooting/reloading can start underneath during the fade.
 
-Existing profile/transition durations remain in use, including explicit Dash/Block
-durations and Stage Intro's intentional cut. CommanBlock uses its authored End Time.
+Existing profile/transition durations remain in use, including explicit Dash/Parry
+durations and Stage Intro's intentional cut. CommanParry uses its authored End Time.
 Presentation restores authored transition events on every replay before Timeline
 attaches the new callbacks. This preserves End Time after cleanup has detached the
 previous event sequence; Animancer only initializes that sequence when creating a state.
 Gameplay events, locks and root-motion ownership end at the state transition;
-visual fading does not extend them. Block's sampled pose stays frozen on exit.
+visual fading does not extend them. Parry's sampled pose stays frozen on exit.
 Temporary enemy struggle states remain frozen and event-free until both weight and
 target weight are zero, then are destroyed. Replaying a state through the central
 entry point cancels its old cleanup. Disable clears pending cleanup and action
@@ -141,7 +141,7 @@ Brain owns these ordinary C# objects; no additional prefab components are needed
 | --- | --- |
 | `CharacterAnimationBinding` | Resolve context/Animancer, cache Animator/profile/graph and publish a generation-stamped reference snapshot. |
 | `CharacterAnimationPresentation` | Clip playback, fixed masks, layer fades, actual offset contributions and temporary pose retirement. |
-| `PlaybackSessionCoordinator` | Own Skill, Utility, Chain and SpecialReaction channels, terminal-once close and the CommanBlock control lease. |
+| `PlaybackSessionCoordinator` | Own Skill, Utility, Chain and SpecialReaction channels, terminal-once close and the CommanParry control lease. |
 | `AnimationTimelineBinding` | Attach/release event sequences, guard callbacks with playback identity, create presenters and clean up animation VFX sessions. |
 | `PlaybackSignalDispatcher` | Defer immutable notifications until a command/transition has settled; preserve order during reentrant dispatch. |
 | `AnimationPlayback` | One clip slot: authored events, timing overrides, callback identity and clip VFX cleanup. |
@@ -149,7 +149,7 @@ Brain owns these ordinary C# objects; no additional prefab components are needed
 | `AnimationMixerInput` | Shared directional snapping and exponential smoothing; each mixer retains its own tuning. |
 
 Brain retains its public API/events, FSM selection and state-specific orchestration.
-Block phases, Skill cutscene/approach/struggle and Chain cast/advance/watchdog rules
+Parry phases, Skill cutscene/approach/struggle and Chain cast/advance/watchdog rules
 remain in their states. Root-motion adapters still own actor movement and restore
 their movement/navigation resources.
 
@@ -198,12 +198,12 @@ identity. An old slot's `Stop` cannot detach a newer slot's callbacks when Anima
 reuses the same state. `Stop` and `EndVfx` are repeatable. `EndVfx` lets Reload stop
 its effects before the state exits. Shared transition assets never hold actor callbacks.
 
-Utility, SpecialReaction, Reload, CommanBlock, ShootPulse, Dead, StageIntro, Dash
+Utility, SpecialReaction, Reload, CommanParry, ShootPulse, Dead, StageIntro, Dash
 and Knockback use the shared bases. Skill and Chain retain their custom state
 lifecycle and use slots only for clip playback. Skill cutscene/main are sequential
 phases of one slot; request VFX remain owned by Timeline across the phase change.
 Its concurrent temporary struggle pose stays with Presentation retirement. Crawl
-uses a slot for its intro and keeps its continuous mixer. Block, Live and ShootHold
+uses a slot for its intro and keeps its continuous mixer. Parry, Live and ShootHold
 keep their existing continuous or manually sampled lifecycle.
 
 No Transition Library, new prefab component or asset migration is required.
@@ -601,7 +601,7 @@ two states. `StaggerMeter` is the single owner of that suspension across both.
 
 See `Docs/SYSTEMS/SPECIAL_SHOOT_POINTS.md` for the round and stagger contract.
 
-## Defensive Block
+## Defensive Parry
 
 Production timed approach keeps the original attacker's Skill request playing.
 `AnimDriver.TryBeginSkillApproach(requestId, endNormalized, duration)` validates that
@@ -610,43 +610,43 @@ charge segment into the duration with positive playback speed. Ordinary cast-poi
 and timeline events remain active so costs settle normally; the attack adapter
 suppresses the bound damage execution separately. The state restores its previous
 playback speed on exit. No held pose or additional attacker animation state is used.
-For a Continue Skill Block window, `TryEndSkillApproach(requestId)` restores the
+For a Continue Skill Parry window, `TryEndSkillApproach(requestId)` restores the
 saved playback speed and root-motion policy without ending the Skill or replaying
 its timeline. The gameplay motor releases its navigation/control scope first.
 An interrupted/expired request cannot restore root motion onto a different skill.
-Movement/outcome/cancellation belong to `DefensiveBlockAttack` and its approach
+Movement/outcome/cancellation belong to `DefensiveParryAttack` and its approach
 motor; Brain only owns playback. Global pause and actor time still affect both.
 
-`CharacterAnimationMode.Block` runs Begin, held-pose Loop, Impact and Exit under
-one request. AnimDriver owns `TryBeginBlock`, `TryBlockImpact` and `EndBlock`;
-Brain exposes `BlockPhase` and terminal `PlaybackKind.Block` events. Gameplay
+`CharacterAnimationMode.Parry` runs Begin, held-pose Loop, Impact and Exit under
+one request. AnimDriver owns `TryBeginParry`, `TryParryImpact` and `EndParry`;
+Brain exposes `ParryPhase` and terminal `PlaybackKind.Parry` events. Gameplay
 contact decisions belong to the interruption controller, not the animation.
-The optional charge preparation path in `DefensiveBlockAttack` acquires a zero-speed
+The optional charge preparation path in `DefensiveParryAttack` acquires a zero-speed
 `SkillPreCastHoldHandle` through AnimDriver at CastStarted, before the first clip
-advance. It releases that handle after `SkillDefensiveBlockSettings.windupSeconds`
+advance. It releases that handle after `SkillDefensiveParrySettings.windupSeconds`
 in the caster's time domain, or on reset/invalidated playback. The normalized-zero
 command window stays available while payload and charge motion wait. The defender's
-Block request is separate and continues raising its guard during this preparation.
+Parry request is separate and continues raising its guard during this preparation.
 Production Rector sets this duration to zero to preserve continuous skill playback;
 the experimental 0.4 s held pose is no longer enabled.
 After companion warp arrival (or immediately on accepted Player self guard), a frontal contact may transition Begin directly to Impact,
-skipping Loop. `TryBlockImpact` accepts Begin or Loop for the matching request;
+skipping Loop. `TryParryImpact` accepts Begin or Loop for the matching request;
 it rejects other phases and repeated impacts. Arrival and hit geometry remain
 controller-owned gates; this does not grant general damage immunity.
-Block excludes ordinary commands and yields to life/cinematic/control-loss
+Parry excludes ordinary commands and yields to life/cinematic/control-loss
 transitions. Its recoil motor owns displacement, with animation root motion off.
-`BlockAnimationProfile.beginStartNormalized` selects the first Begin frame; playback
+`ParryAnimationProfile.beginStartNormalized` selects the first Begin frame; playback
 interpolates from there to `guardPoseNormalized`, then holds that pose for Loop.
-The production Aires profile uses 0.55 to 0.65 of `Aires_Block`: the earlier portion
+The production Aires profile uses 0.55 to 0.65 of `Aires_Parry`: the earlier portion
 contains a jump, and holding the old 0.35 frame left the model's feet airborne even
 while the actor root was correctly grounded. Keep both endpoints within a grounded
 guard segment when replacing the clip; disabling root motion does not remove bone animation.
-Player fallback shares this Block request and profile; it does not run the legacy
+Player fallback shares this Parry request and profile; it does not run the legacy
 Player interruption skill or execute an Aires payload. The Player prefab's default
-GuardSetting supplies the existing generic Block clips when its character has no
+GuardSetting supplies the existing generic Parry clips when its character has no
 override. This is prototype clip reuse, not newly authored character-specific guard
 animation. Receiver control/reservation and cleanup remain controller responsibilities.
-See [Rector Defensive Block Test](../SYSTEMS/DEFENSIVE_BLOCK_TEST.md).
+See [Rector Defensive Parry Test](../SYSTEMS/DEFENSIVE_PARRY_TEST.md).
 
 Production skill and character profiles opt in to the same flow used by the test
 scene. The party transient-execution scope owns AI/movement suspension without

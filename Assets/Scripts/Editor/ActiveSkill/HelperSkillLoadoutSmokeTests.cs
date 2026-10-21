@@ -91,7 +91,7 @@ public sealed class HelperSkillLoadoutSmokeTests
     [Test]
     public void UnmappedStrykerSlotsStayAuthoredWithoutUpgradeTabs()
     {
-        SkillGemDefinition skill = CreateSkill("Stryker Skill");
+        SkillDefinition skill = CreateSkill("Stryker Skill");
         var stats = ScriptableObject.CreateInstance<CharacterStats>();
         stats.name = "TestStrykerStats";
         stats.partyRole = CharacterPartyRole.Stryker;
@@ -203,8 +203,8 @@ public sealed class HelperSkillLoadoutSmokeTests
     [Test]
     public void ManualCommandResolvesTheSelectedVariant()
     {
-        SkillGemDefinition first = CreateSkill("Command A");
-        SkillGemDefinition second = CreateSkill("Command B");
+        SkillDefinition first = CreateSkill("Command A");
+        SkillDefinition second = CreateSkill("Command B");
         CharacterStats stats = CreateHelperStats(null);
         stats.helperCommandSlot.options.Add(new CharacterSkillLoadoutOption
         {
@@ -297,7 +297,7 @@ public sealed class HelperSkillLoadoutSmokeTests
 
     // ---- Fixtures -------------------------------------------------------------------------------
 
-    CharacterStats CreateHelperStats(SkillGemDefinition manualCommand, params SkillHelperDef[] procs)
+    CharacterStats CreateHelperStats(SkillDefinition manualCommand, params SkillHelperDef[] procs)
     {
         var stats = ScriptableObject.CreateInstance<CharacterStats>();
         stats.name = "TestHelperStats";
@@ -351,9 +351,9 @@ public sealed class HelperSkillLoadoutSmokeTests
         return actor.AddComponent<CharacterSkillManager>();
     }
 
-    SkillGemDefinition CreateSkill(string skillName)
+    SkillDefinition CreateSkill(string skillName)
     {
-        var skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        var skill = ScriptableObject.CreateInstance<SkillDefinition>();
         skill.name = skillName;
         createdObjects.Add(skill);
         return skill;

@@ -6,7 +6,7 @@ public readonly struct PickupContext
     public readonly GameObject SourceObject;
     public readonly Transform SourceRoot;
     public readonly ISkillUser SourceUser;
-    public readonly SkillGemDefinition SourceSkillDef;
+    public readonly SkillDefinition SourceSkillDef;
     public readonly FinalSkillStats SourceSkillStats;
 
     public PickupContext(
@@ -14,7 +14,7 @@ public readonly struct PickupContext
         GameObject sourceObject,
         Transform sourceRoot,
         ISkillUser sourceUser,
-        SkillGemDefinition sourceSkillDef,
+        SkillDefinition sourceSkillDef,
         FinalSkillStats sourceSkillStats)
     {
         PickupObject = pickupObject;

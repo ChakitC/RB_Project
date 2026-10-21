@@ -164,7 +164,7 @@ public sealed class SkillCastTransactionSmokeTests
     [Test]
     public void AReservedCastHoldsItsChargeForTheWholeWindUp()
     {
-        SkillGemDefinition def = CreateSkill("test.reserve", manaCost: 0f, cooldown: 12f);
+        SkillDefinition def = CreateSkill("test.reserve", manaCost: 0f, cooldown: 12f);
         var instance = new SkillInstance { def = def };
         instance.BindCharges(new SkillChargeState());
         var user = new ProbeSkillUser(100f);
@@ -183,7 +183,7 @@ public sealed class SkillCastTransactionSmokeTests
     public void ABlockedPreCastBurnsTheCooldownButRefundsTheEnergy()
     {
         SkillUserSystem user = CreateEnergyUser(100f);
-        SkillGemDefinition def = CreateSkill("test.blocked", manaCost: 25f, cooldown: 12f);
+        SkillDefinition def = CreateSkill("test.blocked", manaCost: 25f, cooldown: 12f);
         var instance = new SkillInstance { def = def };
         instance.BindCharges(new SkillChargeState());
 
@@ -200,7 +200,7 @@ public sealed class SkillCastTransactionSmokeTests
     public void AnInterruptedPreCastCostsNothingAtAll()
     {
         SkillUserSystem user = CreateEnergyUser(100f);
-        SkillGemDefinition def = CreateSkill("test.interrupted", manaCost: 25f, cooldown: 12f);
+        SkillDefinition def = CreateSkill("test.interrupted", manaCost: 25f, cooldown: 12f);
         var instance = new SkillInstance { def = def };
         instance.BindCharges(new SkillChargeState());
 
@@ -214,7 +214,7 @@ public sealed class SkillCastTransactionSmokeTests
     [Test]
     public void StampCooldownFalseRefundsTheChargeEvenOnCommit()
     {
-        SkillGemDefinition def = CreateSkill("test.noStamp", manaCost: 0f, cooldown: 12f);
+        SkillDefinition def = CreateSkill("test.noStamp", manaCost: 0f, cooldown: 12f);
         var instance = new SkillInstance { def = def };
         instance.BindCharges(new SkillChargeState());
         var user = new ProbeSkillUser(100f);
@@ -229,7 +229,7 @@ public sealed class SkillCastTransactionSmokeTests
     [Test]
     public void TheStatsSnapshotIsFrozenWhenTheCastIsReserved()
     {
-        SkillGemDefinition def = CreateSkill("test.snapshot", manaCost: 25f, cooldown: 12f);
+        SkillDefinition def = CreateSkill("test.snapshot", manaCost: 25f, cooldown: 12f);
         def.baseDamage = 100f;
 
         var instance = new SkillInstance { def = def };
@@ -261,7 +261,7 @@ public sealed class SkillCastTransactionSmokeTests
     public void AFailedPayloadRollsBackEverythingItReserved()
     {
         SkillUserSystem user = CreateEnergyUser(100f);
-        SkillGemDefinition def = CreateSkill("test.rollback", manaCost: 25f, cooldown: 12f);
+        SkillDefinition def = CreateSkill("test.rollback", manaCost: 25f, cooldown: 12f);
         def.payload = Track(ScriptableObject.CreateInstance<FailingProbePayload>());
 
         var instance = new SkillInstance { def = def };
@@ -278,7 +278,7 @@ public sealed class SkillCastTransactionSmokeTests
     public void ASuccessfulPayloadCommitsEnergyAndCooldownTogether()
     {
         SkillUserSystem user = CreateEnergyUser(100f);
-        SkillGemDefinition def = CreateSkill("test.commit", manaCost: 25f, cooldown: 12f);
+        SkillDefinition def = CreateSkill("test.commit", manaCost: 25f, cooldown: 12f);
 
         var instance = new SkillInstance { def = def };
         instance.BindCharges(new SkillChargeState());
@@ -297,7 +297,7 @@ public sealed class SkillCastTransactionSmokeTests
         var owner = Track(new GameObject("orchestrator_owner"));
         var orchestrator = new SkillCastOrchestrator(owner.transform);
 
-        SkillGemDefinition def = CreateSkill("test.orchestrator.ok", manaCost: 0f, cooldown: 12f);
+        SkillDefinition def = CreateSkill("test.orchestrator.ok", manaCost: 0f, cooldown: 12f);
         var instance = new SkillInstance { def = def };
         instance.BindCharges(orchestrator.GetOrCreateCharges(def));
         var user = new ProbeSkillUser(100f);
@@ -336,7 +336,7 @@ public sealed class SkillCastTransactionSmokeTests
         var owner = Track(new GameObject("orchestrator_owner"));
         var orchestrator = new SkillCastOrchestrator(owner.transform);
 
-        SkillGemDefinition def = CreateSkill("test.orchestrator.fail", manaCost: 0f, cooldown: 12f);
+        SkillDefinition def = CreateSkill("test.orchestrator.fail", manaCost: 0f, cooldown: 12f);
         def.payload = Track(ScriptableObject.CreateInstance<FailingProbePayload>());
         var instance = new SkillInstance { def = def };
         instance.BindCharges(orchestrator.GetOrCreateCharges(def));
@@ -365,7 +365,7 @@ public sealed class SkillCastTransactionSmokeTests
         var owner = Track(new GameObject("orchestrator_owner"));
         var orchestrator = new SkillCastOrchestrator(owner.transform);
 
-        SkillGemDefinition def = CreateSkill("test.orchestrator.noFallback", manaCost: 0f, cooldown: 12f);
+        SkillDefinition def = CreateSkill("test.orchestrator.noFallback", manaCost: 0f, cooldown: 12f);
         var instance = new SkillInstance { def = def };
         instance.BindCharges(orchestrator.GetOrCreateCharges(def));
         var user = new ProbeSkillUser(100f);
@@ -398,7 +398,7 @@ public sealed class SkillCastTransactionSmokeTests
         var owner = Track(new GameObject("orchestrator_owner"));
         var orchestrator = new SkillCastOrchestrator(owner.transform);
 
-        SkillGemDefinition def = CreateSkill("test.orchestrator.canProceed", manaCost: 0f, cooldown: 12f);
+        SkillDefinition def = CreateSkill("test.orchestrator.canProceed", manaCost: 0f, cooldown: 12f);
         var instance = new SkillInstance { def = def };
         instance.BindCharges(orchestrator.GetOrCreateCharges(def));
         var user = new ProbeSkillUser(100f);
@@ -609,9 +609,9 @@ public sealed class SkillCastTransactionSmokeTests
 
     // ---- Helpers ---------------------------------------------------------------------------------------
 
-    SkillGemDefinition CreateSkill(string id, float manaCost, float cooldown)
+    SkillDefinition CreateSkill(string id, float manaCost, float cooldown)
     {
-        SkillGemDefinition def = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        SkillDefinition def = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         def.skillId = id;
         def.baseManaCost = manaCost;
         def.baseCooldown = cooldown;
@@ -654,7 +654,7 @@ public sealed class SkillCastTransactionSmokeTests
 
         var user = host.AddComponent<ProbeSkillUserBehaviour>();
 
-        SkillGemDefinition def = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        SkillDefinition def = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         def.skillId = "test.casterContext";
         def.payload = payload;
 

@@ -39,7 +39,7 @@ internal static class NodeCentricPayloadValidator
         if (owners == null) return;
         foreach (var owner in owners)
         {
-            if (owner is not SkillGemDefinition skill) continue;
+            if (owner is not SkillDefinition skill) continue;
             var diagnostics = new List<SkillValidationIssue>();
             SkillExecutionUsageIndex.CollectIssues(skill, diagnostics);
             foreach (var diagnostic in diagnostics)
@@ -76,7 +76,7 @@ internal static class NodeCentricPayloadValidator
 
         for (int ownerIndex = 0; ownerIndex < owners.Count; ownerIndex++)
         {
-            if (owners[ownerIndex] is not SkillGemDefinition skill)
+            if (owners[ownerIndex] is not SkillDefinition skill)
                 continue;
 
             if (skill.payload is not CompositeSkillPayloadDef composite)

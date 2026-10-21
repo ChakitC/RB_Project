@@ -19,7 +19,7 @@ public sealed class ActiveSkillStatusEffectWizardWindow : EditorWindow
     static readonly string[] IdentityModes = { "Use Existing", "Create New" };
 
     StatusEffectAuthoringRequest _request;
-    List<SkillGemDefinition> _ownerCandidates = new();
+    List<SkillDefinition> _ownerCandidates = new();
     List<SkillStatusRoute> _routes = new();
     List<SkillStatusTarget> _targets = new();
     SkillStatusTarget _target;
@@ -31,8 +31,8 @@ public sealed class ActiveSkillStatusEffectWizardWindow : EditorWindow
     bool _validationDirty = true;
 
     public static ActiveSkillStatusEffectWizardWindow Open(
-        SkillGemDefinition skill,
-        IReadOnlyList<SkillGemDefinition> ownerCandidates,
+        SkillDefinition skill,
+        IReadOnlyList<SkillDefinition> ownerCandidates,
         SkillUpgradeTreeDefinition tree,
         SkillUpgradeNodeData node,
         StatusEffectApplicationHandle existing,
@@ -43,15 +43,15 @@ public sealed class ActiveSkillStatusEffectWizardWindow : EditorWindow
         window.minSize = new Vector2(MinWidth, MinHeight);
         window._onApplied = onApplied;
         window._ownerCandidates = ownerCandidates != null
-            ? new List<SkillGemDefinition>(ownerCandidates)
-            : new List<SkillGemDefinition>();
+            ? new List<SkillDefinition>(ownerCandidates)
+            : new List<SkillDefinition>();
         window.Initialize(skill, tree, node, existing);
         window.ShowUtility();
         return window;
     }
 
     void Initialize(
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         SkillUpgradeTreeDefinition tree,
         SkillUpgradeNodeData node,
         StatusEffectApplicationHandle existing)

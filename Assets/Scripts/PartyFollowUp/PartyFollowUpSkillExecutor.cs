@@ -285,7 +285,7 @@ public sealed class PartyFollowUpSkillExecutor : MonoBehaviour
         ActiveExecution execution,
         Transform targetTransform,
         AITargetIdentity targetIdentity,
-        SkillGemDefinition skill)
+        SkillDefinition skill)
     {
         PartyFollowUpExecutionProfile profile = execution.Profile;
         if (profile == null || profile.placementPolicy == PartyFollowUpPlacementPolicy.KeepCurrentPosition)

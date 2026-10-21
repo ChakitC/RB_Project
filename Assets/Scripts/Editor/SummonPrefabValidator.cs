@@ -132,7 +132,7 @@ public static class SummonPrefabValidator
     static void ValidateRecursiveSummonReferences(GameObject prefab, List<string> issues)
     {
         MonoBehaviour[] behaviours = prefab.GetComponentsInChildren<MonoBehaviour>(true);
-        var visitedSkills = new HashSet<SkillGemDefinition>();
+        var visitedSkills = new HashSet<SkillDefinition>();
         for (int i = 0; i < behaviours.Length; i++)
         {
             MonoBehaviour behaviour = behaviours[i];
@@ -144,7 +144,7 @@ public static class SummonPrefabValidator
             while (iterator.Next(true))
             {
                 if (iterator.propertyType != SerializedPropertyType.ObjectReference ||
-                    iterator.objectReferenceValue is not SkillGemDefinition skill ||
+                    iterator.objectReferenceValue is not SkillDefinition skill ||
                     !visitedSkills.Add(skill))
                     continue;
 

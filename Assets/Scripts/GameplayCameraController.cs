@@ -101,7 +101,7 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
 
     void OnDisable()
     {
-        ClearDefensiveBlockShot();
+        ClearDefensiveParryShot();
         ClearFollowUpFocus();
         UnsubscribeAll();
         SetRigEnabled(false);
@@ -123,17 +123,17 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
         if (taget == null || cameraTarget == null || virtualCamera == null)
             return;
 
-        if ((followUpProfile != null || IsDefensiveBlockShotActive) && GlobalTimeScaleManager.Instance.IsPaused)
+        if ((followUpProfile != null || IsDefensiveParryShotActive) && GlobalTimeScaleManager.Instance.IsPaused)
             return;
 
         bool inputEnabled = GameplayInputEnabled;
         SetCursorLocked(inputEnabled);
-        TickLookInput(inputEnabled && !IsDefensiveBlockShotActive);
+        TickLookInput(inputEnabled && !IsDefensiveParryShotActive);
         TickRecoil();
         TickFollowUpFocus();
         TickCameraTarget();
         TickCameraProperties();
-        TickDefensiveBlockShot();
+        TickDefensiveParryShot();
     }
 
     public void NotifyShotFired(float pitchKick, float yawKick)
@@ -192,7 +192,7 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
             return false;
 
         // Keep the current blend/offset when another ally takes over this shot.
-        ClearDefensiveBlockShot();
+        ClearDefensiveParryShot();
         followUpFocusOwner = owner;
         followUpActor = actor;
         followUpTarget = target;
@@ -335,7 +335,7 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
         GameObject cameraObject = new("TPS Cinemachine Camera");
         cameraObject.transform.SetParent(transform, false);
         virtualCamera = cameraObject.AddComponent<CinemachineCamera>();
-        cameraObject.AddComponent<DefensiveBlockCameraExtension>().Owner = this;
+        cameraObject.AddComponent<DefensiveParryCameraExtension>().Owner = this;
         virtualCamera.Follow = cameraTarget;
 
         thirdPersonFollow = cameraObject.AddComponent<CinemachineThirdPersonFollow>();
@@ -400,7 +400,7 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
             return;
 
         bool changedPlayer = playerContext != nextPlayer;
-        if (changedPlayer) ClearDefensiveBlockShot();
+        if (changedPlayer) ClearDefensiveParryShot();
         playerContext = nextPlayer;
         playerContext.ResolveReferences();
         taget = playerContext.transform;

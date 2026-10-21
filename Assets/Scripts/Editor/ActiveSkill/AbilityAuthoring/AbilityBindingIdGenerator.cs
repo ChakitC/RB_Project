@@ -60,7 +60,7 @@ internal static class AbilityBindingIdGenerator
     // Every id currently known within the owning skill/tree pair: every node's granted ids plus
     // every step's required-upgrade-id gate, regardless of whether the id currently resolves to
     // anything. Uniqueness checks must see both sides even before a binding is fully consistent.
-    public static HashSet<string> CollectKnownIds(SkillUpgradeTreeDefinition tree, SkillGemDefinition owner)
+    public static HashSet<string> CollectKnownIds(SkillUpgradeTreeDefinition tree, SkillDefinition owner)
     {
         var known = new HashSet<string>(StringComparer.Ordinal);
         if (tree?.nodes != null)

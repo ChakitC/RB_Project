@@ -204,7 +204,7 @@ public static class ActiveSkillAbilityWizardSmokeTests
 
     sealed class Fixture : IDisposable
     {
-        public SkillGemDefinition Skill;
+        public SkillDefinition Skill;
         public SkillUpgradeTreeDefinition Tree;
         public SkillUpgradeNodeData Node;
         public StatusEffectDef SomeStatus;
@@ -225,7 +225,7 @@ public static class ActiveSkillAbilityWizardSmokeTests
 
             fixture.Node = fixture.AddNode("smoke_node");
 
-            fixture.Skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+            fixture.Skill = ScriptableObject.CreateInstance<SkillDefinition>();
             fixture.Skill.skillId = "smoke.wizard.skill";
             fixture.Skill.upgradeTree = fixture.Tree;
             AssetDatabase.CreateAsset(fixture.Skill, $"{TempFolder}/SmokeSkill.asset");

@@ -11,7 +11,7 @@ internal static class SkillGemAssetMenu
         string folderPath = GetSelectedFolderPath();
         string assetPath = AssetDatabase.GenerateUniqueAssetPath(Path.Combine(folderPath, "NewSkillGem.asset"));
 
-        var skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        var skill = ScriptableObject.CreateInstance<SkillDefinition>();
         AssetDatabase.CreateAsset(skill, assetPath);
         SkillPayloadAssetUtility.ReplaceWithEmbedded(skill, typeof(ProjectileSkillPayloadDef), recordUndo: false);
         AssetDatabase.SaveAssets();

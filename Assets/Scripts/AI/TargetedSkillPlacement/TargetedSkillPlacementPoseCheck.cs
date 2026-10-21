@@ -23,7 +23,7 @@ internal sealed class TargetedSkillPlacementPoseCheck
     }
 
     public static TargetedSkillPlacementPoseCheck Create(CharacterAnimBrain brain, Transform actor,
-        int requestId, SkillGemDefinition skill, float placementTime, TargetedSkillPlacementResult placement,
+        int requestId, SkillDefinition skill, float placementTime, TargetedSkillPlacementResult placement,
         bool preserveVerticalMotion = false)
     {
         if (!placement.UsesRootMotion || brain == null || actor == null || skill == null)

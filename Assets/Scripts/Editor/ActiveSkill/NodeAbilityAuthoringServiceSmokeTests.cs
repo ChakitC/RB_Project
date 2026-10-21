@@ -47,7 +47,7 @@ public static class NodeAbilityAuthoringServiceSmokeTests
 
     static void TestConvertPreservesRootPayloadObjectAndValues(Fixture fixture)
     {
-        SkillGemDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("ConvertSkill", out TauntSkillPayloadDef originalRoot);
+        SkillDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("ConvertSkill", out TauntSkillPayloadDef originalRoot);
         originalRoot.GetType().GetField("radius",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
             .SetValue(originalRoot, 42f);
@@ -71,7 +71,7 @@ public static class NodeAbilityAuthoringServiceSmokeTests
 
     static void TestConvertTransfersRootOwnedFieldsAndResetsChild(Fixture fixture)
     {
-        SkillGemDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("ConvertFieldsSkill", out TauntSkillPayloadDef originalRoot);
+        SkillDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("ConvertFieldsSkill", out TauntSkillPayloadDef originalRoot);
         var rootSerialized = new SerializedObject(originalRoot);
         rootSerialized.FindProperty("helperFacingMode").enumValueIndex = (int)SkillHelperFacingMode.FaceDetectedTargetOnCast;
         rootSerialized.ApplyModifiedPropertiesWithoutUndo();
@@ -91,7 +91,7 @@ public static class NodeAbilityAuthoringServiceSmokeTests
 
     static void TestCreateOnSinglePayloadSkillAutoConvertsAndAddsStep(Fixture fixture)
     {
-        SkillGemDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("AutoConvertSkill", out _);
+        SkillDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("AutoConvertSkill", out _);
         SkillUpgradeNodeData node = fixture.AddNode("auto_convert_node");
 
         var draft = ScriptableObject.CreateInstance<ApplyStatusSkillPayloadDef>();
@@ -125,7 +125,7 @@ public static class NodeAbilityAuthoringServiceSmokeTests
 
     static void TestCreateBindsTheSameIdToNodeAndStep(Fixture fixture)
     {
-        SkillGemDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("BindSkill", out _);
+        SkillDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("BindSkill", out _);
         SkillUpgradeNodeData node = fixture.AddNode("bind_node");
 
         var draft = ScriptableObject.CreateInstance<ApplyStatusSkillPayloadDef>();
@@ -152,7 +152,7 @@ public static class NodeAbilityAuthoringServiceSmokeTests
 
     static void TestTwoAbilitiesOfTheSameTypeOnOneNodeGetDistinctIds(Fixture fixture)
     {
-        SkillGemDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("DistinctIdSkill", out _);
+        SkillDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("DistinctIdSkill", out _);
         SkillUpgradeNodeData node = fixture.AddNode("distinct_id_node");
 
         string firstId = CreateApplyStatusAbility(fixture, skill, node).AbilityId;
@@ -165,7 +165,7 @@ public static class NodeAbilityAuthoringServiceSmokeTests
 
     static void TestCreateWithInvalidDraftLeavesNoSideEffects(Fixture fixture)
     {
-        SkillGemDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("InvalidDraftSkill", out _);
+        SkillDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("InvalidDraftSkill", out _);
         SkillUpgradeNodeData node = fixture.AddNode("invalid_draft_node");
 
         // Empty ApplyStatusSkillPayloadDef draft (no status configured) must fail descriptor
@@ -191,7 +191,7 @@ public static class NodeAbilityAuthoringServiceSmokeTests
 
     static void TestEditCommitsDraftValuesOntoTheRealPayloadInPlace(Fixture fixture)
     {
-        SkillGemDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("EditSkill", out _);
+        SkillDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("EditSkill", out _);
         SkillUpgradeNodeData node = fixture.AddNode("edit_node");
         NodeAbilityAuthoringService.AbilityResult created = CreateApplyStatusAbility(fixture, skill, node);
         var realPayload = (ApplyStatusSkillPayloadDef)created.Payload;
@@ -220,7 +220,7 @@ public static class NodeAbilityAuthoringServiceSmokeTests
 
     static void TestDuplicateCreatesAUniqueObjectAndUniqueId(Fixture fixture)
     {
-        SkillGemDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("DuplicateSkill", out _);
+        SkillDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("DuplicateSkill", out _);
         SkillUpgradeNodeData node = fixture.AddNode("duplicate_node");
         NodeAbilityAuthoringService.AbilityResult original = CreateApplyStatusAbility(fixture, skill, node);
 
@@ -244,7 +244,7 @@ public static class NodeAbilityAuthoringServiceSmokeTests
 
     static void TestRemoveDeletesStepPayloadAndRevokesId(Fixture fixture)
     {
-        SkillGemDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("RemoveSkill", out _);
+        SkillDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("RemoveSkill", out _);
         SkillUpgradeNodeData node = fixture.AddNode("remove_node");
         NodeAbilityAuthoringService.AbilityResult created = CreateApplyStatusAbility(fixture, skill, node);
         SkillPayloadDef payload = created.Payload;
@@ -262,7 +262,7 @@ public static class NodeAbilityAuthoringServiceSmokeTests
 
     static void TestRemoveRefusesAStepWithNoRequiredUpgradeId(Fixture fixture)
     {
-        SkillGemDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("RemoveBlankGateSkill", out _);
+        SkillDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("RemoveBlankGateSkill", out _);
         SkillUpgradeNodeData node = fixture.AddNode("remove_blank_gate_node");
         NodeAbilityAuthoringService.ConvertToCompositePreservingExecution(skill, out CompositeSkillPayloadDef composite, new List<PayloadAuthoringIssue>());
         var alwaysActiveStep = (PayloadStep)composite.Steps[0];
@@ -277,7 +277,7 @@ public static class NodeAbilityAuthoringServiceSmokeTests
 
     static void TestRemoveRefusesAnIdTheNodeDoesNotGrant(Fixture fixture)
     {
-        SkillGemDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("RemoveWrongNodeSkill", out _);
+        SkillDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("RemoveWrongNodeSkill", out _);
         SkillUpgradeNodeData ownerNode = fixture.AddNode("owner_node");
         SkillUpgradeNodeData otherNode = fixture.AddNode("other_node");
         NodeAbilityAuthoringService.AbilityResult created = CreateApplyStatusAbility(fixture, skill, ownerNode);
@@ -293,7 +293,7 @@ public static class NodeAbilityAuthoringServiceSmokeTests
 
     static void TestUndoRestoresEverythingAfterCreate(Fixture fixture)
     {
-        SkillGemDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("UndoSkill", out TauntSkillPayloadDef originalRoot);
+        SkillDefinition skill = fixture.CreateSkillWithRootPayload<TauntSkillPayloadDef>("UndoSkill", out TauntSkillPayloadDef originalRoot);
         SkillUpgradeNodeData node = fixture.AddNode("undo_node");
 
         NodeAbilityAuthoringService.AbilityResult created = CreateApplyStatusAbility(fixture, skill, node);
@@ -311,7 +311,7 @@ public static class NodeAbilityAuthoringServiceSmokeTests
     // ---- Shared fixture helpers -----------------------------------------------------------
 
     static NodeAbilityAuthoringService.AbilityResult CreateApplyStatusAbility(
-        Fixture fixture, SkillGemDefinition skill, SkillUpgradeNodeData node)
+        Fixture fixture, SkillDefinition skill, SkillUpgradeNodeData node)
     {
         var draft = ScriptableObject.CreateInstance<ApplyStatusSkillPayloadDef>();
         draft.hideFlags = HideFlags.HideAndDontSave;
@@ -370,10 +370,10 @@ public static class NodeAbilityAuthoringServiceSmokeTests
             return fixture;
         }
 
-        public SkillGemDefinition CreateSkillWithRootPayload<TPayload>(string assetName, out TPayload rootPayload)
+        public SkillDefinition CreateSkillWithRootPayload<TPayload>(string assetName, out TPayload rootPayload)
             where TPayload : SkillPayloadDef
         {
-            var skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+            var skill = ScriptableObject.CreateInstance<SkillDefinition>();
             skill.skillId = $"smoke.{assetName.ToLowerInvariant()}";
             skill.upgradeTree = Tree;
             AssetDatabase.CreateAsset(skill, $"{TempFolder}/{assetName}.asset");

@@ -86,7 +86,7 @@ public sealed partial class CharacterAnimBrain
 
     public bool TryPlayChainSkill(
         int requestId,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         float castPointNormalized,
         bool requestAdvanceMoment,
         float advancePointNormalized)
@@ -102,7 +102,7 @@ public sealed partial class CharacterAnimBrain
 
     public bool TryPlayChainSkill(
         int requestId,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         float castPointNormalized,
         bool requestAdvanceMoment,
         float advancePointNormalized,
@@ -268,7 +268,7 @@ public sealed partial class CharacterAnimBrain
     private bool TryStartChainPlayback(
         int requestId,
         ChainPlaybackKind kind,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         float castPointNormalized,
         bool requestAdvanceMoment,
         float advancePointNormalized,
@@ -323,7 +323,7 @@ public sealed partial class CharacterAnimBrain
     private void ArmChainRequest(
         int requestId,
         ChainPlaybackKind kind,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         float castPointNormalized,
         bool requestAdvanceMoment,
         float advancePointNormalized,
@@ -397,7 +397,7 @@ public sealed partial class CharacterAnimBrain
 
     internal void ClearActiveRootMotionPolicy() => SetRootMotionShape(false, false);
 
-    internal bool TryResolveChainSkillAnimationClip(SkillGemDefinition skillDef, out AnimationClip clip)
+    internal bool TryResolveChainSkillAnimationClip(SkillDefinition skillDef, out AnimationClip clip)
     {
         return TryResolveSkillAnimationClip(skillDef, out clip);
     }
@@ -454,7 +454,7 @@ public sealed partial class CharacterAnimBrain
         return clip != null && clip.IsValid;
     }
 
-    private void SetActiveChainTimelineEventNames(SkillGemDefinition skillDef)
+    private void SetActiveChainTimelineEventNames(SkillDefinition skillDef)
     {
         _chainChannel.Request.TimelineEventNames.Clear();
 

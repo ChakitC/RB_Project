@@ -60,7 +60,7 @@ non-combat follow branch starts when the planar player distance exceeds the Grap
 is expected; a distant ally with null Ctx must have its initialization order
 repaired and saved outside Play Mode before restarting the runtime tree.
 
-Defensive Block can expose several authored windows per skill request. Incoming
+Defensive Parry can expose several authored windows per skill request. Incoming
 threat selection still uses the current attack direction/range and safe placement;
 only the active, unconsumed window is actionable. Damage rejection is scoped to
 that window's hitbox steps and victim life, so a previous hit does not disable all
@@ -501,7 +501,7 @@ Player and does not define targeted-skill spacing.
 
 The existing teleport profile `anchorPositionOffset` defines the actor pose at
 the placement point (the actor root pose, not the weapon contact point).
-`SkillGemDefinition.placementTimingSource` selects the alignment time independently
+`SkillDefinition.placementTimingSource` selects the alignment time independently
 of payload release: `Custom` uses `placementPointNormalized`; `HitStart` uses the
 first named marker, with `placementPointNormalized` as its independent fallback.
 The default `Legacy` preserves existing assets: Field Ally Chain and targeted Helper
@@ -809,13 +809,13 @@ resolver, so it keeps the defaults (`0`) and its behavior is unchanged.
 
 1. `InterruptionCommandController` (on the player) snapshots the committed
    `PlayerTargetingController.CurrentTarget` and requires that same enemy to have an active
-   blockable pre-cast window (`PreCastBlockController.CanBlockActiveCast()`). It never scans for
+   blockable pre-cast window (`PreCastParryController.CanParryActiveCast()`). It never scans for
    another open enemy when the selected target is ineligible.
 2. Scans qualifying allies once. Each candidate resolves one
    `TargetedSkillPlacementResult`; the selected ally and that same result are
    returned together. Placement is not resolved a second time.
 3. Reserves the ally (`FieldAllyMember.TryReserve`) and the block
-   (`PreCastBlockController.TryReserveBlock`) which acquires a Pre-Cast Hold
+   (`PreCastParryController.TryReserveParry`) which acquires a Pre-Cast Hold
    on the enemy animation, freezing the playhead before the cast point.
 4. Ally suspends its BehaviorTree and NavMeshAgent, hides through the optional
    `ASPHelperDitherFader`, then applies the selected placement start pose once.
@@ -831,14 +831,14 @@ resolver, so it keeps the defaults (`0`) and its behavior is unchanged.
 5. The guarantee is committed only after the ally skill animation request
    starts successfully. Before that boundary, failure restores the ally's
    original pose and autonomy and calls
-   `PreCastBlockController.CancelReservedBlock(...)`. This releases the hold
+   `PreCastParryController.CancelReservedParry(...)`. This releases the hold
    and reopens the same pre-cast window when the enemy cast is still valid; the
    enemy cast is not cancelled.
 6. After guarantee commit, `HitStart`, timeout, interruption, or early
    animation completion can complete the reserved block at most once. Timeout
    and interruption before `HitStart` do not apply knockback.
 7. At the ally skill's real `HitStart` timeline event, the reserved block is
-   completed through `CompleteReservedBlock`, which calls
+   completed through `CompleteReservedParry`, which calls
    `TryCancelActiveCast(Blocked)`. Force-replace knockback is applied only when
    that block completion succeeds. If the skill clip has a `HitLag` marker and
    the block succeeded, `AllyInterruptionController` fires a one-shot HitLag
@@ -868,7 +868,7 @@ the next animation lifecycle begins.
 `InterruptionTargetContext` carries a life-aware `SkillTargetHandle` captured before placement or
 animation delay. Both Player and Ally executors validate that exact enabled lifetime before facing,
 `HitStart`, knockback, and block completion. If the target was pooled, cleanup releases the
-executor/reservations without cancelling or completing the `PreCastBlockController` now belonging
+executor/reservations without cancelling or completing the `PreCastParryController` now belonging
 to the new life; fallback may change the executor but never the target snapshot.
 
 ### Flow — Player Path
@@ -876,7 +876,7 @@ to the new life; fallback may change the executor but never the target snapshot.
 1. After target is found, `InterruptionCommandController` resolves placement
    through `PlayerInterruptionController.TryResolvePlacement` (same
    `TargetedSkillPlacementResolver` as ally).
-2. Reserves the block (`PreCastBlockController.TryReserveBlock`). Player does
+2. Reserves the block (`PreCastParryController.TryReserveParry`). Player does
    not use `FieldAllyMember` reservation.
 3. `PlayerInterruptionController.BeginInterruption` caches the original pose,
    suspends `PlayerMovementCC` so character separation and aim rotation cannot
@@ -912,7 +912,7 @@ controllers:
 - `InterruptionCommandController.logInterruptionFlow` logs one command summary
   under `[PreCast.Command]`, including `attemptId`, committed-target validation, ally
   scan counts, player readiness/distance, and the final command result.
-- `PreCastBlockController.logPreCastFlow` logs the enemy cast, pre-cast window,
+- `PreCastParryController.logPreCastFlow` logs the enemy cast, pre-cast window,
   hold reservation, and block lifecycle under `[PreCast.Target]`.
 - `AllyInterruptionController.logInterruptionFlow` logs warp, external skill,
   `HitStart`, block completion, visible root rebase settle/commit, fallback,
@@ -1164,13 +1164,13 @@ contract.
 
 ## Defensive charge interception
 
-`InterruptionCommandController.TrySelectDefensiveBlockAttack` selects an incoming
+`InterruptionCommandController.TrySelectDefensiveParryAttack` selects an incoming
 opted-in charge from active enemy contexts without requiring aim or a committed
 target. Its projected charge lane must overlap Player, with the earliest estimated
 contact prioritized; distance and instance ID break ties. Range, world LOS, floor,
 party capability, reservation and safe placement still apply. The ready cue uses
 the same selector, including when normal targeting has no target. Legacy interruption
-retains committed-target selection. `DefensiveBlockAttack` routes the selected
+retains committed-target selection. `DefensiveParryAttack` routes the selected
 production Rector charge to an available Aires in the issuing Player's party, then
 to Player self guard if no companion can begin. Both receivers use the same impact
 rules and settings. The receiver stays fixed once accepted; a missed warp does not
@@ -1182,7 +1182,7 @@ threat/ready cue and guard command remain available from the command window star
 the production profile uses a 0.5 s timed approach after acceptance. Receiver
 selection also validates the straight approach path and endpoint before showing
 the bright cue. The attacker keeps Skill playback but hands displacement to
-`DefensiveBlockApproachMotor`, which owns agent/movement/Rigidbody settings and a
+`DefensiveParryApproachMotor`, which owns agent/movement/Rigidbody settings and a
 Move/Rotate/Shoot token. It deliberately does not block Skill use internally before
 release, because the original pending cast must still settle its reservation; the
 exclusive Skill animation already rejects new ordinary skills. Matching hitbox
@@ -1197,11 +1197,11 @@ A same-frame contact-order probe vetoes interception when Player's swept collide
 bounds contact first. Initial overlap on activation requires the ready guard to
 be ahead of Player; an already applied hit still vetoes it. This prevents a late success after
 damage without canceling the missed enemy attack or granting immunity.
-See [Rector Defensive Block Test](DEFENSIVE_BLOCK_TEST.md) for range, placement,
+See [Rector Defensive Parry Test](DEFENSIVE_PARRY_TEST.md) for range, placement,
 phase ownership, tuning and the isolated test scene.
 
 The bright ready cue uses the same selection/placement query as input. Busy,
-reserved, inactive and unsupported companions cannot offer Block; a ready Player
+reserved, inactive and unsupported companions cannot offer Parry; a ready Player
 may self guard. A separate dim telegraph remains visible during the incoming attack
 window when no receiver is ready. Neither state displays a key prompt. Rejection never
 falls through to the legacy pre-cast interruption. The shared transient scope disables AI/movement but

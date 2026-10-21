@@ -156,7 +156,7 @@ internal sealed class TargetedDeliveryPayloadDesignerDescriptor
     /// only symptom is an object that appears in the caster's hand and is quietly destroyed - after
     /// the cooldown has already been spent.
     /// </summary>
-    static void CollectReleaseMarkerIssues(SkillGemDefinition owner, List<PayloadAuthoringIssue> issues)
+    static void CollectReleaseMarkerIssues(SkillDefinition owner, List<PayloadAuthoringIssue> issues)
     {
         if (owner == null)
         {

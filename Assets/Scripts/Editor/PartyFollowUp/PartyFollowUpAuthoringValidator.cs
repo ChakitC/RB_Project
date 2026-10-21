@@ -9,7 +9,7 @@ public static class PartyFollowUpAuthoringValidator
     {
         string[] statsGuids = AssetDatabase.FindAssets("t:CharacterStats");
         var followUpOwners = new Dictionary<string, CharacterStats>();
-        var executionOwners = new Dictionary<SkillGemDefinition, CharacterStats>();
+        var executionOwners = new Dictionary<SkillDefinition, CharacterStats>();
         int errorCount = 0;
 
         for (int i = 0; i < statsGuids.Length; i++)
@@ -36,7 +36,7 @@ public static class PartyFollowUpAuthoringValidator
     public static List<string> Validate(
         CharacterStats owner,
         Dictionary<string, CharacterStats> followUpOwners = null,
-        Dictionary<SkillGemDefinition, CharacterStats> executionOwners = null)
+        Dictionary<SkillDefinition, CharacterStats> executionOwners = null)
     {
         var issues = new List<string>();
         PartyFollowUpSkillDef followUp = owner != null ? owner.partyFollowUpSkill : null;
@@ -92,7 +92,7 @@ public static class PartyFollowUpAuthoringValidator
         return issues;
     }
 
-    static bool ReusesBattleOrHelperSkill(CharacterStats owner, SkillGemDefinition execution)
+    static bool ReusesBattleOrHelperSkill(CharacterStats owner, SkillDefinition execution)
     {
         if (owner == null || execution == null)
             return false;

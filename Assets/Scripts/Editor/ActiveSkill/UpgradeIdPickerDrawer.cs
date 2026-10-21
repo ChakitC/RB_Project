@@ -82,7 +82,7 @@ public sealed class UpgradeIdPickerDrawer : PropertyDrawer
         if (IdCacheByTreeInstanceId.TryGetValue(instanceId, out List<string> cached))
             return cached;
 
-        IReadOnlyList<SkillGemDefinition> owners = SkillUpgradeTreeValidator.FindOwningSkills(tree);
+        IReadOnlyList<SkillDefinition> owners = SkillUpgradeTreeValidator.FindOwningSkills(tree);
         var collected = new List<string>();
         for (int i = 0; i < owners.Count; i++)
             owners[i]?.CollectUpgradeIds(collected);

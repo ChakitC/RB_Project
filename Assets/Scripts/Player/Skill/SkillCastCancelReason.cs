@@ -7,7 +7,7 @@ public enum SkillCastCancelReason
     InvalidState,
     AnimationInterrupted,
     Disabled,
-    Blocked,
+    Parried,
     Stunned,
     Staggered,
     CharacterDown,

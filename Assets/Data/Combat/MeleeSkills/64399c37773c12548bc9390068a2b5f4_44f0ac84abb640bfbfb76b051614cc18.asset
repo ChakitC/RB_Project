@@ -117,7 +117,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2bf1e9671b0aa4244b9b18308a3dc403, type: 3}
   m_Name: 64399c37773c12548bc9390068a2b5f4_44f0ac84abb640bfbfb76b051614cc18
   m_EditorClassIdentifier: 
-  defensiveBlock: {fileID: 0}
+  defensiveParry: {fileID: 0}
   icon: {fileID: 0}
   displayName: GR_04_MeleeLight / Step 1
   skillId: melee.64399c37773c12548bc9390068a2b5f4.44f0ac84abb640bfbfb76b051614cc18
@@ -182,7 +182,7 @@ MonoBehaviour:
     fadeOutDuration: 0.12
     barThickness: 0.08
     cutsceneVfxEvents: []
-  blockablePreCast: 0
+  parryablePreCast: 0
   preCastOpenTimelineEvent: 200
   preCastCloseTimelineEvent: 201
   useFallbackPreCastWindow: 1

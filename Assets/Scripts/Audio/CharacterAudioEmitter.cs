@@ -171,7 +171,7 @@ public class CharacterAudioEmitter : MonoBehaviour
         TryPlaySkillVoice(castInfo.SkillDef);
     }
 
-    public bool TryPlaySkillVoice(SkillGemDefinition skillDef)
+    public bool TryPlaySkillVoice(SkillDefinition skillDef)
     {
         ResolveReferences();
 
@@ -218,7 +218,7 @@ public class CharacterAudioEmitter : MonoBehaviour
 
     bool TryGetSkillVoiceLine(
         CharacterVoiceProfile voiceProfile,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         out CharacterSkillVoiceLine voiceLine)
     {
         voiceLine = null;

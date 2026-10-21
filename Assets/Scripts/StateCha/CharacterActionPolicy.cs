@@ -8,7 +8,7 @@ public static class CharacterActionPolicy
             (f.Life == LifeStateId.Down && action != CharacterAction.Move && action != CharacterAction.Rotate))
             return Deny(ActionBlockReason.NotAlive);
         bool survivesMenu = continuing && (action == CharacterAction.Reload || action == CharacterAction.Skill ||
-            action == CharacterAction.Melee || action == CharacterAction.Block || action == CharacterAction.Chain);
+            action == CharacterAction.Melee || action == CharacterAction.Parry || action == CharacterAction.Chain);
         if (!survivesMenu && (f.UI != UIStateId.Normal || f.Paused)) return Deny(ActionBlockReason.MenuOpen);
         if (continuing && f.ProtectedPlayback && (action == CharacterAction.Skill || action == CharacterAction.Chain))
             return Allow();
@@ -64,7 +64,7 @@ public static class CharacterActionPolicy
                 if (!f.HasWeapon) return Deny(ActionBlockReason.MissingModule);
                 if (f.Melee || f.ShootBlockingPlayback) return Deny(ActionBlockReason.Busy);
                 return Allow(ActionCancellation.Sprint);
-            case CharacterAction.Block:
+            case CharacterAction.Parry:
             case CharacterAction.Chain:
                 // Target/window/party and animation authority stay with the existing owners.
                 return Allow(ActionCancellation.Sprint | ActionCancellation.Slide);

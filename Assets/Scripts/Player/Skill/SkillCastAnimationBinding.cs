@@ -16,7 +16,7 @@ internal sealed class SkillCastAnimationBinding
         this.interrupted = interrupted;
     }
 
-    public bool TryPlaySkill(CharacterAnimDriver driver, int id, SkillGemDefinition skill,
+    public bool TryPlaySkill(CharacterAnimDriver driver, int id, SkillDefinition skill,
         float castPoint, List<CombatTimelineEventName> events, bool planarRootMotion,
         SkillExecutionKind executionKind, Vector2 meleeChainWindow, Action onAccepted = null)
         => driver.TryPlaySkill(id, skill, castPoint, events, planarRootMotion, executionKind, meleeChainWindow, onAccepted);

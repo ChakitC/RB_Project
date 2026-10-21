@@ -13,7 +13,7 @@ internal sealed class PlaybackRequestState
 {
     /// <summary>Set independently of the session: <c>PlaySkill()</c> arms a clip with no request.</summary>
     internal ulong Generation { get; private set; }
-    public SkillGemDefinition Definition;
+    public SkillDefinition Definition;
     public SkillExecutionKind ExecutionKind;
     public Vector2 MeleeChainWindow;
 

@@ -167,7 +167,7 @@ public static class NodeCentricPayloadValidatorSmokeTests
         isolatedTree.nodes = new List<SkillUpgradeNodeData>();
         AssetDatabase.CreateAsset(isolatedTree, $"{TempFolder}/SaveGateTree.asset");
 
-        SkillGemDefinition isolatedSkill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        SkillDefinition isolatedSkill = ScriptableObject.CreateInstance<SkillDefinition>();
         isolatedSkill.skillId = "smoke.validator.save_gate.skill";
         isolatedSkill.upgradeTree = isolatedTree;
         AssetDatabase.CreateAsset(isolatedSkill, $"{TempFolder}/SaveGateSkill.asset");
@@ -237,7 +237,7 @@ public static class NodeCentricPayloadValidatorSmokeTests
 
     sealed class Fixture : IDisposable
     {
-        public SkillGemDefinition Skill;
+        public SkillDefinition Skill;
         public SkillUpgradeTreeDefinition Tree;
         public StatusEffectDef SomeStatus;
 
@@ -255,7 +255,7 @@ public static class NodeCentricPayloadValidatorSmokeTests
             fixture.Tree.nodes = new List<SkillUpgradeNodeData>();
             AssetDatabase.CreateAsset(fixture.Tree, $"{TempFolder}/SmokeTree.asset");
 
-            fixture.Skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+            fixture.Skill = ScriptableObject.CreateInstance<SkillDefinition>();
             fixture.Skill.skillId = "smoke.validator.skill";
             fixture.Skill.upgradeTree = fixture.Tree;
             AssetDatabase.CreateAsset(fixture.Skill, $"{TempFolder}/SmokeSkill.asset");

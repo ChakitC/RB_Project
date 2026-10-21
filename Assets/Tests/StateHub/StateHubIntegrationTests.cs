@@ -4,7 +4,7 @@ using NUnit.Framework;
 public sealed class StateHubIntegrationTests
 {
     [TestCase("SkillOnlyBlockDoesNotBlockBasicMelee")]
-    [TestCase("ComboSkillBlockBindsHitboxesAndInterruptClearsTheCombo")]
+    [TestCase("ComboSkillParryBindsHitboxesAndInterruptClearsTheCombo")]
     [TestCase("MissingExecutionSkillFailsWithoutEnteringMeleeState")]
     [TestCase("BasicMeleeNeverTouchesEnergyOrSharedCharges")]
     public void MeleeOwner(string name) => Run("MeleeSkillIntegrationTests", name, "Cleanup");

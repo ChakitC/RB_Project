@@ -94,7 +94,7 @@ public sealed class SummonContractSmokeTests
     [Test]
     public void CompositeSummonWithoutMapStillRunsOtherPayloadsAndStampsCast()
     {
-        SkillGemDefinition definition = CreateCompositeSummonSkill();
+        SkillDefinition definition = CreateCompositeSummonSkill();
         definition.baseCooldown = 1f;
         var skill = new SkillInstance { def = definition };
         var user = new FakeSkillUser(100f);
@@ -574,9 +574,9 @@ public sealed class SummonContractSmokeTests
             attribution: summon.Attribution);
     }
 
-    SkillGemDefinition CreateCompositeSummonSkill()
+    SkillDefinition CreateCompositeSummonSkill()
     {
-        SkillGemDefinition definition = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        SkillDefinition definition = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         definition.skillId = "test.composite.summon";
 
         CompositeSkillPayloadDef composite = Track(ScriptableObject.CreateInstance<CompositeSkillPayloadDef>());

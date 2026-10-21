@@ -7,7 +7,7 @@ using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-// Typed fixture bridge for the dedicated SkillGemDefinition.Tests assembly.
+// Typed fixture bridge for the dedicated SkillDefinition.Tests assembly.
 public sealed class SkillManagerRefactorTestHarness : IDisposable
 {
     const string PlaySmokeKey = "RB.SkillManagerRefactor.PlaySmoke";
@@ -92,9 +92,9 @@ public sealed class SkillManagerRefactorTestHarness : IDisposable
         foreach (var asset in assets) Object.DestroyImmediate(asset);
     }
 
-    SkillGemDefinition MakeSkill()
+    SkillDefinition MakeSkill()
     {
-        var skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        var skill = ScriptableObject.CreateInstance<SkillDefinition>();
         var payload = ScriptableObject.CreateInstance<SkillArchitectureProbePayload>();
         var clip = new AnimationClip();
         clip.SetCurve("", typeof(Transform), "localPosition.x", AnimationCurve.Linear(0, 0, 1, 0));
@@ -106,7 +106,7 @@ public sealed class SkillManagerRefactorTestHarness : IDisposable
         return skill;
     }
 
-    void SetSlots(params SkillGemDefinition[] skills)
+    void SetSlots(params SkillDefinition[] skills)
     {
         var slots = Array.ConvertAll(skills, skill => new SkillSlot { skillAsset = skill });
         typeof(CharacterSkillManager).GetField("autonomousSlots", Hidden).SetValue(Manager, slots);

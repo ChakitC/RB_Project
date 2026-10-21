@@ -64,7 +64,7 @@ public class SkillHelperDef : ScriptableObject
     }
 
     [Header("Execution")]
-    public SkillGemDefinition executionSkill;
+    public SkillDefinition executionSkill;
     public HelperChainAttackSequenceDef chainAttackSequence;
     public bool hideHelperOnSkillComplete = true;
     public bool blockWhileHelperBusy = true;

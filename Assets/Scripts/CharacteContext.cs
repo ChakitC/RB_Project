@@ -50,8 +50,10 @@ public abstract class CharacteContext : MonoBehaviour
     public StaminaSystem StaminaSystem;
     public DashSystem DashSystem;
     public CharacterKnockbackMotor KnockbackMotor;
-    public DefensiveBlockAttack DefensiveBlockAttack;
-    public DefensiveBlockController DefensiveBlock;
+    [UnityEngine.Serialization.FormerlySerializedAs("DefensiveBlockAttack")]
+    public DefensiveParryAttack DefensiveParryAttack;
+    [UnityEngine.Serialization.FormerlySerializedAs("DefensiveBlock")]
+    public DefensiveParryController DefensiveParry;
     public FieldAllyMember FieldAllyMember;
     public CharacterVerticalMotor VerticalMotor;
     public PassiveController PassiveController;
@@ -203,8 +205,8 @@ public abstract class CharacteContext : MonoBehaviour
         StaminaSystem = ResolveActorComponent(StaminaSystem);
         DashSystem = ResolveStatePeer(DashSystem);
         KnockbackMotor = ResolveStatePeer(KnockbackMotor);
-        DefensiveBlockAttack = ResolveActorComponent(DefensiveBlockAttack);
-        DefensiveBlock = ResolveActorComponent(DefensiveBlock);
+        DefensiveParryAttack = ResolveActorComponent(DefensiveParryAttack);
+        DefensiveParry = ResolveActorComponent(DefensiveParry);
         FieldAllyMember = ResolveActorComponent(FieldAllyMember);
         VerticalMotor = ResolveActorComponent(VerticalMotor);
         PassiveController = ResolveActorComponent(PassiveController);

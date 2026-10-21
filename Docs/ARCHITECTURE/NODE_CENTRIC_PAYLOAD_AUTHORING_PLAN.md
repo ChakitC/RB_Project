@@ -59,7 +59,7 @@ The following decisions were explicitly approved and should not be reopened with
 15. Raw `Skill Steps` and raw `Granted Upgrade Ids` authoring move behind an Advanced/Developer mode.
 16. Migration is explicit and project-wide: `Dry Run` first, followed by `Apply Migration` only when blocking issues are resolved.
 17. Migration is never triggered automatically on project load.
-18. Runtime ownership remains `SkillGemDefinition -> CompositeSkillPayloadDef -> PayloadStep -> SkillPayloadDef`.
+18. Runtime ownership remains `SkillDefinition -> CompositeSkillPayloadDef -> PayloadStep -> SkillPayloadDef`.
 19. The node-centric model is an editor presentation and mutation layer; it is not a second runtime database.
 20. Steps own orchestration. Payloads own gameplay behavior.
 21. Direct gameplay implementations such as `HealAreaStep` must migrate to payload implementations.
@@ -70,7 +70,7 @@ The following decisions were explicitly approved and should not be reopened with
 
 These facts were verified against the project when the plan was created:
 
-- `SkillGemDefinition` owns one embedded root `SkillPayloadDef`.
+- `SkillDefinition` owns one embedded root `SkillPayloadDef`.
 - `CompositeSkillPayloadDef` currently owns a `[SerializeReference] List<SkillEffectStep>`.
 - `PayloadStep` wraps an embedded `SkillPayloadDef` and inherits `requiredUpgradeId` from `SkillEffectStep`.
 - `HealAreaStep` is a direct `SkillEffectStep` that contains gameplay behavior and serialized status configuration.
@@ -86,13 +86,13 @@ These facts were verified against the project when the plan was created:
 Relevant starting points:
 
 - `Assets/Scripts/Player/Skill/SkillPayloadDef.cs`
-- `Assets/Scripts/Player/Skill/SkillGemDefinition.cs`
+- `Assets/Scripts/Player/Skill/SkillDefinition.cs`
 - `Assets/Scripts/Player/Skill/Payloads/CompositeSkillPayloadDef.cs`
 - `Assets/Scripts/Player/Skill/Steps/SkillEffectStep.cs`
 - `Assets/Scripts/Player/Skill/Steps/PayloadStep.cs`
 - `Assets/Scripts/Player/Skill/Steps/HealAreaStep.cs`
 - `Assets/Scripts/Editor/SkillPayloadAssetUtility.cs`
-- `Assets/Scripts/Editor/SkillGemDefinitionEditor.cs`
+- `Assets/Scripts/Editor/SkillDefinitionEditor.cs`
 - `Assets/Scripts/Editor/ActiveSkill/ActiveSkillTreeEditorWindow.cs`
 - `Assets/Scripts/Editor/ActiveSkill/SkillUpgradeTreeValidator.cs`
 - `Assets/Scripts/Editor/ActiveSkill/UpgradeIdUsageScanner.cs`
@@ -116,7 +116,7 @@ The current flow is technically functional but not designer-friendly:
 A designer can complete this flow without opening the Skill Inspector:
 
 1. Open `Tools > RB > Skills > Active Skill Tree Editor`.
-2. Open a tree with exactly one `SkillGemDefinition` owner.
+2. Open a tree with exactly one `SkillDefinition` owner.
 3. Select a node.
 4. Click `+ Add Ability`.
 5. Select a programmer-defined ability type.
@@ -158,7 +158,7 @@ SkillUpgradeTreeDefinition
     grantedUpgradeIds
       stable ability binding id
 
-SkillGemDefinition
+SkillDefinition
   payload: CompositeSkillPayloadDef
     steps
       PayloadStep
@@ -457,7 +457,7 @@ Create a dedicated `EditorWindow`, for example `ActiveSkillAbilityWizardWindow`.
 The wizard receives an immutable request context containing:
 
 - tree;
-- owning `SkillGemDefinition`;
+- owning `SkillDefinition`;
 - selected node;
 - operation mode: Create, Edit, or Duplicate;
 - existing ability handle when applicable.
@@ -625,7 +625,7 @@ Migrate Node-Centric Ability Authoring/Apply Migration
 
 ### 16.2 Scan scope
 
-The migration scans all `SkillGemDefinition` assets and their reachable payload graphs. It also resolves owning upgrade trees and loadout overrides using the same ownership rules as existing active-skill validation.
+The migration scans all `SkillDefinition` assets and their reachable payload graphs. It also resolves owning upgrade trees and loadout overrides using the same ownership rules as existing active-skill validation.
 
 ### 16.3 Dry Run
 

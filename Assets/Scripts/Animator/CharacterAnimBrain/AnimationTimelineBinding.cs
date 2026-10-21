@@ -106,7 +106,7 @@ internal sealed class AnimationTimelineBinding
         _animationVfxPresenter?.EndSession(token);
     }
 
-    internal void EnsureSkillVfxPresenter(SkillGemDefinition skillDef)
+    internal void EnsureSkillVfxPresenter(SkillDefinition skillDef)
     {
         if (skillDef == null || !skillDef.HasSkillVfxEvents)
             return;
@@ -177,7 +177,7 @@ internal sealed class AnimationTimelineBinding
 
     internal void BindVfxTimelineEventCallbacks(
         AnimancerEvent.Sequence runtimeEvents,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         ClipTransition clip,
         Action<int> raiseVfxCue)
     {

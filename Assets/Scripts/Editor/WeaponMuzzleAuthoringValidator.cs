@@ -18,9 +18,9 @@ public static class WeaponMuzzleAuthoringValidator
         "Assets/Prefab/GameEnemy/Enemy_M_GR_02 Variant.prefab",
         "Assets/Prefab/Player/SummonBase.prefab",
         "Assets/Prefab/Player/MinigunTerret_Summon.prefab",
-        "Assets/Tests/DefensiveBlock/Player.Test.prefab",
-        "Assets/Tests/DefensiveBlock/Aires.Test.prefab",
-        "Assets/Tests/DefensiveBlock/Rector.Test.prefab"
+        "Assets/Tests/DefensiveParry/Player.Test.prefab",
+        "Assets/Tests/DefensiveParry/Aires.Test.prefab",
+        "Assets/Tests/DefensiveParry/Rector.Test.prefab"
     };
 
     public static List<string> Validate(bool includeIncompleteGuns = true)

@@ -13,7 +13,7 @@ public static class RequiredPathPreviewResolver
     public static FinalSkillStats Resolve(
         SkillUpgradeTreeDefinition tree,
         SkillUpgradeNodeData selectedNode,
-        SkillGemDefinition owner)
+        SkillDefinition owner)
     {
         if (tree == null || selectedNode == null || owner == null)
             return null;

@@ -72,7 +72,7 @@ public sealed class ActiveSkillChargePresenter : MonoBehaviour
     float nextRefreshTime;
     bool hasStatus;
 
-    // Passive slots keep their own icon cache: the active path caches a SkillGemDefinition, and
+    // Passive slots keep their own icon cache: the active path caches a SkillDefinition, and
     // the two can never be assigned to the same slot at once.
     bool isPassiveSlot;
     PassiveDefinition passiveDef;
@@ -84,7 +84,7 @@ public sealed class ActiveSkillChargePresenter : MonoBehaviour
     float sampledDuration;
 
     int lastAvailable = -1;
-    SkillGemDefinition lastSkillDef;
+    SkillDefinition lastSkillDef;
     bool hasSkillDef;
     float lastFillAmount = -1f;
     float lastOverlayAlpha = -1f;
@@ -287,7 +287,7 @@ public sealed class ActiveSkillChargePresenter : MonoBehaviour
         if (skillIcon == null && fallbackLabel == null)
             return;
 
-        skillManager.TryGetSlotSkillDefinition(CastInputIndex, out SkillGemDefinition skillDef);
+        skillManager.TryGetSlotSkillDefinition(CastInputIndex, out SkillDefinition skillDef);
 
         if (hasSkillDef && skillDef == lastSkillDef)
             return;

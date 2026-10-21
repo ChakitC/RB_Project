@@ -82,7 +82,7 @@ public sealed class SkillLoadoutUiTests
         stats.characterId = string.Empty;
         var combo = Asset<PartyFollowUpSkillDef>();
         combo.followUpId = "test.combo";
-        combo.executionSkill = Asset<SkillGemDefinition>();
+        combo.executionSkill = Asset<SkillDefinition>();
         combo.upgradeTree = Asset<SkillUpgradeTreeDefinition>();
         combo.upgradeTree.treeId = "combo.tree";
         combo.upgradeTree.nodes.Add(new SkillUpgradeNodeData
@@ -131,8 +131,8 @@ public sealed class SkillLoadoutUiTests
     public void FilteredDefaultUsesIdentityAndSemanticOrder()
     {
         var stats = Asset<CharacterStats>();
-        var first = Asset<SkillGemDefinition>();
-        var selected = Asset<SkillGemDefinition>();
+        var first = Asset<SkillDefinition>();
+        var selected = Asset<SkillDefinition>();
         stats.skillSlots = new List<CharacterSkillLoadoutSlot>
         {
             new() { slotId = "ultimate", slotKind = CharacterSkillSlotKind.Ultimate },
@@ -154,7 +154,7 @@ public sealed class SkillLoadoutUiTests
     public void LobbySessionCannotBypassRunLockAndKeepsEquippedOption()
     {
         var stats = Asset<CharacterStats>();
-        var skill = Asset<SkillGemDefinition>();
+        var skill = Asset<SkillDefinition>();
         stats.skillSlots = new List<CharacterSkillLoadoutSlot>
         {
             new() { slotId = "active", slotKind = CharacterSkillSlotKind.Active,
@@ -231,8 +231,8 @@ public sealed class SkillLoadoutUiTests
         created.Add(basement);
         basement.AddComponent<BasementContext>();
         var stats = Asset<CharacterStats>();
-        var first = Asset<SkillGemDefinition>();
-        var second = Asset<SkillGemDefinition>();
+        var first = Asset<SkillDefinition>();
+        var second = Asset<SkillDefinition>();
         first.displayName = "First active";
         second.displayName = "Second active";
         stats.skillSlots = new List<CharacterSkillLoadoutSlot>

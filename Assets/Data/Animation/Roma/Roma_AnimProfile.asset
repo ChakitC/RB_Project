@@ -74,7 +74,7 @@ MonoBehaviour:
       _Names: []
     _Clip: {fileID: -7178895758330835300, guid: d60f6d5e4ff81d247a91cab3cfe760c5, type: 3}
     _NormalizedStartTime: NaN
-  block:
+  parry:
     beginClip: {fileID: -2639457781765362822, guid: 1dfe50ae56ca8c54f95a5fce4f6fb19d, type: 3}
     loopClip: {fileID: 0}
     impactClip: {fileID: -6348440289532276459, guid: 39cd4cbc56cd3b14dad9d63ebaf3b60b, type: 3}
@@ -88,7 +88,7 @@ MonoBehaviour:
     impactSeconds: 0.35
     exitSeconds: 0.12
     fadeSeconds: 0.06
-  commanBlock:
+  commanParry:
     _FadeDuration: 0.06
     _Speed: 1
     _Events:

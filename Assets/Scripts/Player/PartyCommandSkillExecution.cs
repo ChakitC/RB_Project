@@ -34,11 +34,11 @@ public sealed class PartyCommandSkillExecution : MonoBehaviour
     bool waitingForWarp;
     bool waitingForAppearance;
     int pendingSlotIndex;
-    SkillGemDefinition pendingExplicitSkill;
+    SkillDefinition pendingExplicitSkill;
     bool pendingUseCommandSkill;
 
     public static bool TryCreatePlan(PlayerContext player, AllyContext actor,
-        SkillGemDefinition skill, out Plan plan)
+        SkillDefinition skill, out Plan plan)
     {
         plan = null;
         if (player == null || actor == null || skill == null)
@@ -283,7 +283,7 @@ public sealed class PartyCommandSkillExecution : MonoBehaviour
     }
 
     public static SkillCastStartResult TryStart(Plan plan, int slotIndex = 0,
-        bool controlFieldAlly = true, SkillGemDefinition explicitSkill = null,
+        bool controlFieldAlly = true, SkillDefinition explicitSkill = null,
         FieldAllyMember fieldMember = null, System.Action onInterrupted = null,
         bool useCommandSkill = true)
     {
@@ -306,7 +306,7 @@ public sealed class PartyCommandSkillExecution : MonoBehaviour
     }
 
     SkillCastStartResult Begin(Plan nextPlan, CharacterSkillManager skillManager,
-        int slotIndex, bool controlFieldAlly, SkillGemDefinition explicitSkill, FieldAllyMember fieldMember,
+        int slotIndex, bool controlFieldAlly, SkillDefinition explicitSkill, FieldAllyMember fieldMember,
         System.Action interrupted, bool useCommandSkill)
     {
         var rejected = new SkillCastStartResult(SkillCastStartKind.Rejected, 0);

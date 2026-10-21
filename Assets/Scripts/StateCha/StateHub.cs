@@ -264,7 +264,7 @@ public sealed class StateHub : MonoBehaviour
             ctx.MeleeController?.InterruptMelee();
             ctx.SkillManager?.TryCancelActiveCast(SkillCastCancelReason.InvalidState);
             ctx.AnimBrain?.StopOrdinaryActionPlayback();
-            ctx.DefensiveBlock?.Cancel();
+            ctx.DefensiveParry?.Cancel();
         }
     }
     public bool CanShoot() => GetAdmission(CharacterAction.Shoot).Allowed;

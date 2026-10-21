@@ -9,7 +9,7 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
-// Typed access to Assembly-CSharp. Test entry points live in SkillGemDefinition.Tests.
+// Typed access to Assembly-CSharp. Test entry points live in SkillDefinition.Tests.
 public static class SkillArchitectureTestHarness
 {
     const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -22,7 +22,7 @@ public static class SkillArchitectureTestHarness
             .Invoke(rig, new object[] { false });
         var user = (SkillUserSystem)typeof(SkillCastTransactionSmokeTests).GetMethod("CreateEnergyUser", Hidden)
             .Invoke(energyRig, new object[] { 100f });
-        var skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        var skill = ScriptableObject.CreateInstance<SkillDefinition>();
         var payload = ScriptableObject.CreateInstance<SkillArchitectureProbePayload>();
         var clip = new AnimationClip();
         clip.SetCurve("", typeof(Transform), "localPosition.x", AnimationCurve.Linear(0, 0, 1, 0));
@@ -104,7 +104,7 @@ public static class SkillArchitectureTestHarness
     {
         var host = new GameObject("snapshot-probe");
         var user = host.AddComponent<ProbeSkillUserBehaviour>();
-        var skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        var skill = ScriptableObject.CreateInstance<SkillDefinition>();
         var root = ScriptableObject.CreateInstance<CompositeSkillPayloadDef>();
         var always = ScriptableObject.CreateInstance<SkillArchitectureProbePayload>();
         var gated = ScriptableObject.CreateInstance<SkillArchitectureProbePayload>();
@@ -139,11 +139,11 @@ public static class SkillArchitectureTestHarness
 
     public static void UsageCase(bool dual, bool profileBinding)
     {
-        string folder = "Assets/Tests/SkillGemDefinition/Usage_" + Guid.NewGuid().ToString("N");
-        AssetDatabase.CreateFolder("Assets/Tests/SkillGemDefinition", folder.Substring(folder.LastIndexOf('/') + 1));
+        string folder = "Assets/Tests/SkillDefinition/Usage_" + Guid.NewGuid().ToString("N");
+        AssetDatabase.CreateFolder("Assets/Tests/SkillDefinition", folder.Substring(folder.LastIndexOf('/') + 1));
         try
         {
-            var skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+            var skill = ScriptableObject.CreateInstance<SkillDefinition>();
             skill.skillId = "test.usage." + Guid.NewGuid().ToString("N");
             AssetDatabase.CreateAsset(skill, folder + "/Step.asset");
             var payload = ScriptableObject.CreateInstance<TauntSkillPayloadDef>();
@@ -169,9 +169,9 @@ public static class SkillArchitectureTestHarness
             }
             else
             {
-                var combo = ScriptableObject.CreateInstance<SkillGemDefinition>(); combo.comboEnabled = true;
+                var combo = ScriptableObject.CreateInstance<SkillDefinition>(); combo.comboEnabled = true;
                 combo.skillId = "test.combo." + Guid.NewGuid().ToString("N");
-                typeof(SkillGemDefinition).GetField("comboSteps", Hidden).SetValue(combo,
+                typeof(SkillDefinition).GetField("comboSteps", Hidden).SetValue(combo,
                     new List<SkillComboStep> { new SkillComboStep(skill, "main", Vector2.zero, false) });
                 AssetDatabase.CreateAsset(combo, folder + "/Combo.asset");
             }

@@ -18,7 +18,7 @@ MonoBehaviour:
     entryId: 44f0ac84abb640bfbfb76b051614cc18
     chainWindowN: {x: 0, y: 0.28268808}
     dropBufferOnWindowExpire: 0
-  defensiveBlock: {fileID: 0}
+  defensiveParry: {fileID: 0}
   icon: {fileID: 0}
   displayName: GR_04_MeleeLight
   skillId: combo.64399c37773c12548bc9390068a2b5f4
@@ -78,7 +78,7 @@ MonoBehaviour:
     fadeOutDuration: 0.12
     barThickness: 0.08
     cutsceneVfxEvents: []
-  blockablePreCast: 0
+  parryablePreCast: 0
   preCastOpenTimelineEvent: 200
   preCastCloseTimelineEvent: 201
   useFallbackPreCastWindow: 1

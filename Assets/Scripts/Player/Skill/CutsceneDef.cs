@@ -23,7 +23,7 @@ public sealed class CutsceneDef
     [Range(0f, 0.45f), Tooltip("Fraction of screen height for each letterbox bar.")]
     public float barThickness = 0.08f;
 
-    [Tooltip("VFX spawned during the cutscene phase. Author these via SetAnimationVfxData — select the SkillGemDefinition and entry 'Cutscene VFX'. Do not edit this list directly.")]
+    [Tooltip("VFX spawned during the cutscene phase. Author these via SetAnimationVfxData — select the SkillDefinition and entry 'Cutscene VFX'. Do not edit this list directly.")]
     public List<AnimationVfxCue> cutsceneVfxEvents = new List<AnimationVfxCue>();
 
     public float GetCutsceneDuration()

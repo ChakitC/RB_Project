@@ -18,7 +18,7 @@ MonoBehaviour:
     entryId: f7d8e0d202cd43f59623d6f6277da98c
     chainWindowN: {x: 0, y: 0.85}
     dropBufferOnWindowExpire: 0
-  defensiveBlock: {fileID: 0}
+  defensiveParry: {fileID: 0}
   icon: {fileID: 0}
   displayName: HavyMeleeComboSO
   skillId: combo.aad74cd29d1adde448ce0f8716aed4b2
@@ -78,7 +78,7 @@ MonoBehaviour:
     fadeOutDuration: 0.12
     barThickness: 0.08
     cutsceneVfxEvents: []
-  blockablePreCast: 0
+  parryablePreCast: 0
   preCastOpenTimelineEvent: 200
   preCastCloseTimelineEvent: 201
   useFallbackPreCastWindow: 1

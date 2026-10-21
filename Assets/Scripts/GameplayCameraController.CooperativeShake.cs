@@ -9,7 +9,7 @@ public partial class GameplayCameraController
     float cooperativeStruggleDegrees, cooperativeStruggleFrequency;
     float cooperativeSuccessDegrees, cooperativeSuccessSeconds, cooperativeSuccessFrequency;
 
-    void ConfigureCooperativeShake(DefensiveBlockActorProfile settings)
+    void ConfigureCooperativeShake(DefensiveParryActorProfile settings)
     {
         cooperativeImpactDegrees = ShakeValue(settings != null ? settings.cooperativeImpactShakeDegrees : 1.8f);
         cooperativeImpactSeconds = ShakeValue(settings != null ? settings.cooperativeImpactShakeSeconds : .22f);
@@ -23,30 +23,30 @@ public partial class GameplayCameraController
 
     static float ShakeValue(float value) => float.IsFinite(value) ? Mathf.Max(0f, value) : 0f;
 
-    public void BeginCooperativeBlockStruggle(object owner)
+    public void BeginCooperativeParryStruggle(object owner)
     {
-        if (!ReferenceEquals(owner, blockShotOwner) || owner == null || cooperativeShotAlly == null || cooperativeShakeStarted) return;
+        if (!ReferenceEquals(owner, parryShotOwner) || owner == null || cooperativeShotAlly == null || cooperativeShakeStarted) return;
         cooperativeShakeStarted = cooperativeShakeActive = true;
         cooperativeShakeTime = 0f;
     }
 
-    public void AdvanceCooperativeBlockShake(object owner, float delta)
+    public void AdvanceCooperativeParryShake(object owner, float delta)
     {
-        if (owner != null && ReferenceEquals(owner, blockShotOwner) && cooperativeShakeActive)
+        if (owner != null && ReferenceEquals(owner, parryShotOwner) && cooperativeShakeActive)
             cooperativeShakeTime += ShakeValue(delta);
     }
 
-    public void PlayCooperativeBlockSuccess(object owner)
+    public void PlayCooperativeParrySuccess(object owner)
     {
-        if (owner == null || !ReferenceEquals(owner, blockShotOwner) || cooperativeShotAlly == null ||
+        if (owner == null || !ReferenceEquals(owner, parryShotOwner) || cooperativeShotAlly == null ||
             !cooperativeShakeStarted || cooperativeSuccessShakeStarted) return;
         cooperativeSuccessShakeStarted = cooperativeShakeActive = true;
         cooperativeShakeTime = 0f;
     }
 
-    public void EndCooperativeBlockStruggle(object owner)
+    public void EndCooperativeParryStruggle(object owner)
     {
-        if (owner != null && ReferenceEquals(owner, blockShotOwner)) cooperativeShakeActive = false;
+        if (owner != null && ReferenceEquals(owner, parryShotOwner)) cooperativeShakeActive = false;
     }
 
     void ResetCooperativeShake()

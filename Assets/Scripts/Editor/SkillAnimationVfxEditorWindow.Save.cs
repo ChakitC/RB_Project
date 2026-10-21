@@ -10,8 +10,27 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (cues == null) return false;
         if (source.CueCount != cues.Count) return true;
         for (int i = 0; i < cues.Count; i++)
-            if (JsonUtility.ToJson(source.GetCue(i)) != JsonUtility.ToJson(cues[i])) return true;
+            if (!CuesMatch(source.GetCue(i), cues[i])) return true;
         return false;
+    }
+
+    internal static bool CuesMatch(IAnimationVfxCue saved, AnimationVfxCue draft)
+    {
+        if (saved == null || draft == null) return saved == null && draft == null;
+        // Reparenting preview objects round-trips through world space. Ignore only
+        // transform round-off; compare every other serialized setting exactly.
+        var copy = JsonUtility.FromJson<AnimationVfxCue>(JsonUtility.ToJson(draft));
+        const float tolerance = 0.0001f;
+        if ((saved.LocalPosition - copy.localPosition).sqrMagnitude > tolerance * tolerance ||
+            (saved.LocalScale - copy.localScale).sqrMagnitude > tolerance * tolerance ||
+            Mathf.Abs(Mathf.DeltaAngle(saved.LocalEulerAngles.x, copy.localEulerAngles.x)) > tolerance ||
+            Mathf.Abs(Mathf.DeltaAngle(saved.LocalEulerAngles.y, copy.localEulerAngles.y)) > tolerance ||
+            Mathf.Abs(Mathf.DeltaAngle(saved.LocalEulerAngles.z, copy.localEulerAngles.z)) > tolerance)
+            return false;
+        copy.localPosition = saved.LocalPosition;
+        copy.localScale = saved.LocalScale;
+        copy.localEulerAngles = saved.LocalEulerAngles;
+        return JsonUtility.ToJson(saved) == JsonUtility.ToJson(copy);
     }
 
     bool HasVfxChanges()
@@ -23,7 +42,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
 
     bool HasPendingAuthoringChanges() =>
         (hitboxSession != null && hitboxSession.IsDirty) ||
-        (blockSession != null && blockSession.IsDirty) || HasVfxChanges();
+        (parrySession != null && parrySession.IsDirty) || HasVfxChanges();
 
     void DrawSaveAllBar()
     {
@@ -60,23 +79,23 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (!AssetDatabase.Contains(source.SourceAsset))
         { error = "Save the selected source as an asset first."; return false; }
         bool saveHitbox = hitboxSession != null && hitboxSession.IsDirty;
-        bool saveBlock = blockSession != null && blockSession.IsDirty;
+        bool saveParry = parrySession != null && parrySession.IsDirty;
         if (saveHitbox)
         {
             if (hitboxSession.skill != source.SourceAsset) issues.Add("Hitbox draft belongs to another Skill / Step.");
             foreach (var issue in hitboxSession.ValidateSave(AnchorExists)) issues.Add("Hitbox: " + issue);
         }
-        if (saveBlock)
+        if (saveParry)
         {
-            if (blockSession.skill != source.SourceAsset) issues.Add("Block draft belongs to another Skill / Step.");
-            if (!blockSession.ValidateSave(out var blockError)) issues.Add("Block: " + blockError);
+            if (parrySession.skill != source.SourceAsset) issues.Add("Parry draft belongs to another Skill / Step.");
+            if (!parrySession.ValidateSave(out var parryError)) issues.Add("Parry: " + parryError);
         }
         if (!authoringTarget.TryGetTimelineVfxDraft(source, out var cues, out var vfxIssues))
             foreach (var issue in vfxIssues) issues.Add("VFX: " + issue);
         if (issues.Count > 0) { error = string.Join("\n", issues); return false; }
 
         if (saveHitbox && !hitboxSession.Save(out error, AnchorExists)) return false;
-        if (saveBlock && !blockSession.Save(out error)) return false;
+        if (saveParry && !parrySession.Save(out error)) return false;
         if (CuesDiffer(source, cues)) { source.ReplaceCues(cues); source.Save(); }
         // Other timeline edits already save on mouse release; never flush unrelated assets.
         UpdateAuthoringDirtyState();
@@ -87,3 +106,4 @@ public sealed partial class SkillAnimationVfxEditorWindow
     }
 }
 #endif
+

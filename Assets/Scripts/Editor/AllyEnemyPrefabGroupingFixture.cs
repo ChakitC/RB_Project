@@ -62,8 +62,8 @@ public sealed class AllyEnemyPrefabGroupingFixture
         }
         Assert.That(root.GetComponentsInChildren<CharacterMovementMotor>(true).Length, Is.EqualTo(1));
         Assert.That(root.GetComponentsInChildren<StateHub>(true).Length, Is.EqualTo(1));
-        Assert.That(root.GetComponentsInChildren<DefensiveBlockAttack>(true).Length, Is.EqualTo(ally ? 0 : 1));
-        Assert.That(root.GetComponentsInChildren<DefensiveBlockController>(true).Length, Is.EqualTo(ally ? 1 : 0));
+        Assert.That(root.GetComponentsInChildren<DefensiveParryAttack>(true).Length, Is.EqualTo(ally ? 0 : 1));
+        Assert.That(root.GetComponentsInChildren<DefensiveParryController>(true).Length, Is.EqualTo(ally ? 1 : 0));
         if (index > 2)
         {
             Assert.That(PrefabUtility.GetPrefabAssetType(root), Is.EqualTo(PrefabAssetType.Variant));
@@ -163,7 +163,7 @@ public sealed class AllyEnemyPrefabGroupingFixture
 
     public void AuthoringUsesExistingCombatGroup()
     {
-        var method = typeof(DefensiveBlockProductionAuthoring).GetMethod("CombatHost", BindingFlags.Static | BindingFlags.NonPublic);
+        var method = typeof(DefensiveParryProductionAuthoring).GetMethod("CombatHost", BindingFlags.Static | BindingFlags.NonPublic);
         foreach (int index in new[]{0,1,2,3})
         {
             var ctx = Create(index);

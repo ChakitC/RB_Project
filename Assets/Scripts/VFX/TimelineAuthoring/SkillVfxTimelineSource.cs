@@ -11,11 +11,11 @@ public sealed class SkillVfxTimelineSource : IAnimationVfxTimelineSource
         new AnimationVfxTimelineLane("Cast Point", AnimationVfxTimelineLaneKind.Point),
     };
 
-    readonly SkillGemDefinition skill;
+    readonly SkillDefinition skill;
     readonly List<AnimationVfxCue> cues = new List<AnimationVfxCue>();
     readonly List<AnimationVfxTimelineLane> lanes = new List<AnimationVfxTimelineLane>();
 
-    public SkillVfxTimelineSource(SkillGemDefinition skill)
+    public SkillVfxTimelineSource(SkillDefinition skill)
     {
         this.skill = skill;
         IReadOnlyList<SkillVfxEvent> saved = skill != null ? skill.SkillVfxEvents : null;
@@ -35,7 +35,7 @@ public sealed class SkillVfxTimelineSource : IAnimationVfxTimelineSource
             pointValue: () => skill != null ? skill.GetPlacementPointNormalized() : 0f,
             setPointValue: SetPlacementPointValue,
             pointLabel: GetPlacementPointLabel));
-        if (skill != null && skill.BlockablePreCast)
+        if (skill != null && skill.ParryablePreCast)
         {
             lanes.Add(new AnimationVfxTimelineLane(
                 "Pre-Cast",

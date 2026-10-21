@@ -506,7 +506,7 @@ public sealed class ChainAttackCoordinator : MonoBehaviour
             yield return null;
         }
 
-        SkillGemDefinition helperSkillDef = ResolveHelperStepSkill(step);
+        SkillDefinition helperSkillDef = ResolveHelperStepSkill(step);
 
         // Continue timing is read off the skill that is actually cast, so an ActorDefault helper step
         // takes its cast moment from the helper's own skill rather than from an unrelated one.
@@ -670,7 +670,7 @@ public sealed class ChainAttackCoordinator : MonoBehaviour
     /// to be loaded into the helper rig. An explicit skill still wins; ActorDefault, or an empty
     /// explicit slot, now falls back to the helper character's own Default Chain Skill.
     /// </summary>
-    SkillGemDefinition ResolveHelperStepSkill(ChainAttackStepDef step)
+    SkillDefinition ResolveHelperStepSkill(ChainAttackStepDef step)
     {
         if (step == null)
             return null;
@@ -678,7 +678,7 @@ public sealed class ChainAttackCoordinator : MonoBehaviour
         if (!step.UsesActorDefaultSkill && step.skillDef != null)
             return step.skillDef;
 
-        SkillGemDefinition actorDefault = allyHelperManager != null
+        SkillDefinition actorDefault = allyHelperManager != null
             ? allyHelperManager.ResolvedHelperChainAttackSkill
             : null;
 
@@ -687,7 +687,7 @@ public sealed class ChainAttackCoordinator : MonoBehaviour
 
     static ChainStepContinueMode ResolveHelperContinueMode(
         ChainAttackStepDef step,
-        SkillGemDefinition resolvedSkillDef)
+        SkillDefinition resolvedSkillDef)
     {
         if (step == null)
             return ChainStepContinueMode.OnStepComplete;
@@ -702,7 +702,7 @@ public sealed class ChainAttackCoordinator : MonoBehaviour
 
     static float ResolveHelperContinueNormalizedTime(
         ChainAttackStepDef step,
-        SkillGemDefinition resolvedSkillDef,
+        SkillDefinition resolvedSkillDef,
         ChainStepContinueMode continueMode)
     {
         if (continueMode == ChainStepContinueMode.OnAttackCastMoment)

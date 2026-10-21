@@ -159,7 +159,7 @@ public class SetAnimationVfxData : MonoBehaviour
         List<AnimationVfxTimelineEntry> entries = AnimationVfxTimelineSourceFactory.GetEntries(sourceAsset);
         if (entries.Count == 0)
         {
-            selectedEntryId = sourceAsset is SkillGemDefinition ? "main" : string.Empty;
+            selectedEntryId = sourceAsset is SkillDefinition ? "main" : string.Empty;
             return;
         }
 
@@ -194,7 +194,7 @@ public class SetAnimationVfxData : MonoBehaviour
                 return entries[i].DisplayName;
         }
 
-        if (TimelineSourceAsset is SkillGemDefinition combo && combo.IsCombo)
+        if (TimelineSourceAsset is SkillDefinition combo && combo.IsCombo)
             return "No valid Melee Step selected. Assign missing Step IDs if required.";
 #endif
         return TimelineSourceAsset != null ? TimelineEntryId : "None";
@@ -1300,7 +1300,7 @@ public class SetAnimationVfxData : MonoBehaviour
 
     bool UsesModeContainers()
     {
-        return TimelineSourceAsset is SkillGemDefinition skill && skill.IsCutsceneSkill;
+        return TimelineSourceAsset is SkillDefinition skill && skill.IsCutsceneSkill;
     }
 
     Transform ResolveScanRoot(string entryId)
@@ -1345,7 +1345,7 @@ public class SetAnimationVfxData : MonoBehaviour
     IEnumerable<IAnimationVfxTimelineSource> EnumerateModeSources()
     {
         ScriptableObject asset = TimelineSourceAsset;
-        if (asset is SkillGemDefinition skill && skill.IsCutsceneSkill)
+        if (asset is SkillDefinition skill && skill.IsCutsceneSkill)
         {
             yield return AnimationVfxTimelineSourceFactory.Create(skill, "main");
             yield return AnimationVfxTimelineSourceFactory.Create(skill, "cutscene");

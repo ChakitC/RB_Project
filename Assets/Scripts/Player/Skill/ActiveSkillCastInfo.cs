@@ -7,7 +7,7 @@ public readonly struct ActiveSkillCastInfo
     public readonly SkillExecutionKind ExecutionKind;
     public readonly int RequestId;
     public readonly SkillInstance RuntimeSkill;
-    public readonly SkillGemDefinition SkillDef;
+    public readonly SkillDefinition SkillDef;
     public readonly ISkillUser SkillUser;
     public readonly CharacterAnimDriver AnimationDriver;
     public readonly float CastPointNormalized;
@@ -20,7 +20,7 @@ public readonly struct ActiveSkillCastInfo
     public ActiveSkillCastInfo(
         int requestId,
         SkillInstance runtimeSkill,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         ISkillUser skillUser,
         CharacterAnimDriver animationDriver,
         float castPointNormalized,

@@ -10,10 +10,10 @@ while a menu is open, but an accepted step may finish; stun cancels ordinary mel
 
 ## Step Data
 
-`SkillGemDefinition` owns optional Combo data (`comboEnabled`, `comboSteps`).
+`SkillDefinition` owns optional Combo data (`comboEnabled`, `comboSteps`).
 Each `SkillComboStep` owns an `executionSkill` reference, its chain window,
 buffer-expiry rule, and stable editor entry GUID. The referenced
-`SkillGemDefinition` owns the clip, duration (`baseCastTime`, zero means native
+`SkillDefinition` owns the clip, duration (`baseCastTime`, zero means native
 clip duration), impact settings, and timeline VFX. Its embedded
 `PrefabHitboxSkillPayloadDef` owns an inline `SkillHitboxLayoutData`, shared by
 the same runtime used for ordinary Skills.
@@ -72,8 +72,8 @@ pool and do not spend energy. They retain Melee admission/reload/fire-intent
 rules, live character/weapon damage and critical stats at hit time, the legacy
 stagger fallback (half skill-base damage), and `CombatSourceKind.Melee`.
 Each HitStart opens a new hit cache and attack/chain identity. Skill voice and
-blockable pre-cast remain separate. Defensive Block now opts in through the
-current step's inline Skill Defensive Block settings, including its optional windup. The same
+blockable pre-cast remain separate. Defensive Parry now opts in through the
+current step's inline Skill Defensive Parry settings, including its optional windup. The same
 request-scoped hitbox binding and timed approach accept Basic Melee playback.
 An interrupted request clears the combo buffer; continuation keeps the normal
 combo rules. Steps with Can Be Blocked disabled do not inherit a previous step's window.
@@ -84,7 +84,7 @@ Migration and legacy cleanup are complete. Seven root Skills live under
 `Assets/Data/Combat/ComboSkills`; their eight execution Skills remain under
 `Assets/Data/Combat/MeleeSkills` with the original GUIDs and embedded payloads.
 Four Animation Profiles use the new Basic Attack slots. Create and edit a
-`SkillGemDefinition` with Combo enabled for new combos; the one-time migration
+`SkillDefinition` with Combo enabled for new combos; the one-time migration
 menus and old timeline adapter have been removed.
 
 The cleanup backup is outside Assets at
@@ -95,10 +95,10 @@ folder to import into the current project. Cleanup verified each step's executio
 reference, ID, chain window and buffer rule before removing the old asset.
 
 Edit the root Skill's Combo list for ordering/buffering, then select a Step in
-the Timeline for animation, Hitbox, VFX and Block. `SkillComboVfxTimelineSource`
+the Timeline for animation, Hitbox, VFX and Parry. `SkillComboVfxTimelineSource`
 routes edits to the selected leaf Skill and Chain Window edits to the root.
 Chain edits reject stale source snapshots, use Undo, and save only the root;
-VFX and Block saves target only the selected leaf asset. Child Skills are hidden
+VFX and Parry saves target only the selected leaf asset. Child Skills are hidden
 from the main picker when reachable through a combo Entry.
 Use `SetSkillHitBoxData` for both Basic Melee and Skills. Groups select Payload,
 CasterRoot, or AnimatorRoot space plus a relative anchor path. AnimatorRoot uses

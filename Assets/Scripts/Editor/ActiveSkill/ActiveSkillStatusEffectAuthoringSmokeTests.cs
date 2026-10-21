@@ -301,7 +301,7 @@ public static class ActiveSkillStatusEffectAuthoringSmokeTests
     static void TestTreeValidatorReportsRouteMetadataIssues()
     {
         var tree = ScriptableObject.CreateInstance<SkillUpgradeTreeDefinition>();
-        var skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        var skill = ScriptableObject.CreateInstance<SkillDefinition>();
         var payload = ScriptableObject.CreateInstance<ProbePayloadWithoutRouteAttribute>();
         try
         {
@@ -329,7 +329,7 @@ public static class ActiveSkillStatusEffectAuthoringSmokeTests
 
     static void TestNonSerializedRouteIsBlocking()
     {
-        var skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        var skill = ScriptableObject.CreateInstance<SkillDefinition>();
         var payload = ScriptableObject.CreateInstance<ProbePayloadWithNonSerializedRoute>();
         try
         {
@@ -722,9 +722,9 @@ public static class ActiveSkillStatusEffectAuthoringSmokeTests
 
     sealed class Fixture : IDisposable
     {
-        public SkillGemDefinition Skill;
-        public SkillGemDefinition OtherSkill;
-        public SkillGemDefinition EmptySkill;
+        public SkillDefinition Skill;
+        public SkillDefinition OtherSkill;
+        public SkillDefinition EmptySkill;
         public SkillUpgradeTreeDefinition Tree;
         public SkillUpgradeNodeData Node;
         public StatusEffectDef GlobalStatus;
@@ -784,9 +784,9 @@ public static class ActiveSkillStatusEffectAuthoringSmokeTests
             return fixture;
         }
 
-        static SkillGemDefinition CreateSkill(string assetName)
+        static SkillDefinition CreateSkill(string assetName)
         {
-            var skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+            var skill = ScriptableObject.CreateInstance<SkillDefinition>();
             AssetDatabase.CreateAsset(skill, $"{TempFolder}/{assetName}.asset");
             return skill;
         }
@@ -808,7 +808,7 @@ public static class ActiveSkillStatusEffectAuthoringSmokeTests
         }
 
         // Step 0/3: Apply Status (two Self destinations), step 1: HealArea(Allies), step 2: Taunt.
-        static void BuildComposite(SkillGemDefinition skill, bool includeAllRoutes)
+        static void BuildComposite(SkillDefinition skill, bool includeAllRoutes)
         {
             var composite = SkillPayloadAssetUtility.ReplaceWithEmbedded(
                 skill, typeof(CompositeSkillPayloadDef), recordUndo: false) as CompositeSkillPayloadDef;

@@ -14,10 +14,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   comboEnabled: 0
   comboSteps: []
-  blockSettings:
+  placementTimingSource: 0
+  placementPointNormalized: 0.35
+  parrySettings:
     enabled: 1
     mode: 1
     timedApproachSeconds: 0.22
+    cooperative:
+      duration: 3
+      initialMeter: 0.5
+      gainPerPress: 0.1
+      drainPerSecond: 0.2
+      worldScale: 0.15
+      enemyStruggleClip: {fileID: 0}
+      enemyStruggleFadeSeconds: 0.06
     commandRange: 8
     worldLayers:
       serializedVersion: 2
@@ -29,14 +39,20 @@ MonoBehaviour:
     windows:
     - startNormalized: 0.005996003
       endNormalized: 0.23451033
+      useImpactMarker: 0
+      impactNormalized: 0.7
       hitboxSteps: 0000000001000000
       onSuccess: 0
     - startNormalized: 0.27294305
       endNormalized: 0.497002
+      useImpactMarker: 0
+      impactNormalized: 0.7
       hitboxSteps: 02000000
       onSuccess: 0
     - startNormalized: 0.5363924
       endNormalized: 0.7613924
+      useImpactMarker: 0
+      impactNormalized: 0.7
       hitboxSteps: 03000000
       onSuccess: 0
     approachStandOff: 1.6
@@ -45,6 +61,8 @@ MonoBehaviour:
     estimatedChargeSpeed: 8
     knockbackDistance: 2
     knockbackSeconds: 0.4
+    slideDistance: 1.5
+    slideSeconds: 0.35
   icon: {fileID: 0}
   displayName: Rector_Skill_1
   skillId: rector_skill_1
@@ -64,6 +82,10 @@ MonoBehaviour:
   projectileSpeed: 5
   AreaofEffec: 0
   baseRadius: 0
+  partyCommandPlacementMode: 0
+  partyCommandNoTargetPlacement: 0
+  partyCommandTargetDistance: 1.5
+  partyCommandPlayerDistance: 3
   baseEffectDuration: 0
   baseHealPower: 0
   upgradeTree: {fileID: 0}
@@ -112,6 +134,9 @@ MonoBehaviour:
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
     allowParticlesToFinish: 1
     animClip: {fileID: 0}
   - cueIndex: 1
@@ -126,6 +151,9 @@ MonoBehaviour:
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
     allowParticlesToFinish: 1
     animClip: {fileID: 0}
   hitLagDuration: 0.06
@@ -153,7 +181,7 @@ MonoBehaviour:
     fadeOutDuration: 0.12
     barThickness: 0.08
     cutsceneVfxEvents: []
-  blockablePreCast: 0
+  parryablePreCast: 0
   preCastOpenTimelineEvent: 200
   preCastCloseTimelineEvent: 201
   useFallbackPreCastWindow: 1
@@ -188,7 +216,7 @@ MonoBehaviour:
       shapes:
       - shapeName: Hit01
         type: 1
-        localPosition: {x: 0.0000006814456, y: 0, z: 0.41999823}
+        localPosition: {x: 0.0000006556511, y: -0.96662295, z: 0.7051296}
         localEulerAngles: {x: 0, y: 0.000000003001865, z: 0}
         localScale: {x: 1, y: 1, z: 1}
         center: {x: 0, y: 1.84, z: 0}
@@ -202,7 +230,7 @@ MonoBehaviour:
       shapes:
       - shapeName: Hit02
         type: 1
-        localPosition: {x: 0, y: -1.09, z: 2.880001}
+        localPosition: {x: 0, y: -1.09, z: 0.65215683}
         localEulerAngles: {x: 0, y: 0, z: 0}
         localScale: {x: 1, y: 1, z: 1}
         center: {x: 0, y: 1.79, z: 0}

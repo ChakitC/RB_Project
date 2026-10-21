@@ -76,7 +76,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         ChainCutscene = 10,
         StageIntro = 11,
         SpecialReaction = 12,
-        Block = 13,
+        Parry = 13,
     }
 
     public enum PlaybackPhase
@@ -111,11 +111,11 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     public readonly struct SkillAnimationVfxCueSignal
     {
         public readonly int RequestId;
-        public readonly SkillGemDefinition SkillDef;
+        public readonly SkillDefinition SkillDef;
         public readonly SkillAnimationVfxPhase Phase;
         public readonly int CueIndex;
 
-        public SkillAnimationVfxCueSignal(int requestId, SkillGemDefinition skillDef, SkillAnimationVfxPhase phase, int cueIndex)
+        public SkillAnimationVfxCueSignal(int requestId, SkillDefinition skillDef, SkillAnimationVfxPhase phase, int cueIndex)
         {
             RequestId = requestId;
             SkillDef = skillDef;
@@ -211,9 +211,9 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     private AnimationVfxTrack ReloadVfxTrack =>
         AnimProfile.GetAnimationVfxTrack(CharacterAnimProfileSO.ReloadVfxEntryId);
     private CharacterAnimProfileSO.ReloadBodyMode ReloadMode => AnimProfile.reloadBodyMode;
-    private SkillGemDefinition DefaultMeleeCombo => AnimProfile.meleeSkill;
-    private SkillGemDefinition LightCombo => AnimProfile.lightMeleeSkill;
-    private SkillGemDefinition HeavyCombo => AnimProfile.heavyMeleeSkill;
+    private SkillDefinition DefaultMeleeCombo => AnimProfile.meleeSkill;
+    private SkillDefinition LightCombo => AnimProfile.lightMeleeSkill;
+    private SkillDefinition HeavyCombo => AnimProfile.heavyMeleeSkill;
     private ClipTransition CrawlingClip => AnimProfile.crawling;
     private MixerTransition2D CrawlMixer => AnimProfile.crawlMixer;
     private float CrawlParamLerp => AnimProfile.crawlParamLerp;
@@ -225,7 +225,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     private ClipTransition LegacySkillClip => AnimProfile.skillClip;
     private ClipTransition SkillClip => ResolveSkillClip(_skillChannel.Request.Definition);
     public PairOffsetProfilesSO PairOffsetProfiles => AnimProfile != null ? AnimProfile.pairOffsetProfiles : null;
-    public SkillGemDefinition ActiveSkillDefinition => _skillChannel.Request.Definition;
+    public SkillDefinition ActiveSkillDefinition => _skillChannel.Request.Definition;
     private ClipTransition MiniStuneClip => AnimProfile.miniStune;
     private ClipTransition StuneClip => AnimProfile.stune;
     private ClipTransition RootClip => AnimProfile.root;
@@ -264,7 +264,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
          locomotionSM.CurrentState == statusEffectState ||
          locomotionSM.CurrentState == stageIntroState ||
          locomotionSM.CurrentState == specialReactionState ||
-         IsBlockPlaybackActive);
+         IsParryPlaybackActive);
     public PlaybackKind CurrentPlaybackKind => ResolveCurrentPlaybackKind();
 
     /// <summary>What owns locomotion right now, in the vocabulary <see cref="CharacterAnimationTransitionPolicy"/> speaks.</summary>
@@ -276,7 +276,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
                 return CharacterAnimationMode.None;
 
             if (locomotionSM.CurrentState == deadState) return CharacterAnimationMode.Dead;
-            if (IsBlockPlaybackActive) return CharacterAnimationMode.Block;
+            if (IsParryPlaybackActive) return CharacterAnimationMode.Parry;
 
             // Chain/skill/utility are read through their channels, not the FSM state, because a
             // request is armed just before its state is entered and the gates have always treated
@@ -551,7 +551,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         suspendingBinding = true;
         try
         {
-            StopCommanBlock();
+            StopCommanParry();
             AllowChainStateExit();
             ForceSetLocomotionState(unboundState);
             actionSM.ForceSetState(empty);
@@ -921,7 +921,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         TrySetLocomotionState(IsDowned ? crawlState : locomotion);
     }
 
-    internal bool TryStartMeleePlayback(SkillGemDefinition combo, SkillComboStep firstStep, int stepIndex)
+    internal bool TryStartMeleePlayback(SkillDefinition combo, SkillComboStep firstStep, int stepIndex)
     {
         CurrentMeleeStep = firstStep;
         CurrentMeleeStepIndex = stepIndex;
@@ -1047,7 +1047,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         PlaySkill(null);
     }
 
-    public void PlaySkill(SkillGemDefinition skillDef)
+    public void PlaySkill(SkillDefinition skillDef)
     {
         using var commandScope = signals.Begin();
         if (!TryInitialize() || !HasValidSkillClip(skillDef))
@@ -1068,14 +1068,14 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         return TryPlaySkill(requestId, null, castPointNormalized, null, usePlanarRootMotion: false);
     }
 
-    public bool TryPlaySkill(int requestId, SkillGemDefinition skillDef, float castPointNormalized)
+    public bool TryPlaySkill(int requestId, SkillDefinition skillDef, float castPointNormalized)
     {
         return TryPlaySkill(requestId, skillDef, castPointNormalized, null, usePlanarRootMotion: false);
     }
 
     public bool TryPlaySkill(
         int requestId,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         float castPointNormalized,
         IReadOnlyList<CombatTimelineEventName> timelineEventNames)
     {
@@ -1089,7 +1089,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
 
     public bool TryPlaySkill(
         int requestId,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         float castPointNormalized,
         IReadOnlyList<CombatTimelineEventName> timelineEventNames,
         bool usePlanarRootMotion,
@@ -1232,7 +1232,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
             locomotionSM.CurrentState == utility ||
             IsMeleePlaybackActive ||
             locomotionSM.CurrentState == dashState ||
-            locomotionSM.CurrentState == blockState)
+            locomotionSM.CurrentState == parryState)
         {
             TrySetLocomotionState(IsDowned ? crawlState : locomotion);
         }
@@ -1481,7 +1481,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         };
     }
 
-    private ClipTransition ResolveSkillClip(SkillGemDefinition skillDef)
+    private ClipTransition ResolveSkillClip(SkillDefinition skillDef)
     {
         if (skillDef != null && skillDef.skillClip != null && skillDef.skillClip.IsValid)
             return skillDef.skillClip;
@@ -1495,13 +1495,13 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         return clip != null && clip.IsValid;
     }
 
-    private bool HasValidSkillClip(SkillGemDefinition skillDef)
+    private bool HasValidSkillClip(SkillDefinition skillDef)
     {
         var clip = ResolveSkillClip(skillDef);
         return clip != null && clip.IsValid;
     }
 
-    internal bool TryResolveSkillAnimationClip(SkillGemDefinition skillDef, out AnimationClip clip)
+    internal bool TryResolveSkillAnimationClip(SkillDefinition skillDef, out AnimationClip clip)
     {
         clip = null;
 
@@ -1513,7 +1513,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
 
     private PlaybackKind ResolveCurrentPlaybackKind()
     {
-        if (IsBlockPlaybackActive) return PlaybackKind.Block;
+        if (IsParryPlaybackActive) return PlaybackKind.Parry;
         if (IsChainPlaybackActive)
             return ResolveActiveChainPlaybackKind();
 
@@ -1679,7 +1679,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
 
     private void BindVfxTimelineEventCallbacks(
         AnimancerEvent.Sequence runtimeEvents,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         ClipTransition clip,
         Action<int> raiseVfxCue)
     {
@@ -1698,8 +1698,8 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
 
     private void BindActiveSkillPreCastTimelineEvents(AnimancerEvent.Sequence runtimeEvents)
     {
-        SkillGemDefinition skillDef = _skillChannel.Request.Definition;
-        if (runtimeEvents == null || skillDef == null || !skillDef.BlockablePreCast)
+        SkillDefinition skillDef = _skillChannel.Request.Definition;
+        if (runtimeEvents == null || skillDef == null || !skillDef.ParryablePreCast)
             return;
 
         string clipName = ResolveSkillClip(skillDef) != null && ResolveSkillClip(skillDef).Clip != null
@@ -1828,7 +1828,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
 
     private void ArmSkillRequest(
         int requestId,
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         float castPointNormalized,
         IReadOnlyList<CombatTimelineEventName> timelineEventNames,
         bool usePlanarRootMotion)
@@ -1862,7 +1862,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     internal void EndManagedSkillVfxSessions(int requestId = 0) => timeline?.EndSkillVfxSessions(requestId);
 
     private void SetActiveSkillTimelineEventNames(
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         IReadOnlyList<CombatTimelineEventName> timelineEventNames)
     {
         _skillChannel.Request.TimelineEventNames.Clear();
@@ -1908,7 +1908,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         tearingDown = true;
         SafeAnimationEvents.Invoke(AnimationBindingChanged);
         using var commandScope = signals.Begin();
-        StopCommanBlock();
+        StopCommanParry();
         dashState?.EndVfxSession();
         reloadState?.EndVfxSession();
         fullBodyReloadState?.EndVfxSession();
@@ -1960,7 +1960,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         tearingDown = true;
         using var commandScope = signals.Begin();
         if (_initialized) SuspendBinding();
-        commanBlockState?.Dispose();
+        commanParryState?.Dispose();
         dashState?.EndVfxSession();
         reloadState?.EndVfxSession();
         fullBodyReloadState?.EndVfxSession();

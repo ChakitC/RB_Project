@@ -20,7 +20,7 @@ public static class SkillPayloadValidationTool
         var report = new StringBuilder();
         SkillExecutionUsageIndex.Rebuild();
 
-        foreach (SkillGemDefinition skill in FindAllSkills())
+        foreach (SkillDefinition skill in FindAllSkills())
         {
             var issues = new List<string>();
             var diagnostics = new List<SkillValidationIssue>();
@@ -39,7 +39,7 @@ public static class SkillPayloadValidationTool
         if (logResult)
         {
             if (issueCount == 0)
-                Debug.Log("All SkillGemDefinition assets have valid embedded payload ownership graphs.");
+                Debug.Log("All SkillDefinition assets have valid embedded payload ownership graphs.");
             else
                 Debug.LogError($"Skill payload validation found {issueCount} issues.\n{report}");
         }
@@ -47,10 +47,10 @@ public static class SkillPayloadValidationTool
         return issueCount;
     }
 
-    internal static void ValidateSkill(SkillGemDefinition skill, List<string> issues)
+    internal static void ValidateSkill(SkillDefinition skill, List<string> issues)
         => ValidateSkillForExecution(skill, SkillExecutionKind.StandardSkill, issues);
 
-    internal static void ValidateSkillForExecution(SkillGemDefinition skill, SkillExecutionKind kind, List<string> issues)
+    internal static void ValidateSkillForExecution(SkillDefinition skill, SkillExecutionKind kind, List<string> issues)
     {
         if (skill == null)
         {
@@ -63,14 +63,14 @@ public static class SkillPayloadValidationTool
             if (diagnostic.Severity == SkillValidationSeverity.Error)
                 issues.Add(diagnostic.ToString());
     }
-    private static List<SkillGemDefinition> FindAllSkills()
+    private static List<SkillDefinition> FindAllSkills()
     {
-        string[] guids = AssetDatabase.FindAssets("t:SkillGemDefinition");
-        var skills = new List<SkillGemDefinition>(guids.Length);
+        string[] guids = AssetDatabase.FindAssets("t:SkillDefinition");
+        var skills = new List<SkillDefinition>(guids.Length);
         for (int i = 0; i < guids.Length; i++)
         {
             string path = AssetDatabase.GUIDToAssetPath(guids[i]);
-            SkillGemDefinition skill = AssetDatabase.LoadAssetAtPath<SkillGemDefinition>(path);
+            SkillDefinition skill = AssetDatabase.LoadAssetAtPath<SkillDefinition>(path);
             if (skill != null)
                 skills.Add(skill);
         }

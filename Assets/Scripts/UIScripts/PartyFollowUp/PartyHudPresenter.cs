@@ -98,7 +98,7 @@ public sealed class PartyHudPresenter : MonoBehaviour
             int index = kind * 4 + slot;
             var actor = actors[slot];
             var manager = actor?.SkillManager;
-            SkillGemDefinition skill = null;
+            SkillDefinition skill = null;
             bool present = actor != null && actor.baseStats != null && !actor.baseStats.IsHelperRole &&
                 manager != null && manager.TryGetSlotSkillDefinition(kind, out skill);
             bool ready = present && actor.HealthSystem != null && actor.HealthSystem.IsAlive &&

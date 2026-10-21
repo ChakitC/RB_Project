@@ -87,8 +87,8 @@ MonoBehaviour:
   StaminaSystem: {fileID: 0}
   DashSystem: {fileID: 0}
   KnockbackMotor: {fileID: 0}
-  DefensiveBlockAttack: {fileID: 0}
-  DefensiveBlock: {fileID: 0}
+  DefensiveParryAttack: {fileID: 0}
+  DefensiveParry: {fileID: 0}
   FieldAllyMember: {fileID: 0}
   VerticalMotor: {fileID: 0}
   PassiveController: {fileID: 0}

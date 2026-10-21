@@ -455,7 +455,7 @@ public sealed class PassiveCompositionTestFixture
             caster.PassiveController = caster.gameObject.AddComponent<PassiveController>();
             Call(caster.StaminaSystem, "Awake"); Call(caster.PassiveController, "OnEnable");
             caster.StatsHub.MarkDirty(); caster.StaminaSystem.RecalculateMaximumStamina(true); Equip(caster, Roma());
-            var combo = (SkillGemDefinition)typeof(MeleeSkillIntegrationTests).GetMethod("MakeCombo", flags).Invoke(fixture, new object[] { 1, false });
+            var combo = (SkillDefinition)typeof(MeleeSkillIntegrationTests).GetMethod("MakeCombo", flags).Invoke(fixture, new object[] { 1, false });
             caster.baseStats.animProfile.lightMeleeSkill = combo;
             first.transform.position = second.transform.position = Vector3.right * 100;
             var firstCollider = first.gameObject.AddComponent<BoxCollider>(); var secondCollider = second.gameObject.AddComponent<BoxCollider>();

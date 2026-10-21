@@ -121,7 +121,7 @@ public sealed class CharacterAnimBrainSmokeTests
     public void CutscenePhaseKeepsRequestAndRejectsOldCallbacks()
     {
         Rig rig = CreateRig(); var definition = CreateSkillDefinition(rig);
-        typeof(SkillGemDefinition).GetField("isCutsceneSkill", Hidden).SetValue(definition, true);
+        typeof(SkillDefinition).GetField("isCutsceneSkill", Hidden).SetValue(definition, true);
         definition.CutsceneDef.characterCutsceneClip = rig.CutsceneA;
         rig.CutsceneA.Events.NormalizedEndTime = .4f;
         Assert.That(rig.Brain.TryPlaySkill(301, definition, .5f), Is.True);
@@ -761,7 +761,7 @@ public sealed class CharacterAnimBrainSmokeTests
     public void InterruptedChainSkillAlsoRaisesSkillCastInterrupted()
     {
         Rig rig = CreateRig();
-        SkillGemDefinition skillDef = CreateSkillDefinition(rig);
+        SkillDefinition skillDef = CreateSkillDefinition(rig);
         Assert.That(
             rig.Brain.TryPlayChainSkill(7, skillDef, 0f, requestAdvanceMoment: false, advancePointNormalized: 1f),
             Is.True);
@@ -779,7 +779,7 @@ public sealed class CharacterAnimBrainSmokeTests
     public void ChainAdvanceMomentIsPolledOnceAtItsNormalizedPoint()
     {
         Rig rig = CreateRig();
-        SkillGemDefinition skillDef = CreateSkillDefinition(rig);
+        SkillDefinition skillDef = CreateSkillDefinition(rig);
         rig.Brain.TryPlayChainSkill(7, skillDef, 0f, requestAdvanceMoment: true, advancePointNormalized: 0f);
         rig.ClearSignals();
 
@@ -1139,7 +1139,7 @@ public sealed class CharacterAnimBrainSmokeTests
         // The clip is torn down before its advance point, so both owed beats are delivered on the
         // way out, in clip order, and only then the terminal.
         Rig rig = CreateRig();
-        SkillGemDefinition skillDef = CreateSkillDefinition(rig);
+        SkillDefinition skillDef = CreateSkillDefinition(rig);
         rig.Brain.TryPlayChainSkill(7, skillDef, 0.5f, requestAdvanceMoment: true, advancePointNormalized: 0.9f);
         rig.ClearSignals();
 
@@ -1157,7 +1157,7 @@ public sealed class CharacterAnimBrainSmokeTests
     public void AnInterruptedChainIsNotOwedItsSkippedBeats()
     {
         Rig rig = CreateRig();
-        SkillGemDefinition skillDef = CreateSkillDefinition(rig);
+        SkillDefinition skillDef = CreateSkillDefinition(rig);
         rig.Brain.TryPlayChainSkill(7, skillDef, 0.5f, requestAdvanceMoment: true, advancePointNormalized: 0.9f);
         rig.ClearSignals();
 
@@ -1256,9 +1256,9 @@ public sealed class CharacterAnimBrainSmokeTests
 
     ContextRig CreateContextRig() => new(createdObjects);
 
-    static SkillGemDefinition CreateSkillDefinition(Rig rig)
+    static SkillDefinition CreateSkillDefinition(Rig rig)
     {
-        var def = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        var def = ScriptableObject.CreateInstance<SkillDefinition>();
         def.name = "TestSkillGem";
         rig.Track(def);
         return def;

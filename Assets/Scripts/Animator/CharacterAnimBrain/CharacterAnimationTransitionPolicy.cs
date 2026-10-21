@@ -46,10 +46,10 @@ public static class CharacterAnimationTransitionPolicy
 
     public static bool CanStart(in CharacterAnimationTransitionRequest request)
     {
-        if (request.Current == CharacterAnimationMode.Block &&
+        if (request.Current == CharacterAnimationMode.Parry &&
             request.Reason == CharacterAnimationTransitionReason.NormalCommand)
             return false;
-        if (request.Requested == CharacterAnimationMode.Block &&
+        if (request.Requested == CharacterAnimationMode.Parry &&
             (request.IsDowned || (request.Current != CharacterAnimationMode.Locomotion &&
              request.Current != CharacterAnimationMode.SoftStatus)))
             return false;

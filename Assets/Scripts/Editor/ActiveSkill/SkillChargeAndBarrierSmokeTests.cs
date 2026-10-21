@@ -108,7 +108,7 @@ public sealed class SkillChargeAndBarrierSmokeTests
     [Test]
     public void MaxChargesFlowsFromDefinitionAndUpgradeModifier()
     {
-        SkillGemDefinition def = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        SkillDefinition def = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         def.skillId = "test.charges";
         def.baseMaxCharges = 1;
         def.payload = Track(ScriptableObject.CreateInstance<SucceedingProbePayload>());
@@ -133,7 +133,7 @@ public sealed class SkillChargeAndBarrierSmokeTests
     [Test]
     public void TwoSlotsOnTheSameSkillShareOnePool()
     {
-        SkillGemDefinition def = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        SkillDefinition def = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         def.skillId = "test.shared";
         def.baseManaCost = 0f;
         def.baseCooldown = 12f;
@@ -165,7 +165,7 @@ public sealed class SkillChargeAndBarrierSmokeTests
     [Test]
     public void ChargeStatusReadsFullBeforeTheSkillHasEverBeenCast()
     {
-        SkillGemDefinition def = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        SkillDefinition def = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         def.skillId = "test.neverCast";
         def.baseCooldown = 12f;
         def.baseMaxCharges = 2;
@@ -200,7 +200,7 @@ public sealed class SkillChargeAndBarrierSmokeTests
     [Test]
     public void FailedExecutionCostsNoEnergyAndNoCharge()
     {
-        SkillGemDefinition def = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        SkillDefinition def = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         def.skillId = "test.failing";
         def.baseManaCost = 25f;
         def.baseCooldown = 12f;
@@ -223,7 +223,7 @@ public sealed class SkillChargeAndBarrierSmokeTests
     [Test]
     public void SuccessfulExecutionCommitsEnergyAndCharge()
     {
-        SkillGemDefinition def = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        SkillDefinition def = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         def.skillId = "test.succeeding";
         def.baseManaCost = 25f;
         def.baseCooldown = 12f;
@@ -242,11 +242,11 @@ public sealed class SkillChargeAndBarrierSmokeTests
     [Test]
     public void BlockedMinionPreCastCostsNothingWhileOtherSkillsStillPay()
     {
-        SkillGemDefinition summonSkill = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        SkillDefinition summonSkill = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         summonSkill.skillId = "test.blocked.minion";
         summonSkill.tags = SkillTag.Minion | SkillTag.Ranged;
 
-        SkillGemDefinition normalSkill = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        SkillDefinition normalSkill = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         normalSkill.skillId = "test.blocked.normal";
         normalSkill.tags = SkillTag.Spell;
 
@@ -257,7 +257,7 @@ public sealed class SkillChargeAndBarrierSmokeTests
         Assert.That(InvokeIsSummonSkill(null), Is.False);
     }
 
-    static bool InvokeIsSummonSkill(SkillGemDefinition skillDef)
+    static bool InvokeIsSummonSkill(SkillDefinition skillDef)
     {
         System.Reflection.MethodInfo method = typeof(SkillCastOrchestrator).GetMethod(
             "IsSummonSkill",
@@ -619,7 +619,7 @@ public sealed class SkillChargeAndBarrierSmokeTests
 
     static SkillCastContext CreateContext(SkillPayloadDef payload)
     {
-        SkillGemDefinition def = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        SkillDefinition def = ScriptableObject.CreateInstance<SkillDefinition>();
         def.skillId = "test.context";
         def.payload = payload;
 

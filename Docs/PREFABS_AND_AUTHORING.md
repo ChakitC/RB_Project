@@ -178,7 +178,7 @@ show Milano's face becoming malformed and some weapon grips not aligning. Use th
 profile for menu/transition tests, not final character-art acceptance. To restore
 individual content, assign the preserved `<Character>_BasementAnimation.asset`
 to that character's `basementAnimationProfile`; no prefab changes are required.
-The `Assets/Tests/DefensiveBlock/Aires.Test.asset` fixture keeps its previous profile.
+The `Assets/Tests/DefensiveParry/Aires.Test.asset` fixture keeps its previous profile.
 
 The state flow is **Formation Idle <-> Pickup**, **Formation Idle -> character
 information (In menu) -> Accessory/GunMenu**. Back from either submenu restores
@@ -437,10 +437,10 @@ See `SYSTEMS/AI_AND_TARGETING.md` for contracts and `VALIDATION.md` for results.
 CharacterAnimBrain retains the serialized locomotion/action indices (normally 0/1)
 and reserves the next index above both for full-body actions (normally 2). Other
 systems must not use that reserved layer. UpperBodyMask stays on the upper-body
-action layer; CommanBlock plays on the separate full-body layer. No extra prefab
+action layer; CommanParry plays on the separate full-body layer. No extra prefab
 component or per-animation list is required. `actionFadeIn`/`actionFadeOut` apply
 to both action layers, while locomotion transitions retain their own fade settings.
-Set CommanBlock's End Time to the desired completion point: its movement/rotation
+Set CommanParry's End Time to the desired completion point: its movement/rotation
 lock ends there and the remaining pose fades out. Pair Offset corrections blend
 per upper-body state and are suppressed by full-body action coverage.
 
@@ -459,9 +459,9 @@ This project relies on prefab-authored context blocks plus runtime reference
 resolution. Use this document when creating or editing character prefabs,
 pickup prefabs, weapon data, or inspector-facing fields.
 
-## Spacebar Block HUD
+## Spacebar Parry HUD
 
-`Assets/Spain/UI/Block HUD/SpacebarBlockHUD.prefab` combines the seven source
+`Assets/Spain/UI/Parry HUD/SpacebarBlockHUD.prefab` combines the seven source
 sprites in that folder as centered uGUI Image children. Place the prefab under
 an existing Canvas and resize or scale the root RectTransform as a single unit.
 The source images share a 1769 x 1075 canvas and must keep their full image size
@@ -588,15 +588,15 @@ The runtime instance inherits the current `UI_Manager` CanvasScaler, which
 uses Constant Pixel Size, so check this composition at each target resolution.
 
 `GameplayHudAimLayout` reads the bound player's `WeaponSystem.IsAiming` and active
-Cooperative Block session each frame. While aiming or in Block Struggling/Success,
+Cooperative Parry session each frame. While aiming or in Parry Struggling/Success,
 only Player Status (`PlayerHpStamina`) moves, to
 bottom-left Canvas coordinates (380, 240), beside the ally column and left
 of the character. It keeps its authored size and rotation. The ally panels,
 skill cards, ammo, Combo, and reticle retain their authored transforms.
 Transitions take 0.18 seconds using unscaled time, including when reversing
 Aim mid-transition. It restores the captured authored position and anchors when
-neither Aim nor Block Struggling/Success is active, or when the layout is disabled,
-without accumulating offsets on rebind. Ending Block while still aiming keeps the Aim position.
+neither Aim nor Parry Struggling/Success is active, or when the layout is disabled,
+without accumulating offsets on rebind. Ending Parry while still aiming keeps the Aim position.
 The component's inspector fields tune the Aim layout; positions are in Canvas
 units. `GameplayHudPresenter.Bind` adds the component if it is missing. Keep
 `PlayerHpStamina` directly under `GameplayHUD`, and author its normal pose
@@ -658,7 +658,7 @@ variants linked to Enemy_Base when editing their systems.
 | --- | --- |
 | `GamePlayStats_System` | Health/EnemyHealth, Stamina, Level, CombatEventBus, StatsHub, StateHub/debug view, StatusEffects and Passives; Enemy also owns StaggerMeter, EnemyDropper and variant EnemyLevelSystem |
 | `Movement_System` | AgentMoveDriver, RootMotionNavMeshDriver, Dash, Knockback and VerticalMotor; Ally also owns Interactor/InteractableLink |
-| `Combat_System` | Weapon/affix/upgrade, SkillManager/SkillUser/progression, Melee, DefensiveBlock, PreCastBlock and variant SpecialShootPointController |
+| `Combat_System` | Weapon/affix/upgrade, SkillManager/SkillUser/progression, Melee, DefensiveParry, PreCastParry and variant SpecialShootPointController |
 | `CharacterVisual_System` | Visual/model binding, animation Brain/Driver, Animancer, pair offsets, aim rig, visibility and status/cutscene presentation |
 | `Character_Equipment` | Equipment and existing accessories |
 | `AI_System` | BehaviorTree, GameObjectSharedVariables and their authoring layers, target sensor and aim driver; Ally also owns the party loader, FieldAllyMember, ChainSkillUserProxy and interruption |
@@ -677,14 +677,14 @@ while inactive. EnemyDropper uses the context position and enemy level. Keep AI
 graph data, task GUIDs, Ctx bindings and the shared-variable layer chain intact;
 an inherited layer plus its variant override layer is intentional.
 
-The production DefensiveBlock command reuses context-bound guards/attacks and adds
+The production DefensiveParry command reuses context-bound guards/attacks and adds
 missing ones in Combat_System. TestStage authoring reads the context-bound Weapon,
 Dropper and EnemyLevelSystem, creating a missing enemy level in GamePlayStats_System.
 Do not add copies to the actor root after grouping.
 
 Grouping regression assemblies: `AllyEnemyPrefabGrouping.Tests` and
 `AllyEnemyPrefabGrouping.PlayMode.Tests`. Run AI targeting, movement, party commands,
-DefensiveBlock, SpecialShootPoint and shared Player regressions as well.
+DefensiveParry, SpecialShootPoint and shared Player regressions as well.
 See `VALIDATION.md` for completed runs and the remaining unrelated party/HUD
 authoring failures. Enemy_Base still uses the original Mons_GR01_MaleData model
 definition, which instantiates a complete M_GR_01 actor beneath VisualModel;
@@ -866,7 +866,8 @@ On the character **visual** prefab (under `ModelRoot`):
   calibrated (Character Dashboard → Auto Detect). Every rig in this project names the
   head bone `head.x`; do not pick up a `HitZone_Head` / `Head.HitZone` collider by mistake.
 - `ZLZ_CharacterDashboard` — the authoring panel that owns `headBone` (it syncs the value
-  down to the binder in `OnValidate`) and hosts the Smooth Normal Bake, Selection Outline,
+  down to the binder in `OnValidate` only when the binding changes, so unchanged prefab
+  reimports do not mark scenes dirty) and hosts the Smooth Normal Bake, Selection Outline,
   Contact Shadow, and Tone Mapping setup sections. It is editor-only: no `Awake`, `Start`,
   or `Update`, so it costs nothing at runtime. Every prefab under `Prefab/Charactor` has one.
 - ZLZ materials on every renderer that should take part; a renderer whose material
@@ -1640,7 +1641,7 @@ reference can only be saved as a scene override, and the captured
 
 ### Player-commanded Ally/Helper placement
 
-On each `SkillGemDefinition`, open **Gameplay > Party Command Placement**:
+On each `SkillDefinition`, open **Gameplay > Party Command Placement**:
 
 - **Placement Mode**: `Player Target`, `Around Player`, or `In Front Of Player`.
 - **No Target Placement** appears for `Player Target`: choose the per-skill
@@ -1664,7 +1665,7 @@ Author character-default active skills, and any character-owned passive with
 its own upgrade tree, on the `CharacterStats` asset under `Skill Loadout`. A
 slot represents one command slot and should have a stable `slotId`, hotkey,
 default option index, and one or more options. An option's `skillAsset` field
-accepts either a `SkillGemDefinition` (active) or a `PassiveDefinition`
+accepts either a `SkillDefinition` (active) or a `PassiveDefinition`
 (passive) — the asset kind decides the slot's execution mode.
 
 Use explicit `optionId` values when multiple options in the same slot could
@@ -1821,7 +1822,7 @@ payload/step is allowed, including several with the same target.
 
 In the Active Skill Tree Editor (or the plain Inspector on a `SkillUpgradeTreeDefinition` asset),
 each entry in `Granted Upgrade Ids` is a dropdown listing every id declared by the tree's owning
-skill(s) (resolved from `SkillGemDefinition.upgradeTree` / `CharacterSkillLoadoutOption
+skill(s) (resolved from `SkillDefinition.upgradeTree` / `CharacterSkillLoadoutOption
 .upgradeTreeOverride` references), plus a `Custom…` entry that switches that element to free text
 for the rest of the session. Use `Custom…` when authoring a tree before its owning skill's payload
 exists yet, or when typing an id that hasn't been added to the payload. An authored id that no
@@ -1939,8 +1940,9 @@ blocks line of sight.
 
 ## Inventory Window UI
 
-`Assets/UI/Canvas InventoryWindow.prefab` owns `InventoryUI`, and
-`Assets/UI/SlotUI.prefab` owns the reusable slot presentation. Keep the grid at
+`Assets/Prefab/User Interface/Canvas InventoryWindow.prefab` owns `InventoryUI`, and
+`Assets/Prefab/User Interface/SlotUI.prefab` owns the generic slot presentation shared
+by Inventory, Equipment, Weapon Upgrade and the Accessory picker. Keep the grid at
 nine columns and four visible rows unless the inventory-window design itself is
 being revised. `InventoryUI` calculates square cell size from the viewport, so
 do not author fixed slot sizes on instantiated slot objects.
@@ -1978,13 +1980,23 @@ empty/unknown uses white. Keep non-Color artwork, icons and text out of this arr
 `iconFrameLighten` defaults to 0.55, blending the category color toward white.
 The dotted `Icon Fame_Color` and description/arrow accent keep the base color.
 
+Item artwork now hosts a nested `Assets/Resources/UI/ItemIconView.prefab`.
+Its non-raycast Art Deco overlay is independent of category colors; keep it out
+of `categoryColorImages`. `BasementAccessorySlotView.Bind` uses the same
+`ItemIconView` API as inventory, weapon, Supply and shop icons. Edit frame
+sprites/layout on the shared prefab, not individual screen instances. Keep its
+zero-offset stretch under the original icon Image so the frame follows the
+rotated artwork. Dynamically created icons acquire that same prefab on first bind.
+
 `BasementAccessoryReferenceFrame` keeps a fixed 1920×1080 design rectangle and
 uniformly fits it to its parent. Do not add a LayoutGroup/AspectRatioFitter to
 this rectangle or stretch the full-canvas art independently. Description masks
 bound the rotated text, and the card view truncates long names with an ellipsis.
 Keep the picker ScrollRect's Viewport, Content, grid and ContentSizeFitter wired.
-`BasementAccessoryPickerSlot.prefab` is a SlotUI variant with its tooltip font
-set to the screen's Sarabun font; ordinary inventory slots retain their defaults.
+The picker uses the same `SlotUI.prefab` as the other inventory grids. Its Sarabun
+tooltip font is now authored on that shared prefab; the separate
+`BasementAccessoryPickerSlot.prefab` variant has been removed. Edit the shared
+prefab to change item icons, amount labels, hover visuals and tooltip styling.
 
 The Basement scene overrides the controller's `cameraManager`,
 `characterSelection`, and `backgroundRoots` (UI, CanvaCharactorInfo, MapUI).
@@ -2095,7 +2107,7 @@ Prefab-hitbox skills store collider layout data inside their embedded
 authoring workflow.
 
 To edit a layout using scene colliders, add `SetSkillHitBoxData` to an authoring
-object, assign the owning `SkillGemDefinition`, and optionally assign a separate
+object, assign the owning `SkillDefinition`, and optionally assign a separate
 `Source Hitbox Root`. The selected skill must use a prefab-hitbox execution
 payload. Use the component controls to create a template, load the inline layout,
 save the edited hierarchy back into the skill, and validate group keys and
@@ -2159,7 +2171,7 @@ automatically by `PlayerUIRuntimeBinder`:
 
   | Child | Type | Purpose |
   | --- | --- | --- |
-  | `SkillIcon` | `Image` | The slot skill's `SkillGemDefinition.icon`. |
+  | `SkillIcon` | `Image` | The slot skill's `SkillDefinition.icon`. |
   | `CooldownFill` | `Image` | Dark radial overlay for the recharge in flight. |
   | `ReadyFlash` | `Image` | White pulse when the slot becomes usable again. |
   | `FallbackLabel` | `TMP_Text` | `?`, shown when the skill has no icon. |
@@ -2186,7 +2198,7 @@ To add a new presenter of either kind, drop it anywhere under the player UI root
 ## Morph Skill Authoring
 
 Morph / Awakening skills use `MorphSkillPayloadDef` as the embedded execution
-payload on a `SkillGemDefinition`. Choose `AnimationOnly`, `ModelOnly`, or
+payload on a `SkillDefinition`. Choose `AnimationOnly`, `ModelOnly`, or
 `Both`, then assign the required animation profile and/or morph model prefab for
 that mode. Use the optional controller and avatar fields only when the morph
 model should not use the current `CharacterStats` controller/avatar.
@@ -2229,7 +2241,7 @@ then the strongest (lowest) active HitLag scale, then `1f`. Direct
 HitLag requests use an `AnimationCurve` envelope (blend 0–1 over normalized
 progress) to shape the freeze. The manager has a serialized
 `_defaultHitLagShape` (falls back to `Constant(1.0)` = step behavior).
-Per-skill override: set `HitLag Shape` on `SkillGemDefinition`; leave empty
+Per-skill override: set `HitLag Shape` on `SkillDefinition`; leave empty
 to use the manager default.
 `TimeSlowManager.WorldTimeScale` is a separate opt-in axis that does not write
 `Time.timeScale`. It also uses an `AnimationCurve` envelope for finite-duration
@@ -2245,7 +2257,7 @@ Multi-step skill hitboxes should order their payload steps to match the
 
 `ShakeCamera` markers are supported only in the main skill clip. Place one or
 more `ShakeCamera` Animancer events in the clip timeline at the desired shake
-points. `SkillGemDefinition` auto-detects these markers and arms the binding;
+points. `SkillDefinition` auto-detects these markers and arms the binding;
 skills without `ShakeCamera` markers produce no missing-marker warning.
 `GameplayCameraController` handles the shake using its own Inspector settings — no per-skill
 configuration is needed. Camera shake fires for player, field ally, and
@@ -2312,7 +2324,7 @@ stable IDs and semantic kinds:
 - one `slotId: ultimate` with `Slot Kind: Ultimate`
 - zero or more separate slots with `Slot Kind: Passive`
 
-Active/Ultimate options must reference castable `SkillGemDefinition` assets;
+Active/Ultimate options must reference castable `SkillDefinition` assets;
 Passive options must reference `PassiveDefinition`. Do not use list position as
 the contract. Run **Tools > RB > Validate Player Ally Skill Loadouts** after
 editing these assets. The validator reports legacy slots, duplicate IDs, missing
@@ -2337,7 +2349,7 @@ Author a character's helper assists on its `CharacterStats` asset:
   assist. Each slot carries `slotId`, `displayName`, `defaultOptionIndex`, and a list of
   `HelperProcLoadoutOption` variants (`optionId`, `displayName`, `helperProc`).
 - **Skill Loadout > Helper Command Slot** (`CharacterSkillLoadoutSlot`) - the manual party command,
-  authored exactly like a Stryker command slot. Its options must reference a `SkillGemDefinition`;
+  authored exactly like a Stryker command slot. Its options must reference a `SkillDefinition`;
   a passive here is a validation error, because the party command has to be castable.
 
 `slotId` and `optionId` are save keys: give every slot and option an explicit, stable, unique id.
@@ -2384,14 +2396,14 @@ the save; tree inspection and upgrades remain available. The run lock stores
 only selected IDs, not `SkillInstance` objects or upgrade snapshots.
 
 The persistent charge pool still works with a shared prefab because it is keyed by
-`SkillGemDefinition` inside the helper's own orchestrator, and the helper GameObject is only ever
+`SkillDefinition` inside the helper's own orchestrator, and the helper GameObject is only ever
 `SetActive`-toggled between summons, never destroyed. Charges recharge on timestamps, so a cooldown
 keeps running while the helper is hidden.
 
 ## Skill Timeline VFX Authoring
 
 Add `SetAnimationVfxData` to the character or an authoring object in the scene
-or Prefab Mode. Assign the target `SkillGemDefinition` as `Source Asset` and use
+or Prefab Mode. Assign the target `SkillDefinition` as `Source Asset` and use
 the `main` entry. `Character Root` and `Source VFX Root` are optional: the
 component resolves the nearest character context and uses its own transform as
 the source container when they are empty.
@@ -2638,7 +2650,7 @@ rentals. The default inactive capacity is 20 per prefab, not a concurrent-spawn 
 ## Shared Animation VFX Authoring
 
 Use `SetAnimationVfxData` for source-neutral entries such as a
-`SkillGemDefinition` Combo Step or `CharacterAnimProfileSO` Dash/Reload animation. Select
+`SkillDefinition` Combo Step or `CharacterAnimProfileSO` Dash/Reload animation. Select
 the source and entry in the shared timeline, create or sync slots, place prefab
 children, then save the VFX data.
 Assigning a Combo Skill on the component selects the first valid step by
@@ -2948,7 +2960,7 @@ prefab is only for the generic fallback ring around the Player and must not be
 used to tune a targeted skill. Milano Skill 3 currently authors this payload
 value as `1.2m`.
 
-In **SkillGemDefinition > Presentation > Target Placement**, select **Placement
+In **SkillDefinition > Presentation > Target Placement**, select **Placement
 Timing** to align a root-motion attack independently of when its payload starts:
 
 - **Legacy** (default): preserves Cast Point alignment for Field Ally Chain and
@@ -2995,7 +3007,7 @@ moving Placement Point does not create or move those markers. No existing skill
 assets are migrated automatically. The separate static Helper Chain teleport does
 not use trajectory alignment.
 
-`SkillGemDefinition > Presentation > Ignore Character Collision During Root
+`SkillDefinition > Presentation > Ignore Character Collision During Root
 Motion` defaults to enabled. Keep it enabled for jumping, lunging, and other
 clips with Y root motion so Player, Enemy, and Ally bodies cannot become ground
 or steps. This setting does not disable world collision. Disable it only for a
@@ -3453,7 +3465,7 @@ task.
 - Add `InterruptionCommandController` component.
 - Set `PlayerContext.interruptionCommand` to the new component (or let
   `ResolveReferences` find it automatically).
-- In `Assets/Input/Inputmaneger.inputactions`, use the `Player/Block` action
+- In `Assets/Input/Inputmaneger.inputactions`, use the `Player/Parry` action
   (Button) bound to `<Keyboard>/space`. Wire the `PlayerInput` event to
   `PlayerInputHandler.OnInterruptionCommand`.
 - `Player/Dash` is bound to `<Keyboard>/shift` (left or right Shift).
@@ -3520,12 +3532,12 @@ task.
 
 ### Enemy / Target Prefab
 
-- Requires: `CharacterSkillManager`, `PreCastBlockController`,
+- Requires: `CharacterSkillManager`, `PreCastParryController`,
   `CharacterKnockbackMotor`.
-- Keep one `PreCastBlockController` per enemy actor. Bind `StaggerMeter` on
+- Keep one `PreCastParryController` per enemy actor. Bind `StaggerMeter` on
   `EnemyContext`, or allow `EnemyContext.ResolveReferences()` to resolve it.
-- The blockable skill must have `BlockablePreCast` enabled on its
-  `SkillGemDefinition` and correct `PreCastOpen` / `PreCastClose` timeline
+- The blockable skill must have `ParryablePreCast` enabled on its
+  `SkillDefinition` and correct `PreCastOpen` / `PreCastClose` timeline
   events.
 - The skill's cast point must be gated by the cast-moment Animancer event
   (the default pending-cast path). The Pre-Cast Hold mechanism freezes the
@@ -3591,7 +3603,7 @@ changing time state. The screen deliberately contains no character roster.
 `PlayerUIContext.activeSkillScreen` can hold the scene/prefab reference used by
 the caller.
 
-Author the normal Tree on the `SkillGemDefinition` asset under **Active Skill
+Author the normal Tree on the `SkillDefinition` asset under **Active Skill
 Tree > Upgrade Tree**. A `CharacterSkillLoadoutOption` automatically uses that
 Tree. Set **Upgrade Tree Override** on the Variant only when the same Skill Asset
 needs a different graph in that particular loadout option. Leaving both fields
@@ -3608,7 +3620,7 @@ explicitly so the dependency is visible to authors.
 ### Replacing Placeholder Art
 
 Assign frames, backgrounds, state sprites, and colors on `SkillScreenTheme`.
-Skill Variant icons continue to come from their `SkillGemDefinition`; node icons
+Skill Variant icons continue to come from their `SkillDefinition`; node icons
 come from `SkillUpgradeNodeData`. Art replacement therefore does not require
 code or prefab hierarchy changes. Keep the controller/view component references
 intact when restyling the generated prefabs. The builder preserves an existing
@@ -4005,32 +4017,32 @@ For the separate reference-layout combat HUD, see [Separate Party HUD](SYSTEMS/P
   Aires/Roma skill mapping. Unmapped legacy slots remain in authored data but
   are not exposed as extra Upgrades tabs.
 
-## Defensive Block production and test scene
+## Defensive Parry production and test scene
 
-For Player + Ally defense choose `Skill > Defensive Block > Mode = Cooperative` and enable
+For Player + Ally defense choose `Skill > Defensive Parry > Mode = Cooperative` and enable
 `cooperativeEnabled` on **both** actor profiles. This opt-in is false by default. Use a melee/dash
-hitbox payload and bind at least one step to the Block window; the first bound step supplies the
+hitbox payload and bind at least one step to the Parry window; the first bound step supplies the
 failure hit. The command cannot become ready until that payload execution exists. Cooperative
 ends the entire request; `Continue Skill` is invalid. Configure the approach and `cooperative`
 meter fields in the Inspector or the Timeline's draft settings popup, then Save.
 
-Both actors need the existing context, `FieldAllyMember`, `DefensiveBlockController`, animation,
+Both actors need the existing context, `FieldAllyMember`, `DefensiveParryController`, animation,
 placement body, health and movement setup. Cooperating actors must have a safe NavMesh-backed
-position beside the Player. Optional `CharacterAnimProfileSO.block.cooperativeStruggleClip` supplies
+position beside the Player. Optional `CharacterAnimProfileSO.parry.cooperativeStruggleClip` supplies
 a Player/Ally struggle loop; leave it empty to use the held guard pose. No new animation asset is required.
 
-For the enemy, assign **Skill > Defensive Block > Cooperative > Enemy Struggle Clip**
-and **Enemy Struggle Fade Seconds** (default 0.06). The Timeline's **Block > Timed
+For the enemy, assign **Skill > Defensive Parry > Cooperative > Enemy Struggle Clip**
+and **Enemy Struggle Fade Seconds** (default 0.06). The Timeline's **Parry > Timed
 Approach Settings...** popup exposes the same fields through draft/Save/Revert/Undo.
 Use an in-place, non-Legacy clip with positive length and a finite, nonnegative fade.
 An empty clip holds the attack impact pose. A configured clip loops only during the
 struggle, pauses with gameplay, and stops when the session resolves or cancels.
 The loop does not execute skill payload/events or advance the original attack timeline.
-This is per-skill enemy presentation; defender clips remain in `CharacterAnimProfileSO.block`.
+This is per-skill enemy presentation; defender clips remain in `CharacterAnimProfileSO.parry`.
 
-The production `GameplayHUD` nests `Assets/Spain/UI/Block HUD/SpacebarBlockHUD.prefab`
+The production `GameplayHUD` nests `Assets/Spain/UI/Parry HUD/SpacebarBlockHUD.prefab`
 on the right (right-center anchor, offset `(-550, -140)`, scale `0.52`). Its
-`CooperativeBlockHud` is bound by `GameplayHudPresenter`; `Ensure` first searches the
+`CooperativeParryHud` is bound by `GameplayHudPresenter`; `Ensure` first searches the
 Player's `playerUIContext` so it reuses this view without creating the fallback overlay.
 It appears only while Struggling. `Power Gauge_2` uses `SlantedBarFillEffect` to clip the
 authored gold bar to the session meter without stretching the artwork. Accepted presses
@@ -4040,16 +4052,16 @@ text overlay so its exclamation mark remains visible; exclude `Text` from `resti
 While Struggling, the base swap and text overlay also blink automatically every
 `blinkInterval` (default 0.3 seconds). Blinking uses unscaled time, freezes during pause,
 and resets when the session ends or the view is unbound. Images do not
-intercept clicks, and the Block HUD is excluded from the right-panel fade.
+intercept clicks, and the Parry HUD is excluded from the right-panel fade.
 
-For a custom or fallback HUD, add `CooperativeBlockHud` below the Player and bind `group` (CanvasGroup), `meterFill`
+For a custom or fallback HUD, add `CooperativeParryHud` below the Player and bind `group` (CanvasGroup), `meterFill`
 (uGUI Image), and `prompt`, `timeLabel`, `helperLabel` (TMP). The fill must be left-pivoted because
 the component scales its local X. Bind the HUD to the Player's interruption controller through
 `Bind`; the runtime discovers an existing child HUD or creates its default overlay on first use.
-Keep Block wired to `PlayerInputHandler.OnInterruptionCommand`, including canceled callbacks, so
+Keep Parry wired to `PlayerInputHandler.OnInterruptionCommand`, including canceled callbacks, so
 held input cannot repeatedly add meter. The prompt reads the action's actual binding display string.
 The session owns one camera shot; do not start a second guard camera from its Accepted events.
-Cooperative uses the Player guard profile's normal Block camera during approach. At contact,
+Cooperative uses the Player guard profile's normal Parry camera during approach. At contact,
 **Cooperative Struggle Camera** blends to a closer oblique rear shot with the actors on the
 left: local position `(1.9, 2.2, -3.4)`, Euler `(10, -12, 8)`, FOV `55`, blend `0.2` seconds.
 These settings are snapshotted at entry and held through the success reaction before returning.
@@ -4057,19 +4069,19 @@ It centers on Player/Ally and backs away from the authored camera offset only en
 both defenders, with screen-edge padding and the output camera's aspect ratio. Enemy distance
 does not affect framing. The existing wall avoidance can shorten this distance in tight spaces.
 
-`GameplayHudBlockVisibility`, installed by `GameplayHudPresenter`, fades `AmmoDisplay`,
+`GameplayHudParryVisibility`, installed by `GameplayHudPresenter`, fades `AmmoDisplay`,
 `FollowUpDisplay`, the four `SkillReady Ally` roots and optional `MinimapPlaceholder` over
 0.18 unscaled seconds during struggle/success. It restores their original CanvasGroup alpha
 and input flags on exit, cancel or unbind. Keep these as direct GameplayHUD children.
-Left-side status/party panels and the separate Block prompt remain visible; hidden presenters
+Left-side status/party panels and the separate Parry prompt remain visible; hidden presenters
 stay active so cooldowns and combo expiration continue updating.
 
-Tune **Cooperative Camera Shake** on the Player's `DefensiveBlockActorProfile`:
+Tune **Cooperative Camera Shake** on the Player's `DefensiveParryActorProfile`:
 `cooperativeImpactShakeDegrees` (1.8), `cooperativeImpactShakeSeconds` (0.22), and
 `cooperativeImpactShakeFrequency` (22 Hz) control the one-time contact kick;
 `cooperativeStruggleShakeDegrees` (0.12) and `cooperativeStruggleShakeFrequency` (9 Hz)
 control the gentle continuous shake. Set either Degrees value to zero to disable that
-effect. Values are copied when the shot begins; edits apply to the next Block.
+effect. Values are copied when the shot begins; edits apply to the next Parry.
 The contact kick starts when the pair and enemy reach Struggling, not on the initiating
 button press. Both effects pause with gameplay and stop on resolution/cancellation.
 Tune **Cooperative Success Camera Shake** on the same Player guard profile for the
@@ -4082,11 +4094,11 @@ guard profile, once at the midpoint of Player/Ally guard contact centers. **Impa
 controls its normal lifetime; session cleanup removes it earlier if necessary. Use the existing
 effect slot (or leave it empty to omit VFX). Success feedback still plays when the pair wins.
 **Impact Cue** now also plays once at initial Cooperative contact, alongside the VFX and
-camera kick. It uses the same `AudioCue` as success feedback (the fixture uses `BlockImpact`).
+camera kick. It uses the same `AudioCue` as success feedback (the fixture uses `ParryImpact`).
 Edit that cue for the clip, volume and pitch; an empty cue disables this sound.
 Cooperative screen wind reuses the HUD's existing `perfectDodgeScreenEffectPrefab` reference;
 no prefab changes are needed. Its owned `BeginScreenWind` API returns a `PlayerScreenEffectHandle`
-which the caller must advance and dispose. Cooperative Block does this with its own pause-aware
+which the caller must advance and dispose. Cooperative Parry does this with its own pause-aware
 clock and ends the wind immediately on resolution/cancellation. Unlike the autonomous screen
 effect APIs, it works with an inactive HUD and does not extend the requested duration to match
 the prefab's particle lifetime. Other callers' effects are independent.
@@ -4098,78 +4110,78 @@ Both Player UI prefabs use **Screen Effect Opacity Multiplier** `0.8` (previousl
 to make the wind more visible. This shared setting also applies to other screen effects
 created by the controller.
 
-The test fixture generator **Tools/RB/Defensive Block/Add Cooperative Test Skill** adds the
-Rector copy and opt-in Player/Aires profiles under `Assets/Tests/DefensiveBlock/Cooperative`.
+The test fixture generator **Tools/RB/Defensive Parry/Add Cooperative Test Skill** adds the
+Rector copy and opt-in Player/Aires profiles under `Assets/Tests/DefensiveParry/Cooperative`.
 The existing test-scene skill picker selects this mode without modifying production assets.
 
 Production bindings use the original Rector Skill 1 and Aires character definition.
-Tune `Assets/Data/Skills/Enemies/Rector/Rector_Skill_1.asset > Defensive Block` for range, window, hitbox steps
+Tune `Assets/Data/Skills/Enemies/Rector/Rector_Skill_1.asset > Defensive Parry` for range, window, hitbox steps
 and Rector knockback. Its **Threat prediction** fields configure pre-hitbox lane
 half-width (1.5 m), forward reach (2.3 m) and estimated charge speed (8 m/s).
-Defensive Block selects incoming attacks automatically without aiming; actual
+Defensive Parry selects incoming attacks automatically without aiming; actual
 hitbox geometry and observed speed replace the estimates when available. Tune
 `GuardSetting.asset` for placement, guard, recoil and warp fade;
-`CharacterStats.animProfile > Block` for clips and phases. Companions need an opted-in
-character definition. `Player.prefab > DefensiveBlockController.defaultSettings`
+`CharacterStats.animProfile > Parry` for clips and phases. Companions need an opted-in
+character definition. `Player.prefab > DefensiveParryController.defaultSettings`
 references the same GuardSetting as a fallback when Player's character definition
 does not supply one. Player and Aires have identical impact results for this prototype.
 Player guards in place; only companions use landing placement and warp fades.
 
-**Skill > Defensive Block > Mode** selects **Contact** (physical hitbox interception)
+**Skill > Defensive Parry > Mode** selects **Contact** (physical hitbox interception)
 or **Timed Approach** (safe forward movement to a timed impact). Rector Heavy uses
 Contact; Rector Skill 1 uses Timed Approach with **0.22 seconds** and **1.6 m Stand
 Off**. The latter measures from the guard root along its forward direction to
 Rector's final root. Duration is attack-owned and uses the attacker's actor clock.
-In the Timeline use **Block > Mode** and **Block > Timed Approach Settings...**;
+In the Timeline use **Parry > Mode** and **Parry > Timed Approach Settings...**;
 changes remain draft data until **Save All**. Contact ignores those movement values.
 Both the landing and the enemy approach path must be safe. Short approaches that
 would require moving Rector backwards are unavailable. Keep Windup Seconds at zero.
 No new clip is required: the skill keeps playing with translation owned by the motor.
 
 **GuardSetting > Impact presentation > Impact Cue** references
-`Assets/Data/DefensiveBlock/BlockImpact.asset` (AudioCue), using
+`Assets/Data/DefensiveParry/ParryImpact.asset` (AudioCue), using
 `Assets/AudioResult/Sfx/BattleSystem/RB_Project_Block_SFX.mp3`.
-It plays once on confirmed Block success for either receiver, not when input is
+It plays once on confirmed Parry success for either receiver, not when input is
 accepted. Tune the cue's Base Volume for this effect; it also follows the Sfx mix.
-The authored cue is a global 2D one-shot so the Block camera does not attenuate it.
+The authored cue is a global 2D one-shot so the Parry camera does not attenuate it.
 Clear Impact Cue to disable the sound without changing guard behavior.
 
 **GuardSetting > Ready signal > Ready Cue** references
-`Assets/Data/DefensiveBlock/BlockOpen.asset`, a global 2D Sfx one-shot using
+`Assets/Data/DefensiveParry/ParryOpen.asset`, a global 2D Sfx one-shot using
 `RB_Project_BlockOpen_SFX.mp3`. It sounds when an actionable flare appears on
 screen, not for dim unavailable threats. Adjust Base Volume on that AudioCue or
 clear Ready Cue to disable it. The Player's guard settings supply this cue even
-when a companion will receive the Block.
+when a companion will receive the Parry.
 
-`Player.prefab > InterruptionCommandController.defensiveBlockEnabled` gates the
-feature. `DefensiveBlockReadyCue` on that prefab controls light entry/exit (0.18/0.12 s),
+`Player.prefab > InterruptionCommandController.defensiveParryEnabled` gates the
+feature. `DefensiveParryReadyCue` on that prefab controls light entry/exit (0.18/0.12 s),
 size, offset, brightness and `unavailableBrightness` (0.25). Unavailable incoming
 attacks retain a dim flare; actionable commands show the bright flare. There is no
 key prompt or overlay Canvas/TMP label. The flare prefab/material/shader are in the same
 production data folder. Warp fade defaults are 0.04 s out / 0.08 s in on GuardSetting.
 Begin may transition directly to Impact after arrival; fade-in is not immunity.
 Rector preparation is authored separately on
-`Rector_Skill_1.asset > Defensive Block > Windup Seconds` (**0: disabled**).
+`Rector_Skill_1.asset > Defensive Parry > Windup Seconds` (**0: disabled**).
 The experimental 0.4 s value held the skill pose and was rejected for breaking
 animation continuity. Keep it zero for continuous playback. If explicitly enabled,
 it delays every cast in the caster's time domain. Keep the command window start at zero to allow
 the ready flare and early guard input during preparation. The two charge hitbox
 steps remain enabled; removing the first would leave real early damage unblocked.
-The Block section in `Aires_AnimProfile` uses `Begin Start Normalized = 0.55` and
-`Guard Pose Normalized = 0.65`; earlier frames in `Aires_Block` contain a jump.
+The Parry section in `Aires_AnimProfile` uses `Begin Start Normalized = 0.55` and
+`Guard Pose Normalized = 0.65`; earlier frames in `Aires_Parry` contain a jump.
 For replacement clips, choose a grounded interval rather than changing actor Y to
 compensate for animated bones. Landing surfaces must have solid colliders included
 in GuardSetting's world layers within 0.2 m of the NavMesh landing point; character
 colliders and triggers are excluded as support. This is checked again after fade-out.
 
-Defender recoil is authored on the incoming **Skill asset > Defensive Block >
+Defender recoil is authored on the incoming **Skill asset > Defensive Parry >
 Defender Recoil (Player and Ally)**. **Slide Distance** and **Slide Seconds** apply
-to both defenders, including self guard and Cooperative Block. Defaults are 1.5 m
+to both defenders, including self guard and Cooperative Parry. Defaults are 1.5 m
 and 0.35 s; zero distance disables movement. Values are captured when each guard
 begins. The old Actor Profile recoil fields have been removed.
 
 Other defender settings are authored on `GuardSetting.asset`
-(`DefensiveBlockActorProfile`), referenced by `ChaDef.Aires > Defensive Block` and
+(`DefensiveParryActorProfile`), referenced by `ChaDef.Aires > Defensive Parry` and
 the Player controller's `defaultSettings`. A character-specific profile takes priority.
 Controller tuning copies are hidden to avoid editing values that the profile
 overwrites. The SO includes **Global HitLag** duration (0.06 real seconds), time
@@ -4182,7 +4194,7 @@ entry 0.16 s, hold 0.12 s and exit 0.4 s. Each shot snapshots the SO at entry;
 these fields can be tuned for the next shot without respawning. The production
 Cinemachine extension still handles collision, priority and return to live follow.
 The camera controller's old settings are hidden compatibility fields.
-For Contact and Timed Approach, tune **Normal Block Camera Shake** on that same
+For Contact and Timed Approach, tune **Normal Parry Camera Shake** on that same
 actor profile: `normalImpactShakeDegrees` = 1.2, `normalImpactShakeSeconds` = 0.15,
 and `normalImpactShakeFrequency` = 20 Hz. Set degrees to zero to disable the kick.
 It fires once at successful contact, pauses with the game, and is removed when
@@ -4190,16 +4202,16 @@ the shot ends. Camera must be enabled. Cooperative shake settings stay separate.
 `Configure Production Assets` reuses the profile bound to Aires even if renamed;
 only an unbound character gets a new `GuardSetting.asset`.
 
-Open `Assets/Tests/DefensiveBlock/RectorDefensiveBlock.unity`; C / Space / R are charge /
-Block / reset. Shift is Dash. The harness uses `PartySpawnPoint`, `DefaultPartySpawnConfig`, real
+Open `Assets/Tests/DefensiveParry/RectorDefensiveParry.unity`; C / Space / R are charge /
+Parry / reset. Shift is Dash. The harness uses `PartySpawnPoint`, `DefaultPartySpawnConfig`, real
 prefabs/UI/input and the production skill. `definitionOverrides` on PartySpawnPoint
 supplies the scene roster by party index without modifying saves. Auto-block and
 pause-automatic-combat are test controls; disabling the latter resets into live AI.
 
-`Tools > RB > Defensive Block > Create or Upgrade Test Scene` preserves the arena
+`Tools > RB > Defensive Parry > Create or Upgrade Test Scene` preserves the arena
 and updates bindings in place. `Configure Production Assets` sets up the production
 profiles/prefabs. Historical copied test assets are no longer runtime dependencies.
-See [Defensive Block](SYSTEMS/DEFENSIVE_BLOCK_TEST.md) for lifecycle and validation.
+See [Defensive Parry](SYSTEMS/DEFENSIVE_PARRY_TEST.md) for lifecycle and validation.
 
 ## Perfect Dash success sound
 
@@ -4213,7 +4225,7 @@ for actors configured without player feedback; a null cue disables only this sou
 The cue is a global 2D Sfx one-shot. Tune Base Volume on the cue or the Sfx mix.
 ## Shared Melee Skill Authoring
 
-- Each combo step references an execution `SkillGemDefinition`. Edit animation,
+- Each combo step references an execution `SkillDefinition`. Edit animation,
   impact, VFX and Hitbox Layout on that skill; ordering, chain windows and input
   buffering remain on the combo. A Melee tag alone does not make a skill free.
 - Both Basic Melee and Skills use `SetSkillHitBoxData`. Create a source template
@@ -4234,7 +4246,7 @@ The cue is a global 2D Sfx one-shot. Tune Base Volume on the cue or the Sfx mix.
 - Keep the Basic Melee target mask on `MeleeController`; normal Skills use their
   payload mask. Migration preserved existing actor masks. The obsolete
   `MeleeHitboxTrigger` schema and one-time migration menus have been removed.
-  Author new combos as SkillGemDefinition assets and assign the profile's
+  Author new combos as SkillDefinition assets and assign the profile's
   `meleeSkill`, `lightMeleeSkill`, or `heavyMeleeSkill` slot. Legacy combo assets
   and profile fields were archived outside Assets and removed after reference checks.
 - Roma/Milano's generic combos now have starter front-facing Box layouts. Their
@@ -4246,13 +4258,13 @@ The cue is a global 2D Sfx one-shot. Tune Base Volume on the cue or the Sfx mix.
 In the **Animation / VFX** tab, timeline rows follow the selected source's
 capabilities and saved data. Required source lanes remain visible even before
 their markers are authored. **VFX** appears when cues or VFX markers exist;
-**Block Window** appears when the skill has a profile or an enabled editor draft.
+**Parry Window** appears when the skill has a profile or an enabled editor draft.
 **Other Events** appears only for existing events without a dedicated lane,
 including legacy/unknown names so they can still be inspected and removed.
 Combined cutscene playback includes its reference animation's events and cues
 when deciding which rows to show. Migrated melee steps without hitbox payloads
 hide the Hitbox row unless it already contains events; Chain Window remains.
-Right-click **Animation** or empty timeline space to add events or enable Block
+Right-click **Animation** or empty timeline space to add events or enable Parry
 for a supported main skill. The relevant optional row appears automatically;
 row-specific menus and marker dragging continue to work as before.
 
@@ -4376,14 +4388,14 @@ other events and their callbacks. It uses `SaveAssetIfDirty`, never project-wide
 missing event-name assets must be created through the existing event authoring tool.
 The shared **Save All Changes** bar appears in both Animation / VFX and Hitbox.
 It replaces the window's Save VFX Data and Save Hitboxes buttons, and saves pending
-VFX hierarchy edits, Hitbox drafts and Block drafts for the selected Skill/Step.
+VFX hierarchy edits, Hitbox drafts and Parry drafts for the selected Skill/Step.
 All pending sections are validated before the first write; errors identify VFX,
-Hitbox or Block, and stale/foreign drafts prevent saving. **Saved / Unsaved changes**
+Hitbox or Parry, and stale/foreign drafts prevent saving. **Saved / Unsaved changes**
 includes hierarchy VFX edits. An entry whose VFX hierarchy has not been loaded
 keeps its saved cues. **Load / Sync VFX Data** reloads only the selected entry's VFX;
-it does not discard Hitbox or Block drafts. Other timeline edits, including Chain
+it does not discard Hitbox or Parry drafts. Other timeline edits, including Chain
 Window dragging, continue to save on mouse release. Combo roots/other Steps and
-unrelated dirty assets are not flushed by Save All. The Block context-menu save
+unrelated dirty assets are not flushed by Save All. The Parry context-menu save
 and the component's VFX-only save remain available.
 
 As Unity saves an entire asset file, other pending edits already in that same Skill
@@ -4406,24 +4418,24 @@ or supply stats for a model with no match. This adds only the authoring componen
 not a gameplay context. The Hierarchy menu uses Unity's priority-10 registration
 so the command is included in the right-click menu as well as GameObject.
 
-### Defensive Block timing in the Animation / VFX view
+### Defensive Parry timing in the Animation / VFX view
 
 `Assets/Prefab/GameEnemy/Enemy_Base.prefab` owns one enabled
-`DefensiveBlockAttack` in Combat_System and binds the Context's shared
-`DefensiveBlockAttack` reference. Enemy variants inherit this component, including
+`DefensiveParryAttack` in Combat_System and binds the Context's shared
+`DefensiveParryAttack` reference. Enemy variants inherit this component, including
 Rector and GR04; do not add another copy on each variant. Rector's former local
 component has been moved to the Base. This supplies attack-side runtime support;
-each Skill still needs its own saved **Can Be Blocked** setting and Block Windows.
+each Skill still needs its own saved **Can Be Blocked** setting and Parry Windows.
 
 Animation/VFX preview applies clip root displacement relative to the actor's
 placed position and orientation. Rotating a character in the scene rotates its
 preview movement too; scrubbing remains relative to the same starting pose.
 The secondary camera clip retains its authored motion.
 
-In Main Skill, right-click **Block > Add Block Window Here** for a Skill with Block disabled, then edit its timeline row below VFX. Drag **Block Open / Block Close** or
-set either endpoint from the right-click menu. Use **Block > Save Block** or
-**Block > Revert Block** in that same menu. There is no Block panel above the
-timeline. Right-click within a window to target it and use **Block > Hitbox Steps**,
+In Main Skill, right-click **Parry > Add Parry Window Here** for a Skill with Parry disabled, then edit its timeline row below VFX. Drag **Parry Open / Parry Close** or
+set either endpoint from the right-click menu. Use **Parry > Save Parry** or
+**Parry > Revert Parry** in that same menu. There is no Parry panel above the
+timeline. Right-click within a window to target it and use **Parry > Hitbox Steps**,
 **On Success**, or **Remove Window**. Step numbers are zero-based; checked steps
 belong to the clicked window. A gap offers Add instead of editing a different
 window. Context menus in other rows contain only that row's actions: VFX, Hitbox,
@@ -4434,20 +4446,20 @@ enemy animation without enemy knockback, or **Interrupt Skill** for the original
 skill cancel/knockback. Defender Impact/recoil and success feedback apply to both.
 Windows must be ordered, non-overlapping and use distinct zero-based Hitbox Steps.
 The suggested step on Add must be checked against the payload's actual timeline.
-An empty `SkillDefensiveBlockSettings.windows` list retains the legacy single-window behavior;
+An empty `SkillDefensiveParrySettings.windows` list retains the legacy single-window behavior;
 existing Skills are not automatically retimed. Leave time for guard recovery and
 safe placement between windows. Multiple payload executions sharing local step
 indices still require separate authoring/integration; this adapter owns one bound
 hitbox sequence per cast, as before.
 The row shows an asterisk for unsaved changes. The draft supports Undo/Redo, and changing source or
 closing the window prompts for pending edits. Each Skill stores its own inline
-**Defensive Block** settings. Add enables **Can Be Blocked** only when saved; no
-sub-asset is created. **Block > Disable Block** retains the authored windows and
+**Defensive Parry** settings. Add enables **Can Be Blocked** only when saved; no
+sub-asset is created. **Parry > Disable Parry** retains the authored windows and
 settings. The Skill Inspector edits non-timing parameters directly; changes there
 cause a conflict for any open Timeline draft, which must be reverted before saving.
 Duplicating the Skill copies independent settings. Defender profiles remain on
 Character Stats and continue to own animation, guard geometry, recoil and feedback.
-See [Defensive Block authoring](SYSTEMS/DEFENSIVE_BLOCK_TEST.md#editing-block-timing-in-animationvfx-timeline)
+See [Defensive Parry authoring](SYSTEMS/DEFENSIVE_PARRY_TEST.md#editing-block-timing-in-animationvfx-timeline)
 for timing semantics, conflict handling, and the distinction from Pre-Cast events.
 
 ### Timeline preview keyboard and mouse controls
@@ -4462,48 +4474,48 @@ and release after a drag do not toggle playback. Escape cancels the gesture.
 These controls work in Animation / VFX and Hitbox modes; the combined Animation /
 VFX ruler can scrub backward from the main clip into its preceding cutscene.
 Text/numeric editing, other focused windows and Unity Play Mode do not consume
-these shortcuts. Space-drag takes priority over event/Hitbox/Block marker edits;
+these shortcuts. Space-drag takes priority over event/Hitbox/Parry marker edits;
 it changes only preview time and never saves authoring data.
 
-### Optional Block Impact authoring
+### Optional Parry Impact authoring
 
-For Timed Approach or Cooperative, each `SkillDefensiveBlockSettings.windows` entry
+For Timed Approach or Cooperative, each `SkillDefensiveParrySettings.windows` entry
 has an optional **Use Impact Marker** toggle and **Impact Normalized** time. Leave
 it off for existing approach timing. When on, use `Close <= Impact < 1`, before the
 next window and the animation's authored end. Contact does not use this marker.
 The Timeline can create the single-window data automatically when saving a marker.
 
-In Animation/VFX Timeline use **Block > Impact > Window N > Set Impact Here**, drag
+In Animation/VFX Timeline use **Parry > Impact > Window N > Set Impact Here**, drag
 the pink upper handle, or edit the selected window in **Timed Approach Settings**.
-Save Block/Save All persists the draft; Revert discards it; edits support Undo/Redo.
+Save Parry/Save All persists the draft; Revert discards it; edits support Undo/Redo.
 Removing the marker returns that window to default timing. No prefab, new animation
-clip, or HUD binding is needed. See `SYSTEMS/DEFENSIVE_BLOCK_TEST.md` for runtime
+clip, or HUD binding is needed. See `SYSTEMS/DEFENSIVE_PARRY_TEST.md` for runtime
 semantics and the test harness validation command.
 
-### Block animation ownership
+### Parry animation ownership
 
-Block animation is inline in `CharacterAnimProfileSO.block` (`BlockAnimationSettings`).
-Open the character's `CharacterStats.animProfile` and expand **Block** to edit Begin,
+Parry animation is inline in `CharacterAnimProfileSO.parry` (`ParryAnimationSettings`).
+Open the character's `CharacterStats.animProfile` and expand **Parry** to edit Begin,
 Impact, optional Cooperative Struggle, sampled normalized ranges, phase durations
 and blend time. `CharacterAnimBrain` resolves its normal character/override profile;
 the controller reads this same source for readiness and starts playback through
-`CharacterAnimDriver.TryBeginBlock(requestId)`. Each playback snapshots the settings.
+`CharacterAnimDriver.TryBeginParry(requestId)`. Each playback snapshots the settings.
 
-`DefensiveBlockActorProfile` owns gameplay, placement, recoil movement and presentation
+`DefensiveParryActorProfile` owns gameplay, placement, recoil movement and presentation
 settings. Its `IsConfigured` checks those settings; guard readiness separately needs
 valid clips in the character Animation Profile. Player's default guard settings do
-not supply animation. Give new playable characters their own Block data as well.
+not supply animation. Give new playable characters their own Parry data as well.
 
 Existing Aires, Roma, Feno and Milano animation profiles were migrated with the
 previous clips and timing. Their inline settings can now be edited independently.
-The hidden legacy `DefensiveBlockActorProfile.animation`, controller field and old
-`BlockAnimationProfile` assets are retained for serialization/migration compatibility;
-normal Block gameplay does not read them. The old explicit driver overload remains
+The hidden legacy `DefensiveParryActorProfile.animation`, controller field and old
+`ParryAnimationProfile` assets are retained for serialization/migration compatibility;
+normal Parry gameplay does not read them. The old explicit driver overload remains
 for source compatibility. Do not author new animation there.
 
-**Tools > RB > Defensive Block > Migrate Animation To Character Profiles** copies
+**Tools > RB > Defensive Parry > Migrate Animation To Character Profiles** copies
 legacy data into empty character profiles, supports Undo, preserves existing authored
-Block data and rejects conflicting character bindings. It also migrates the four
+Parry data and rejects conflicting character bindings. It also migrates the four
 existing player profiles from Player.prefab's old fallback. It is safe to rerun.
 
 ## StateHub debug migration and pause ownership

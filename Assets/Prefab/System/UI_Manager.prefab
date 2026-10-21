@@ -217,7 +217,7 @@ MonoBehaviour:
   - m_PersistentCalls:
       m_Calls: []
     m_ActionId: b3ad637f-eee0-4da7-8ab5-43186a5ad4f1
-    m_ActionName: 'Player/Block[/Keyboard/ctrl]'
+    m_ActionName: 'Player/Parry[/Keyboard/ctrl]'
   m_NeverAutoSwitchControlSchemes: 0
   m_DefaultControlScheme: 
   m_DefaultActionMap: UI

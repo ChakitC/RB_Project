@@ -105,7 +105,7 @@ public sealed class HelperRuntimeExecutionSmokeTests
         var proc = ScriptableObject.CreateInstance<SkillHelperDef>();
         proc.name = id;
         proc.helperId = id;
-        proc.executionSkill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        proc.executionSkill = ScriptableObject.CreateInstance<SkillDefinition>();
         proc.executionSkill.name = id + " Execution";
         proc.executionSkill.upgradeTree = tree;
         createdObjects.Add(proc);

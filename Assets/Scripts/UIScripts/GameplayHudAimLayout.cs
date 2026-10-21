@@ -39,9 +39,9 @@ public sealed class GameplayHudAimLayout : MonoBehaviour
         {
             if (player == null) return false;
             if (player.WeaponSystem != null && player.WeaponSystem.IsAiming) return true;
-            var block = player.interruptionCommand != null ? player.interruptionCommand.ActiveCooperativeBlock : null;
-            return block != null && (block.State == CooperativeBlockState.Struggling ||
-                block.State == CooperativeBlockState.Success);
+            var parry = player.interruptionCommand != null ? player.interruptionCommand.ActiveCooperativeParry : null;
+            return parry != null && (parry.State == CooperativeParryState.Struggling ||
+                parry.State == CooperativeParryState.Success);
         }
     }
 

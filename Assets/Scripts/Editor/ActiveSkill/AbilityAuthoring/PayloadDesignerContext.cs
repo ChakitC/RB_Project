@@ -3,7 +3,7 @@
 // NODE_CENTRIC_PAYLOAD_AUTHORING_PLAN.md section 14.4.
 public sealed class PayloadDesignerContext
 {
-    public PayloadDesignerContext(SkillUpgradeTreeDefinition tree, SkillGemDefinition owner, SkillUpgradeNodeData node)
+    public PayloadDesignerContext(SkillUpgradeTreeDefinition tree, SkillDefinition owner, SkillUpgradeNodeData node)
     {
         Tree = tree;
         Owner = owner;
@@ -11,6 +11,6 @@ public sealed class PayloadDesignerContext
     }
 
     public SkillUpgradeTreeDefinition Tree { get; }
-    public SkillGemDefinition Owner { get; }
+    public SkillDefinition Owner { get; }
     public SkillUpgradeNodeData Node { get; }
 }

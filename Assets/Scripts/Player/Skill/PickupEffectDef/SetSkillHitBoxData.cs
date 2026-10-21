@@ -23,7 +23,7 @@ public sealed class SetSkillHitBoxData : MonoBehaviour
             if (group != null && !result.Contains(group)) result.Add(group);
         return result.ToArray();
     }
-    [SerializeField] private SkillGemDefinition skill;
+    [SerializeField] private SkillDefinition skill;
     [SerializeField] private bool includeInactiveObjects = true;
     [SerializeField, MinValue(1), LabelText("Template Group Count")]
     [PropertyTooltip("Number of SkillHitboxGroup templates to create when pressing Create Source Template.")]

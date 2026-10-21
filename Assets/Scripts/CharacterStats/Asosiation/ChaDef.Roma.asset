@@ -50,7 +50,7 @@ MonoBehaviour:
   combatRole: 5
   chainAttackSkill: {fileID: 0}
   partyFollowUpSkill: {fileID: 0}
-  defensiveBlock: {fileID: 0}
+  defensiveParry: {fileID: 0}
   introChainCutscene: {fileID: 11400000, guid: 3ee8ff8ceb425384e9ca8dc16042f9bb, type: 2}
   partyRole: 0
   skillSlots:

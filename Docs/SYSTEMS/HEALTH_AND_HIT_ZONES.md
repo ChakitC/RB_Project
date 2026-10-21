@@ -196,7 +196,7 @@ The knockback motor may live below the character context (for example on
 `Movement_System`). Manual displacement, fallback sweep geometry and NavMesh
 resync now use the context actor root, rather than moving the motor's child
 transform separately from the swept body. The CharacterController path continues
-to move its own controller transform. The Rector Defensive Block wall trial and
+to move its own controller transform. The Rector Defensive Parry wall trial and
 `NestedKnockbackMotorMovesContextRoot` regression test cover this layout.
 
 Knockback displacement and reaction recovery tick in the actor's time domain:

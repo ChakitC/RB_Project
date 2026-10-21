@@ -110,8 +110,8 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
     float _expireAt;
     bool _initialized;
     bool _isShuttingDown;
-    DefensiveBlockAttack _defensiveBlock;
-    readonly HashSet<int> _suppressedBlockSteps = new();
+    DefensiveParryAttack _defensiveParry;
+    readonly HashSet<int> _suppressedParrySteps = new();
     public int ActiveStepIndex => _activeSequentialStep != null && _activeSequentialStep.IsActive ? _activeSequentialStep.StepIndex : -1;
 
     public bool TryGetActiveBounds(out Bounds bounds)
@@ -147,7 +147,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         return false;
     }
 
-    public bool TryCaptureCooperativeDamage(int requestId, int casterLife, int stepIndex, out CooperativeBlockDamageSnapshot snapshot)
+    public bool TryCaptureCooperativeDamage(int requestId, int casterLife, int stepIndex, out CooperativeParryDamageSnapshot snapshot)
     {
         snapshot = null;
         if (!TryFindCooperativeStep(requestId, casterLife, stepIndex, out var step)) return false;
@@ -167,7 +167,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
             kb = new KnockbackSettings(2f, .4f, null, ImpactReactionKind.MiniStun, true);
         if (kb.progressCurve != null)
             kb.progressCurve = new AnimationCurve(kb.progressCurve.keys) { preWrapMode = kb.progressCurve.preWrapMode, postWrapMode = kb.progressCurve.postWrapMode };
-        snapshot = new CooperativeBlockDamageSnapshot(actor, Mathf.Max(0f, baseDamage * step.Definition.DamageMultiplier * (IsBasicMelee ? step.PassiveAttackMultiplier : 1f)),
+        snapshot = new CooperativeParryDamageSnapshot(actor, Mathf.Max(0f, baseDamage * step.Definition.DamageMultiplier * (IsBasicMelee ? step.PassiveAttackMultiplier : 1f)),
             chance, multiplier, BuildStaggerPayload(step).ResolvedAmount, kb, _damageSourceId, IsBasicMelee ? step.AttackId : _attackId,
             IsBasicMelee ? step.ChainId : _chainId, IsBasicMelee ? 0 : _depth + 1, _attribution, IsBasicMelee ? CombatSourceKind.Melee : CombatSourceKind.Skill, _followUpProvenance);
         return true;
@@ -178,7 +178,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         foreach (int index in steps)
         {
             if (index < 0) continue;
-            _suppressedBlockSteps.Add(index);
+            _suppressedParrySteps.Add(index);
             foreach (var step in _steps)
                 if (step.StepIndex == index && step.IsActive) DeactivateStep(step);
         }
@@ -269,7 +269,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         Unsubscribe();
         DeactivateAllGroupsImmediate();
         _isShuttingDown = false;
-        _suppressedBlockSteps.Clear();
+        _suppressedParrySteps.Clear();
         _context = context;
         _payload = payload;
         _animBrain = context != null ? context.AnimBrain : null;
@@ -291,8 +291,8 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         UpdatePoseFromAnchor(forceResolve: true);
         Subscribe();
         _initialized = true;
-        _defensiveBlock = context?.CasterContext != null ? context.CasterContext.DefensiveBlockAttack : null;
-        _defensiveBlock?.Bind(this, context);
+        _defensiveParry = context?.CasterContext != null ? context.CasterContext.DefensiveParryAttack : null;
+        _defensiveParry?.Bind(this, context);
     }
 
     void Subscribe()
@@ -548,7 +548,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
 
     void ActivateStep(StepRuntimeState step)
     {
-        if (step == null || _suppressedBlockSteps.Contains(step.StepIndex))
+        if (step == null || _suppressedParrySteps.Contains(step.StepIndex))
             return;
 
         if (IsBasicMelee && !step.IsActive)
@@ -582,7 +582,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
             SetGroupActive(step.Groups[i], true);
 
         _sweepColliderIds.Clear();
-        if (_defensiveBlock != null && _defensiveBlock.TryIntercept(this)) return;
+        if (_defensiveParry != null && _defensiveParry.TryIntercept(this)) return;
         for (int i = 0; i < step.Groups.Count; i++)
         {
             SkillHitboxGroup group = step.Groups[i];
@@ -631,7 +631,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
     void ProcessContact(Collider other)
     {
         if (_isShuttingDown) return;
-        if (_defensiveBlock != null && _defensiveBlock.TryIntercept(this)) return;
+        if (_defensiveParry != null && _defensiveParry.TryIntercept(this)) return;
         if (!_initialized || _activeSteps.Count == 0 || !CanDamageCollider(other))
             return;
 
@@ -851,7 +851,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
 
         var victim = target is HealthSystem health ? health.CTX :
             (target as Component)?.GetComponentInParent<CharacteContext>();
-        _defensiveBlock?.NotifyDamageApplied(this, _requestId, _casterLife, victim, step.StepIndex);
+        _defensiveParry?.NotifyDamageApplied(this, _requestId, _casterLife, victim, step.StepIndex);
 
         if (_payload != null && _payload.ShowDamageNumbers && VfxSpawner.Instance != null)
             VfxSpawner.Instance.SpawnDamageNumber(hitPoint, result.AppliedDamage, target);
@@ -1031,7 +1031,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         _initialized = false;
         Unsubscribe();
         DeactivateAllGroupsImmediate();
-        _defensiveBlock = null;
+        _defensiveParry = null;
         if (!_keepForReuse)
         {
             if (Application.isPlaying) Destroy(gameObject);

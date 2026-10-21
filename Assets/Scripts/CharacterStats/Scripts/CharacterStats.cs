@@ -78,7 +78,7 @@ public sealed class CharacterVoiceProfile
 public sealed class CharacterSkillVoiceLine
 {
     [HorizontalGroup("Match", Width = 160), LabelText("Skill"), AssetsOnly]
-    public SkillGemDefinition skill;
+    public SkillDefinition skill;
 
     [HorizontalGroup("Match"), LabelText("Tags")]
     public SkillTag tags = SkillTag.None;
@@ -92,12 +92,12 @@ public sealed class CharacterSkillVoiceLine
     [MinValue(0f), SuffixLabel("s")]
     public float cooldown = 0f;
 
-    public bool MatchesExactSkill(SkillGemDefinition skillDef)
+    public bool MatchesExactSkill(SkillDefinition skillDef)
     {
         return skill != null && skill == skillDef;
     }
 
-    public bool MatchesTags(SkillGemDefinition skillDef)
+    public bool MatchesTags(SkillDefinition skillDef)
     {
         return skill == null &&
                tags != SkillTag.None &&
@@ -214,15 +214,16 @@ public class CharacterStats : ScriptableObject
 
     [PropertyOrder(-138)]
     [FoldoutGroup("Chain Attack", Expanded = false), LabelText("Default Chain Skill"), AssetsOnly]
-    public SkillGemDefinition chainAttackSkill;
+    public SkillDefinition chainAttackSkill;
 
     [PropertyOrder(-138)]
     [FoldoutGroup("Party Follow-Up Skill", Expanded = false), LabelText("Party Follow-Up Skill"), AssetsOnly]
     [UnityEngine.Serialization.FormerlySerializedAs("partyComboSkill")]
     public PartyFollowUpSkillDef partyFollowUpSkill;
 
-    [FoldoutGroup("Defensive Block"), AssetsOnly]
-    public DefensiveBlockActorProfile defensiveBlock;
+    [UnityEngine.Serialization.FormerlySerializedAs("defensiveBlock")]
+    [FoldoutGroup("Defensive Parry"), AssetsOnly]
+    public DefensiveParryActorProfile defensiveParry;
 
     [PropertyOrder(-137)]
     [FoldoutGroup("Chain Attack", Expanded = false), LabelText("Intro Chain Cutscene"), AssetsOnly]

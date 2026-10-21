@@ -33,7 +33,7 @@ public sealed class SkillLoadoutOptionDescriptor
     public Sprite Icon;
 
     /// <summary>Gem used for stat preview and runtime cast. Null for a passive variant.</summary>
-    public SkillGemDefinition SkillAsset;
+    public SkillDefinition SkillAsset;
 
     /// <summary>Passive definition when this variant is a passive, otherwise null.</summary>
     public PassiveDefinition PassiveAsset;

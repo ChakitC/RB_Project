@@ -37,7 +37,7 @@ public sealed class HelperBaseStatsLoadoutSmokeTests
     [Test]
     public void HelperRoleStatsProvideTheManualCommand()
     {
-        SkillGemDefinition manualCommand = CreateSkill("Manual Command");
+        SkillDefinition manualCommand = CreateSkill("Manual Command");
         CharacterStats stats = CreateHelperStats(manualCommand);
         CharacterSkillManager manager = CreateActor(stats);
 
@@ -65,7 +65,7 @@ public sealed class HelperBaseStatsLoadoutSmokeTests
     [Test]
     public void StrykerRoleStatsProvideNeitherProcsNorManualCommand()
     {
-        SkillGemDefinition manualCommand = CreateSkill("Manual Command");
+        SkillDefinition manualCommand = CreateSkill("Manual Command");
         SkillHelperDef proc = CreateHelperProc("Proc");
 
         CharacterStats stats = CreateHelperStats(manualCommand, proc);
@@ -115,7 +115,7 @@ public sealed class HelperBaseStatsLoadoutSmokeTests
     [Test]
     public void EmptyHelperCommandDoesNotFallBackToAnAutonomousSlot()
     {
-        SkillGemDefinition straySlotSkill = CreateSkill("Stray Slot Skill");
+        SkillDefinition straySlotSkill = CreateSkill("Stray Slot Skill");
         CharacterStats stats = CreateHelperStats(null);
         PartyCommandController controller = CreatePlayerWithHelper(stats, straySlotSkill);
         AllyHelperManager helperManager = controller.GetComponent<PlayerContext>().allyHelper;
@@ -141,8 +141,8 @@ public sealed class HelperBaseStatsLoadoutSmokeTests
     [Test]
     public void SwappingBaseStatsSwapsBothTheManualCommandAndTheProcs()
     {
-        SkillGemDefinition commandA = CreateSkill("Command A");
-        SkillGemDefinition commandB = CreateSkill("Command B");
+        SkillDefinition commandA = CreateSkill("Command A");
+        SkillDefinition commandB = CreateSkill("Command B");
         SkillHelperDef procA = CreateHelperProc("Proc A");
         SkillHelperDef procB = CreateHelperProc("Proc B");
 
@@ -167,8 +167,8 @@ public sealed class HelperBaseStatsLoadoutSmokeTests
     [Test]
     public void SwappingTheDefinitionDropsTheRuntimeInstanceTheOldCastWasRunning()
     {
-        SkillGemDefinition commandA = CreateSkill("Command A");
-        SkillGemDefinition commandB = CreateSkill("Command B");
+        SkillDefinition commandA = CreateSkill("Command A");
+        SkillDefinition commandB = CreateSkill("Command B");
 
         CharacterStats statsA = CreateHelperStats(commandA);
         CharacterStats statsB = CreateHelperStats(commandB);
@@ -190,7 +190,7 @@ public sealed class HelperBaseStatsLoadoutSmokeTests
     [Test]
     public void TheRuntimeEntryKeepsOneInstanceAndOneSharedChargePool()
     {
-        SkillGemDefinition manualCommand = CreateSkill("Manual Command");
+        SkillDefinition manualCommand = CreateSkill("Manual Command");
         CharacterStats stats = CreateHelperStats(manualCommand);
         CharacterSkillManager manager = CreateActor(stats);
 
@@ -207,8 +207,8 @@ public sealed class HelperBaseStatsLoadoutSmokeTests
     [Test]
     public void HelperChainAttackIsUnaffectedByTheManualCommand()
     {
-        SkillGemDefinition manualCommand = CreateSkill("Manual Command");
-        SkillGemDefinition chainSkill = CreateSkill("Chain Skill");
+        SkillDefinition manualCommand = CreateSkill("Manual Command");
+        SkillDefinition chainSkill = CreateSkill("Chain Skill");
 
         CharacterStats stats = CreateHelperStats(manualCommand);
         stats.chainAttackSkill = chainSkill;
@@ -227,7 +227,7 @@ public sealed class HelperBaseStatsLoadoutSmokeTests
     [Test]
     public void HelperCommandSlotLabelUsesTheRuntimeSkillWhenTheCommandDoesNotOverrideIt()
     {
-        SkillGemDefinition manualCommand = CreateSkill("Manual Command");
+        SkillDefinition manualCommand = CreateSkill("Manual Command");
         manualCommand.displayName = "Pick Up";
         manualCommand.icon = CreateSprite();
 
@@ -245,7 +245,7 @@ public sealed class HelperBaseStatsLoadoutSmokeTests
     [Test]
     public void AnAuthoredNameAndIconStillOverrideTheRuntimeSkill()
     {
-        SkillGemDefinition manualCommand = CreateSkill("Manual Command");
+        SkillDefinition manualCommand = CreateSkill("Manual Command");
         manualCommand.displayName = "Pick Up";
         manualCommand.icon = CreateSprite();
 
@@ -265,10 +265,10 @@ public sealed class HelperBaseStatsLoadoutSmokeTests
     [Test]
     public void ScriptedHelperSkillOverrideKeepsItsOwnSemantics()
     {
-        SkillGemDefinition manualCommand = CreateSkill("Manual Command");
+        SkillDefinition manualCommand = CreateSkill("Manual Command");
         manualCommand.displayName = "Pick Up";
 
-        SkillGemDefinition scriptedSkill = CreateSkill("Scripted Skill");
+        SkillDefinition scriptedSkill = CreateSkill("Scripted Skill");
         scriptedSkill.displayName = "Scripted";
 
         PartyCommandController controller = CreatePlayerWithHelper(CreateHelperStats(manualCommand));
@@ -314,7 +314,7 @@ public sealed class HelperBaseStatsLoadoutSmokeTests
 
     // ---- Fixtures -------------------------------------------------------------------------------
 
-    CharacterStats CreateHelperStats(SkillGemDefinition manualCommand, params SkillHelperDef[] procs)
+    CharacterStats CreateHelperStats(SkillDefinition manualCommand, params SkillHelperDef[] procs)
     {
         var stats = ScriptableObject.CreateInstance<CharacterStats>();
         stats.name = "TestHelperStats";
@@ -349,9 +349,9 @@ public sealed class HelperBaseStatsLoadoutSmokeTests
         return stats;
     }
 
-    SkillGemDefinition CreateSkill(string skillName)
+    SkillDefinition CreateSkill(string skillName)
     {
-        var skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        var skill = ScriptableObject.CreateInstance<SkillDefinition>();
         skill.name = skillName;
         createdObjects.Add(skill);
         return skill;
@@ -392,7 +392,7 @@ public sealed class HelperBaseStatsLoadoutSmokeTests
 
     PartyCommandController CreatePlayerWithHelper(
         CharacterStats helperStats,
-        SkillGemDefinition autonomousSkill = null)
+        SkillDefinition autonomousSkill = null)
     {
         CharacterSkillManager helperSkillManager = CreateActor(helperStats);
         if (autonomousSkill != null)

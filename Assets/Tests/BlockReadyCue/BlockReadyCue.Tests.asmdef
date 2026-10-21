@@ -1,7 +1,0 @@
-{
-    "name": "BlockReadyCue.Tests",
-    "references": [],
-    "includePlatforms": ["Editor"],
-    "optionalUnityReferences": ["TestAssemblies"],
-    "autoReferenced": false
-}

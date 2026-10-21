@@ -23,7 +23,7 @@ public class AllyHelperManager : MonoBehaviour
     sealed class PendingHelperSkill
     {
         public int requestId;
-        public SkillGemDefinition skillDef;
+        public SkillDefinition skillDef;
         public SkillHelperDef helperProc;
 
         /// <summary>Target locked before the animation started. Never retargeted mid-cast.</summary>
@@ -41,7 +41,7 @@ public class AllyHelperManager : MonoBehaviour
     {
         public int executionId;
         public HelperChainAttackSequenceDef sequenceDef;
-        public SkillGemDefinition chainAttackSkillDef;
+        public SkillDefinition chainAttackSkillDef;
         public SkillHelperDef helperProc;
         public SkillCastCostPolicy? costPolicy;
         public bool stampCooldown = true;
@@ -154,13 +154,13 @@ public class AllyHelperManager : MonoBehaviour
     /// only ever name one explicitly — which meant whoever was loaded into the helper rig cast the
     /// skill authored for somebody else.
     /// </summary>
-    public SkillGemDefinition ResolvedHelperChainAttackSkill
+    public SkillDefinition ResolvedHelperChainAttackSkill
     {
         get
         {
             CharacterSkillManager skillManager = HelperSkillManager;
             if (skillManager != null &&
-                skillManager.TryGetChainAttackSkillDefinition(out SkillGemDefinition configuredSkill, out _) &&
+                skillManager.TryGetChainAttackSkillDefinition(out SkillDefinition configuredSkill, out _) &&
                 configuredSkill != null)
             {
                 return configuredSkill;
@@ -298,7 +298,7 @@ public class AllyHelperManager : MonoBehaviour
         }
     }
 
-    public bool TryExecutePlayerDirectedSkill(SkillGemDefinition skill, bool hideOnSkillComplete = true)
+    public bool TryExecutePlayerDirectedSkill(SkillDefinition skill, bool hideOnSkillComplete = true)
     {
         if (skill == null || !TryBeginHelperExecutionStart())
             return false;
@@ -313,10 +313,10 @@ public class AllyHelperManager : MonoBehaviour
     }
 
     bool TryExecuteCommandSlotCore(int slotIndex, bool hideOnSkillComplete,
-        SkillGemDefinition explicitSkill = null)
+        SkillDefinition explicitSkill = null)
     {
         CharacterSkillManager skillManager = HelperSkillManager;
-        SkillGemDefinition placementSkill = explicitSkill != null ? explicitSkill :
+        SkillDefinition placementSkill = explicitSkill != null ? explicitSkill :
             skillManager != null ? skillManager.PlayerCommandSkill?.skillAsset : null;
         CacheHelperReferences();
         if (!PartyCommandSkillExecution.TryCreatePlan(playerContext, allyContext, placementSkill,
@@ -661,7 +661,7 @@ public class AllyHelperManager : MonoBehaviour
     /// to be worst off at the moment of impact rather than the one the player watched it fly toward.
     /// </summary>
     public bool TrySummonAllyHelperToTarget(
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         CharacteContext targetContext,
         bool hideOnSkillComplete = true,
         SkillCastCostPolicy costPolicy = SkillCastCostPolicy.IgnoreEnergyRespectCharge)
@@ -683,7 +683,7 @@ public class AllyHelperManager : MonoBehaviour
     }
 
     public bool TrySummonAllyHelper(
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         bool hideOnSkillComplete = true)
     {
         bool started = TrySummonAllyHelper(skillDef, hideOnSkillComplete, SkillTargetHandle.None, null, null);
@@ -694,7 +694,7 @@ public class AllyHelperManager : MonoBehaviour
     }
 
     bool TrySummonAllyHelper(
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         bool hideOnSkillComplete,
         SkillTargetHandle target,
         SkillCastCostPolicy? costPolicy,
@@ -806,7 +806,7 @@ public class AllyHelperManager : MonoBehaviour
     }
 
     bool TrySummonAllyHelperCore(
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         bool hideOnSkillComplete,
         SkillTargetHandle target,
         SkillCastCostPolicy? costPolicy,
@@ -884,7 +884,7 @@ public class AllyHelperManager : MonoBehaviour
 
     public bool TryStartChainAttackHelper(
         HelperChainAttackSequenceDef sequenceDef,
-        SkillGemDefinition chainAttackSkillDef,
+        SkillDefinition chainAttackSkillDef,
         bool hideOnSkillComplete = true,
         ChainStepContinueMode continueMode = ChainStepContinueMode.OnStepComplete,
         float continueNormalizedTime = 1f)
@@ -954,7 +954,7 @@ public class AllyHelperManager : MonoBehaviour
 
     public bool TryStartChainAttackHelperToTarget(
         HelperChainAttackSequenceDef sequenceDef,
-        SkillGemDefinition chainAttackSkillDef,
+        SkillDefinition chainAttackSkillDef,
         Transform explicitTargetTransform,
         bool hideOnSkillComplete = true,
         ChainStepContinueMode continueMode = ChainStepContinueMode.OnStepComplete,
@@ -985,7 +985,7 @@ public class AllyHelperManager : MonoBehaviour
 
     public bool TryStartChainAttackHelperToTarget(
         HelperChainAttackSequenceDef sequenceDef,
-        SkillGemDefinition chainAttackSkillDef,
+        SkillDefinition chainAttackSkillDef,
         SkillTargetHandle targetHandle,
         bool hideOnSkillComplete = true,
         ChainStepContinueMode continueMode = ChainStepContinueMode.OnStepComplete,
@@ -1019,7 +1019,7 @@ public class AllyHelperManager : MonoBehaviour
 
     bool TryStartChainAttackHelperInternal(
         HelperChainAttackSequenceDef sequenceDef,
-        SkillGemDefinition chainAttackSkillDef,
+        SkillDefinition chainAttackSkillDef,
         GameObject targetObject,
         Transform targetTransform,
         Transform anchorTransform,
@@ -1076,7 +1076,7 @@ public class AllyHelperManager : MonoBehaviour
 
     bool TryStartChainAttackHelperInternalCore(
         HelperChainAttackSequenceDef sequenceDef,
-        SkillGemDefinition chainAttackSkillDef,
+        SkillDefinition chainAttackSkillDef,
         GameObject targetObject,
         Transform targetTransform,
         Transform anchorTransform,
@@ -1332,7 +1332,7 @@ public class AllyHelperManager : MonoBehaviour
     bool TryPrepareHelperForSummon(
         out bool activatedNow,
         HelperPlacementPose? preferredPlacement = null,
-        SkillGemDefinition placementSkill = null)
+        SkillDefinition placementSkill = null)
     {
         activatedNow = false;
 
@@ -1433,7 +1433,7 @@ public class AllyHelperManager : MonoBehaviour
 
     HelperPlacementPose? ResolveSummonPosition(
         Vector3 playerPos,
-        SkillGemDefinition placementSkill = null)
+        SkillDefinition placementSkill = null)
     {
         float radius = Mathf.Lerp(
             Mathf.Max(minSummonRadius, 0.1f),
@@ -1927,7 +1927,7 @@ public class AllyHelperManager : MonoBehaviour
         _helperAutonomyCaptured = false;
     }
 
-    void ApplyHelperSkillFacing(SkillGemDefinition skillDef)
+    void ApplyHelperSkillFacing(SkillDefinition skillDef)
     {
         if (skillDef == null ||
             skillDef.HelperFacingMode != SkillHelperFacingMode.FaceDetectedTargetOnCast ||
@@ -1956,7 +1956,7 @@ public class AllyHelperManager : MonoBehaviour
     }
 
     bool ExecuteHelperSkill(
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         bool applyFacing,
         int requestId = 0,
         SkillTargetHandle target = null,
@@ -2078,7 +2078,7 @@ public class AllyHelperManager : MonoBehaviour
     /// cooldown started here keeps running while the helper is hidden.
     /// </summary>
     bool ExecuteMeteredHelperSkill(
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         bool applyFacing,
         int requestId,
         SkillTargetHandle target,
@@ -2132,7 +2132,7 @@ public class AllyHelperManager : MonoBehaviour
     /// </summary>
     HelperPlacementPose? ResolvePositionNearTarget(
         CharacteContext targetContext,
-        SkillGemDefinition placementSkill = null)
+        SkillDefinition placementSkill = null)
     {
         CacheHelperReferences();
         if (targetContext == null || allyHelper == null)
@@ -2176,7 +2176,7 @@ public class AllyHelperManager : MonoBehaviour
         float radius,
         float startBearing,
         CharacteContext targetContext,
-        SkillGemDefinition placementSkill = null,
+        SkillDefinition placementSkill = null,
         bool alignRadiusAtImpact = false)
     {
         if (allyHelper == null)
@@ -2337,7 +2337,7 @@ public class AllyHelperManager : MonoBehaviour
             allyAgent.nextPosition = allyHelper.transform.position;
     }
 
-    void TryPlayHelperSkillVoice(SkillGemDefinition skillDef)
+    void TryPlayHelperSkillVoice(SkillDefinition skillDef)
     {
         CharacterAudioEmitter audioEmitter = ResolveHelperAudioEmitter();
         audioEmitter?.TryPlaySkillVoice(skillDef);

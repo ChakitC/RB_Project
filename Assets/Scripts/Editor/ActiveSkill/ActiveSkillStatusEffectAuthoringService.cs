@@ -48,7 +48,7 @@ public enum ExistingStatusScopeResolution
 /// <summary>ทุกอย่างที่ wizard ต้องส่งให้ service เพื่อเขียนหนึ่ง operation.</summary>
 public sealed class StatusEffectAuthoringRequest
 {
-    public SkillGemDefinition Skill;
+    public SkillDefinition Skill;
     public SkillUpgradeTreeDefinition Tree;
     public SkillUpgradeNodeData Node;
 
@@ -99,7 +99,7 @@ public static class ActiveSkillStatusEffectAuthoringService
 
     /// <summary>Application ทุกตัวในสกิลที่ถูก gate ด้วย id ที่ node นี้ปลดล็อก.</summary>
     public static List<StatusEffectApplicationHandle> Collect(
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         IReadOnlyList<string> upgradeIds)
     {
         var result = new List<StatusEffectApplicationHandle>();
@@ -155,7 +155,7 @@ public static class ActiveSkillStatusEffectAuthoringService
 
     /// <summary>อ่านค่าปัจจุบันของ application เข้ามาเป็น request สำหรับ Edit mode.</summary>
     public static StatusEffectAuthoringRequest BuildEditRequest(
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         SkillUpgradeTreeDefinition tree,
         SkillUpgradeNodeData node,
         StatusEffectApplicationHandle handle)
@@ -279,7 +279,7 @@ public static class ActiveSkillStatusEffectAuthoringService
     }
 
     /// <summary>id นี้ยังมี site ไหนในสกิลฟังอยู่ไหม — ใช้ตอบว่าควรเสนอถอด id ออกจาก node หรือไม่.</summary>
-    public static bool IsUpgradeIdStillUsed(SkillGemDefinition skill, string upgradeId)
+    public static bool IsUpgradeIdStillUsed(SkillDefinition skill, string upgradeId)
     {
         if (skill == null)
             return false;
@@ -738,7 +738,7 @@ public static class ActiveSkillStatusEffectAuthoringService
     }
 
     /// <summary>ลบ application อย่างเดียว — ไม่แตะ StatusEffectDef asset ทิ้งไว้ให้ทีมตัดสินใจเอง.</summary>
-    public static void Remove(StatusEffectApplicationHandle handle, SkillGemDefinition skill)
+    public static void Remove(StatusEffectApplicationHandle handle, SkillDefinition skill)
     {
         if (handle?.Route == null || handle.ElementIndex < 0)
             return;
@@ -971,7 +971,7 @@ public static class ActiveSkillStatusEffectAuthoringService
 
     // A conditional application lives either on the composite (HealArea) or on an embedded payload
     // sub-asset; either way the skill asset is the file that has to be written back to disk.
-    static void MarkSkillDirty(SkillGemDefinition skill, UnityEngine.Object container)
+    static void MarkSkillDirty(SkillDefinition skill, UnityEngine.Object container)
     {
         if (container != null)
             EditorUtility.SetDirty(container);
@@ -1072,7 +1072,7 @@ public static class ActiveSkillStatusEffectAuthoringService
     }
 
     /// <summary>คัดลอก Def เป็นตัวใหม่ที่เป็น Unique ของสกิลนี้ แล้วคืน asset ใหม่ (null = ทำไม่สำเร็จ).</summary>
-    public static StatusEffectDef DuplicateAsUnique(StatusEffectDef source, SkillGemDefinition owner)
+    public static StatusEffectDef DuplicateAsUnique(StatusEffectDef source, SkillDefinition owner)
     {
         if (source == null || owner == null)
             return null;
@@ -1095,7 +1095,7 @@ public static class ActiveSkillStatusEffectAuthoringService
         }
     }
 
-    static StatusEffectDef DuplicateAsUniqueAsset(StatusEffectDef source, SkillGemDefinition owner)
+    static StatusEffectDef DuplicateAsUniqueAsset(StatusEffectDef source, SkillDefinition owner)
     {
         string folder = StatusEffectScopeUtility.GetDefaultFolder(
             StatusEffectScope.Unique, source.category, owner);

@@ -10,7 +10,7 @@ public class PlayerInputHandler : MonoBehaviour
     [SerializeField] float meleeSearchDistance = 4f;
 
     bool _chainConsumedInteractPress;
-    bool _blockPressed;
+    bool _parryPressed;
     bool _dashNeedsRelease;
     InputAction _dashAction;
     InputAction _crouchAction;
@@ -34,7 +34,7 @@ public class PlayerInputHandler : MonoBehaviour
         ctx?.movement?.ResetCrouchInput();
         _dashNeedsRelease = true;
         _chainConsumedInteractPress = false;
-        _blockPressed = false;
+        _parryPressed = false;
     }
 
     void ResolveReferences()
@@ -274,14 +274,14 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OnInterruptionCommand(InputAction.CallbackContext c)
     {
-        if (c.canceled) { _blockPressed = false; return; }
-        if (!c.performed || _blockPressed || !c.ReadValueAsButton()) return;
-        _blockPressed = true;
+        if (c.canceled) { _parryPressed = false; return; }
+        if (!c.performed || _parryPressed || !c.ReadValueAsButton()) return;
+        _parryPressed = true;
         ResolveReferences();
         if (ctx?.interruptionCommand != null)
-            ctx.interruptionCommand.BlockBindingLabel = c.action.GetBindingDisplayString();
+            ctx.interruptionCommand.ParryBindingLabel = c.action.GetBindingDisplayString();
         if (GlobalTimeScaleManager.Instance.IsPaused) return;
-        ctx?.interruptionCommand?.TryExecuteBlockInput(c.time);
+        ctx?.interruptionCommand?.TryExecuteParryInput(c.time);
     }
 
     public void OnReload(InputAction.CallbackContext c)

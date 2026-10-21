@@ -5,7 +5,7 @@ internal sealed class ChainSkillCastBridge
     readonly FieldAllyMember owner;
 
     ISkillUser _directSkillUser;
-    SkillGemDefinition _lastResolvedAttackSkill;
+    SkillDefinition _lastResolvedAttackSkill;
     SkillCastOrchestrator _skillCastOrchestrator;
 
     public ChainSkillCastBridge(FieldAllyMember owner)
@@ -13,7 +13,7 @@ internal sealed class ChainSkillCastBridge
         this.owner = owner;
     }
 
-    public SkillGemDefinition LastResolvedAttackSkill => _lastResolvedAttackSkill;
+    public SkillDefinition LastResolvedAttackSkill => _lastResolvedAttackSkill;
     public string ChainCastPathLabel => owner.UseDirectSkillUserForChainCastDebug
         ? "Direct ISkillUser"
         : "ChainSkillUserProxy";
@@ -61,7 +61,7 @@ internal sealed class ChainSkillCastBridge
     public bool TryResolveAttackSkill(
         ChainAttackStepDef step,
         out SkillInstance runtimeSkill,
-        out SkillGemDefinition skillDef)
+        out SkillDefinition skillDef)
     {
         runtimeSkill = null;
         skillDef = null;
@@ -168,7 +168,7 @@ internal sealed class ChainSkillCastBridge
 
     bool TryResolveActorDefaultSkill(
         out SkillInstance runtimeSkill,
-        out SkillGemDefinition skillDef)
+        out SkillDefinition skillDef)
     {
         runtimeSkill = null;
         skillDef = null;
@@ -196,7 +196,7 @@ internal sealed class ChainSkillCastBridge
         return true;
     }
 
-    static SkillInstance CreateTransientRuntimeSkill(SkillGemDefinition skillDef)
+    static SkillInstance CreateTransientRuntimeSkill(SkillDefinition skillDef)
     {
         if (skillDef == null)
             return null;
@@ -218,7 +218,7 @@ internal sealed class ChainSkillCastBridge
         return execution.lockedTarget;
     }
 
-    void TryPlayChainSkillVoice(SkillGemDefinition skillDef)
+    void TryPlayChainSkillVoice(SkillDefinition skillDef)
     {
         CharacterAudioEmitter audioEmitter = ResolveAudioEmitter();
         audioEmitter?.TryPlaySkillVoice(skillDef);

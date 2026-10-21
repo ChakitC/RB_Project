@@ -266,8 +266,8 @@ public class RootMotionNavMeshDriver : MonoBehaviour
 
         Transform actorRoot = ActorRoot;
 
-        if (ctx != null && ctx.DefensiveBlockAttack != null)
-            delta = ctx.DefensiveBlockAttack.ConstrainContactRootMotion(actorRoot.position, delta);
+        if (ctx != null && ctx.DefensiveParryAttack != null)
+            delta = ctx.DefensiveParryAttack.ConstrainContactRootMotion(actorRoot.position, delta);
 
         ApplyTranslation(delta);
 

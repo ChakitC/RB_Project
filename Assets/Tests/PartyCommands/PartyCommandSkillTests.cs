@@ -53,7 +53,7 @@ public sealed class PartyCommandSkillTests
         Set(player, "Targeting", targeting);
         actor = Go("Command ally").AddComponent(T("AllyContext"));
         actor.transform.position = Origin + Vector3.left * 10f;
-        skill = ScriptableObject.CreateInstance(T("SkillGemDefinition"));
+        skill = ScriptableObject.CreateInstance(T("SkillDefinition"));
         created.Add(skill);
     }
 

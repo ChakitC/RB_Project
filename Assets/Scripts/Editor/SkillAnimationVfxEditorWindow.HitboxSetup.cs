@@ -116,9 +116,9 @@ public sealed partial class SkillAnimationVfxEditorWindow
             RefreshHitboxChoices();
             // Honour a skill explicitly assigned to the old importer, then keep an existing selection.
             var importer = selected != null ? selected.GetComponent<SetSkillHitBoxData>() : null;
-            var preferred = importer != null ? new SerializedObject(importer).FindProperty("skill").objectReferenceValue as SkillGemDefinition : null;
+            var preferred = importer != null ? new SerializedObject(importer).FindProperty("skill").objectReferenceValue as SkillDefinition : null;
             if (preferred != null) SetSourceSelection(preferred, "main");
-            else if (GetSource()?.SourceAsset is not SkillGemDefinition && hitboxAttacks.Count > 0)
+            else if (GetSource()?.SourceAsset is not SkillDefinition && hitboxAttacks.Count > 0)
                 SetSourceSelection(hitboxAttacks[0].Source, hitboxAttacks[0].EntryId);
             RefreshHitboxChoices();
             Undo.CollapseUndoOperations(setupUndo);

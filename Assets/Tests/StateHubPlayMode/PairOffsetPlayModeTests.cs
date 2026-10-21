@@ -6,7 +6,7 @@ public sealed class PairOffsetPlayModeTests
     [Test]
     public void RomaRigDuringInterruptedSlideFade()
     {
-        var type = Type.GetType("CommanBlockAnimationTests, Assembly-CSharp-Editor", true);
+        var type = Type.GetType("CommanParryAnimationTests, Assembly-CSharp-Editor", true);
         var fixture = Activator.CreateInstance(type);
         try
         {

@@ -134,7 +134,7 @@ public static class ActiveSkillFeatureSmokeTests
     {
         CharacterStats stats = ScriptableObject.CreateInstance<CharacterStats>();
         assets.Add(stats);
-        SkillGemDefinition activeSkill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        SkillDefinition activeSkill = ScriptableObject.CreateInstance<SkillDefinition>();
         assets.Add(activeSkill);
         PassiveDefinition passive = ScriptableObject.CreateInstance<AlwaysOnPassiveDef>();
         assets.Add(passive);
@@ -163,7 +163,7 @@ public static class ActiveSkillFeatureSmokeTests
     {
         CharacterStats stats = ScriptableObject.CreateInstance<CharacterStats>();
         assets.Add(stats);
-        SkillGemDefinition activeSkill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        SkillDefinition activeSkill = ScriptableObject.CreateInstance<SkillDefinition>();
         assets.Add(activeSkill);
         PassiveDefinition passive = ScriptableObject.CreateInstance<AlwaysOnPassiveDef>();
         assets.Add(passive);
@@ -482,7 +482,7 @@ public static class ActiveSkillFeatureSmokeTests
     {
         SkillUpgradeTreeDefinition defaultTree = CreateTree(assets, "tree.default", Node("default", 1));
         SkillUpgradeTreeDefinition overrideTree = CreateTree(assets, "tree.override", Node("override", 1));
-        SkillGemDefinition skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        SkillDefinition skill = ScriptableObject.CreateInstance<SkillDefinition>();
         skill.upgradeTree = defaultTree;
         assets.Add(skill);
 
@@ -907,11 +907,11 @@ public static class ActiveSkillFeatureSmokeTests
 
     // Runs against the real skill because the interesting cases -- embedded payload sub-assets and
     // a step gate sitting beside a conditional application -- only exist once the asset is saved,
-    // and an in-memory SkillGemDefinition has no sub-assets to walk.
+    // and an in-memory SkillDefinition has no sub-assets to walk.
     static void TestUsageScannerResolvesSkillStatusSites()
     {
         const string skillPath = "Assets/Data/Skills/Aires/Aires_Skill_3.asset";
-        var skill = AssetDatabase.LoadAssetAtPath<SkillGemDefinition>(skillPath);
+        var skill = AssetDatabase.LoadAssetAtPath<SkillDefinition>(skillPath);
         Expect(skill != null, $"'{skillPath}' must exist for the usage scanner smoke test.");
 
         Dictionary<string, List<UpgradeIdUsage>> usages =
@@ -977,7 +977,7 @@ public static class ActiveSkillFeatureSmokeTests
 
     static void TestRequiredPathPreviewAggregatesPrerequisiteChain(List<ScriptableObject> assets)
     {
-        var owner = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        var owner = ScriptableObject.CreateInstance<SkillDefinition>();
         owner.baseHealPower = 25f;
         owner.baseRadius = 30f;
         assets.Add(owner);
@@ -1006,7 +1006,7 @@ public static class ActiveSkillFeatureSmokeTests
     {
         // Mirrors a real authoring bug: a trunk node with `mul: 0` silently zeroes every Heal Power
         // add from every node above it, because the runtime formula is (base + sum(add)) * product(mul).
-        var owner = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        var owner = ScriptableObject.CreateInstance<SkillDefinition>();
         owner.baseHealPower = 25f;
         assets.Add(owner);
 
@@ -1024,7 +1024,7 @@ public static class ActiveSkillFeatureSmokeTests
 
     static void TestRequiredPathPreviewExcludesOptionalNodes(List<ScriptableObject> assets)
     {
-        var owner = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        var owner = ScriptableObject.CreateInstance<SkillDefinition>();
         owner.baseHealPower = 25f;
         assets.Add(owner);
 
@@ -1047,7 +1047,7 @@ public static class ActiveSkillFeatureSmokeTests
         SkillUpgradeNodeData nodeB = Node("cycle.b", 1, "cycle.a");
         SkillUpgradeTreeDefinition tree = CreateTree(assets, "tree.cycle", nodeA, nodeB);
 
-        var owner = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        var owner = ScriptableObject.CreateInstance<SkillDefinition>();
         owner.baseHealPower = 10f;
         assets.Add(owner);
 
@@ -1061,7 +1061,7 @@ public static class ActiveSkillFeatureSmokeTests
     static void TestUnlockedAbilitiesHidesUsagesAlreadyOnStatusEffectsCard()
     {
         const string skillPath = "Assets/Data/Skills/Aires/Aires_Skill_3.asset";
-        var skill = AssetDatabase.LoadAssetAtPath<SkillGemDefinition>(skillPath);
+        var skill = AssetDatabase.LoadAssetAtPath<SkillDefinition>(skillPath);
         Expect(skill != null, $"'{skillPath}' must exist for this smoke test.");
 
         Dictionary<string, List<UpgradeIdUsage>> usages =

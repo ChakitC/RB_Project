@@ -151,7 +151,7 @@ public static class ActiveSkillNodeAbilityCardsSmokeTests
 
     // ---- Reflection helpers ------------------------------------------------------------------
 
-    static object InvokeResolveAbilityCards(ActiveSkillTreeEditorWindow window, SkillGemDefinition owner, SkillUpgradeNodeData node)
+    static object InvokeResolveAbilityCards(ActiveSkillTreeEditorWindow window, SkillDefinition owner, SkillUpgradeNodeData node)
     {
         MethodInfo method = typeof(ActiveSkillTreeEditorWindow).GetMethod("ResolveAbilityCards", Flags);
         if (method == null)
@@ -202,7 +202,7 @@ public static class ActiveSkillNodeAbilityCardsSmokeTests
 
     sealed class Fixture : IDisposable
     {
-        public SkillGemDefinition Skill;
+        public SkillDefinition Skill;
         public SkillUpgradeTreeDefinition Tree;
         public StatusEffectDef SomeStatus;
 
@@ -220,7 +220,7 @@ public static class ActiveSkillNodeAbilityCardsSmokeTests
             fixture.Tree.nodes = new List<SkillUpgradeNodeData>();
             AssetDatabase.CreateAsset(fixture.Tree, $"{TempFolder}/SmokeTree.asset");
 
-            fixture.Skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+            fixture.Skill = ScriptableObject.CreateInstance<SkillDefinition>();
             fixture.Skill.skillId = "smoke.cards.skill";
             fixture.Skill.upgradeTree = fixture.Tree;
             AssetDatabase.CreateAsset(fixture.Skill, $"{TempFolder}/SmokeSkill.asset");

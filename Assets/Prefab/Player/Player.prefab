@@ -481,7 +481,7 @@ MonoBehaviour:
           m_BoolArgument: 0
         m_CallState: 2
     m_ActionId: b3ad637f-eee0-4da7-8ab5-43186a5ad4f1
-    m_ActionName: 'Player/Block[/Keyboard/g]'
+    m_ActionName: 'Player/Parry[/Keyboard/g]'
   - m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 4051215997299661844}
@@ -1122,8 +1122,8 @@ MonoBehaviour:
   StaminaSystem: {fileID: 4770091200891185323}
   DashSystem: {fileID: 4787416841881350600}
   KnockbackMotor: {fileID: 3729042986192515201}
-  DefensiveBlockAttack: {fileID: 0}
-  DefensiveBlock: {fileID: 5314967593416652901}
+  DefensiveParryAttack: {fileID: 0}
+  DefensiveParry: {fileID: 5314967593416652901}
   FieldAllyMember: {fileID: 7056940423771717936}
   VerticalMotor: {fileID: 5207922814277253925}
   PassiveController: {fileID: 2601669138343315329}
@@ -1982,7 +1982,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f832b5d2afc5b5b4681b90fcbb25df03, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  logDefensiveBlock: 0
+  logDefensiveParry: 0
   playerContext: {fileID: 1638387977988830713}
   playerInterruptionController: {fileID: 7759154630619611733}
   playerInterruptRange: 4
@@ -1991,8 +1991,8 @@ MonoBehaviour:
   holdSpeedMultiplier: 0.1
   holdSafetyMargin: 0.08
   logInterruptionFlow: 0
-  defensiveBlockEnabled: 1
-  allyBlockMinimumDistance: 0.5
+  defensiveParryEnabled: 1
+  allyParryMinimumDistance: 0.5
 --- !u!114 &6135798210440773301
 MonoBehaviour:
   m_ObjectHideFlags: 0

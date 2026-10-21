@@ -190,7 +190,7 @@ public sealed partial class SkillHitboxTimelineAdapter
                     else EditorGUILayout.HelpBox("Anchor root unavailable on this model.", MessageType.Warning);
                 }
                 GUILayout.Space(6);
-                GUILayout.Label("Edit the selected shape in Scene View. Green = active, yellow = selected.", EditorStyles.wordWrappedMiniLabel);
+                GUILayout.Label("Green = active. Gray = inactive. The selected shape has edit handles and a SELECTED label.", EditorStyles.wordWrappedMiniLabel);
             }
             if (wide) GUILayout.Space(16);
             using (new EditorGUILayout.VerticalScope())
@@ -314,14 +314,24 @@ public sealed partial class SkillHitboxTimelineAdapter
                 var group = draft.hitboxLayout.Groups[g];
                 if (group == null || !SkillHitboxSceneHandles.TryBasis(target, draft, group, out var basis)) continue;
                 bool active = session.IsGroupActive(draft, group.GroupKey, time);
-                var hit = p == PayloadIndex ? StepFor(draft, selectedWindow) : null;
-                bool inSelectedHit = hit != null && hit.GroupKeys.Any(k => string.Equals(k, group.GroupKey, StringComparison.OrdinalIgnoreCase));
                 for (int s = 0; s < group.Shapes.Count; s++)
                 {
                     if (group.Shapes[s] == null) continue;
                     bool selected = p == PayloadIndex && g == GroupIndex && s == ShapeIndex;
-                    if (SceneHandles.Draw(session, basis, group.Shapes[s], p == PayloadIndex && g == GroupIndex ? Color.yellow : active ? Color.green : inSelectedHit ? Color.cyan : Color.gray, selected))
+                    if (SceneHandles.Draw(session, basis, group.Shapes[s], active ? Color.green : Color.gray, selected))
                     { PayloadIndex = p; GroupIndex = g; ShapeIndex = s; Repaint?.Invoke(); }
+                    if (selected)
+                    {
+                        var hits = session.Windows(draft).Select((window, index) => new { window, index })
+                            .Where(x => time >= x.window.Start.time && time < x.window.End.time &&
+                                StepFor(draft, x.window.Start.id)?.GroupKeys.Any(k =>
+                                    string.Equals(k, group.GroupKey, StringComparison.OrdinalIgnoreCase)) == true)
+                            .Select(x => $"Hit {x.index + 1}");
+                        string status = active ? string.Join(", ", hits) + " · ACTIVE" : "INACTIVE";
+                        var center = SkillHitboxSceneHandles.BoundsFor(basis, group.Shapes[s]).center;
+                        Handles.Label(center + Vector3.up * HandleUtility.GetHandleSize(center) * .25f,
+                            $"SELECTED · {group.GroupKey} · {status}", EditorStyles.whiteLabel);
+                    }
                 }
             }
         }

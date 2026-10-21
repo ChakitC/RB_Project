@@ -264,7 +264,7 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
 
     public SkillCastStartResult TryStartDirectedPartyCommand(
         int slotIndex, SkillTargetHandle target, Func<bool> canContinue,
-        SkillGemDefinition explicitSkill = null, bool useCommandSkill = true)
+        SkillDefinition explicitSkill = null, bool useCommandSkill = true)
     {
         CacheReferences();
         if (explicitSkill != null || (useCommandSkill && HasConfiguredPlayerCommandSkill))
@@ -346,7 +346,7 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
     /// <see cref="TryBeginEntryCast"/> for what that changes.
     /// </summary>
     public SkillCastStartResult TryStartExternalSkill(
-        SkillGemDefinition skillDef,
+        SkillDefinition skillDef,
         string debugSource,
         CombatTimelineEventName requiredTimelineEvent = CombatTimelineEventName.None,
         bool usePlanarRootMotion = false,
@@ -470,7 +470,7 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
     }
 
     /// <summary>Affordability check for the definition-based external cast path.</summary>
-    public bool CanStartExternalSkill(SkillGemDefinition skillDef, SkillCastCostPolicy costPolicy)
+    public bool CanStartExternalSkill(SkillDefinition skillDef, SkillCastCostPolicy costPolicy)
     {
         CharacterSkillEntry entry = GetOrCreateExternalEntry(skillDef);
         if (entry == null)
@@ -489,7 +489,7 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
     }
 
     /// <summary>Charge readout for an externally driven skill, for cooldown scheduling and HUD.</summary>
-    public bool TryGetExternalSkillChargeStatus(SkillGemDefinition skillDef, out SkillChargeStatus status)
+    public bool TryGetExternalSkillChargeStatus(SkillDefinition skillDef, out SkillChargeStatus status)
     {
         status = default;
 
@@ -514,7 +514,7 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
         return runtimeSkill != null && runtimeSkill.def != null;
     }
 
-    public bool TryGetChainAttackSkillDefinition(out SkillGemDefinition skillDef, out SkillInstance runtimeSkill)
+    public bool TryGetChainAttackSkillDefinition(out SkillDefinition skillDef, out SkillInstance runtimeSkill)
     {
         skillDef = null;
 
@@ -570,7 +570,7 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
 
     private void OnCommandSkillCastStarted(SkillInstance runtimeSkill)
     {
-        SkillGemDefinition skill = runtimeSkill?.def;
+        SkillDefinition skill = runtimeSkill?.def;
         if (skill == null ||
             skill.HelperFacingMode != SkillHelperFacingMode.FaceDetectedTargetOnCast ||
             skillUser == null)
@@ -1026,7 +1026,7 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
     /// read of the resolved loadout: it does not build a runtime skill or touch the charge pool,
     /// so a HUD can poll it alongside <see cref="TryGetSlotChargeStatus"/> without paying twice.
     /// </summary>
-    public bool TryGetSlotSkillDefinition(int slotIndex, out SkillGemDefinition skillDef)
+    public bool TryGetSlotSkillDefinition(int slotIndex, out SkillDefinition skillDef)
     {
         return Loadout.TryGetSlotSkillDefinition(slotIndex, out skillDef);
     }
@@ -1117,7 +1117,7 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
     /// lives in the shared registry keyed by definition, so it would survive a rebuilt entry
     /// anyway - caching keeps allocation and cast diagnostics stable.
     /// </summary>
-    private CharacterSkillEntry GetOrCreateExternalEntry(SkillGemDefinition skillDef)
+    private CharacterSkillEntry GetOrCreateExternalEntry(SkillDefinition skillDef)
     {
         return Loadout.GetOrCreateExternalEntry(skillDef);
     }
@@ -1148,7 +1148,7 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
         Loadout.ClearSlot(index);
     }
 
-    public void AssignSkillToSlot(int index, SkillGemDefinition asset)
+    public void AssignSkillToSlot(int index, SkillDefinition asset)
     {
         Loadout.AssignSkillToSlot(index, asset);
     }

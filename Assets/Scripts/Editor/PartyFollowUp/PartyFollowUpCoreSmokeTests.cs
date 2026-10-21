@@ -76,7 +76,7 @@ public sealed class PartyFollowUpCoreSmokeTests
     {
         GameObject actor = new GameObject("FollowUpRuntimeEntryActor");
         PartyFollowUpSkillDef followUp = ScriptableObject.CreateInstance<PartyFollowUpSkillDef>();
-        SkillGemDefinition skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        SkillDefinition skill = ScriptableObject.CreateInstance<SkillDefinition>();
         try
         {
             followUp.executionSkill = skill;

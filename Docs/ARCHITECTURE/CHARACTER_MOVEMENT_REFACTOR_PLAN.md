@@ -50,7 +50,7 @@ Standing requires clear space and retries later when blocked. Restore only a sha
 still owned by crouch. Model transforms and hit zones are not resized.
 
 Dash requires standing clearance; failure preserves Slide. Holding Ctrl through
-successful Dash ends in crouch, never Sprint. Melee, skill, Block, locks,
+successful Dash ends in crouch, never Sprint. Melee, skill, Parry, locks,
 stun, knockback, down/death and exclusive motion cancel Slide. UI/pause, disable
 and focus loss clear momentum and require release before a new slide. Leaving
 ground ends Slide; the vertical motor remains authoritative. No Jump, slope
@@ -133,7 +133,7 @@ AI path selection and gravity calculations in their existing modules.
 | `CharacterKnockbackMotor` | Displacement, agent suspension and synchronization | Curves, reactions, interruption, stopping rules and AI destination policy |
 | `CharacterVerticalMotor` | Vertical displacement, agent suspension and validated landing placement | Gravity, launch velocity, ground probes, landing admission and timers |
 | `AgentMoveDriver` | Separation displacement and suspension token implementation | Navigation speed, move animation parameters, destinations and separation timing |
-| `DefensiveBlockApproachMotor` | Validated approach displacement and agent suspension | Ground/path checks, duration, control blocks and outcome |
+| `DefensiveParryApproachMotor` | Validated approach displacement and agent suspension | Ground/path checks, duration, control blocks and outcome |
 
 ## Phase 1: shared displacement
 

@@ -6,7 +6,7 @@ using UnityEngine;
 
 public sealed class SkillComboVfxTimelineSource : IAnimationVfxTimelineSource
 {
-    readonly SkillGemDefinition owner;
+    readonly SkillDefinition owner;
     readonly string entryId;
     readonly List<AnimationVfxTimelineLane> lanes = new();
     readonly SkillVfxTimelineSource source;
@@ -15,7 +15,7 @@ public sealed class SkillComboVfxTimelineSource : IAnimationVfxTimelineSource
     string ownerSnapshot;
     bool chainWindowChanged;
     bool writeRejected;
-    public SkillComboVfxTimelineSource(SkillGemDefinition owner, string entryId)
+    public SkillComboVfxTimelineSource(SkillDefinition owner, string entryId)
     {
         this.owner = owner; this.entryId = entryId;
         ownerSnapshot = owner != null ? EditorJsonUtility.ToJson(owner) : null;

@@ -14,7 +14,7 @@ public sealed class CombinedCutsceneSkillVfxTimelineSource
         ? (IAnimationVfxTimelineSource)_cutscene
         : _main;
 
-    public CombinedCutsceneSkillVfxTimelineSource(SkillGemDefinition skill)
+    public CombinedCutsceneSkillVfxTimelineSource(SkillDefinition skill)
     {
         _main     = new SkillVfxTimelineSource(skill);
         _cutscene = new CutsceneSkillVfxTimelineSource(skill);

@@ -197,13 +197,15 @@ public sealed class CharacterAnimProfileSO : ScriptableObject
              "intentionally share the same intro pose.")]
     public ClipTransition stageIntroClip;
 
-    [Header("Block (Layer 0)")]
+    [UnityEngine.Serialization.FormerlySerializedAs("block")]
+    [Header("Parry (Layer 0)")]
     [Tooltip("Guard, recoil and cooperative struggle animation for this character.")]
-    public BlockAnimationSettings block = new();
+    public ParryAnimationSettings parry = new();
 
-    [Header("CommanBlock (Full Body Action Layer)")]
+    [UnityEngine.Serialization.FormerlySerializedAs("commanBlock")]
+    [Header("CommanParry (Full Body Action Layer)")]
     [Tooltip("Optional full-body Player command gesture on a separate action layer. Locks walking and rotation until End Time or interruption, then fades back to the underlying pose.")]
-    public ClipTransition commanBlock;
+    public ClipTransition commanParry;
 
     public bool HasStageIntroClip => stageIntroClip != null && stageIntroClip.IsValid;
 
@@ -243,9 +245,9 @@ public sealed class CharacterAnimProfileSO : ScriptableObject
     public ReloadBodyMode reloadBodyMode = ReloadBodyMode.UpperBody;
 
     [Header("Basic Attack Skills")]
-    public SkillGemDefinition meleeSkill;
-    public SkillGemDefinition lightMeleeSkill;
-    public SkillGemDefinition heavyMeleeSkill;
+    public SkillDefinition meleeSkill;
+    public SkillDefinition lightMeleeSkill;
+    public SkillDefinition heavyMeleeSkill;
     public bool meleeCanInterruptReload = true;
 
     [Header("Downed (Layer 0)")] 

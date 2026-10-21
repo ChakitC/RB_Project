@@ -1,12 +1,12 @@
 #if UNITY_EDITOR
 using UnityEngine;
 
-// Cutscene VFX entry for a cutscene SkillGemDefinition (its CutsceneDef lives inline on the skill).
+// Cutscene VFX entry for a cutscene SkillDefinition (its CutsceneDef lives inline on the skill).
 public sealed class CutsceneSkillVfxTimelineSource : CutsceneVfxTimelineSourceBase
 {
-    readonly SkillGemDefinition _skill;
+    readonly SkillDefinition _skill;
 
-    public CutsceneSkillVfxTimelineSource(SkillGemDefinition skill)
+    public CutsceneSkillVfxTimelineSource(SkillDefinition skill)
     {
         _skill = skill;
         LoadSavedCues();

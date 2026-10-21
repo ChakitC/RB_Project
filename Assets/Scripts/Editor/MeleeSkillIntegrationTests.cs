@@ -45,16 +45,16 @@ public sealed class MeleeSkillIntegrationTests
     }
 
     [Test]
-    public void ComboSkillBlockBindsHitboxesAndInterruptClearsTheCombo()
+    public void ComboSkillParryBindsHitboxesAndInterruptClearsTheCombo()
     {
         var context = MakeRig(false);
         var combo = MakeCombo(2);
         var skill = combo.ComboSteps[0].executionSkill;
-        var profile = new SkillDefensiveBlockSettings();
+        var profile = new SkillDefensiveParrySettings();
         profile.windowStartNormalized = 0f; profile.windowEndNormalized = .95f;
-        skill.defensiveBlock = profile;
+        skill.defensiveParry = profile;
         context.baseStats.animProfile.lightMeleeSkill = combo;
-        var block = context.gameObject.AddComponent<DefensiveBlockAttack>();
+        var block = context.gameObject.AddComponent<DefensiveParryAttack>();
         Call(block, "Awake"); Call(block, "OnEnable"); context.ResolveReferences();
         Assert.That(context.MeleeController.TryStartMelee(MeleeType.Light), Is.True);
         context.GetComponent<AnimancerComponent>().Evaluate(.1f);
@@ -62,14 +62,14 @@ public sealed class MeleeSkillIntegrationTests
         Assert.That(block.WindowOpen, Is.True);
         var runtime = context.GetComponentInChildren<SkillHitboxSequenceRuntime>();
         Assert.That(runtime, Is.Not.Null);
-        Assert.That(typeof(SkillHitboxSequenceRuntime).GetField("_defensiveBlock", Hidden).GetValue(runtime), Is.SameAs(block));
+        Assert.That(typeof(SkillHitboxSequenceRuntime).GetField("_defensiveParry", Hidden).GetValue(runtime), Is.SameAs(block));
         context.MeleeController.PressMelee(MeleeType.Light);
         Call(block, "StopOwnedSkill");
         Assert.That(context.MeleeController.IsComboActive, Is.False);
         Assert.That(context.stateHub.WeaponSM.CurrentId, Is.EqualTo(WeaponStateId.Ready));
         Assert.That(block.WindowOpen, Is.False);
         // A new request without a profile must not inherit the previous window.
-        skill.defensiveBlock = null;
+        skill.defensiveParry = null;
         Assert.That(context.MeleeController.TryStartMelee(MeleeType.Light), Is.True);
         context.GetComponent<AnimancerComponent>().Evaluate(.1f);
         Assert.That(block.WindowOpen, Is.False);
@@ -80,22 +80,22 @@ public sealed class MeleeSkillIntegrationTests
     {
         var caster = MakeRig(false); var combo = MakeCombo(1);
         var skill = combo.ComboSteps[0].executionSkill;
-        skill.defensiveBlock = new SkillDefensiveBlockSettings { windowEndNormalized = .95f };
+        skill.defensiveParry = new SkillDefensiveParrySettings { windowEndNormalized = .95f };
         var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
         payload.HitboxLayout.Groups[0].Shapes[0].Size = Vector3.one * 2f;
         caster.transform.position = new Vector3(0, 0, 2f);
         caster.transform.rotation = Quaternion.LookRotation(Vector3.back);
         caster.baseStats.animProfile.lightMeleeSkill = combo;
-        var attack = caster.gameObject.AddComponent<DefensiveBlockAttack>();
+        var attack = caster.gameObject.AddComponent<DefensiveParryAttack>();
         Call(attack, "Awake"); Call(attack, "OnEnable"); caster.ResolveReferences();
 
         var receiver = MakeRig(false);
-        var settings = Track(ScriptableObject.CreateInstance<DefensiveBlockActorProfile>());
-        settings.animation = Track(ScriptableObject.CreateInstance<BlockAnimationProfile>());
+        var settings = Track(ScriptableObject.CreateInstance<DefensiveParryActorProfile>());
+        settings.animation = Track(ScriptableObject.CreateInstance<ParryAnimationProfile>());
         settings.animation.beginClip = MakeClip(); settings.animation.impactClip = MakeClip();
         settings.hitLagDuration = 0; settings.cameraEnabled = false;
-        receiver.baseStats.defensiveBlock = settings;
-        var guard = receiver.gameObject.AddComponent<DefensiveBlockController>(); Call(guard, "Awake");
+        receiver.baseStats.defensiveParry = settings;
+        var guard = receiver.gameObject.AddComponent<DefensiveParryController>(); Call(guard, "Awake");
         var player = Track(new GameObject("Protected Player")).AddComponent<PlayerContext>();
         player.HealthSystem = player.gameObject.AddComponent<HealthSystem>();
         player.HealthSystem.CTX = player;
@@ -108,9 +108,9 @@ public sealed class MeleeSkillIntegrationTests
         Assert.That(attack.CanApproachGuard(player, guard), Is.True);
         Assert.That(attack.IsTimedApproach, Is.False);
         // The same close attack must not bypass timed movement planning when opted in.
-        skill.defensiveBlock.mode = DefensiveBlockMode.TimedApproach;
+        skill.defensiveParry.mode = DefensiveParryMode.TimedApproach;
         Assert.That(attack.CanApproachGuard(player, guard), Is.False);
-        skill.defensiveBlock.mode = DefensiveBlockMode.Contact;
+        skill.defensiveParry.mode = DefensiveParryMode.Contact;
 
         // Stage an accepted guard reservation, then exercise actual runtime interception.
         int request = attack.RequestId;
@@ -120,7 +120,7 @@ public sealed class MeleeSkillIntegrationTests
         Set(guard, "sessionDefinition", receiver.baseStats); Set(guard, "active", true); Set(guard, "arrived", true);
         // Arrival initializes the contact plane in production; reproduce it for this staged reservation.
         Call(guard, "ResolveActiveGuardOffset");
-        Assert.That(receiver.AnimDriver.TryBeginBlock(request, settings.animation), Is.True);
+        Assert.That(receiver.AnimDriver.TryBeginParry(request, settings.animation), Is.True);
         Assert.That(guard.IsReadyFor(attack, request), Is.True);
         Vector3 lunge = Vector3.back * 3f;
         Assert.That(attack.ConstrainContactRootMotion(caster.transform.position, lunge).z,
@@ -129,9 +129,9 @@ public sealed class MeleeSkillIntegrationTests
         Assert.That(attack.ConstrainContactRootMotion(caster.transform.position, lunge), Is.EqualTo(lunge),
             "A pending warp cannot hold the attacker.");
         Set(guard, "arrived", true);
-        skill.defensiveBlock.mode = DefensiveBlockMode.TimedApproach;
+        skill.defensiveParry.mode = DefensiveParryMode.TimedApproach;
         Assert.That(attack.ConstrainContactRootMotion(caster.transform.position, lunge), Is.EqualTo(lunge));
-        skill.defensiveBlock.mode = DefensiveBlockMode.Contact;
+        skill.defensiveParry.mode = DefensiveParryMode.Contact;
         Physics.SyncTransforms();
         var runtime = caster.GetComponentInChildren<SkillHitboxSequenceRuntime>();
         Assert.That(attack.WindowOpen, Is.True, "Contact window remains open before interception.");
@@ -164,15 +164,15 @@ public sealed class MeleeSkillIntegrationTests
     }
 
     [Test]
-    public void ContinuingBlockSuppressesOnlyTheOwnedStepAndComboCanAdvance()
+    public void ContinuingParrySuppressesOnlyTheOwnedStepAndComboCanAdvance()
     {
         var context = MakeRig(false); var combo = MakeCombo(2);
         var first = combo.ComboSteps[0].executionSkill;
-        var profile = new SkillDefensiveBlockSettings();
-        profile.windows = new[] { new DefensiveBlockWindow { startNormalized = 0f, endNormalized = .95f,
-            hitboxSteps = new[] { 0 }, onSuccess = DefensiveBlockOutcome.ContinueSkill } };
-        first.defensiveBlock = profile; context.baseStats.animProfile.lightMeleeSkill = combo;
-        var block = context.gameObject.AddComponent<DefensiveBlockAttack>();
+        var profile = new SkillDefensiveParrySettings();
+        profile.windows = new[] { new DefensiveParryWindow { startNormalized = 0f, endNormalized = .95f,
+            hitboxSteps = new[] { 0 }, onSuccess = DefensiveParryOutcome.ContinueSkill } };
+        first.defensiveParry = profile; context.baseStats.animProfile.lightMeleeSkill = combo;
+        var block = context.gameObject.AddComponent<DefensiveParryAttack>();
         Call(block, "Awake"); Call(block, "OnEnable"); context.ResolveReferences();
         Assert.That(context.MeleeController.TryStartMelee(MeleeType.Light), Is.True);
         var animancer = context.GetComponent<AnimancerComponent>(); animancer.Evaluate(.1f);
@@ -185,7 +185,7 @@ public sealed class MeleeSkillIntegrationTests
         animancer.Evaluate(.4f); animancer.Evaluate(.01f);
         Assert.That(context.AnimBrain.CurrentMeleeStepIndex, Is.EqualTo(1));
         Assert.That(context.MeleeController.IsComboActive, Is.True);
-        Assert.That(block.Matches(request), Is.False, "Old Block requests must not affect the new combo step.");
+        Assert.That(block.Matches(request), Is.False, "Old Parry requests must not affect the new combo step.");
     }
 
     [Test]
@@ -319,14 +319,14 @@ public sealed class MeleeSkillIntegrationTests
     public void MissingExecutionSkillFailsWithoutEnteringMeleeState()
     {
         var context = MakeRig(false);
-        var combo = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        var combo = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         combo.comboEnabled = true; Set(combo, "comboSteps", new List<SkillComboStep> { new SkillComboStep() });
         context.baseStats.animProfile.heavyMeleeSkill = combo;
         Assert.That(context.MeleeController.TryStartMelee(MeleeType.Heavy), Is.False);
         Assert.That(context.stateHub.WeaponSM.CurrentId, Is.EqualTo(WeaponStateId.Ready));
     }
 
-    // Invoked by the dedicated SkillGemDefinition.Tests assembly, reusing this fixture's rig.
+    // Invoked by the dedicated SkillDefinition.Tests assembly, reusing this fixture's rig.
     public void AssertInvalidComboStepRejectedBeforePlayback(bool missingMarker)
     {
         var context = MakeRig(false);
@@ -355,7 +355,7 @@ public sealed class MeleeSkillIntegrationTests
     {
         var caster = MakeRig(false);
         var user = caster.GetComponentInChildren<ProbeSkillUserBehaviour>();
-        var skill = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        var skill = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         skill.payload = Track(ScriptableObject.CreateInstance<ProjectileSkillPayloadDef>());
         skill.baseManaCost = 25f;
         var instance = new SkillInstance { def = skill };
@@ -387,7 +387,7 @@ public sealed class MeleeSkillIntegrationTests
         target.ResolveReferences();
         Assert.That(sensor.CanAcceptTaunt(caster.transform), Is.True);
 
-        var skill = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        var skill = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         skill.skillClip = new ClipTransition { Clip = MakeClip() };
         skill.castPointNormalized = .4f;
         AddEvent(skill.skillClip, eventTime, CombatTimelineEventName.TauntApply);
@@ -754,9 +754,9 @@ public sealed class MeleeSkillIntegrationTests
         return context;
     }
 
-    SkillGemDefinition MakeSkill(bool twoWindows = false)
+    SkillDefinition MakeSkill(bool twoWindows = false)
     {
-        var skill = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        var skill = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         skill.name = skill.displayName = "Test Melee";
         skill.skillId = "test.melee";
         skill.tags = SkillTag.Melee;
@@ -794,9 +794,9 @@ public sealed class MeleeSkillIntegrationTests
         ConfigureTestLayout(skill);
         return skill;
     }
-    SkillGemDefinition MakeCombo(int count, bool twoWindows = false)
+    SkillDefinition MakeCombo(int count, bool twoWindows = false)
     {
-        var combo = Track(ScriptableObject.CreateInstance<SkillGemDefinition>());
+        var combo = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         var steps = new List<SkillComboStep>();
         for (int i = 0; i < count; i++)
         {
@@ -810,7 +810,7 @@ public sealed class MeleeSkillIntegrationTests
         combo.comboEnabled = true; Set(combo, "comboSteps", steps);
         return combo;
     }
-    static void ConfigureTestLayout(SkillGemDefinition skill)
+    static void ConfigureTestLayout(SkillDefinition skill)
     {
         var group = new SkillHitboxLayoutData.HitBoxGroupData { GroupKey = "Strike",
             Anchor = SkillHitboxLayoutData.AnchorSpace.AnimatorRoot, AnchorPath = "Hand" };

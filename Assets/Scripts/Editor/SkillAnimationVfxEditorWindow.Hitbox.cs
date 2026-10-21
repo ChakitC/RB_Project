@@ -34,7 +34,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
             if (hitboxSession != null) hitboxIssues = hitboxSession.Validate(AnchorExists);
             UpdateAuthoringDirtyState(); Repaint();
         };
-        saveChangesMessage = "Save all pending VFX, Hitbox and Block changes for this entry?";
+        saveChangesMessage = "Save all pending VFX, Hitbox and Parry changes for this entry?";
     }
 
     void StopHitboxAuthoring()
@@ -48,7 +48,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (hitboxSession != null && !hitboxSession.IsDirty) ReleaseHitboxSession();
     }
 
-    void OnDestroy() { ReleaseHitboxSession(); ReleaseBlockSession(); }
+    void OnDestroy() { ReleaseHitboxSession(); ReleaseParrySession(); }
 
     void ReleaseHitboxSession()
     {
@@ -71,12 +71,12 @@ public sealed partial class SkillAnimationVfxEditorWindow
 
     bool ConfirmHitboxDraft()
     {
-        if (!HasPendingAuthoringChanges()) { ReleaseBlockSession(); return true; }
+        if (!HasPendingAuthoringChanges()) { ReleaseParrySession(); return true; }
         int choice = EditorUtility.DisplayDialogComplex("Unsaved Timeline Changes", "Save all changes for the current Skill / Entry?", "Save All", "Cancel", "Discard");
         if (choice == 1) return false;
         if (choice == 0 && !SaveAllWithDialog()) return false;
         if (choice == 2) DiscardChanges();
-        ReleaseBlockSession(); return true;
+        ReleaseParrySession(); return true;
     }
 
     public override void SaveChanges()
@@ -89,7 +89,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
     {
         if (HasVfxChanges()) authoringTarget.LoadTimelineVfxData(GetSource());
         if (hitboxSession != null) hitboxSession.Reload();
-        if (blockSession != null) blockSession.Reload();
+        if (parrySession != null) parrySession.Reload();
         base.DiscardChanges();
     }
 
@@ -135,7 +135,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (EditorUtility.IsPersistent(authoringTarget))
         { EditorGUILayout.HelpBox("Open the prefab in Prefab Mode, or select a scene instance, to preview safely.", MessageType.Warning); return; }
         var source = GetSource();
-        var skill = source?.SourceAsset as SkillGemDefinition;
+        var skill = source?.SourceAsset as SkillDefinition;
         if (skill == null) { EditorGUILayout.HelpBox("Choose a Skill or a migrated Melee combo step.", MessageType.Info); return; }
         if (hitboxSession == null || hitboxSession.skill != skill)
         {

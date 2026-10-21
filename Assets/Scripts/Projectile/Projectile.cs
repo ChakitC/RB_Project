@@ -32,7 +32,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
     public bool despawnOnHitDamageable = true;
     public bool despawnOnHitWall = true;
 
-    public SkillGemDefinition SourceSkillDef { get; private set; }
+    public SkillDefinition SourceSkillDef { get; private set; }
     public ProjectileSkillPayloadDef SourceSkillExecution { get; private set; }
     public FinalSkillStats SourceSkillStats { get; private set; }
     public Projectile SourcePrefab { get; private set; }
@@ -199,7 +199,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
     public void InitFromSkillExecution(
         ProjectileConfig cfg,
         ISkillUser user,
-        SkillGemDefinition def,
+        SkillDefinition def,
         ProjectileSkillPayloadDef execution,
         FinalSkillStats skillStats,
         Vector3 dir,

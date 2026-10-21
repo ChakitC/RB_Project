@@ -20,9 +20,9 @@ public sealed class SkillPlacementTimingTests
         created.Clear();
     }
 
-    SkillGemDefinition Skill(bool hitStart = false)
+    SkillDefinition Skill(bool hitStart = false)
     {
-        var skill = ScriptableObject.CreateInstance<SkillGemDefinition>();
+        var skill = ScriptableObject.CreateInstance<SkillDefinition>();
         created.Add(skill);
         skill.castPointNormalized = 0.2f;
         skill.placementPointNormalized = 0.6f;
@@ -177,7 +177,7 @@ public sealed class SkillPlacementTimingTests
         Quaternion attackRotation = Quaternion.Euler(0f, 80f, 0f);
         var placement = TargetedSkillPlacementResult.RootMotion(Vector3.zero, Quaternion.identity,
             new Vector3(10f, 0f, 20f), attackRotation * Quaternion.Euler(0f, 30f, 0f), 0f);
-        Type type = typeof(SkillGemDefinition).Assembly.GetType("TargetedSkillPlacementPoseCheck", true);
+        Type type = typeof(SkillDefinition).Assembly.GetType("TargetedSkillPlacementPoseCheck", true);
         MethodInfo evaluate = type.GetMethod("TryGetExpectedPose", BindingFlags.Static | BindingFlags.NonPublic);
         object[] args = { trajectory, placement, 0.5f, 0.6f, null, null };
         Assert.That(evaluate.Invoke(null, args), Is.True);

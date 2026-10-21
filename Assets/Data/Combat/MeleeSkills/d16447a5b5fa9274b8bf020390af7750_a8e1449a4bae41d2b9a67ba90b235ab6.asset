@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2bf1e9671b0aa4244b9b18308a3dc403, type: 3}
   m_Name: d16447a5b5fa9274b8bf020390af7750_a8e1449a4bae41d2b9a67ba90b235ab6
   m_EditorClassIdentifier: 
-  defensiveBlock: {fileID: 0}
+  defensiveParry: {fileID: 0}
   icon: {fileID: 0}
   displayName: LightMeleeComboSO / Step 1
   skillId: melee.d16447a5b5fa9274b8bf020390af7750.a8e1449a4bae41d2b9a67ba90b235ab6
@@ -77,7 +77,7 @@ MonoBehaviour:
     fadeOutDuration: 0.12
     barThickness: 0.08
     cutsceneVfxEvents: []
-  blockablePreCast: 0
+  parryablePreCast: 0
   preCastOpenTimelineEvent: 200
   preCastCloseTimelineEvent: 201
   useFallbackPreCastWindow: 1

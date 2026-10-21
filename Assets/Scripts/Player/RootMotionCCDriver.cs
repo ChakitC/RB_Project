@@ -203,8 +203,8 @@ public class RootMotionCCDriver : MonoBehaviour
             animator,
             zeroY || _policy.PlanarOnly);
 
-        if (ctx != null && ctx.DefensiveBlockAttack != null)
-            delta = ctx.DefensiveBlockAttack.ConstrainContactRootMotion(cc.transform.position, delta);
+        if (ctx != null && ctx.DefensiveParryAttack != null)
+            delta = ctx.DefensiveParryAttack.ConstrainContactRootMotion(cc.transform.position, delta);
 
         Transform movementRoot = ctx ? ctx.transform : cc.transform;
         if (_movementMotor) _movementMotor.Move(delta, CharacterMovementSettings.Default);

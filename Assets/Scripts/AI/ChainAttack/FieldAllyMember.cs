@@ -26,11 +26,11 @@ public sealed class FieldAllyMember : MonoBehaviour
     [FoldoutGroup("Chain Attack", Expanded = false), LabelText("Ignore Collision During Sequence")]
     [SerializeField] private bool ignoreCollisionDuringSequence = true;
     [FoldoutGroup("Chain Attack", Expanded = false), LabelText("Default Chain Skill"), AssetsOnly]
-    [SerializeField] private SkillGemDefinition defaultChainSkill;
+    [SerializeField] private SkillDefinition defaultChainSkill;
     [FoldoutGroup("Chain Attack/Runtime Prototype"), LabelText("Use Runtime Skill Override")]
     [SerializeField] private bool useRuntimeChainSkillOverride;
     [FoldoutGroup("Chain Attack/Runtime Prototype"), ShowIf(nameof(useRuntimeChainSkillOverride)), LabelText("Runtime Chain Skill"), AssetsOnly]
-    [SerializeField] private SkillGemDefinition runtimeChainSkill;
+    [SerializeField] private SkillDefinition runtimeChainSkill;
     [FoldoutGroup("Chain Attack/Debug"), LabelText("Use Direct Skill User For Chain Cast")]
     [SerializeField] private bool useDirectSkillUserForChainCastDebug;
     [FoldoutGroup("Chain Attack/Debug"), ShowIf(nameof(useDirectSkillUserForChainCastDebug)), LabelText("Direct Skill User Source")]
@@ -125,15 +125,15 @@ public sealed class FieldAllyMember : MonoBehaviour
             return context.SkillManager;
         }
     }
-    public SkillGemDefinition DefaultChainSkill =>
-        SkillManager != null && SkillManager.TryGetChainAttackSkillDefinition(out SkillGemDefinition configuredSkill, out _)
+    public SkillDefinition DefaultChainSkill =>
+        SkillManager != null && SkillManager.TryGetChainAttackSkillDefinition(out SkillDefinition configuredSkill, out _)
             ? configuredSkill
             : defaultChainSkill != null
                 ? defaultChainSkill
                 : ActorContext != null && ActorContext.baseStats != null
                     ? ActorContext.baseStats.chainAttackSkill
                     : null;
-    public SkillGemDefinition ResolvedActorDefaultChainSkill =>
+    public SkillDefinition ResolvedActorDefaultChainSkill =>
         useRuntimeChainSkillOverride && runtimeChainSkill != null
             ? runtimeChainSkill
             : DefaultChainSkill;
@@ -159,13 +159,13 @@ public sealed class FieldAllyMember : MonoBehaviour
     }
 
     [ShowInInspector, ReadOnly, FoldoutGroup("Chain Attack/Runtime Prototype"), PropertyOrder(10), LabelText("Resolved Actor Default Skill")]
-    SkillGemDefinition InspectorResolvedActorDefaultChainSkill => ResolvedActorDefaultChainSkill;
+    SkillDefinition InspectorResolvedActorDefaultChainSkill => ResolvedActorDefaultChainSkill;
 
     [ShowInInspector, ReadOnly, FoldoutGroup("Chain Attack/Runtime Prototype"), PropertyOrder(11), LabelText("Actor Default Source")]
     string InspectorActorDefaultSkillSource => BuildActorDefaultSkillSourceLabel();
 
     [ShowInInspector, ReadOnly, FoldoutGroup("Chain Attack/Runtime Prototype"), PropertyOrder(12), LabelText("Last Resolved Attack Skill")]
-    SkillGemDefinition InspectorLastResolvedAttackSkill
+    SkillDefinition InspectorLastResolvedAttackSkill
     {
         get
         {
@@ -316,7 +316,7 @@ public sealed class FieldAllyMember : MonoBehaviour
             lockedTargetHandle);
     }
 
-    public void SetRuntimeChainSkillOverride(SkillGemDefinition skill)
+    public void SetRuntimeChainSkillOverride(SkillDefinition skill)
     {
         runtimeChainSkill = skill;
         useRuntimeChainSkillOverride = skill != null;
@@ -480,7 +480,7 @@ public sealed class FieldAllyMember : MonoBehaviour
         }
 
         if (SkillManager != null &&
-            SkillManager.TryGetChainAttackSkillDefinition(out SkillGemDefinition configuredSkill, out _))
+            SkillManager.TryGetChainAttackSkillDefinition(out SkillDefinition configuredSkill, out _))
         {
             return $"Skill Manager ({configuredSkill.name})";
         }
@@ -525,12 +525,12 @@ public sealed class FieldAllyMember : MonoBehaviour
     internal bool MakeAllyUntargetableDuringSequence => makeAllyUntargetableDuringSequence;
     internal bool IgnoreCollisionDuringSequence => ignoreCollisionDuringSequence;
     internal bool UseRuntimeChainSkillOverride => useRuntimeChainSkillOverride;
-    internal SkillGemDefinition RuntimeChainSkillRef => runtimeChainSkill;
+    internal SkillDefinition RuntimeChainSkillRef => runtimeChainSkill;
     internal bool UseDirectSkillUserForChainCastDebug => useDirectSkillUserForChainCastDebug;
     internal MonoBehaviour DirectSkillUserSourceRef => directSkillUserSource;
     internal float UtilityRecoveryTimeoutSeconds => utilityRecoveryTimeoutSeconds;
     internal float AttackCastRecoveryTimeoutSeconds => attackCastRecoveryTimeoutSeconds;
-    internal SkillGemDefinition ResolvedActorDefaultChainSkillRef => ResolvedActorDefaultChainSkill;
+    internal SkillDefinition ResolvedActorDefaultChainSkillRef => ResolvedActorDefaultChainSkill;
     internal bool TryGetConfiguredChainAttackRuntimeSkill(out SkillInstance runtimeSkill)
     {
         runtimeSkill = null;

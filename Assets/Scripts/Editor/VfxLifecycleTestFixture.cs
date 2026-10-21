@@ -288,11 +288,11 @@ public sealed class VfxLifecycleTestFixture
     {
         var prefab = ParticlePrefab(); var owner = New("VFX guard owner"); owner.SetActive(false);
         var context = owner.AddComponent<EnemyContext>();
-        var guard = owner.AddComponent<DefensiveBlockController>();
+        var guard = owner.AddComponent<DefensiveParryController>();
         guard.impactVfx = prefab;
-        typeof(DefensiveBlockController).GetField("ctx", Hidden).SetValue(guard, context);
-        typeof(DefensiveBlockController).GetField("impactVfxLifetime", Hidden).SetValue(guard, .7f);
-        var method = typeof(DefensiveBlockController).GetMethod("SpawnImpactVfx", Hidden);
+        typeof(DefensiveParryController).GetField("ctx", Hidden).SetValue(guard, context);
+        typeof(DefensiveParryController).GetField("impactVfxLifetime", Hidden).SetValue(guard, .7f);
+        var method = typeof(DefensiveParryController).GetMethod("SpawnImpactVfx", Hidden);
         var instance = (GameObject)method.Invoke(guard, new object[] { Vector3.one });
         Assert.That(instance.GetComponent<PooledVfxHandle>(), Is.Not.Null);
         Assert.That(instance.transform.position, Is.EqualTo(Vector3.one));

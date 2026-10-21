@@ -18,7 +18,7 @@ MonoBehaviour:
     entryId: 72a785bedb9b40cc8be7e7e656340dbf
     chainWindowN: {x: 0.7077778, y: 0.85790175}
     dropBufferOnWindowExpire: 0
-  defensiveBlock: {fileID: 0}
+  defensiveParry: {fileID: 0}
   icon: {fileID: 0}
   displayName: Rector Melee Heavy
   skillId: combo.ef78d3c80f0621e49a6b64aeab7f4a83
@@ -78,7 +78,7 @@ MonoBehaviour:
     fadeOutDuration: 0.12
     barThickness: 0.08
     cutsceneVfxEvents: []
-  blockablePreCast: 0
+  parryablePreCast: 0
   preCastOpenTimelineEvent: 200
   preCastCloseTimelineEvent: 201
   useFallbackPreCastWindow: 1

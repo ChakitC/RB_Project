@@ -182,7 +182,7 @@ public static class SkillLoadoutDescriptorFactory
             if (option == null || !option.IsConfigured)
                 continue;
 
-            SkillGemDefinition gem = option.ActiveSkillAsset;
+            SkillDefinition gem = option.ActiveSkillAsset;
             buffer.Add(new SkillLoadoutOptionDescriptor
             {
                 OptionId = CharacterSkillLoadoutKeys.OptionKey(option, i),
@@ -208,7 +208,7 @@ public static class SkillLoadoutDescriptorFactory
                 continue;
 
             SkillHelperDef proc = option.helperProc;
-            SkillGemDefinition execution = option.ExecutionSkill;
+            SkillDefinition execution = option.ExecutionSkill;
 
             buffer.Add(new SkillLoadoutOptionDescriptor
             {

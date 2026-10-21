@@ -194,7 +194,7 @@ MonoBehaviour:
       extraLife: 0
       allowParticlesToFinish: 1
       animClip: {fileID: 0}
-  blockablePreCast: 0
+  parryablePreCast: 0
   preCastOpenTimelineEvent: 200
   preCastCloseTimelineEvent: 201
   useFallbackPreCastWindow: 1

@@ -18,7 +18,7 @@ MonoBehaviour:
     entryId: fa3df7d80eef4dba9481d0e205c3931e
     chainWindowN: {x: 0, y: 0}
     dropBufferOnWindowExpire: 0
-  defensiveBlock: {fileID: 0}
+  defensiveParry: {fileID: 0}
   icon: {fileID: 0}
   displayName: Rector_MeleeComboSO
   skillId: combo.1857e836be2e4d44db88dd8a7c85fb3f
@@ -78,7 +78,7 @@ MonoBehaviour:
     fadeOutDuration: 0.12
     barThickness: 0.08
     cutsceneVfxEvents: []
-  blockablePreCast: 0
+  parryablePreCast: 0
   preCastOpenTimelineEvent: 200
   preCastCloseTimelineEvent: 201
   useFallbackPreCastWindow: 1

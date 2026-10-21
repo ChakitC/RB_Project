@@ -1,5 +1,15 @@
 # Skill System
 
+## Skill definition naming (2026-10-21)
+
+`SkillDefinition` is the shared executable skill asset type (formerly
+`SkillGemDefinition`), including active skills, basic attacks and combo steps.
+`SkillDefinitionBase` remains the common base contract. The rename preserves
+script/asset GUIDs, serialized field names and existing skill IDs; existing skill
+assets and prefab bindings need no recreation. `MovedFrom` records the previous
+runtime type name for Unity serialization/API migration. Partial classes, custom
+Editor, reflection lookups and the `SkillDefinition.Tests` assembly use the new name.
+
 ## Action acceptance and continuation (2026-10-06)
 
 CharacterSkillManager obtains a CharacterActionPolicy decision before a new cast.
@@ -71,14 +81,14 @@ basic execution kind. See `MELEE_COMBO.md` for authoring and migration.
 
 ## Asset Ownership
 
-Each active skill is authored through one visible `SkillGemDefinition` asset.
+Each active skill is authored through one visible `SkillDefinition` asset.
 The skill owns exactly one root `SkillPayloadDef` sub-asset stored in the same
 `.asset` file — either a single-effect payload, or a `CompositeSkillPayloadDef`
 whose steps wrap any number of additional embedded payload sub-assets (see
 **Composite Payloads And Steps** below). Standalone or shared skill payload
 assets are not part of the supported authoring workflow.
 
-`SkillGemDefinition` owns:
+`SkillDefinition` owns:
 
 - identity, tags, description, and icon
 - base stats and per-level overrides
@@ -103,7 +113,7 @@ Stryker owns one `Active` slot and one `Ultimate` slot, plus any separate
 `slotKind`, optional label, hotkey, default option index, and any number of
 selectable `CharacterSkillLoadoutOption` entries. Each option points at a
 `SkillDefinitionBase`, an optional stable `optionId`, and an optional Skill Tree
-override. Active and Ultimate options must resolve to `SkillGemDefinition`;
+override. Active and Ultimate options must resolve to `SkillDefinition`;
 Passive options must resolve to `PassiveDefinition`.
 
 `CharacterSkillManager` supplies `ctx.baseStats.skillSlots` to
@@ -128,7 +138,7 @@ Command/Proc selection remains on its existing path. Returning to the Basement
 or aborting the run releases the snapshot.
 
 When `optionId` is empty, runtime lookup falls back to the selected
-`SkillGemDefinition.skillId`. Keep option ids unique within one slot so saved
+`SkillDefinition.skillId`. Keep option ids unique within one slot so saved
 selections can be restored after reload. Invalid saved selections fall back to
 the slot's default configured option.
 
@@ -156,7 +166,7 @@ use it to drive HUD hotkey labels.
 ## Creating And Editing Skills
 
 Create skills through `Assets > Create > Game > Skill Gem`. The command creates
-a `SkillGemDefinition` with an embedded projectile payload. Select another value
+a `SkillDefinition` with an embedded projectile payload. Select another value
 under `Execution Type` to replace it with a different payload type.
 
 The raw payload object reference is intentionally hidden. Use the Execution
@@ -202,7 +212,7 @@ root payload — it uniquely owns `helperFacingMode`, `chainContinueMode`, and
 one effect.
 
 Gameplay callers read facing, continuation, and placement through
-`SkillGemDefinition.HelperFacingMode`, `GetChainContinueMode()`,
+`SkillDefinition.HelperFacingMode`, `GetChainContinueMode()`,
 `GetChainContinueNormalizedTime()`, and `TryGetTargetPlacement()`. Existing root
 payload fields remain the serialized backing store, so existing assets need no
 field migration. Combo containers do not expose a leftover root payload's policies.
@@ -251,7 +261,7 @@ Composites propagate this requirement from their children. Hitbox markers retain
 their existing timing rules. Validation reports the authored times without moving
 markers or changing Cast Point.
 
-`SkillGemDefinition.TryFindPayload<T>` walks the composite's steps
+`SkillDefinition.TryFindPayload<T>` walks the composite's steps
 (`PayloadStep.Payload`) to find a wrapped payload of a given type; malformed
 nested composites are not followed, so cycles cannot hang Inspector validation;
 use it instead of `payload as T` when a system needs to know whether a skill
@@ -286,7 +296,7 @@ window has focus (confirmed reproducing through at least Unity 6000.0.8f1;
 this project is on 6000.0.58f2). Deep payload fields (prefabs, numbers, status
 lists) stay in the skill Inspector's existing Composite Step Payloads section.
 The panel is only enabled when the open tree resolves to exactly one owner and
-that owner is a `SkillGemDefinition` with an embedded `CompositeSkillPayloadDef`
+that owner is a `SkillDefinition` with an embedded `CompositeSkillPayloadDef`
 root — a tree shared by multiple skill Variants, a tree owned by a
 `PassiveDefinition`, or a skill whose root payload is not yet a composite all
 show a disabled explanation instead. Converting a single-payload skill to a
@@ -644,7 +654,7 @@ interrupted before the deferred apply runs, the runtime host is destroyed withou
 leaving a morph active. If the character dies or is despawned during morph, the
 host shuts down, clears the override, and removes any morph status.
 
-Author morph skills as embedded payloads on the owning `SkillGemDefinition`.
+Author morph skills as embedded payloads on the owning `SkillDefinition`.
 Set a positive `duration`, assign `Morph Anim Profile` for animation-changing
 modes, and assign `Morph Model Prefab` for model-changing modes. The optional
 controller and avatar fields override the model animator runtime controller and
@@ -766,9 +776,9 @@ the object is in hand before it detaches.
 ## Timeline VFX
 
 Skill-level animation VFX are authored in the scene or Prefab Mode through
-`SetAnimationVfxData`, with the `SkillGemDefinition` selected as the source and
+`SetAnimationVfxData`, with the `SkillDefinition` selected as the source and
 entry `main`. The serialized runtime list remains owned by
-`SkillGemDefinition`, but it is hidden from the normal skill inspector and is
+`SkillDefinition`, but it is hidden from the normal skill inspector and is
 written through the shared `Save VFX Data` action.
 
 Each authoring entry binds a zero-based VFX cue index to one of these actions:
@@ -801,7 +811,7 @@ payload and its VFX entries. Projectile, helper, and chain skills therefore bind
 their VFX Animancer events even when the payload itself does not require hitbox
 events. `SkillVfxPresenter` maps animation request ids to sessions owned by the
 shared `AnimationVfxPresenter`; the shared presenter does not depend on
-`SkillGemDefinition`. Loop instances are isolated per session and are stopped
+`SkillDefinition`. Loop instances are isolated per session and are stopped
 when that request ends or is interrupted.
 Request completion and interruption use each StartLoop's `sessionEndMode`:
 `Immediate` preserves existing data behavior, while `FinishParticles` detaches and
@@ -887,7 +897,7 @@ marker in either direction.
 ## Camera Shake Markers
 
 Place one or more `ShakeCamera` Animancer events in the main skill clip to
-trigger camera shake at those points. `SkillGemDefinition` scans the clip for
+trigger camera shake at those points. `SkillDefinition` scans the clip for
 `ShakeCamera` markers and arms the timeline binding automatically — skills
 without the marker do not produce missing-marker warnings.
 
@@ -904,10 +914,10 @@ and summoned helper skills. Enemy skills are not subscribed.
 ## HitLag Markers
 
 Place a `HitLag` Animancer event in the main skill clip to trigger a global
-micro-freeze (`Time.timeScale` dip) at that point. `SkillGemDefinition` scans
+micro-freeze (`Time.timeScale` dip) at that point. `SkillDefinition` scans
 the clip for `HitLag` markers and arms the timeline binding automatically —
 skills without the marker produce no freeze. Per-skill tuning fields on
-`SkillGemDefinition` control the freeze: `HitLag Duration` (default `0.06s`,
+`SkillDefinition` control the freeze: `HitLag Duration` (default `0.06s`,
 unscaled), `HitLag Time Scale` (default `0.05`), and the optional
 `HitLag Shape` curve. No marker = off.
 
@@ -965,7 +975,7 @@ Validation reports errors without modifying assets.
 A valid non-combo execution skill must satisfy all of the following:
 
 - `payload` is assigned
-- the payload is a sub-asset of the same `SkillGemDefinition` asset
+- the payload is a sub-asset of the same `SkillDefinition` asset
 - every embedded `SkillPayloadDef` sub-asset in the file is referenced by the
   root payload or by a `CompositeSkillPayloadDef` step (no orphaned payloads)
 - payload-specific required references and timeline configuration are valid
@@ -1052,7 +1062,7 @@ attack/buff animation, and the payload fires at `castPointNormalized` as usual.
 
 ### Enabling a Skill as Cutscene
 
-Open the `SkillGemDefinition` asset and expand the **Cutscene Skill** foldout:
+Open the `SkillDefinition` asset and expand the **Cutscene Skill** foldout:
 
 1. Enable **Is Cutscene Skill**.
 2. Assign `characterCutsceneClip` — a `ClipTransition` played on the cutscene
@@ -1072,7 +1082,7 @@ skill VFX:
 
 1. In the cutscene scene, add a `SetAnimationVfxData` component (on the
    cutscene character object or any authoring holder).
-2. Set **Source Asset** = the `SkillGemDefinition`.
+2. Set **Source Asset** = the `SkillDefinition`.
 3. Set **Entry** = **"Cutscene VFX"** (only visible when **Is Cutscene Skill**
    is enabled).
 4. Set **Character Root** = the cutscene character rig root.
@@ -1081,7 +1091,7 @@ skill VFX:
 6. Place VFX prefabs in the slots, position them relative to the cutscene
    character's bones (using the same anchor types as regular skill VFX).
 7. Press **Save VFX Data** — data writes to `CutsceneDef.cutsceneVfxEvents`
-   inside the `SkillGemDefinition`.
+   inside the `SkillDefinition`.
 
 At runtime, `CutsceneSkillPresenter` fires each `Vfx` event via Animancer and
 spawns the corresponding prefabs, automatically moving them to the **"Cutscene"**
@@ -1188,21 +1198,21 @@ The `SkillCastOrchestrator` cancellation invariants are unchanged — the hold
 prevents the payload from releasing by freezing time, not by suppressing
 orchestrator logic.
 
-## Two-Phase Reservation Block
+## Two-Phase Reservation Parry
 
-`PreCastBlockController` supports a two-phase block for the interruption
+`PreCastParryController` supports a two-phase block for the interruption
 command:
 
-1. **`TryReserveBlock`**: acquires a Pre-Cast Hold on the enemy animation,
-   closes the pre-cast window/indicator, and returns a `PreCastBlockReservation`.
-   While reserved, `CanBlockActiveCast()` returns false (window is closed),
+1. **`TryReserveParry`**: acquires a Pre-Cast Hold on the enemy animation,
+   closes the pre-cast window/indicator, and returns a `PreCastParryReservation`.
+   While reserved, `CanParryActiveCast()` returns false (window is closed),
    preventing duplicate commands.
-2. **`CompleteReservedBlock`**: releases the hold and calls
-   `TryCancelActiveCast(Blocked)` via the shared `DoBlockInternal` core.
-   Fires `CastBlocked` once on success. A confirmed block (direct `TryBlockCast`
-   or via `CompleteReservedBlock`) consumes the blocked skill's cooldown (see
+2. **`CompleteReservedParry`**: releases the hold and calls
+   `TryCancelActiveCast(Blocked)` via the shared `DoParryInternal` core.
+   Fires `CastParried` once on success. A confirmed block (direct `TryParryCast`
+   or via `CompleteReservedParry`) consumes the blocked skill's cooldown (see
    `stampCooldown` below), so the enemy cannot immediately retry the same skill.
-3. **`CancelReservedBlock`**: releases the hold without cancelling the enemy
+3. **`CancelReservedParry`**: releases the hold without cancelling the enemy
    cast. If the same unreleased cast is still active, its pre-cast window and
    presentation are reopened. This path does **not** stamp cooldown, since the
    cast was never actually cancelled.
@@ -1231,7 +1241,7 @@ behalf of a character without going through the loadout/slot path:
   avoid affecting the main skill cooldown). Both parameters default to the
   backward-compatible values (`false` / `true`).
   A pending cast cancelled with `SkillCastCancelReason.Blocked` (enemy pre-cast
-  block, see Two-Phase Reservation Block above) settles with
+  block, see Two-Phase Reservation Parry above) settles with
   `SkillCastReservation.CommitChargeOnly()` at the moment of the block, unless
   `stampCooldown` is `false` for that request: the cooldown burns, the energy is
   refunded, and the payload never ran because cast point was never reached. Other
@@ -1241,7 +1251,7 @@ behalf of a character without going through the loadout/slot path:
   Planar translation and yaw are scoped to that animation request and are
   cleared on normal completion, interruption, disable, or destruction.
 
-Each `SkillGemDefinition` also exposes **Ignore Character Collision During Root
+Each `SkillDefinition` also exposes **Ignore Character Collision During Root
 Motion** under **Presentation**. It defaults to enabled. While that skill or
 chain-skill animation owns root motion, `RootMotionCCDriver` temporarily adds
 the `Player`, `Enemy`, and `Ally` layers to the actor
@@ -1263,7 +1273,7 @@ non-empty `slotId` and set `slotKind`. Player/Ally Strykers require exactly one
 `Active` and one `Ultimate`; Passive slots remain additional entries and do not
 count toward that limit. Each configured `CharacterSkillLoadoutOption` in a slot
 is a Skill Variant and needs a unique, non-empty `optionId`. Assign the default
-`SkillUpgradeTreeDefinition` on `SkillGemDefinition.upgradeTree`. A Variant can
+`SkillUpgradeTreeDefinition` on `SkillDefinition.upgradeTree`. A Variant can
 optionally replace it with `CharacterSkillLoadoutOption.upgradeTreeOverride`;
 all runtime and UI paths use `ResolvedUpgradeTree` (override first, then Skill
 Asset default). Tree and node IDs are persistent save keys and must not be
@@ -1348,7 +1358,7 @@ deterministic:
 `Skill Level -> (base + sum(tree additions)) * product(tree multipliers) -> Support modifiers -> Character stats`
 
 The upgrade snapshot is attached to `SkillInstance`; it never mutates the source
-`SkillGemDefinition` or tree ScriptableObject. Selecting a Variant saves
+`SkillDefinition` or tree ScriptableObject. Selecting a Variant saves
 immediately. In gameplay, `CharacterSkillManager` rebuilds only the affected
 slot; lobby editing uses the same `CharacterProgressData` save contract.
 
@@ -1487,7 +1497,7 @@ ping their source asset instead.
 > needs a status asset that does not exist yet.
 
 **Advanced / Developer** contains the **Additional Gated Status Effects**
-block: a `+ Add Additional Status Effect` button
+parry: a `+ Add Additional Status Effect` button
 plus one card per conditional status application already gated directly by
 one of the node's granted ids. "Additional" distinguishes these from a status
 bundled inside an unlocked ability's own step, which the card above already
@@ -1712,7 +1722,7 @@ Without a character target, aim is a fixed world point 6 m ahead of the chosen
 caster pose in the captured Player forward direction. Player movement/rotation or
 new AI targets during the fade/wind-up do not move that captured placement or aim.
 
-`SkillGemDefinition.partyCommandTargetDistance` is the caster stand-off at the skill's
+`SkillDefinition.partyCommandTargetDistance` is the caster stand-off at the skill's
 Placement Point (default 1.5 m). A payload's `TryGetTargetPlacement` contract takes priority.
 Placement increases that minimum when necessary to clear the target's authored body
 and the caster footprint, so stationary casts do not start inside large enemies.
@@ -1757,7 +1767,7 @@ with the command-time decision.
 
 ## Test Stage Damage And Energy Contract
 
-`SkillGemDefinition.damageCoefficient` scales a skill from the caster's final
+`SkillDefinition.damageCoefficient` scales a skill from the caster's final
 character Damage stat without coupling it to weapon damage. Final authored
 damage starts from:
 
@@ -2038,7 +2048,7 @@ the scene.
 
 ## Active Skill Charges
 
-`SkillGemDefinition.baseMaxCharges` (modified by `StatType.MaxCharges`) resolves
+`SkillDefinition.baseMaxCharges` (modified by `StatType.MaxCharges`) resolves
 into `FinalSkillStats.maxCharges`. A skill with one charge behaves exactly like
 the plain cooldown this replaced.
 
@@ -2053,7 +2063,7 @@ spending two charges at `t=0` with a 12s cooldown returns them at `t=12` and
 
 ### One pool per skill
 
-There is exactly **one** `SkillChargeState` per `SkillGemDefinition` per character.
+There is exactly **one** `SkillChargeState` per `SkillDefinition` per character.
 `SkillChargeRegistry` owns the dictionary. `CharacterSkillLoadoutRuntime` binds
 every `SkillInstance` it builds to the matching pool via `SkillInstance.BindCharges`.
 The registry is shared with the manager's orchestrator.
@@ -2118,13 +2128,13 @@ resolved by `CharacterSkillLoadoutRuntime.RefreshHelperLoadout` through the mana
   party-health delivery, and Helper Chain Attack all start through
   `CharacterSkillManager.TryStartHelperProcSkill`.
 - Proc entries still bind to the same shared `SkillChargeState` keyed by
-  `SkillGemDefinition`. This separates snapshot identity from charge identity: two variants can
+  `SkillDefinition`. This separates snapshot identity from charge identity: two variants can
   carry different upgrade ids without creating independent cooldown pools.
 - `CharacterActiveSkillProgress.TreeChanged` for a `helper:` key re-applies the affected variant, so
   a node unlocked in the lobby reaches the next assist without a rebuild of the whole loadout.
 
 **Switching a variant never resets a cooldown.** Charges live in the shared registry keyed by
-`SkillGemDefinition`, and the external entry for that definition is cached for the component's
+`SkillDefinition`, and the external entry for that definition is cached for the component's
 lifetime; a switch swaps the snapshot on the existing `SkillInstance` rather than replacing it.
 `AllyHelperProcController._nextReadyTimeByDef` (the proc's internal cooldown) is likewise keyed by
 `SkillHelperDef` and is deliberately not cleared when a variant is unequipped. Queued party-health

@@ -22,7 +22,7 @@ public sealed class ActiveSkillAbilityWizardWindow : EditorWindow
     const float MinHeight = 620f;
 
     SkillUpgradeTreeDefinition _tree;
-    SkillGemDefinition _skill;
+    SkillDefinition _skill;
     SkillUpgradeNodeData _node;
     PayloadStep _existingStep;
     SkillPayloadDef _draft;
@@ -37,7 +37,7 @@ public sealed class ActiveSkillAbilityWizardWindow : EditorWindow
 
     public static ActiveSkillAbilityWizardWindow OpenCreate(
         SkillUpgradeTreeDefinition tree,
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         SkillUpgradeNodeData node,
         Action onApplied)
     {
@@ -56,7 +56,7 @@ public sealed class ActiveSkillAbilityWizardWindow : EditorWindow
 
     public static ActiveSkillAbilityWizardWindow OpenEdit(
         SkillUpgradeTreeDefinition tree,
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         SkillUpgradeNodeData node,
         PayloadStep existingStep,
         Action onApplied)
@@ -70,7 +70,7 @@ public sealed class ActiveSkillAbilityWizardWindow : EditorWindow
     // editing a node "Ability" when this effect runs unconditionally.
     public static ActiveSkillAbilityWizardWindow OpenEditAlwaysActive(
         SkillUpgradeTreeDefinition tree,
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         PayloadStep existingStep,
         Action onApplied)
     {
@@ -79,7 +79,7 @@ public sealed class ActiveSkillAbilityWizardWindow : EditorWindow
 
     static ActiveSkillAbilityWizardWindow OpenEditInternal(
         SkillUpgradeTreeDefinition tree,
-        SkillGemDefinition skill,
+        SkillDefinition skill,
         SkillUpgradeNodeData node,
         PayloadStep existingStep,
         Action onApplied,

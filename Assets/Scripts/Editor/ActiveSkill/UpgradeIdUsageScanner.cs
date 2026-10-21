@@ -37,7 +37,7 @@ public static class UpgradeIdUsageScanner
             if (owner == null)
                 continue;
 
-            var skill = owner as SkillGemDefinition;
+            var skill = owner as SkillDefinition;
             CompositeSkillPayloadDef composite = skill != null
                 ? skill.payload as CompositeSkillPayloadDef
                 : null;

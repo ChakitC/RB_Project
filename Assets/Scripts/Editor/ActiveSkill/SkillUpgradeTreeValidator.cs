@@ -295,7 +295,7 @@ public static class SkillUpgradeTreeValidator
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (int ownerIndex = 0; ownerIndex < owners.Count; ownerIndex++)
         {
-            if (owners[ownerIndex] is not SkillGemDefinition skill)
+            if (owners[ownerIndex] is not SkillDefinition skill)
                 continue;
 
             SkillStatusRouteResolutionResult resolution = SkillStatusRouteResolver.ResolveDetailed(skill);
@@ -386,7 +386,7 @@ public static class SkillUpgradeTreeValidator
 
                 for (int optionIndex = 0; optionIndex < procSlot.Options.Count; optionIndex++)
                 {
-                    SkillGemDefinition execution = procSlot.Options[optionIndex]?.ExecutionSkill;
+                    SkillDefinition execution = procSlot.Options[optionIndex]?.ExecutionSkill;
                     if (execution != null && execution.UpgradeTree == tree && !owners.Contains(execution))
                         owners.Add(execution);
                 }
@@ -460,13 +460,13 @@ public static class SkillUpgradeTreeValidator
         return result;
     }
 
-    public static IReadOnlyList<SkillGemDefinition> FindOwningSkills(SkillUpgradeTreeDefinition tree)
+    public static IReadOnlyList<SkillDefinition> FindOwningSkills(SkillUpgradeTreeDefinition tree)
     {
         IReadOnlyList<SkillDefinitionBase> assets = FindOwningAssets(tree);
-        var owners = new List<SkillGemDefinition>();
+        var owners = new List<SkillDefinition>();
         for (int i = 0; i < assets.Count; i++)
         {
-            if (assets[i] is SkillGemDefinition skill)
+            if (assets[i] is SkillDefinition skill)
                 owners.Add(skill);
         }
 
@@ -636,7 +636,7 @@ public static class SkillUpgradeTreeValidator
                 if (option.IsConfigured && option.ActiveSkillAsset == null)
                 {
                     issues.Add(Error(
-                        $"helper command slot, option {optionIndex} must reference a SkillGemDefinition, not a passive."));
+                        $"helper command slot, option {optionIndex} must reference a SkillDefinition, not a passive."));
                 }
             }
         }

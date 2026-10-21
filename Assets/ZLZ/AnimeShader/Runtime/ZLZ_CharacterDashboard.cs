@@ -21,9 +21,9 @@ namespace ZLZ.AnimeShader
 #if UNITY_EDITOR
         void OnValidate()
         {
-            // Sync headBone to Binder whenever Inspector changes
+            // Validation also runs during prefab reimport. Only dirty an actual change.
             var binder = GetComponentInChildren<ZLZ_HeadDirectionBinder>();
-            if (binder != null && headBone != null)
+            if (binder != null && headBone != null && binder.headBone != headBone)
             {
                 binder.headBone = headBone;
                 UnityEditor.EditorUtility.SetDirty(binder);

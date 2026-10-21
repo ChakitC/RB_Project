@@ -29,7 +29,7 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 7,
+                "currentMagazine": 31,
                 "currentReserveAmmo": 208,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 17,
@@ -45,8 +45,8 @@
                         "entries": [
                             {
                                 "key": "progress",
-                                "intValue": 1,
-                                "floatValue": 1.0,
+                                "intValue": 7,
+                                "floatValue": 7.0,
                                 "boolValue": false,
                                 "stringValue": ""
                             }
@@ -257,8 +257,8 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 17,
-                "currentReserveAmmo": 373,
+                "currentMagazine": 30,
+                "currentReserveAmmo": 186,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 6,
                 "upgradeTier": 0,

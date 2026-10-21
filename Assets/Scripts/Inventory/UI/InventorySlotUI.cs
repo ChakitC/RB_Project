@@ -16,6 +16,11 @@ public class InventorySlotUI : MonoBehaviour,
 {
     [SerializeField] private Image backgroundImage;
     [SerializeField] private Image iconImage;
+    // Retained for legacy scene/prefab serialization; ItemIconView owns presentation.
+    [SerializeField, HideInInspector] private Image rarityFrameImage;
+    [SerializeField, HideInInspector] private Sprite commonRarityFrame;
+    [SerializeField, HideInInspector] private Sprite rareRarityFrame;
+    [SerializeField, HideInInspector] private Sprite epicRarityFrame;
     [SerializeField] private Image equippedCharacterIconImage;
     [SerializeField] private TMP_Text amountText;
     [SerializeField] private TMP_FontAsset tooltipFont;
@@ -69,6 +74,9 @@ public class InventorySlotUI : MonoBehaviour,
 
         if (amountText != null)
             amountText.raycastTarget = false;
+
+        if (rarityFrameImage != null)
+            rarityFrameImage.raycastTarget = false;
     }
 
     void OnDisable()
@@ -170,13 +178,9 @@ public class InventorySlotUI : MonoBehaviour,
     void RefreshVisuals()
     {
         bool hasItem = slotData != null && !slotData.IsEmpty;
-        var icon = hasItem && slotData.item != null ? slotData.item.icon : null;
-
-        if (iconImage != null)
-        {
-            iconImage.sprite = icon;
-            iconImage.enabled = icon != null;
-        }
+        ItemIconView.Bind(iconImage, slotData);
+        if (rarityFrameImage != null)
+            rarityFrameImage.enabled = false;
 
         if (amountText != null)
         {

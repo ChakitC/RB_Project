@@ -28,8 +28,7 @@ public sealed class BasementAccessorySlotView : MonoBehaviour, IPointerEnterHand
         owner = screen;
         button.onClick.AddListener(OpenPicker);
         bool filled = value != null && !value.IsEmpty;
-        icon.sprite = filled ? value.item.icon : null;
-        icon.enabled = icon.sprite != null;
+        ItemIconView.Bind(icon, value);
         Color categoryColor = filled && value.item is AccessoryDefinition accessory
             ? GetCategoryColor(accessory.category) : Color.white;
         if (categoryColorImages != null)

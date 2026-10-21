@@ -52,8 +52,7 @@ public sealed class BasementGunMenuWeaponCard : MonoBehaviour, IBeginDragHandler
         instanceId = data.weaponInstance.instanceId;
         bool equipped = assignedOwner == currentOwner;
         bool unavailable = !string.IsNullOrWhiteSpace(assignedOwner) && !equipped;
-        icon.sprite = data.item.icon;
-        icon.enabled = icon.sprite != null;
+        ItemIconView.Bind(icon, data);
         title.text = data.item.displayName;
         var weapon = data.weaponInstance;
         state.text = equipped ? "EQUIPPED" : unavailable ? "IN USE" : $"{weapon.rarity}  +{weapon.upgradeLevel}";

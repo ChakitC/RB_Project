@@ -287,8 +287,14 @@ public sealed class BasementAccessoryTestFixture
         Assert.That(screen.IsPickerOpen,Is.False);
         string owner=CharacterEquipment.BuildCharacterOwnerId(stats.characterId);
         Assert.That(EquipmentAssignmentService.GetEquippedSlotData(inventory,EquipmentItemKind.Accessory,owner,4).accessoryInstance.instanceId,Is.EqualTo("clicked-item"));
+        var displayedIcon = Get<UnityEngine.UI.Image>(Get<BasementAccessorySlotView[]>(screen, "slots")[4], "icon");
+        var sharedIcon = displayedIcon.GetComponentInChildren<ItemIconView>(true);
+        Assert.That(sharedIcon, Is.Not.Null, "Accessory artwork must use the shared icon view.");
+        Assert.That(sharedIcon.FrameImage.enabled, Is.EqualTo(displayedIcon.sprite != null));
+        Assert.That(sharedIcon.FrameImage.raycastTarget, Is.False);
         screen.SelectSlot(4);screen.UnequipSelected();
         Assert.That(EquipmentAssignmentService.GetEquippedSlotData(inventory,EquipmentItemKind.Accessory,owner,4).IsEmpty,Is.True);
+        Assert.That(sharedIcon.FrameImage.enabled, Is.False, "Unequip must clear the shared frame.");
         screen.Close();
         deadline = Time.unscaledTime + 5f;
         bool sawCharacterReturn = false;

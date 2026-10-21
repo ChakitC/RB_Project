@@ -79,12 +79,7 @@ public class ShopItemRowUI : MonoBehaviour
             return;
         }
 
-        if (iconImage != null)
-        {
-            Sprite icon = entry.item != null ? entry.item.icon : null;
-            iconImage.sprite = icon;
-            iconImage.enabled = icon != null;
-        }
+        ItemIconView.Bind(iconImage, previewSlotData);
 
         if (nameText != null)
             nameText.text = entry.ResolveDisplayName();
@@ -110,11 +105,7 @@ public class ShopItemRowUI : MonoBehaviour
 
     void ApplyEmptyState()
     {
-        if (iconImage != null)
-        {
-            iconImage.sprite = null;
-            iconImage.enabled = false;
-        }
+        ItemIconView.Bind(iconImage, null);
 
         if (nameText != null)
             nameText.text = string.Empty;

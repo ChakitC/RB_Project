@@ -122,8 +122,7 @@ public sealed class BasementGunMenuWeapons : MonoBehaviour
         var equipped = inventory != null && !string.IsNullOrWhiteSpace(ownerId)
             ? EquipmentAssignmentService.GetEquippedSlotData(inventory, EquipmentItemKind.Weapon, ownerId) : null;
         bool hasWeapon = equipped != null && equipped.HasWeaponInstance && equipped.item is GunConfig;
-        equippedIcon.sprite = hasWeapon ? equipped.item.icon : null;
-        equippedIcon.enabled = equippedIcon.sprite != null;
+        ItemIconView.Bind(equippedIcon, hasWeapon ? equipped : null);
         informationButton.interactable = false;
         var equippedHover = equippedTooltipAnchor.GetComponent<BasementGunMenuWeaponHover>();
         if (equippedHover != null) equippedHover.Bind(this, equipped);
@@ -193,7 +192,7 @@ public sealed class BasementGunMenuWeapons : MonoBehaviour
         dragImage.SetParent(canvas.transform, false);
         dragImage.sizeDelta = new Vector2(150, 150);
         var image = dragImage.GetComponent<UnityEngine.UI.Image>();
-        image.sprite = sprite;
+        ItemIconView.Bind(image, inventory.Slots[FindWeaponIndex(id)]);
         image.preserveAspect = true;
         image.raycastTarget = false;
         image.color = new Color(1, 1, 1, .85f);

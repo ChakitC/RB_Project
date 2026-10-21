@@ -1,5 +1,32 @@
 # Inventory And Items
 
+## Shared item icons and rarity frames (2026-10-18)
+
+`ItemIconView` owns item artwork, aspect preservation, rarity selection and empty
+state for inventory/equipment/upgrade slots, the five Accessory slots, GunMenu
+cards and equipped weapon, Supply cards and details, shop rows and dragged items.
+Each host retains its original Image reference and calls `ItemIconView.Bind(image,
+slotData)` or `BindDefinition(image, item)`. Names, categories, selection,
+tooltips, click and drag/drop handling remain in the owning screen.
+
+`Assets/Resources/UI/ItemIconView.prefab` is the shared transparent frame view,
+nested directly under the host Image. Its rect stretches with zero offsets;
+both images preserve aspect. Change its Common/Rare/Epic sprites or border layout
+once for all consumers. Artwork remains separate. Existing production prefabs
+use nested instances; dynamic shop/drag/test images instantiate the same resource
+on first bind and reuse it on later binds. The host Image's raycast setting is
+preserved (shop icons receive hover), while the overlay never receives raycasts.
+
+Weapon instances select Common/Rare/Epic; other items and definition-only Supply
+previews use Common because they have no instance rarity. Missing artwork and
+empty slots hide both images and clear the frame. Category colors remain separate.
+Sprites in `Assets/Spain/UI/ItemRarityFrames/` use Single/FullRect, transparency
+and no mipmaps. Legacy `InventorySlotUI` frame fields remain hidden for older
+scene serialization, are cleared in migrated prefabs and no longer select frames.
+Run `InventoryRarityFrameTests` for prefab coverage, rebind/empty behavior and
+dynamic reuse/raycast preservation; existing Accessory, GunMenu and Supply
+PlayMode suites cover the surrounding screen behavior.
+
 ## Basement menu presentation profiles (2026-10-10)
 
 Accessory and GunMenu keep their existing `Open(PartySlot, PlayerInventory)`,
@@ -107,6 +134,12 @@ contains more occupied slots. Overflow items are preserved and compacted back
 into the configured capacity as space becomes available.
 
 ## Inventory Window UI
+
+Inventory, Equipment, Weapon Upgrade and the Accessory picker use one generic
+`Assets/Prefab/User Interface/SlotUI.prefab`. `InventorySlotUI.Bind` supplies each
+item's sprite, quantity and weapon rarity; owner portraits and pointer/drag
+handling remain on the shared component. The shared prefab also supplies the
+Sarabun tooltip font. There is no separate Accessory picker slot variant.
 
 All eighteen accessory definitions use square chibi vintage screen-print icons
 in `Assets/Spain/Accessory_Icon/Chibi`. Category-colored radial backgrounds and

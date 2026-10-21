@@ -109,8 +109,7 @@ public sealed class BasementSupplyScreenController : MonoBehaviour
         if (item != null && !visibleItems.Contains(item)) return;
         SelectedItem = item;
         foreach (var card in cards) card.SetSelected(item != null && card.Item == item);
-        detailIcon.sprite = item != null ? item.icon : null;
-        detailIcon.enabled = detailIcon.sprite != null;
+        ItemIconView.BindDefinition(detailIcon, item);
         detailFallback.gameObject.SetActive(!detailIcon.enabled);
         detailFallback.text = item == null ? "—" : "ไม่มีรูป";
         nameText.text = item == null ? "ไม่มีไอเทมในหมวดนี้" :

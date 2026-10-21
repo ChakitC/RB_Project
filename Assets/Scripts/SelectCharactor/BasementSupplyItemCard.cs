@@ -18,8 +18,7 @@ public sealed class BasementSupplyItemCard : MonoBehaviour
     {
         owner = screen;
         Item = item;
-        icon.sprite = item != null ? item.icon : null;
-        icon.enabled = icon.sprite != null;
+        ItemIconView.BindDefinition(icon, item);
         fallback.gameObject.SetActive(!icon.enabled);
         fallback.text = item != null ? item.displayName : "—";
         SetSelected(false);

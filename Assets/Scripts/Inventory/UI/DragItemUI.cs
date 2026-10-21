@@ -92,11 +92,7 @@ public class DragItemUI : MonoBehaviour
         Initialize();
         isShowing = false;
 
-        if (iconImage != null)
-        {
-            iconImage.sprite = null;
-            iconImage.enabled = false;
-        }
+        ItemIconView.Bind(iconImage, null);
 
         if (amountText != null)
         {
@@ -110,13 +106,7 @@ public class DragItemUI : MonoBehaviour
     void ApplySlot(InventorySlotData slotData)
     {
         bool hasItem = slotData != null && !slotData.IsEmpty;
-        var icon = hasItem && slotData.item != null ? slotData.item.icon : null;
-
-        if (iconImage != null)
-        {
-            iconImage.sprite = icon;
-            iconImage.enabled = icon != null;
-        }
+        ItemIconView.Bind(iconImage, slotData);
 
         if (amountText != null)
         {

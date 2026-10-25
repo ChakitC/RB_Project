@@ -1,7 +1,7 @@
 {
     "maxSlotCount": 0,
-    "gold": 960258,
-    "scrap": 3003,
+    "gold": 960938,
+    "scrap": 3035,
     "slots": [
         {
             "itemId": "SMG_GR01",
@@ -29,8 +29,8 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 31,
-                "currentReserveAmmo": 208,
+                "currentMagazine": 28,
+                "currentReserveAmmo": 144,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 17,
                 "upgradeTier": 1,
@@ -45,8 +45,8 @@
                         "entries": [
                             {
                                 "key": "progress",
-                                "intValue": 7,
-                                "floatValue": 7.0,
+                                "intValue": 2,
+                                "floatValue": 2.0,
                                 "boolValue": false,
                                 "stringValue": ""
                             }
@@ -257,8 +257,8 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 30,
-                "currentReserveAmmo": 186,
+                "currentMagazine": 16,
+                "currentReserveAmmo": 0,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 6,
                 "upgradeTier": 0,
@@ -1134,7 +1134,7 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 100,
+                "currentMagazine": 91,
                 "currentReserveAmmo": 200,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 2,
@@ -1428,7 +1428,7 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 18,
+                "currentMagazine": 27,
                 "currentReserveAmmo": 0,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 2,
@@ -1442,8 +1442,8 @@
                         "entries": [
                             {
                                 "key": "progress",
-                                "intValue": 1,
-                                "floatValue": 1.0,
+                                "intValue": 4,
+                                "floatValue": 4.0,
                                 "boolValue": false,
                                 "stringValue": ""
                             }
@@ -1605,8 +1605,8 @@
             }
         },
         {
-            "itemId": "",
-            "amount": 0,
+            "itemId": "Accessory.RabbitGlove",
+            "amount": 1,
             "weaponInstance": {
                 "instanceId": "",
                 "baseWeaponId": "",
@@ -1631,9 +1631,9 @@
                 "affixRuntimeStates": []
             },
             "accessoryInstance": {
-                "instanceId": "",
-                "accessoryId": "",
-                "modifierId": "",
+                "instanceId": "acc_86997bc088e24946b7ae7a40895140df",
+                "accessoryId": "Accessory.RabbitGlove",
+                "modifierId": "Modifier.Fleet",
                 "upgradeLevel": 0
             }
         }

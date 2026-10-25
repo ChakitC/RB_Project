@@ -136,6 +136,7 @@ public sealed partial class AICombatP0Checks
             var manager = Object.FindAnyObjectByType<GlobalTimeScaleManager>();
             if (manager != null) Object.DestroyImmediate(manager.gameObject);
         }
+        if (formationOriginalTimeScale.HasValue) Time.timeScale = formationOriginalTimeScale.Value;
     }
     public void ConditionalsArePureAndReevaluateIdentically()
     {

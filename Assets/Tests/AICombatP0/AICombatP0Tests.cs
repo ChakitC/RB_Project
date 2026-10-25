@@ -3,6 +3,7 @@ using NUnit.Framework;
 
 public sealed class AICombatP0Tests
 {
+    [Test] public void FormationGraphMigrationIsIdempotent() => Invoke(nameof(FormationGraphMigrationIsIdempotent));
     object fixture;
     [SetUp] public void Setup() => fixture = Activator.CreateInstance(Type.GetType("AICombatP0Checks, Assembly-CSharp-Editor", true));
     [TearDown] public void Cleanup() => Invoke("TearDown");

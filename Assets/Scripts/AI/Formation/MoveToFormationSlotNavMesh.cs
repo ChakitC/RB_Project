@@ -10,8 +10,22 @@ public class MoveToFormationSlotNavMesh : Action
     public SharedVariable<CharacteContext> context;
     public SharedVariable<bool> InCombat;
     public SharedVariable<GameObject> player;
+    public SharedVariable<FormationFollowState> formationState = new();
 
     readonly PartyFormationFollowRuntime _formationRuntime = new();
+    bool resuming;
+
+    public override void OnBehaviorTreeStarted()
+    {
+        if (!resuming && formationState != null) formationState.Value = null;
+        resuming = false;
+    }
+
+    public override void OnBehaviorTreeStopped(bool paused)
+    {
+        resuming = paused;
+        if (!paused) _formationRuntime.Reset();
+    }
 
     public override void OnStart()
     {
@@ -20,7 +34,9 @@ public class MoveToFormationSlotNavMesh : Action
 
     public override TaskStatus OnUpdate()
     {
-        return _formationRuntime.TryTick(AIContextBinding.Read(context), ResolvePlayerObject(), InCombat, out TaskStatus status)
+        var ctx = AIContextBinding.Read(context);
+        return _formationRuntime.TryTick(ctx, ResolvePlayerObject(), InCombat, out TaskStatus status,
+                FormationFollowState.Resolve(formationState, ctx), splitWarp: true)
             ? status
             : TaskStatus.Failure;
     }

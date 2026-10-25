@@ -85,7 +85,7 @@ public static class AIContextGraphAuthoring
         {
             BindTask(task);
             var combatField = task?.GetType().GetField("InCombat");
-            if (task is MoveToFormationSlotNavMesh || task is MoveToPlayerOffsetNavMesh || task is RandomMoveAroundPlayerNavMesh)
+            if (task is MoveToFormationSlotNavMesh || task is WarpToFormation || task is MoveToPlayerOffsetNavMesh || task is RandomMoveAroundPlayerNavMesh)
                 combatField?.SetValue(task, inCombat != null ? new SharedVariable<bool>
                     { Name = inCombat.Name, Scope = inCombat.Scope, Value = inCombat.Value } : new SharedVariable<bool> { Value = false });
             BindSubtreeOverride(task);

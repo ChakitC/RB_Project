@@ -391,10 +391,16 @@ heading while the Player is stationary. It samples the desired slots at 10 Hz.
 If the triangle is blocked for 0.5 seconds it collapses into a single file; the
 triangle must remain clear for 1.5 seconds before it expands again.
 
-The existing `MoveToPlayerOffsetNavMesh` and
-`RandomMoveAroundPlayerNavMesh` Behavior Designer actions use formation
-movement when the bound Player has a `PartyFormationController`. Their legacy
-behavior remains as a fallback for test actors without a formation controller.
+`Aires_Behavior` and `AllyAI` use an explicit formation Selector: `WarpToFormation`
+first, then `MoveToFormationSlotNavMesh` (displayed as FollowFormation). Both bind
+`Ctx`, `player`, `InCombat`, and the graph-scoped `FormationFollowState`. State is
+created per tree/actor life, reset on a fresh tree start, and retained across pause.
+Follow only navigates; when distance or invalid-path time requires catch-up it
+records the reason and fails, handing the next traversal to Warp. Warp returns
+Failure when unnecessary, Running during playback, and Success after arrival.
+The existing `MoveToPlayerOffsetNavMesh` and `RandomMoveAroundPlayerNavMesh`
+retain compatibility formation behavior through the same warp runtime; their
+offset/random fallback remains available without a formation controller.
 Formation movement starts outside 1.25 m, stops inside 0.6 m, and throttles
 destination changes instead of recalculating a path every frame.
 
@@ -410,6 +416,28 @@ reservation throughout the transition and cancels cleanly if combat or another
 higher-priority state begins. If either utility animation cannot start, the
 runtime falls back to the existing safe instant warp so the companion cannot
 remain stranded away from the party.
+
+Warp start admission requires a free actor. Continuation validates the captured
+context life, module bindings, reservation owner, and utility playback request;
+it does **not** recheck ordinary `CanMove()`, which its own protected playback
+deliberately denies. Combat, stun, external control locks, knockback, life changes,
+skills, interruption, cinematics, and ownership loss still abort. A stop-only
+MovementMotor token holds navigation through Warp Out/In. Cleanup cancels only
+the owned request and releases only owned tokens/reservations; old-life callbacks
+cannot modify a reused actor. Animation commands go through AnimDriver.
+
+Missing events are bounded by the clip duration plus the Brain's watchdog grace.
+Both watchdogs spend clamped animation delta rather than unscaled WorldTime, so
+render hitches cannot expire a clip before it advances. Timeout is checked after
+the exhausted frame has had an animation-evaluation opportunity; a stalled graph
+still times out. No render-scale reduction or longer authored grace is needed.
+Failures set a 0.5-second retry cooldown; cooldown and invalid-path elapsed time
+respect the actor's world-slow policy and stop during global pause. LastFailure
+on graph state records cancellation/timeout diagnostics. Normal catch-up keeps
+the existing 15 m distance and 2-second invalid-path thresholds. Destinations are
+sampled again before teleport. Graph migration is the explicit, idempotent
+`Tools/RB/AI/Split Companion Follow and Warp` command; it preserves graph asset
+GUIDs and unrelated combat nodes.
 
 ## Enemy Context
 

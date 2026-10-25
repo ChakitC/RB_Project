@@ -68,8 +68,8 @@ public sealed partial class AICombatP0Checks
             Assert.Greater(Vector3.Distance(initialPositions[i], allies[i].transform.position), 1f,
                 graphs[i] + " must follow the player's changed position.");
             var task = trees[i].TreeLogicNodes.SelectMany(AIContextGraphAuthoring.Tasks)
-                .OfType<MoveToPlayerOffsetNavMesh>().Single();
-            Assert.AreSame(playerObject, task.Taget.Value);
+                .OfType<MoveToFormationSlotNavMesh>().Single();
+            Assert.AreSame(playerObject, task.player.Value);
             Assert.IsFalse(task.InCombat.Value);
             Assert.AreSame(allies[i], task.context.Value);
             trees[i].StopBehavior(false);

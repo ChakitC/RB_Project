@@ -7,19 +7,6 @@ using UnityEngine.AI;
 
 internal sealed class PartyFormationFollowRuntime
 {
-    const float WarpFadeWindowFraction = 0.7f;
-    const float MinimumWarpFadeSeconds = 0.06f;
-
-    enum FormationWarpPhase
-    {
-        None,
-        WaitingForWarpOutCastMoment,
-        WaitingForWarpOutComplete,
-        WaitingForWarpInComplete,
-    }
-
-    static int _nextFormationWarpRequestId = 1;
-
     NavMeshAgent _agent;
     AllyContext _allyContext;
     CharacterContextPartyLoader _partyLoader;
@@ -27,25 +14,21 @@ internal sealed class PartyFormationFollowRuntime
     AllyInterruptionController _interruptionController;
     PartyFormationController _formation;
     int _generation;
-    CharacterAnimBrain _subscribedBrain;
     CharacterAnimBrain _executionBrain;
     CharacterAnimDriver _executionDriver;
     CharacterVisibilityController _executionVisibility;
     bool SameLife => _allyContext != null && _allyContext.LifeGeneration == _generation;
     SharedVariable<bool> _inCombat;
 
-    readonly CharacterPlaybackAutoHideSchedule _warpOutAutoHide = new();
-    FormationWarpPhase _warpPhase;
-    int _warpRequestId;
-    Vector3 _pendingTeleportDestination;
-    bool _ownsFieldMemberReservation;
+    readonly PartyFormationWarpRuntime compatibilityWarp = new();
+    FormationFollowState data;
+    float delta;
 
     bool _ownsAgent;
     bool _movingToSlot;
     bool _savedStoppingDistance;
     float _previousStoppingDistance;
     float _nextDestinationUpdateTime;
-    float _invalidPathSince = -1f;
     Vector3 _lastDestination;
 
     public bool IsAvailable => _formation != null;
@@ -56,9 +39,19 @@ internal sealed class PartyFormationFollowRuntime
         return _allyContext != null && IsAvailable;
     }
 
-    public bool TryTick(CharacteContext context, GameObject playerObject, SharedVariable<bool> inCombat, out TaskStatus status)
+    public bool TryTick(CharacteContext context, GameObject playerObject, SharedVariable<bool> inCombat, out TaskStatus status, FormationFollowState state = null, bool splitWarp = false)
     {
         CacheReferences(context, playerObject, inCombat);
+        if (state != null) data = state;
+        if (_allyContext != null && (data == null || data.Owner != new AITargetHandle(_allyContext)))
+            data = new FormationFollowState { Owner = new AITargetHandle(_allyContext) };
+        delta = data != null ? data.Tick(_allyContext) : 0f;
+        if (compatibilityWarp.IsRunning)
+        {
+            compatibilityWarp.Tick();
+            status = TaskStatus.Running;
+            return true;
+        }
         if (_allyContext == null) { status = TaskStatus.Failure; return false; }
         if (!_allyContext.isActiveAndEnabled || _inCombat == null)
         {
@@ -74,13 +67,6 @@ internal sealed class PartyFormationFollowRuntime
         if (_agent == null || !_agent.isActiveAndEnabled || _partyLoader == null || _allyContext.stateHub == null)
         {
             status = TaskStatus.Failure;
-            return true;
-        }
-
-        if (_warpPhase != FormationWarpPhase.None)
-        {
-            TickFormationWarp();
-            status = TaskStatus.Running;
             return true;
         }
 
@@ -119,27 +105,12 @@ internal sealed class PartyFormationFollowRuntime
             : _agent.transform.position;
         float distance = PlanarDistance(actorPosition, destination);
 
-        if (ShouldTeleport(distance) &&
-            _formation.TryGetTeleportDestination(partyIndex, _agent, out Vector3 teleportDestination))
+        if (data.RetryRemaining <= 0f && ShouldTeleport(distance))
         {
-            if (TryStartAnimatedTeleport(teleportDestination))
-            {
-                status = TaskStatus.Running;
-                return true;
-            }
-
-            if (!_agent.Warp(teleportDestination))
-            {
-                status = TaskStatus.Running;
-                return true;
-            }
-
-            _agent.nextPosition = teleportDestination;
-            _agent.ResetPath();
-            _agent.isStopped = true;
-            _invalidPathSince = -1f;
-            _movingToSlot = false;
-            _ownsAgent = false;
+            data.Request(distance > _formation.TeleportDistance ? "Distance" : "InvalidPath");
+            StopOwnedAgent();
+            if (splitWarp) { status = TaskStatus.Failure; return true; }
+            compatibilityWarp.Begin(_allyContext, _formation, _inCombat, data);
             status = TaskStatus.Running;
             return true;
         }
@@ -147,7 +118,7 @@ internal sealed class PartyFormationFollowRuntime
         if (_movingToSlot && distance <= _formation.StopDistance)
         {
             _movingToSlot = false;
-            _invalidPathSince = -1f;
+            if (data != null && !data.WarpRequested) data.InvalidPathElapsed = 0f;
             StopOwnedAgent();
             RotateTowardFormation();
             status = TaskStatus.Running;
@@ -178,299 +149,27 @@ internal sealed class PartyFormationFollowRuntime
 
     public void End()
     {
+        compatibilityWarp.End();
         if (!SameLife)
         {
-            UnsubscribeFromWarpAnimation(_subscribedBrain);
-            _warpOutAutoHide.Cancel();
-            _warpPhase = FormationWarpPhase.None;
-            _warpRequestId = 0;
-            _ownsFieldMemberReservation = _ownsAgent = _savedStoppingDistance = false;
-            _movingToSlot = false;
+            _ownsAgent = _savedStoppingDistance = _movingToSlot = false;
             return;
         }
-        AbortFormationWarp(cancelPlayback: true);
-
         if (!IsExternallyControlled())
+        {
             StopOwnedAgent();
-        else
-            ReleaseControl(stopAgent: false);
-
-        RestoreStoppingDistance();
+            RestoreStoppingDistance();
+        }
+        else ReleaseControl(stopAgent: false);
         _movingToSlot = false;
-        _invalidPathSince = -1f;
+        if (data != null && !data.WarpRequested) data.InvalidPathElapsed = 0f;
     }
 
     public void Reset()
     {
         End();
-        _agent = null;
-        _allyContext = null;
-        _partyLoader = null;
-        _fieldMember = null;
-        _interruptionController = null;
-        _formation = null;
-
-        _inCombat = null;
-    }
-
-    bool TryStartAnimatedTeleport(Vector3 teleportDestination)
-    {
-        CharacterAnimBrain animBrain = _executionBrain;
-        CharacterAnimDriver animDriver = _executionDriver;
-        if (animBrain == null || animDriver == null)
-            return false;
-
-        if (_fieldMember != null)
-        {
-            if (!_fieldMember.TryReserve(this))
-                return false;
-
-            _ownsFieldMemberReservation = true;
-        }
-
-        _pendingTeleportDestination = teleportDestination;
-        _warpRequestId = NextFormationWarpRequestId();
-        _warpPhase = FormationWarpPhase.WaitingForWarpOutCastMoment;
-        SubscribeToWarpAnimation(animBrain);
-
-        if (!animDriver.TryPlayChainUtilityWarpOut(_warpRequestId))
-        {
-            ClearFormationWarpState(revealVisual: false);
-            return false;
-        }
-
-        StopOwnedAgent();
-
-        CharacterVisibilityController visibility = _executionVisibility;
-        if (visibility != null)
-        {
-            visibility.Appear();
-            _warpOutAutoHide.Start(_warpRequestId);
-        }
-
-        return true;
-    }
-
-    void TickFormationWarp()
-    {
-        if (HasBlockingStateDuringFormationWarp())
-        {
-            AbortFormationWarp(cancelPlayback: true);
-            return;
-        }
-
-        CharacterAnimBrain animBrain = _executionBrain;
-        if (animBrain == null || !animBrain.IsChainPlaybackActive)
-        {
-            ClearFormationWarpState(revealVisual: true);
-            return;
-        }
-
-        TickWarpOutAutoHide(animBrain);
-    }
-
-    void TickWarpOutAutoHide(CharacterAnimBrain animBrain)
-    {
-        if (_warpPhase != FormationWarpPhase.WaitingForWarpOutCastMoment ||
-            !_warpOutAutoHide.IsPending)
-        {
-            return;
-        }
-
-        CharacterVisibilityController visibility = _executionVisibility;
-        if (visibility == null)
-        {
-            _warpOutAutoHide.Cancel();
-            return;
-        }
-
-        _warpOutAutoHide.Advance(visibility);
-        if (!animBrain.TryGetActiveChainPlaybackTiming(
-                _warpRequestId,
-                out float remainingDuration,
-                out float totalDuration))
-        {
-            return;
-        }
-
-        float timeUntilTeleport = remainingDuration;
-        float fadeDuration = -1f;
-        if (animBrain.TryGetActiveChainCastPointNormalized(
-                _warpRequestId,
-                out float castPointNormalized) &&
-            float.IsFinite(totalDuration) &&
-            totalDuration > 0f)
-        {
-            timeUntilTeleport = Mathf.Max(
-                0f,
-                remainingDuration - (1f - castPointNormalized) * totalDuration);
-            float preWarpWindow = Mathf.Max(0f, castPointNormalized * totalDuration);
-            fadeDuration = Mathf.Clamp(
-                preWarpWindow * WarpFadeWindowFraction,
-                MinimumWarpFadeSeconds,
-                Mathf.Max(MinimumWarpFadeSeconds, preWarpWindow));
-        }
-
-        _warpOutAutoHide.TryBeginHide(
-            visibility,
-            timeUntilTeleport,
-            totalDuration,
-            fadeDuration);
-    }
-
-    void OnWarpCastMomentReached(int requestId)
-    {
-        if (!SameLife) { End(); return; }
-        if (requestId != _warpRequestId ||
-            _warpPhase != FormationWarpPhase.WaitingForWarpOutCastMoment)
-        {
-            return;
-        }
-
-        _warpOutAutoHide.Cancel();
-        _executionVisibility?.ConcealForTeleport();
-
-        if (_agent == null ||
-            !_agent.isActiveAndEnabled ||
-            !_agent.isOnNavMesh ||
-            !_agent.Warp(_pendingTeleportDestination))
-        {
-            AbortFormationWarp(cancelPlayback: true);
-            return;
-        }
-
-        _agent.nextPosition = _pendingTeleportDestination;
-        _agent.ResetPath();
-        _agent.isStopped = true;
-        _invalidPathSince = -1f;
-        _movingToSlot = false;
-        _ownsAgent = false;
-        _warpPhase = FormationWarpPhase.WaitingForWarpOutComplete;
-    }
-
-    void OnWarpPlaybackCompleted(int requestId)
-    {
-        if (!SameLife) { End(); return; }
-        if (requestId != _warpRequestId)
-            return;
-
-        if (_warpPhase == FormationWarpPhase.WaitingForWarpOutComplete)
-        {
-            StartWarpInOrComplete();
-            return;
-        }
-
-        if (_warpPhase == FormationWarpPhase.WaitingForWarpInComplete)
-            ClearFormationWarpState(revealVisual: false);
-        else
-            AbortFormationWarp(cancelPlayback: false);
-    }
-
-    void OnWarpPlaybackInterrupted(int requestId)
-    {
-        if (!SameLife) { End(); return; }
-        if (requestId == _warpRequestId)
-            ClearFormationWarpState(revealVisual: true);
-    }
-
-    void StartWarpInOrComplete()
-    {
-        CharacterAnimDriver animDriver = _executionDriver;
-        if (animDriver == null)
-        {
-            ClearFormationWarpState(revealVisual: true);
-            return;
-        }
-
-        _warpRequestId = NextFormationWarpRequestId();
-        _warpPhase = FormationWarpPhase.WaitingForWarpInComplete;
-        if (!animDriver.TryPlayChainUtilityWarpIn(_warpRequestId))
-        {
-            ClearFormationWarpState(revealVisual: true);
-            return;
-        }
-
-        _executionVisibility?.Appear();
-    }
-
-    void AbortFormationWarp(bool cancelPlayback)
-    {
-        if (_warpPhase == FormationWarpPhase.None)
-            return;
-
-        int requestId = _warpRequestId;
-        CharacterAnimDriver animDriver = _executionDriver;
-        ClearFormationWarpState(revealVisual: true);
-
-        if (cancelPlayback && requestId > 0)
-            animDriver?.CancelChainPlaybackRequest(requestId);
-    }
-
-    void ClearFormationWarpState(bool revealVisual)
-    {
-        UnsubscribeFromWarpAnimation(_subscribedBrain);
-        _warpOutAutoHide.Cancel();
-        _warpPhase = FormationWarpPhase.None;
-        _warpRequestId = 0;
-        _pendingTeleportDestination = Vector3.zero;
-
-        if (_ownsFieldMemberReservation)
-        {
-            _fieldMember?.ReleaseReservation(this);
-            _ownsFieldMemberReservation = false;
-        }
-
-        if (revealVisual)
-            _executionVisibility?.Appear();
-    }
-
-    void SubscribeToWarpAnimation(CharacterAnimBrain animBrain)
-    {
-        if (animBrain == null)
-            return;
-
-        UnsubscribeFromWarpAnimation(_subscribedBrain);
-        _subscribedBrain = animBrain;
-        animBrain.ChainCastMomentReached += OnWarpCastMomentReached;
-        animBrain.ChainPlaybackInterrupted += OnWarpPlaybackInterrupted;
-        animBrain.ChainPlaybackCompleted += OnWarpPlaybackCompleted;
-    }
-
-    void UnsubscribeFromWarpAnimation(CharacterAnimBrain animBrain)
-    {
-        if (animBrain == null)
-            return;
-
-        animBrain.ChainCastMomentReached -= OnWarpCastMomentReached;
-        animBrain.ChainPlaybackInterrupted -= OnWarpPlaybackInterrupted;
-        animBrain.ChainPlaybackCompleted -= OnWarpPlaybackCompleted;
-        if (_subscribedBrain == animBrain) _subscribedBrain = null;
-    }
-
-    bool HasBlockingStateDuringFormationWarp()
-    {
-        if (ReadInCombat() || HasLiveSensorTarget() || _allyContext == null)
-            return true;
-
-        StateHub stateHub = _allyContext.stateHub;
-        if (stateHub != null && (!stateHub.IsAlive || stateHub.Isdown || !stateHub.CanMove()))
-            return true;
-
-        if (_allyContext.SkillManager != null && _allyContext.SkillManager.TryGetActiveCast(out _))
-            return true;
-
-        if (_fieldMember != null && _fieldMember.IsInKnockback)
-            return true;
-
-        return _interruptionController != null && _interruptionController.IsExecuting;
-    }
-
-    static int NextFormationWarpRequestId()
-    {
-        if (_nextFormationWarpRequestId == int.MaxValue)
-            _nextFormationWarpRequestId = 1;
-
-        return _nextFormationWarpRequestId++;
+        _agent = null; _allyContext = null; _formation = null; _inCombat = null;
+        data = null;
     }
 
     void CacheReferences(CharacteContext context, GameObject playerObject, SharedVariable<bool> inCombat)
@@ -514,41 +213,10 @@ internal sealed class PartyFormationFollowRuntime
         return sensor != null && sensor.HasLiveTarget;
     }
 
-    bool IsExternallyControlled()
-    {
-        if (_allyContext == null)
-            return true;
-        if (_allyContext.MovementMotor != null && _allyContext.MovementMotor.IsAgentTransformSuspended)
-            return true;
+    bool IsExternallyControlled() => !PartyFormationWarpRuntime.CanStart(_allyContext, _inCombat);
 
-        StateHub stateHub = _allyContext.stateHub;
-        if (stateHub != null && (!stateHub.IsAlive || stateHub.Isdown || !stateHub.CanMove()))
-            return true;
-
-        CharacterAnimBrain animBrain = _allyContext.AnimBrain;
-        if (animBrain != null && (animBrain.RootMotionActive || animBrain.IsSkillPlaybackActive))
-            return true;
-
-        if (_allyContext.SkillManager != null && _allyContext.SkillManager.TryGetActiveCast(out _))
-            return true;
-
-        if (_fieldMember != null && (_fieldMember.IsBusy || _fieldMember.IsReserved || _fieldMember.IsInKnockback))
-            return true;
-
-        return _interruptionController != null && _interruptionController.IsExecuting;
-    }
-
-    bool ShouldTeleport(float distance)
-    {
-        if (IsExternallyControlled())
-            return false;
-
-        if (distance > _formation.TeleportDistance)
-            return true;
-
-        return _invalidPathSince >= 0f &&
-               Time.time - _invalidPathSince >= _formation.InvalidPathTimeout;
-    }
+    bool ShouldTeleport(float distance) => !IsExternallyControlled() &&
+        (distance > _formation.TeleportDistance || data.InvalidPathElapsed >= _formation.InvalidPathTimeout);
 
     bool ShouldUpdateDestination(Vector3 destination)
     {
@@ -571,23 +239,14 @@ internal sealed class PartyFormationFollowRuntime
         _lastDestination = destination;
         _nextDestinationUpdateTime = Time.time + _formation.DestinationUpdateInterval;
 
-        if (!_ownsAgent && _invalidPathSince < 0f)
-            _invalidPathSince = Time.time;
     }
 
     void UpdateInvalidPathWatchdog()
     {
-        if (!_ownsAgent || _agent.pathPending)
-            return;
-
-        if (_agent.hasPath && _agent.pathStatus == NavMeshPathStatus.PathComplete)
-        {
-            _invalidPathSince = -1f;
-            return;
-        }
-
-        if (_invalidPathSince < 0f)
-            _invalidPathSince = Time.time;
+        if (_agent.pathPending) return;
+        if (_ownsAgent && _agent.hasPath && _agent.pathStatus == NavMeshPathStatus.PathComplete)
+            data.InvalidPathElapsed = 0f;
+        else data.InvalidPathElapsed += delta;
     }
 
     void StopOwnedAgent()
@@ -612,7 +271,7 @@ internal sealed class PartyFormationFollowRuntime
         }
 
         _movingToSlot = false;
-        _invalidPathSince = -1f;
+        if (data != null && !data.WarpRequested) data.InvalidPathElapsed = 0f;
     }
 
     void CaptureStoppingDistance()

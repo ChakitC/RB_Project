@@ -24,12 +24,12 @@ internal sealed class AnimationTimelineBinding
     internal Action Guard(PlaybackChannel channel, Action callback)
     {
         var token = sessions.Capture(channel);
-        return () => { if (sessions.IsCurrent(token)) SafeAnimationEvents.Invoke(callback); };
+        return () => { if (host != null && sessions.IsCurrent(token)) SafeAnimationEvents.Invoke(callback); };
     }
     internal Action<T> Guard<T>(PlaybackChannel channel, Action<T> callback)
     {
         var token = sessions.Capture(channel);
-        return value => { if (sessions.IsCurrent(token)) SafeAnimationEvents.Invoke(callback, value); };
+        return value => { if (host != null && sessions.IsCurrent(token)) SafeAnimationEvents.Invoke(callback, value); };
     }
     internal ulong BindEnd(AnimancerState state, AnimancerEvent.Sequence events,
         PlaybackChannel channel, Action onEnd, bool invokeAuthored = true)
@@ -40,8 +40,8 @@ internal sealed class AnimationTimelineBinding
         var token = channel != null ? sessions.Capture(channel) : default;
         int binding = sessions.BindingGeneration;
         Action authored = invokeAuthored ? events.OnEnd : null;
-        bool Current() => binding == sessions.BindingGeneration && leases.TryGetValue(state, out ulong current) &&
-            current == lease && (channel == null || sessions.IsCurrent(token));
+        bool Current() => binding == sessions.BindingGeneration && IsCurrent(state, lease) &&
+            (channel == null || sessions.IsCurrent(token));
         events.OnEnd = () =>
         {
             if (!Current()) return;
@@ -51,11 +51,15 @@ internal sealed class AnimationTimelineBinding
         state.SharedEvents = events;
         return lease;
     }
-    internal bool IsCurrent(AnimancerState state, ulong lease) => state != null && lease != 0 &&
+    // Queued Animancer events can outlive their Unity owner, especially in Edit Mode where
+    // ordinary MonoBehaviours may never receive OnDisable/OnDestroy. A lease alone is not life.
+    internal bool IsCurrent(AnimancerState state, ulong lease) => host != null && OwnsLease(state, lease) &&
+        UnityEngine.Playables.PlayableExtensions.IsValid(state.Playable);
+    private bool OwnsLease(AnimancerState state, ulong lease) => state != null && lease != 0 &&
         leases.TryGetValue(state, out ulong current) && current == lease;
     internal void Release(AnimancerState state, ulong lease)
     {
-        if (IsCurrent(state, lease)) Release(state);
+        if (OwnsLease(state, lease)) Release(state);
     }
     internal void Release(AnimancerState state)
     {

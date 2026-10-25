@@ -104,7 +104,7 @@ public sealed class SkillHitboxAuthoringTests
         var skill = Skill();
         skill.skillClip.SerializedEvents = new AnimancerEvent.Sequence.Serializable();
         var window = Track(ScriptableObject.CreateInstance<SkillAnimationVfxEditorWindow>());
-        CollectionAssert.AreEqual(new[] { "Animation", "Cast Point", "Placement Point", "Hitbox" }, TimelineRows(window, new SkillVfxTimelineSource(skill)));
+        CollectionAssert.AreEqual(new[] { "Animation", "Cast Point", "Placement Point", "Hitbox", "VFX" }, TimelineRows(window, new SkillVfxTimelineSource(skill)));
         AddEvent(skill, .3f, CombatTimelineEventName.Vfx);
         CollectionAssert.Contains(TimelineRows(window, new SkillVfxTimelineSource(skill)), "VFX");
         var unknown = Track(ScriptableObject.CreateInstance<StringAsset>()); unknown.name = "LegacyCustomEvent";
@@ -113,9 +113,9 @@ public sealed class SkillHitboxAuthoringTests
         var rows = TimelineRows(window, new SkillVfxTimelineSource(skill));
         CollectionAssert.Contains(rows, "Other Events");
         skill.skillClip.SerializedEvents = new AnimancerEvent.Sequence.Serializable();
-        CollectionAssert.AreEqual(new[] { "Animation", "Cast Point", "Placement Point", "Hitbox" }, TimelineRows(window, new SkillVfxTimelineSource(skill)));
+        CollectionAssert.AreEqual(new[] { "Animation", "Cast Point", "Placement Point", "Hitbox", "VFX" }, TimelineRows(window, new SkillVfxTimelineSource(skill)));
         skill.payload = null;
-        CollectionAssert.AreEqual(new[] { "Animation", "Cast Point", "Placement Point" }, TimelineRows(window, new SkillVfxTimelineSource(skill)));
+        CollectionAssert.AreEqual(new[] { "Animation", "Cast Point", "Placement Point", "VFX" }, TimelineRows(window, new SkillVfxTimelineSource(skill)));
         var menu = new GenericMenu();
         typeof(SkillAnimationVfxEditorWindow).GetMethod("AddTimelineBackgroundContextItems", Hidden)
             .Invoke(window, new object[] { menu, new SkillVfxTimelineSource(skill), .2f, false, 0f });
@@ -207,7 +207,8 @@ public sealed class SkillHitboxAuthoringTests
         string prefabPath = "Assets/__SaveAllVfx_" + Guid.NewGuid().ToString("N") + ".prefab"; assets.Add(prefabPath);
         var prefab = PrefabUtility.SaveAsPrefabAsset(prefabRoot, prefabPath);
         var entryObject = new GameObject("Effect"); entryObject.transform.SetParent(root.transform, false);
-        var entry = entryObject.AddComponent<SkillVfxAuthoringEntry>(); entry.Configure(new AnimationVfxCue { prefab = prefab });
+        var entry = entryObject.AddComponent<SkillVfxAuthoringEntry>();
+        entry.Configure(new AnimationVfxCue { prefab = prefab, lifetimeMode = VfxLifetimeMode.Explicit, explicitLifetime = 1f });
         var hitbox = Session(skill); hitbox.payloads[0].hitboxLayout.Groups[0].Shapes[0].Radius = .81f;
         var parry = Track(DefensiveParryTimelineSession.Create(skill)); parry.AddParry(); parry.start = .12f; parry.end = .32f;
         parry.SetMode(DefensiveParryMode.TimedApproach); parry.timedApproachSeconds = .33f; parry.approachStandOff = 1.1f;

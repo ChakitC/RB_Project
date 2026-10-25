@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
@@ -35,49 +36,50 @@ public sealed partial class SkillAnimationVfxEditorWindow
 
     bool HasVfxChanges()
     {
-        var source = GetSource();
-        if (source == null || authoringTarget == null) return false;
-        return !authoringTarget.TryGetTimelineVfxDraft(source, out var cues, out _) || CuesDiffer(source, cues);
+        if (authoringTarget == null) return false;
+        if (timelineDraft == null) return false;
+        foreach (var source in DraftSources())
+            if (!authoringTarget.TryGetTimelineVfxDraft(source, out var cues, out _) || CuesDiffer(source, cues) || timelineDraft.VfxTimingChanged(source)) return true;
+        return false;
     }
 
     bool HasPendingAuthoringChanges() =>
         (hitboxSession != null && hitboxSession.IsDirty) ||
-        (parrySession != null && parrySession.IsDirty) || HasVfxChanges();
+        (parrySession != null && parrySession.IsDirty) || (timelineDraft != null && (timelineDraft.IsDirty || timelineDraft.HasConflict)) || HasVfxChanges();
 
     void DrawSaveAllBar()
     {
         var source = GetSource();
         if (authoringTarget == null) return;
-        using (new EditorGUILayout.HorizontalScope())
-        using (new EditorGUI.DisabledScope(source == null || EditorApplication.isPlayingOrWillChangePlaymode))
+        using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
         {
-            if (DrawTintedButton("Save All Changes", new Color(.55f, .9f, .55f))) SaveAllWithDialog();
-            GUILayout.Label(HasPendingAuthoringChanges() ? "Unsaved changes" : "Saved", EditorStyles.miniLabel, GUILayout.Width(105));
-            if (DrawTintedButton("Load / Sync VFX Data", new Color(1f, .78f, .35f)))
+            using (new EditorGUI.DisabledScope(source == null || EditorApplication.isPlayingOrWillChangePlaymode || !HasPendingAuthoringChanges()))
             {
-                authoringTarget.LoadTimelineVfxData(source);
-                UpdateAuthoringDirtyState();
+                if (GUILayout.Button("Save All", EditorStyles.toolbarButton, GUILayout.Width(80))) SaveAllWithDialog();
+                if (GUILayout.Button("Revert All", EditorStyles.toolbarButton, GUILayout.Width(80)) &&
+                    EditorUtility.DisplayDialog("Revert All Timeline Changes", "Discard all Timing, VFX, Hitbox and Parry drafts for this source?", "Revert All", "Cancel")) DiscardChanges();
             }
+            GUILayout.Label(PendingSections(), EditorStyles.miniLabel);
         }
+        if (!string.IsNullOrEmpty(timelineSaveError)) EditorGUILayout.HelpBox(timelineSaveError, MessageType.Error);
+        else if (timelineDraft != null && timelineDraft.HasConflict)
+            EditorGUILayout.HelpBox("Source changed outside this Timeline. Drafts are kept. Revert All to load the current source before saving.", MessageType.Warning);
     }
 
     bool SaveAllWithDialog()
     {
-        if (TrySaveAllChanges(out string error)) return true;
-        EditorUtility.DisplayDialog("Save All Changes", error, "OK");
-        return false;
+        bool saved = TrySaveAllChanges(out timelineSaveError);
+        Repaint(); return saved;
     }
 
     // Preflight every pending section before writing any asset. VFX is captured
     // first but applied after Hitbox so its read does not invalidate that draft.
     internal bool TrySaveAllChanges(out string error)
     {
-        var issues = new List<string>();
         var source = GetSource();
         if (source == null || authoringTarget == null || EditorApplication.isPlayingOrWillChangePlaymode)
         { error = "Choose a source in Edit Mode before saving."; return false; }
-        if (!AssetDatabase.Contains(source.SourceAsset))
-        { error = "Save the selected source as an asset first."; return false; }
+        var issues = timelineDraft.Validate();
         bool saveHitbox = hitboxSession != null && hitboxSession.IsDirty;
         bool saveParry = parrySession != null && parrySession.IsDirty;
         if (saveHitbox)
@@ -90,18 +92,33 @@ public sealed partial class SkillAnimationVfxEditorWindow
             if (parrySession.skill != source.SourceAsset) issues.Add("Parry draft belongs to another Skill / Step.");
             if (!parrySession.ValidateSave(out var parryError)) issues.Add("Parry: " + parryError);
         }
-        if (!authoringTarget.TryGetTimelineVfxDraft(source, out var cues, out var vfxIssues))
-            foreach (var issue in vfxIssues) issues.Add("VFX: " + issue);
+        var drafts = new List<(IAnimationVfxTimelineSource source, List<AnimationVfxCue> cues)>();
+        foreach (var section in DraftSources())
+        {
+            if (!authoringTarget.TryGetTimelineVfxDraft(section, out var cues, out var vfxIssues))
+                foreach (var issue in vfxIssues) issues.Add(section.DisplayName + "/VFX: " + issue);
+            drafts.Add((section, cues));
+            section.CollectValidationIssues(issues);
+        }
         if (issues.Count > 0) { error = string.Join("\n", issues); return false; }
-
-        if (saveHitbox && !hitboxSession.Save(out error, AnchorExists)) return false;
-        if (saveParry && !parrySession.Save(out error)) return false;
-        if (CuesDiffer(source, cues)) { source.ReplaceCues(cues); source.Save(); }
-        // Other timeline edits already save on mouse release; never flush unrelated assets.
-        UpdateAuthoringDirtyState();
-        BuildTimelineEvents(GetSource());
-        hitboxIssues.Clear(); Repaint(); SceneView.RepaintAll();
-        error = null;
+        // Apply only to working copies. The complete sequence already contains the
+        // hitbox session's owned markers plus every other timeline event/callback.
+        foreach (var draft in drafts)
+        {
+            timelineDraft.MergeHitbox(hitboxSession, draft.source);
+            if (CuesDiffer(draft.source, draft.cues)) draft.source.ReplaceCues(draft.cues);
+        }
+        if (saveHitbox)
+            foreach (var payload in hitboxSession.payloads)
+                JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(payload), timelineDraft.Working(payload.source));
+        if (saveParry) parrySession.ApplyTo(timelineDraft.Working(parrySession.skill));
+        if (!timelineDraft.Commit(out error)) return false;
+        // Preserve the selected event while the hitbox session gets a fresh baseline.
+        if (selectedEventId?.StartsWith("hit:") == true) selectedEventId = null;
+        if (hitboxSession != null) hitboxSession.Reload();
+        if (parrySession != null) parrySession.Reload();
+        timelineSaveError = null; hitboxIssues.Clear();
+        UpdateAuthoringDirtyState(); BuildTimelineEvents(GetSource()); Repaint(); SceneView.RepaintAll();
         return true;
     }
 }

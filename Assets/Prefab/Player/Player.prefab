@@ -1824,7 +1824,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8f70f5a6d688a8d40b71c5c52fc5eee7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  animationProfile: {fileID: 0}
   member: {fileID: 0}
   defaultSettings: {fileID: 11400000, guid: 26cd5a91f7fba784fb451277d017e6f3, type: 2}
   worldLayers:

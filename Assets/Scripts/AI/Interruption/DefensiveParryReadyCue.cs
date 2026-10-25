@@ -6,7 +6,7 @@ using UnityEngine;
 public sealed class DefensiveParryReadyCue : MonoBehaviour
 {
     public GameObject cuePrefab;
-    [Tooltip("Small dim blue flare shown when an incoming attack cannot currently be parried.")]
+    [Tooltip("Legacy serialized value. Targeted Parry displays only the ready cue.")]
     public GameObject unavailableCuePrefab;
     [Range(0.02f, 1f)] public float unavailableScreenSize = 0.55f;
     public Vector3 targetOffset = new Vector3(0f, 2.6f, 0f);
@@ -66,12 +66,12 @@ public sealed class DefensiveParryReadyCue : MonoBehaviour
 
         bool eligible = ctx.interruptionCommand.TrySelectDefensiveParryAttack(out var attack);
         var threat = attack;
-        bool hasThreat = eligible || ctx.interruptionCommand.TrySelectDefensiveParryThreat(out threat);
+        bool hasThreat = eligible;
         CharacteContext target = hasThreat ? threat.CasterContext : null;
         ReadyAttack = eligible ? attack : null;
         ThreatAttack = hasThreat ? threat : null;
         IsReady = eligible;
-        if (viewCamera == null || (eligible ? cuePrefab : unavailableCuePrefab) == null)
+        if (viewCamera == null || cuePrefab == null)
         { HideImmediately(false); ReportPresentation(viewCamera == null ? "MissingCamera" : "MissingPrefab"); return; }
         if (hasThreat)
         {

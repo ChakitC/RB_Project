@@ -14,6 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   comboEnabled: 0
   comboSteps: []
+  placementTimingSource: 2
+  placementPointNormalized: 0.52315396
   parrySettings:
     enabled: 0
     mode: 0
@@ -74,8 +76,8 @@ MonoBehaviour:
     _Speed: 1
     _Events:
       _NormalizedTimes:
-      - 0.41633937
-      - 0.520817
+      - 0.4125
+      - 0.5125
       - 0.520817
       - 0.52395916
       - 0.5852317
@@ -90,6 +92,7 @@ MonoBehaviour:
     _Clip: {fileID: -7027819902610041453, guid: 84fd65bb1f9faa747b98cbb036a282cf, type: 3}
     _NormalizedStartTime: NaN
   ignoreCharacterCollisionDuringRootMotion: 1
+  preserveVerticalRootMotion: 1
   castPointNormalized: 0.128
   skillVfxEvents:
   - cueIndex: 0
@@ -98,9 +101,9 @@ MonoBehaviour:
     anchor: 0
     customAnchorPath: 
     humanoidBone: 18
-    localPosition: {x: 0.00000017881393, y: 1.3519998, z: -0.46399957}
+    localPosition: {x: 0.000000074505806, y: 1.3519998, z: -0.46399963}
     localEulerAngles: {x: 318.32056, y: 180, z: 180}
-    localScale: {x: 1.0000004, y: 1.0000002, z: 0.9999999}
+    localScale: {x: 1.0000006, y: 1.0000002, z: 0.9999999}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -115,9 +118,9 @@ MonoBehaviour:
     anchor: 0
     customAnchorPath: 
     humanoidBone: 18
-    localPosition: {x: 0.0000006556511, y: 0, z: 0.9899997}
-    localEulerAngles: {x: -0, y: 0, z: 0}
-    localScale: {x: 1.2757995, y: 1.2758, z: 1.2757995}
+    localPosition: {x: 0.000000834465, y: 0, z: 0.9899998}
+    localEulerAngles: {x: 0, y: 0, z: 0}
+    localScale: {x: 1.2757993, y: 1.2758, z: 1.2757993}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -160,8 +163,6 @@ MonoBehaviour:
   preCastIndicatorPrefab: {fileID: 0}
   cancelPreCastOnStun: 1
   cancelPreCastOnStagger: 1
-  placementTimingSource: 2
-  placementPointNormalized: 0.52315396
   references:
     version: 2
     RefIds: []

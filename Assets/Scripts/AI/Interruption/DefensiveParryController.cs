@@ -5,9 +5,6 @@ using UnityEngine.AI;
 public sealed partial class DefensiveParryController : MonoBehaviour
 {
     const float PlacementContactTolerance = 0.005f;
-    // Legacy serialized animation reference remains for compatibility only.
-    // Author clips on CharacterStats.animProfile.parry and gameplay on CharacterStats.defensiveParry.
-    [HideInInspector] public ParryAnimationProfile animationProfile;
     public ParryAnimationSettings AnimationSettings => ctx != null && ctx.AnimBrain != null ? ctx.AnimBrain.ParryAnimation : null;
     public FieldAllyMember member;
     [Tooltip("Used when the current character has no guard profile. Assigned on the Player prefab for self guard.")]

@@ -48,10 +48,14 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
     }
     string DraftJson() => JsonUtility.ToJson(new DraftSnapshot { payloads = payloads, markers = markers });
 
+    // HideAndDontSave also includes NotEditable, which disables every serialized
+    // editor field. Existing transient sessions need the same correction on reload.
+    void OnEnable() => hideFlags &= ~HideFlags.NotEditable;
+
     public static SkillHitboxAuthoringSession Create(SkillDefinition skill)
     {
         var session = CreateInstance<SkillHitboxAuthoringSession>();
-        session.hideFlags = HideFlags.HideAndDontSave;
+        session.hideFlags = HideFlags.HideInHierarchy | HideFlags.DontSave;
         session.skill = skill;
         session.Reload();
         return session;
@@ -165,6 +169,14 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
             draft.steps = ids.Select(id => old.TryGetValue(id, out var step) ? step : new PrefabHitboxSkillPayloadDef.HitboxStep()).ToList();
             draft.startIds = ids;
         }
+    }
+
+    public void AddMarker(CombatTimelineEventName name, float time)
+    {
+        if (!Owns(name)) return;
+        Record("Add Hitbox Marker");
+        markers.Add(new Marker { id = Guid.NewGuid().ToString("N"), name = name, time = Mathf.Clamp(time, 0, .999f) });
+        ReconcileSteps();
     }
 
     public void MoveMarker(string id, float time)

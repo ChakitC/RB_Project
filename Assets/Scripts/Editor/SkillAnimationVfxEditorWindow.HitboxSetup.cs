@@ -17,6 +17,9 @@ public sealed partial class SkillAnimationVfxEditorWindow
     bool hitboxSetupInProgress;
     bool hitboxChoicesDirty = true;
     string hitboxSetupMessage;
+    SetAnimationVfxData hitboxChoicesTarget;
+    ScriptableObject hitboxChoicesSource;
+    string hitboxChoicesEntry;
 
     // Priority 10 also exposes this GameObject command in the Hierarchy context menu.
     [MenuItem("GameObject/Edit Hitboxes", false, 10)]
@@ -49,6 +52,15 @@ public sealed partial class SkillAnimationVfxEditorWindow
 
     void InvalidateHitboxChoices() { hitboxChoicesDirty = true; Repaint(); }
 
+    void EnsureHitboxChoices()
+    {
+        var ctx = authoringTarget != null ? SkillHitboxCharacterSetup.ResolveCharacter(authoringTarget.gameObject) : null;
+        if (hitboxChoicesDirty || ctx != hitboxCharacter || (ctx != null && ctx.baseStats != hitboxSetupStats) ||
+            authoringTarget != hitboxChoicesTarget ||
+            (authoringTarget != null && (authoringTarget.TimelineSourceAsset != hitboxChoicesSource || authoringTarget.TimelineEntryId != hitboxChoicesEntry)))
+            RefreshHitboxChoices();
+    }
+
     void RefreshHitboxChoices()
     {
         hitboxCharacter = authoringTarget != null ? SkillHitboxCharacterSetup.ResolveCharacter(authoringTarget.gameObject) : null;
@@ -65,6 +77,29 @@ public sealed partial class SkillAnimationVfxEditorWindow
                 foreach (var attack in SkillHitboxCharacterSetup.CollectAttacks(null, stats))
                     if (!hitboxAttacks.Any(a => a.Source == attack.Source && a.EntryId == attack.EntryId)) hitboxAttacks.Add(attack);
         }
+        // A source assigned directly (or restored after a reload) need not belong
+        // to Character Stats. Keep that valid binding visible in the attack picker.
+        var source = authoringTarget != null ? authoringTarget.TimelineSourceAsset : null;
+        string entryId = authoringTarget != null ? authoringTarget.TimelineEntryId : null;
+        if (source != null && !hitboxAttacks.Any(MatchesHitboxAttack))
+        {
+            var entries = AnimationVfxTimelineSourceFactory.GetEntries(source);
+            int entry = entries.FindIndex(e => e.Id == entryId);
+            if (entry >= 0)
+            {
+                string title = source is SkillDefinition skill ? skill.SkillDefinitionDisplayName : source.name;
+                if (string.IsNullOrWhiteSpace(title)) title = source.name;
+                if (entryId != "main") title += " — " + entries[entry].DisplayName;
+                hitboxAttacks.Add(new SkillHitboxCharacterSetup.Attack
+                {
+                    Category = "Skills", Label = title, Source = source, EntryId = entryId,
+                    Skill = source as SkillDefinition
+                });
+            }
+        }
+        hitboxChoicesTarget = authoringTarget;
+        hitboxChoicesSource = source;
+        hitboxChoicesEntry = entryId;
         hitboxChoicesDirty = false;
         var current = hitboxAttacks.Find(a => MatchesHitboxAttack(a));
         if (current != null) hitboxAttackCategory = current.Category;
@@ -131,8 +166,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
 
     void DrawHitboxSetup()
     {
-        var ctx = authoringTarget != null ? SkillHitboxCharacterSetup.ResolveCharacter(authoringTarget.gameObject) : null;
-        if (hitboxChoicesDirty || ctx != hitboxCharacter || (ctx != null && ctx.baseStats != hitboxSetupStats)) RefreshHitboxChoices();
+        EnsureHitboxChoices();
         using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
         {
             using (new EditorGUILayout.HorizontalScope())
@@ -142,7 +176,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
                 EditorGUI.BeginChangeCheck();
                 var chosen = (GameObject)EditorGUILayout.ObjectField(current, typeof(GameObject), true);
                 if (EditorGUI.EndChangeCheck() && chosen != null) { SetupHitboxCharacter(chosen); GUIUtility.ExitGUI(); }
-                if (GUILayout.Button("Use Selection", GUILayout.Width(100))) { SetupHitboxCharacter(Selection.activeGameObject); GUIUtility.ExitGUI(); }
+                if (GUILayout.Button("Use Selection", GUILayout.Width(100))) { TryUseCurrentSelection(true); GUIUtility.ExitGUI(); }
                 if (GUILayout.Button("Refresh", GUILayout.Width(60))) RefreshHitboxChoices();
                 hitboxAdvanced = GUILayout.Toggle(hitboxAdvanced, "Setup...", EditorStyles.miniButton, GUILayout.Width(65));
             }

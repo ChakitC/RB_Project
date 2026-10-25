@@ -48,6 +48,14 @@ public sealed class MeleeSkillIntegrationTests
     public void ComboSkillParryBindsHitboxesAndInterruptClearsTheCombo()
     {
         var context = MakeRig(false);
+        context.SetIdentity(AITargetIdentity.Enemy);
+        var target = Track(new GameObject("Locked Parry recipient")).AddComponent<PlayerContext>();
+        context.AITargetSensor = context.gameObject.AddComponent<AITargetSensor>();
+        context.AITargetSensor.enabled = false;
+        Set(context.AITargetSensor, "snapshot", new AITargetSnapshot(new AITargetHandle(target), default, default,
+            target.transform.position, Vector3.zero, 0f, 1f, 1f, true, true, AITargetSelectionReason.None));
+        ActiveSkillCastInfo started = default;
+        context.SkillManager.CastStarted += info => started = info;
         var combo = MakeCombo(2);
         var skill = combo.ComboSteps[0].executionSkill;
         var profile = new SkillDefensiveParrySettings();
@@ -57,6 +65,11 @@ public sealed class MeleeSkillIntegrationTests
         var block = context.gameObject.AddComponent<DefensiveParryAttack>();
         Call(block, "Awake"); Call(block, "OnEnable"); context.ResolveReferences();
         Assert.That(context.MeleeController.TryStartMelee(MeleeType.Light), Is.True);
+        Assert.IsTrue(started.PrimaryTarget.TryResolveLiveContext(out var lockedTarget));
+        Assert.AreSame(target, lockedTarget);
+        Set(context.AITargetSensor, "snapshot", AITargetSnapshot.Empty);
+        Assert.IsTrue(started.PrimaryTarget.TryResolveLiveContext(out lockedTarget));
+        Assert.AreSame(target, lockedTarget, "Sensor changes cannot redirect the cast.");
         context.GetComponent<AnimancerComponent>().Evaluate(.1f);
         Assert.That(block.skill, Is.SameAs(skill));
         Assert.That(block.WindowOpen, Is.True);
@@ -91,8 +104,8 @@ public sealed class MeleeSkillIntegrationTests
 
         var receiver = MakeRig(false);
         var settings = Track(ScriptableObject.CreateInstance<DefensiveParryActorProfile>());
-        settings.animation = Track(ScriptableObject.CreateInstance<ParryAnimationProfile>());
-        settings.animation.beginClip = MakeClip(); settings.animation.impactClip = MakeClip();
+        receiver.baseStats.animProfile.parry.beginClip = MakeClip();
+        receiver.baseStats.animProfile.parry.impactClip = MakeClip();
         settings.hitLagDuration = 0; settings.cameraEnabled = false;
         receiver.baseStats.defensiveParry = settings;
         var guard = receiver.gameObject.AddComponent<DefensiveParryController>(); Call(guard, "Awake");
@@ -120,7 +133,7 @@ public sealed class MeleeSkillIntegrationTests
         Set(guard, "sessionDefinition", receiver.baseStats); Set(guard, "active", true); Set(guard, "arrived", true);
         // Arrival initializes the contact plane in production; reproduce it for this staged reservation.
         Call(guard, "ResolveActiveGuardOffset");
-        Assert.That(receiver.AnimDriver.TryBeginParry(request, settings.animation), Is.True);
+        Assert.That(receiver.AnimDriver.TryBeginParry(request), Is.True);
         Assert.That(guard.IsReadyFor(attack, request), Is.True);
         Vector3 lunge = Vector3.back * 3f;
         Assert.That(attack.ConstrainContactRootMotion(caster.transform.position, lunge).z,

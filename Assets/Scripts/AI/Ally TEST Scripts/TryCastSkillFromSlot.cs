@@ -27,7 +27,8 @@ public class TryCastSkillFromSlot : ActionNode
             return;
 
         observedSkillManager = CTX.SkillManager;
-        var result = CTX.SkillManager.TryStartCastSlot(SlotIndex);
+        var target = CTX.AITargetSensor != null ? CTX.AITargetSensor.CurrentTargetContext : null;
+        var result = CTX.SkillManager.TryStartCastSlot(SlotIndex, SkillTargetHandle.For(target));
         switch (result.Kind)
         {
             case SkillCastStartKind.ImmediateSuccess:

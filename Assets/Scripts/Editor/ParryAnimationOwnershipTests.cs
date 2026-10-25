@@ -7,25 +7,6 @@ using UnityEngine;
 public sealed class ParryAnimationOwnershipTests
 {
     [Test]
-    public void MigrationPreservesAllFieldsSupportsUndoAndDoesNotOverwriteAuthoredData()
-    {
-        var legacy = AssetDatabase.LoadAssetAtPath<ParryAnimationProfile>("Assets/Data/DefensiveParry/AiresParryAnimation.asset");
-        var profile = ScriptableObject.CreateInstance<CharacterAnimProfileSO>();
-        try
-        {
-            Assert.That(ParryAnimationProfileMigration.TryMigrate(profile, legacy), Is.True);
-            Undo.FlushUndoRecordObjects();
-            Assert.That(JsonUtility.ToJson(profile.parry), Is.EqualTo(JsonUtility.ToJson(ParryAnimationSettings.FromLegacy(legacy))));
-            Undo.PerformUndo(); Assert.That(profile.parry.HasClips, Is.False);
-            Undo.PerformRedo(); Assert.That(profile.parry.IsConfigured, Is.True);
-            profile.parry.beginSeconds = .9f;
-            Assert.That(ParryAnimationProfileMigration.TryMigrate(profile, legacy), Is.False);
-            Assert.That(profile.parry.beginSeconds, Is.EqualTo(.9f));
-        }
-        finally { Undo.ClearUndo(profile); Object.DestroyImmediate(profile); }
-    }
-
-    [Test]
     public void CharacterAndOverrideProfilesOwnParryEvenWhenGuardSettingsAreShared()
     {
         var root = new GameObject("Parry animation ownership"); root.SetActive(false);

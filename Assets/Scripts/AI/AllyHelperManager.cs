@@ -648,11 +648,6 @@ public class AllyHelperManager : MonoBehaviour
         helperChainAutoHide.Cancel();
     }
 
-    public void SummonAllyHelper()
-    {
-        TrySummonAllyHelper(null);
-    }
-
     /// <summary>
     /// Summons the helper next to <paramref name="targetContext"/> and casts an assist aimed at it.
     ///
@@ -814,6 +809,9 @@ public class AllyHelperManager : MonoBehaviour
         SkillHelperDef helperProc,
         bool stampCooldown)
     {
+        if (skillDef == null)
+            return false;
+
         if (!TryPrepareHelperForSummon(out bool activatedNow, preferredPlacement, skillDef))
             return false;
 
@@ -821,22 +819,6 @@ public class AllyHelperManager : MonoBehaviour
         hideHelperOnSkillComplete = hideOnSkillComplete;
         CancelPendingHelperSkill();
         CompletePendingChainAttackSequence(false);
-
-        if (skillDef == null)
-        {
-            allyAnimDriver.PlaySkill();
-
-            if (!allyAnimBrain.IsSkillPlaybackActive)
-            {
-                hideHelperOnSkillComplete = false;
-                if (activatedNow)
-                    HideHelperImmediate();
-                return false;
-            }
-
-            allyHelperVisibility?.Appear();
-            return true;
-        }
 
         int requestId = NextHelperSkillRequestId();
         pendingHelperSkill = new PendingHelperSkill

@@ -5,16 +5,15 @@ using UnityEngine;
 
 internal static class SkillGemAssetMenu
 {
-    [MenuItem("Assets/Create/Game/Skill Gem", priority = 120)]
+    [MenuItem("Assets/Create/Game/Skill", priority = 120)]
     private static void CreateSkillGem()
     {
         string folderPath = GetSelectedFolderPath();
-        string assetPath = AssetDatabase.GenerateUniqueAssetPath(Path.Combine(folderPath, "NewSkillGem.asset"));
+        string assetPath = AssetDatabase.GenerateUniqueAssetPath(Path.Combine(folderPath, "NewSkill.asset"));
 
         var skill = ScriptableObject.CreateInstance<SkillDefinition>();
         AssetDatabase.CreateAsset(skill, assetPath);
-        SkillPayloadAssetUtility.ReplaceWithEmbedded(skill, typeof(ProjectileSkillPayloadDef), recordUndo: false);
-        AssetDatabase.SaveAssets();
+        AssetDatabase.SaveAssetIfDirty(skill);
 
         Selection.activeObject = skill;
         EditorGUIUtility.PingObject(skill);

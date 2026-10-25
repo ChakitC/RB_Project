@@ -21,7 +21,8 @@ public static class SkillHitboxCharacterSetup
         var result = new List<CharacterStats>();
         if (model == null) return result;
         var prefab = EditorUtility.IsPersistent(model) ? model : PrefabUtility.GetCorrespondingObjectFromSource(model);
-        var avatar = model.GetComponent<Animator>()?.avatar;
+        var animator = model.GetComponent<Animator>();
+        var avatar = animator != null ? animator.avatar : null;
         var candidates = AssetDatabase.FindAssets("t:CharacterStats")
             .Select(id => AssetDatabase.LoadAssetAtPath<CharacterStats>(AssetDatabase.GUIDToAssetPath(id)))
             .Where(stats => stats != null).ToList();

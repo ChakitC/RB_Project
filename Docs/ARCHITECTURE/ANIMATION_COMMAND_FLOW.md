@@ -1,5 +1,47 @@
 # Animation Command Flow
 
+## Playback watchdog clock (2026-10-23)
+
+Chain/utility playback and formation warp use `AnimationPlaybackWatchdog` with
+`CharacterAnimBrain.AnimationDeltaTime`. This is Unity's clamped game delta,
+scaled by world slow when the actor uses it. Do not schedule these timeouts from
+`AnimationTime`/`WorldTime`: WorldTime advances by unscaled elapsed time and can
+outrun a playable during a render hitch or when Time.timeScale is below one.
+
+The budget remains clip duration divided by playback speed plus the existing
+grace. It advances once per frame, excludes the start frame, and expires only
+when an earlier frame exhausted it. This gives the Animator a chance to deliver
+cast/end events after Update or a Behavior Tree tick. Pause freezes the budget;
+repeated same-frame task ticks cannot spend it twice. A stalled graph still
+expires without requiring progress callbacks. The Brain retains its existing
+choice to complete a released request or interrupt an unreleased one; formation
+retains its owned cleanup and retry cooldown. WorldTime itself is unchanged.
+
+## Presentation disposal during model rebind (2026-10-23)
+
+`CharacterAnimationPresentation.DisposePresentationLayers` stops and clears its
+layers, then releases the owned full-body mask without assigning a null mask to
+the old layer. The native layer keeps its copied mask at zero weight until the
+next bind installs a new mask. This avoids Animancer's static default-mask path
+when that Unity object has been destroyed by scene unload without domain reload;
+the previous null assignment could throw repeatedly and prevent utility warp
+playback from initializing in MapRun.
+
+## Queued callback lifetime (2026-10-21)
+
+`AnimationTimelineBinding` checks the Unity host's lifetime as well as the playback
+generation/lease before invoking callbacks. State-bound marker and end callbacks
+also require a valid playable. Animancer can retain an invocation after an EditMode
+fixture has destroyed its Brain/profile; ordinary MonoBehaviours do not always
+receive teardown messages in EditMode. Such invocations must do nothing, including
+not publishing cast/completion signals or re-entering locomotion with a destroyed
+profile. Explicit lease release still removes dead states from bookkeeping.
+
+`CharacterAnimBrainSmokeTests.QueuedCallbacksCannotOutliveTheirOwnerOrPlayable`
+covers destruction of the Brain, the playable, and the entire fixture while keeping
+the original delegates. Existing cancellation, replay and binding-generation rules
+are unchanged. No serialized fields, animation assets or prefab bindings change.
+
 ## Action acceptance (2026-10-06)
 
 Gameplay conflicts and cancellations come from CharacterActionPolicy. Animation transition
@@ -635,7 +677,7 @@ it rejects other phases and repeated impacts. Arrival and hit geometry remain
 controller-owned gates; this does not grant general damage immunity.
 Parry excludes ordinary commands and yields to life/cinematic/control-loss
 transitions. Its recoil motor owns displacement, with animation root motion off.
-`ParryAnimationProfile.beginStartNormalized` selects the first Begin frame; playback
+`ParryAnimationSettings.beginStartNormalized` selects the first Begin frame; playback
 interpolates from there to `guardPoseNormalized`, then holds that pose for Loop.
 The production Aires profile uses 0.55 to 0.65 of `Aires_Parry`: the earlier portion
 contains a jump, and holding the old 0.35 frame left the model's feet airborne even

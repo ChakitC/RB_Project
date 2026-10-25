@@ -3,9 +3,6 @@ using UnityEngine;
 [CreateAssetMenu(menuName = "RB/Combat/Defensive Parry Actor")]
 public sealed class DefensiveParryActorProfile : ScriptableObject
 {
-    // Retained only to migrate old assets. Runtime animation comes from the character's animProfile.
-    [HideInInspector]
-    public ParryAnimationProfile animation;
     [Tooltip("Allow this actor to participate in Player + Ally Cooperative Parry.")]
     public bool cooperativeEnabled;
     [Header("Placement")]

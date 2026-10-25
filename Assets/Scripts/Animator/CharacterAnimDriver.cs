@@ -342,12 +342,6 @@ public sealed class CharacterAnimDriver : MonoBehaviour
             brain.ClearAnimProfileOverride();
     }
 
-    public void PlaySkill()
-    {
-        if (CanIssueCommand(nameof(PlaySkill)))
-            brain.PlaySkill();
-    }
-
     public bool TryPlayCommanParry()
     {
         return CanIssueCommand(nameof(TryPlayCommanParry)) && brain.TryPlayCommanParry();
@@ -357,12 +351,6 @@ public sealed class CharacterAnimDriver : MonoBehaviour
     {
         if (CanIssueCommand(nameof(PlaySkill)))
             brain.PlaySkill(skillDef);
-    }
-
-    public bool TryPlaySkill(int requestId, float castPointNormalized)
-    {
-        return CanIssueCommand(nameof(TryPlaySkill)) &&
-               brain.TryPlaySkill(requestId, castPointNormalized);
     }
 
     public bool TryPlaySkill(int requestId, SkillDefinition skillDef, float castPointNormalized)
@@ -535,10 +523,6 @@ public sealed class CharacterAnimDriver : MonoBehaviour
         if (CanIssueCommand(nameof(CancelChainPlaybackRequest)))
             brain.CancelChainPlaybackRequest(requestId);
     }
-
-    // Compatibility for explicit legacy callers. Normal gameplay uses the character-owned overload below.
-    public bool TryBeginParry(int requestId, ParryAnimationProfile profile) =>
-        CanIssueCommand(nameof(TryBeginParry)) && brain.TryBeginParry(requestId, profile);
 
     public bool TryBeginParry(int requestId) =>
         CanIssueCommand(nameof(TryBeginParry)) && brain.TryBeginParry(requestId);

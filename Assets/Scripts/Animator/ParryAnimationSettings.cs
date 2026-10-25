@@ -22,15 +22,6 @@ public sealed class ParryAnimationSettings
     [Min(.01f)] public float exitSeconds = .12f;
     [Min(0f)] public float fadeSeconds = .06f;
     public bool IsConfigured => beginClip != null && impactClip != null;
-    public bool HasClips => beginClip != null || loopClip != null || impactClip != null || exitClip != null || cooperativeStruggleClip != null;
     public ParryAnimationSettings Copy() => (ParryAnimationSettings)MemberwiseClone();
 
-    public static ParryAnimationSettings FromLegacy(ParryAnimationProfile source) => source == null ? null : new ParryAnimationSettings
-    {
-        beginClip = source.beginClip, impactClip = source.impactClip, cooperativeStruggleClip = source.cooperativeStruggleClip,
-        beginStartNormalized = source.beginStartNormalized, guardPoseNormalized = source.guardPoseNormalized,
-        impactStartNormalized = source.impactStartNormalized, impactEndNormalized = source.impactEndNormalized,
-        beginSeconds = source.beginSeconds, impactSeconds = source.impactSeconds,
-        exitSeconds = source.exitSeconds, fadeSeconds = source.fadeSeconds
-    };
 }

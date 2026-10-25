@@ -13,6 +13,17 @@ public sealed partial class SkillHitboxTimelineAdapter
     int dragMode, dragControl, dragUndo;
     float dragOrigin, dragStartTime, dragEndTime;
     bool showMarkers, showHitDetails;
+    bool dragThresholdPassed;
+    Vector2 dragMouseDown;
+
+    public AnimationTimelineViewport Viewport { get; set; }
+    public Func<float, float> SnapTime { get; set; }
+    public Animancer.AnimancerEvent.Sequence.Serializable PreviewEvents { get; set; }
+    float ViewTime(Rect area, float x)
+    {
+        var rect = new Rect(area.x + TimelineLabelWidth, area.y, Mathf.Max(1, area.width - TimelineLabelWidth - 12), area.height);
+        return Viewport != null ? Viewport.ToTime(rect, x) : TimelineTime(area, x);
+    }
 
     public bool IsDragging => dragControl != 0;
     internal Rect TimelineScreenRect { get; private set; }
@@ -33,22 +44,34 @@ public sealed partial class SkillHitboxTimelineAdapter
     public void DrawTimeline(SkillHitboxAuthoringSession session, Rect area, float time, Action<float> scrub)
     {
         var draft = Selected(session); if (draft == null || draft.source == null) return;
+        PreviewTime ??= scrub;
         if (Event.current.type == EventType.Repaint)
             TimelineScreenRect = new Rect(GUIUtility.GUIToScreenPoint(area.position), area.size);
         EditorGUI.DrawRect(area, new Color(.105f, .115f, .13f));
         float left = area.x + TimelineLabelWidth, width = Mathf.Max(1, area.width - TimelineLabelWidth - 12);
         float seconds = Mathf.Max(.001f, session.skill.skillClip?.Clip != null ? session.skill.skillClip.Clip.length : 1f);
-        int ticks = area.width < 1000 ? 5 : 10;
-        for (int i = 0; i <= ticks; i++)
+        float visibleLeft = left, visibleWidth = width;
+        if (Viewport != null) { var v = Viewport.Content(new Rect(left, area.y, width, area.height)); left = v.x; width = v.width; }
+        var clip = session.skill.skillClip?.Clip;
+        bool frames = Viewport?.frames == true && AnimationTimelineViewport.HasFrames(clip);
+        float tickStep = AnimationTimelineViewport.TickStep(seconds * (Viewport?.Span ?? 1), visibleWidth, frames ? clip.frameRate : 0);
+        float tickStart = Mathf.Ceil((Viewport?.start ?? 0) * seconds / tickStep) * tickStep;
+        float tickEnd = ((Viewport?.start ?? 0) + (Viewport?.Span ?? 1)) * seconds;
+        for (float tick = tickStart; tick <= tickEnd + .000001f; tick += tickStep)
         {
-            float x = left + width * i / ticks;
+            float normalized = tick / seconds;
+            float x = left + width * normalized;
             EditorGUI.DrawRect(new Rect(x, area.y + 25, 1, area.height - 25), new Color(.22f, .24f, .27f));
-            GUI.Label(new Rect(Mathf.Min(x + 3, area.xMax - 58), area.y + 3, 58, 20), $"{seconds * i / ticks:0.##}s", EditorStyles.miniLabel);
+            GUI.Label(new Rect(Mathf.Min(x + 3, area.xMax - 58), area.y + 3, 58, 20), frames ? Mathf.RoundToInt(tick * clip.frameRate) + "f" : $"{tick:0.###}s", EditorStyles.miniLabel);
         }
-        var events = session.skill.skillClip?.SerializedEvents;
+        var events = PreviewEvents ?? session.skill.skillClip?.SerializedEvents;
         for (int i = 0; events?.NormalizedTimes != null && i < events.NormalizedTimes.Length - 1; i++)
             if (events.Names != null && i < events.Names.Length && events.Names[i] != null && events.Names[i].name == "Vfx")
-                EditorGUI.DrawRect(new Rect(left + width * events.NormalizedTimes[i], area.y + 23, 3, 8), new Color(.75f, .4f, 1));
+            {
+                float x = left + width * events.NormalizedTimes[i];
+                if (x >= visibleLeft && x <= area.xMax - 12)
+                    EditorGUI.DrawRect(new Rect(x, area.y + 23, 3, 8), new Color(.75f, .4f, 1));
+            }
         var windows = session.Windows(draft);
         var current = Event.current;
         if (!GUI.enabled) EndTimelineDrag();
@@ -66,20 +89,28 @@ public sealed partial class SkillHitboxTimelineAdapter
             if (GUI.Button(label, $"Hit {i + 1}", chosen ? EditorStyles.miniButton : EditorStyles.label))
             { SelectWindow(session, window.Start.id); GUIUtility.keyboardControl = control; }
             float start = left + width * window.Start.time, end = left + width * window.End.time;
-            var body = new Rect(start, y + 3, Mathf.Max(2, end - start), 22);
+            var body = new Rect(Mathf.Max(visibleLeft, start), y + 3, Mathf.Max(0, Mathf.Min(area.xMax - 12, end) - Mathf.Max(visibleLeft, start)), 22);
             bool active = time >= window.Start.time && time < window.End.time;
             EditorGUI.DrawRect(body, active ? new Color(.13f, .58f, .35f) : chosen ? new Color(.24f, .48f, .67f) : new Color(.23f, .32f, .4f));
+            if (chosen)
+            {
+                var outline = new Color(.75f, .9f, 1f);
+                EditorGUI.DrawRect(new Rect(body.x, body.y, body.width, 2), outline);
+                EditorGUI.DrawRect(new Rect(body.x, body.yMax - 2, body.width, 2), outline);
+            }
             var step = StepFor(draft, window.Start.id);
             bool missing = step == null || step.GroupKeys.Count == 0 || step.GroupKeys.Any(k =>
                 !draft.hitboxLayout.Groups.Any(g => g != null && string.Equals(g.GroupKey, k, StringComparison.OrdinalIgnoreCase)));
-            string caption = $"Hit {i + 1} · " + (missing ? "! Choose groups" : string.Join(", ", step.GroupKeys));
-            GUI.Label(new Rect(start + 8, y + 5, Mathf.Max(0, body.width - 16), 18),
+            string caption = $"Hit {i + 1} · " + (active ? "ACTIVE · " : "") + (missing ? "! Choose groups" : string.Join(", ", step.GroupKeys));
+            GUI.Label(new Rect(body.x + 8, y + 5, Mathf.Max(0, body.width - 16), 18),
                 new GUIContent(caption, caption + $"\n{window.Start.time * seconds:0.###}–{window.End.time * seconds:0.###}s"), EditorStyles.miniLabel);
-            if (missing) EditorGUI.DrawRect(new Rect(start, y + 24, body.width, 2), new Color(1f, .55f, .2f));
+            if (missing) EditorGUI.DrawRect(new Rect(body.x, y + 24, body.width, 2), new Color(1f, .55f, .2f));
             var open = new Rect(start - 5, y, 10, 28);
             var close = new Rect(end - 5, y, 10, 28);
-            EditorGUI.DrawRect(open, new Color(.25f, .8f, .9f));
-            EditorGUI.DrawRect(close, new Color(1, .65f, .3f));
+            if (start >= visibleLeft && start <= area.xMax - 12) EditorGUI.DrawRect(open, new Color(.25f, .8f, .9f));
+            if (end >= visibleLeft && end <= area.xMax - 12) EditorGUI.DrawRect(close, new Color(1, .65f, .3f));
+            open = new Rect(Mathf.Max(visibleLeft, start - 10), y, Mathf.Max(0, Mathf.Min(area.xMax - 12, start + 10) - Mathf.Max(visibleLeft, start - 10)), 28);
+            close = new Rect(Mathf.Max(visibleLeft, end - 10), y, Mathf.Max(0, Mathf.Min(area.xMax - 12, end + 10) - Mathf.Max(visibleLeft, end - 10)), 28);
             EditorGUIUtility.AddCursorRect(body, MouseCursor.MoveArrow);
             EditorGUIUtility.AddCursorRect(open, MouseCursor.ResizeHorizontal);
             EditorGUIUtility.AddCursorRect(close, MouseCursor.ResizeHorizontal);
@@ -92,10 +123,12 @@ public sealed partial class SkillHitboxTimelineAdapter
             if (GUI.enabled && current.type == EventType.MouseDown && current.button == 0 &&
                 (open.Contains(current.mousePosition) || close.Contains(current.mousePosition) || body.Contains(current.mousePosition)))
             {
-                SelectWindow(session, window.Start.id); draggingStart = window.Start.id; draggingEnd = window.End.id;
+                SelectHit(session, window.Start.id, false); draggingStart = window.Start.id; draggingEnd = window.End.id;
                 dragMode = close.Contains(current.mousePosition) ? 2 : open.Contains(current.mousePosition) ? 1 : 3;
                 dragStartTime = window.Start.time; dragEndTime = window.End.time;
-                dragOrigin = TimelineTime(area, current.mousePosition.x);
+                dragOrigin = ViewTime(area, current.mousePosition.x);
+                dragMouseDown = current.mousePosition; dragThresholdPassed = false;
+                // Click seeks on release; a drag previews the edited endpoint instead.
                 dragControl = control; GUIUtility.hotControl = control;
                 Undo.IncrementCurrentGroup(); dragUndo = Undo.GetCurrentGroup();
                 Undo.SetCurrentGroupName("Drag Hitbox Window"); Repaint?.Invoke(); current.Use();
@@ -103,7 +136,8 @@ public sealed partial class SkillHitboxTimelineAdapter
         }
         if (GUI.enabled && current.type == EventType.ContextClick && area.Contains(current.mousePosition))
         {
-            float at = TimelineTime(area, current.mousePosition.x);
+            float at = ViewTime(area, current.mousePosition.x);
+            if (SnapTime != null) at = SnapTime(at);
             var menu = new GenericMenu();
             menu.AddItem(new GUIContent("Add Hit Here"), false, () => AddHit(session, draft, at));
             menu.ShowAsContext(); current.Use();
@@ -111,24 +145,35 @@ public sealed partial class SkillHitboxTimelineAdapter
         if (GUI.enabled && current.type == EventType.MouseDown && current.button == 0 && area.Contains(current.mousePosition))
         {
             dragMode = 0; dragControl = control; GUIUtility.hotControl = control;
-            scrub(TimelineTime(area, current.mousePosition.x)); current.Use();
+            scrub(ViewTime(area, current.mousePosition.x)); current.Use();
         }
         if (dragControl != 0 && GUIUtility.hotControl == dragControl)
         {
             if (current.type == EventType.MouseDrag)
             {
-                float next = TimelineTime(area, current.mousePosition.x);
+                float next = ViewTime(area, current.mousePosition.x);
+                dragThresholdPassed |= (current.mousePosition - dragMouseDown).sqrMagnitude > 16;
+                if (dragMode != 0 && !dragThresholdPassed) { current.Use(); return; }
+                if (dragMode != 0 && SnapTime != null) next = SnapTime(next);
                 if (dragMode == 1) session.MoveMarker(draggingStart, Mathf.Min(next, dragEndTime - .0001f));
                 else if (dragMode == 2) session.MoveMarker(draggingEnd, Mathf.Max(next, dragStartTime + .0001f));
-                else if (dragMode == 3) session.MoveWindow(draggingStart, draggingEnd, dragStartTime + next - dragOrigin, dragEndTime - dragStartTime);
+                else if (dragMode == 3)
+                {
+                    float target = dragStartTime + ViewTime(area, current.mousePosition.x) - dragOrigin;
+                    session.MoveWindow(draggingStart, draggingEnd, SnapTime != null ? SnapTime(target) : target, dragEndTime - dragStartTime);
+                }
                 if (dragMode != 0) { selectedWindow = draggingStart; GUI.changed = true; }
                 scrub(next); Repaint?.Invoke(); current.Use();
             }
-            if (current.type == EventType.MouseUp) { EndTimelineDrag(); current.Use(); }
+            if (current.type == EventType.MouseUp)
+            {
+                if (dragMode != 0 && !dragThresholdPassed) SelectWindow(session, draggingStart);
+                EndTimelineDrag(); CaptureWorkspace(session); current.Use();
+            }
         }
         float playhead = left + Mathf.Clamp01(time) * width;
-        EditorGUI.DrawRect(new Rect(playhead, area.y, 2, area.height), new Color(1f, .4f, .3f));
-        if (windows.Count == 0) GUI.Label(new Rect(left + 8, area.y + 42, width - 16, 30), "Right-click to add a Hit, or use + Hit at Playhead.", EditorStyles.miniLabel);
+        if (playhead >= visibleLeft && playhead <= area.xMax - 12) EditorGUI.DrawRect(new Rect(playhead, area.y, 2, area.height), new Color(1f, .4f, .3f));
+        if (windows.Count == 0) GUI.Label(new Rect(visibleLeft + 8, area.y + 42, visibleWidth - 16, 30), "Right-click to add a Hit, or use + Hit at Playhead.", EditorStyles.miniLabel);
     }
 
     public void DrawWindows(SkillHitboxAuthoringSession session, float time)
@@ -142,7 +187,7 @@ public sealed partial class SkillHitboxTimelineAdapter
             showMarkers = GUILayout.Toggle(showMarkers, "Repair markers", EditorStyles.toolbarButton, GUILayout.Width(100));
             if (GUILayout.Button("+ Hit at Playhead", EditorStyles.toolbarButton, GUILayout.Width(120)))
             {
-                AddHit(session, draft, time);
+                AddHit(session, draft, SnapTime != null ? SnapTime(time) : time);
                 GUIUtility.ExitGUI();
             }
         }
@@ -159,8 +204,8 @@ public sealed partial class SkillHitboxTimelineAdapter
             float start = EditorGUILayout.DelayedFloatField(window.Start.time * seconds, GUILayout.Width(70)) / seconds;
             GUILayout.Label("End (s)", GUILayout.Width(45));
             float end = EditorGUILayout.DelayedFloatField(window.End.time * seconds, GUILayout.Width(70)) / seconds;
-            if (start != window.Start.time && Mathf.Abs(start - window.Start.time) > .000001f) { session.MoveMarker(window.Start.id, start); GUIUtility.ExitGUI(); }
-            if (end != window.End.time && Mathf.Abs(end - window.End.time) > .000001f) { session.MoveMarker(window.End.id, end); GUIUtility.ExitGUI(); }
+            if (start != window.Start.time && Mathf.Abs(start - window.Start.time) > .000001f) { session.MoveMarker(window.Start.id, SnapTime != null ? SnapTime(start) : start); GUIUtility.ExitGUI(); }
+            if (end != window.End.time && Mathf.Abs(end - window.End.time) > .000001f) { session.MoveMarker(window.End.id, SnapTime != null ? SnapTime(end) : end); GUIUtility.ExitGUI(); }
             GUILayout.Label($"{(window.End.time - window.Start.time) * seconds:0.###}s", EditorStyles.miniLabel, GUILayout.Width(55));
             int stepIndex = draft.startIds.IndexOf(window.Start.id);
             string keys = stepIndex >= 0 && stepIndex < draft.steps.Count ? string.Join(", ", draft.steps[stepIndex].GroupKeys) : "";

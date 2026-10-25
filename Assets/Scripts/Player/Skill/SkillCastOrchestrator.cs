@@ -36,7 +36,7 @@ public sealed class SkillCastOrchestrator
                 CastPointNormalized,
                 Released,
                 RequiresTimelineEvents,
-                Request.DebugSource, Request.ExecutionKind);
+                Request.DebugSource, Request.ExecutionKind, Request.PrimaryTarget);
         }
     }
 
@@ -261,7 +261,7 @@ public sealed class SkillCastOrchestrator
                 skillDef.GetCastPointNormalized(),
                 released: false,
                 requiresTimelineEvents: false,
-                request.DebugSource, request.ExecutionKind);
+                request.DebugSource, request.ExecutionKind, request.PrimaryTarget);
             CastStarted?.Invoke(immediateInfo);
 
             // No wind-up on this path, so the cast point is now. CastReleased always means "reached the
@@ -275,7 +275,7 @@ public sealed class SkillCastOrchestrator
                 skillDef.GetCastPointNormalized(),
                 released: true,
                 requiresTimelineEvents: false,
-                request.DebugSource));
+                request.DebugSource, request.ExecutionKind, request.PrimaryTarget));
 
             if (!ExecuteReservedCast(
                     request,
@@ -387,7 +387,7 @@ public sealed class SkillCastOrchestrator
             runtimeSkill.def != null ? runtimeSkill.def.GetCastPointNormalized() : 0f,
             released: true,
             requiresTimelineEvents: false,
-            request.DebugSource, request.ExecutionKind);
+            request.DebugSource, request.ExecutionKind, request.PrimaryTarget);
         NotifyCommitted(request.OnCommitted, committedInfo);
         NotifyCommitted(CastCommitted, committedInfo);
         if (request.ExecutionKind != SkillExecutionKind.BasicMelee)
@@ -442,7 +442,7 @@ public sealed class SkillCastOrchestrator
                 skillDef != null ? skillDef.GetCastPointNormalized() : 0f,
                 released: true,
                 requiresTimelineEvents: false,
-                request.DebugSource, request.ExecutionKind);
+                request.DebugSource, request.ExecutionKind, request.PrimaryTarget);
         NotifyExecutionFailure(CastExecutionFailed, info, result);
         NotifyExecutionFailure(request.OnExecutionFailed, info, result);
     }

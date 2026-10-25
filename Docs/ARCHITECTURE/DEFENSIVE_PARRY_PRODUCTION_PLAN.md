@@ -61,7 +61,8 @@ and cooldown. Initially author only Rector Skill 1, allowing its charge steps
 and excluding the finishing strike.
 
 Add an optional defender profile to `CharacterStats` containing the existing
-`ParryAnimationProfile` plus placement/guard/slide/fade/presentation settings.
+Character-owned `CharacterAnimProfileSO.parry` animation data, separate from
+placement/guard/slide/fade/presentation settings on the guard profile.
 Initially author only Aires. Resolve it when the character definition/model is
 applied, including party swaps; clear old capability on character replacement.
 Preserve existing classes/APIs and serialized fields during migration, with

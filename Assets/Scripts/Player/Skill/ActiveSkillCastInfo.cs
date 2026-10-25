@@ -14,6 +14,7 @@ public readonly struct ActiveSkillCastInfo
     public readonly bool Released;
     public readonly bool RequiresTimelineEvents;
     public readonly string DebugSource;
+    public readonly SkillTargetHandle PrimaryTarget;
 
     public bool IsValid => RequestId > 0 && RuntimeSkill != null && SkillDef != null && SkillUser != null;
 
@@ -27,7 +28,8 @@ public readonly struct ActiveSkillCastInfo
         bool released,
         bool requiresTimelineEvents,
         string debugSource,
-        SkillExecutionKind executionKind = SkillExecutionKind.StandardSkill)
+        SkillExecutionKind executionKind = SkillExecutionKind.StandardSkill,
+        SkillTargetHandle primaryTarget = null)
     {
         ExecutionKind = executionKind;
         RequestId = requestId;
@@ -39,6 +41,7 @@ public readonly struct ActiveSkillCastInfo
         Released = released;
         RequiresTimelineEvents = requiresTimelineEvents;
         DebugSource = debugSource;
+        PrimaryTarget = primaryTarget ?? SkillTargetHandle.None;
     }
 }
 

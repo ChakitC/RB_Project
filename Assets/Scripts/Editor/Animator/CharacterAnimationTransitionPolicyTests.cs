@@ -271,7 +271,10 @@ public sealed class CharacterAnimationTransitionPolicyTests
                 brain.PlayReload(0.5f);
                 return StateName(brain) == "Locomotion_Reload";
             case "Skill":
-                return brain.TryPlaySkill(requestId, null, 0f);
+                var skill = ScriptableObject.CreateInstance<SkillDefinition>();
+                createdObjects.Add(skill);
+                skill.skillClip = MakeTransition("skill");
+                return brain.TryPlaySkill(requestId, skill, 0f);
             case "Utility":
                 return brain.TryPlayUtilityWarpOut(requestId);
             case "Chain":
@@ -324,7 +327,6 @@ public sealed class CharacterAnimationTransitionPolicyTests
         profile.crawlMixer = profile.ResolveLocomotionMixer();
         profile.crawling = MakeTransition("crawling");
 
-        profile.skillClip = MakeTransition("skill");
         profile.utilityWarpOutClip = MakeTransition("warpOut");
         profile.utilityWarpOutCastPointNormalized = 0f;
         profile.utilityWarpInClip = MakeTransition("warpIn");
@@ -335,8 +337,6 @@ public sealed class CharacterAnimationTransitionPolicyTests
         profile.knockback = MakeTransition("knockback");
         profile.dashF = MakeTransition("dashF");
         profile.dashB = MakeTransition("dashB");
-        profile.dashL = MakeTransition("dashL");
-        profile.dashR = MakeTransition("dashR");
         profile.reload = MakeTransition("reload");
         profile.reloadBodyMode = CharacterAnimProfileSO.ReloadBodyMode.FullBody;
         profile.dead = MakeTransition("dead");

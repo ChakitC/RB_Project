@@ -85,33 +85,12 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
             Mathf.Abs(Vector3.Dot(rotation * Vector3.forward, direction)) * shape.HalfExtents.z;
     }
 
-    // Shared by the command and ready cue. No camera, aim target, overlap query or reservation.
+    // Shared by input and the ready cue. Only offers explicitly addressed to this Player.
     public bool TrySelectDefensiveParryAttack(out DefensiveParryAttack selected)
         => TrySelectDefensiveParryThreat(out selected, true);
 
     public bool TrySelectDefensiveParryThreat(out DefensiveParryAttack selected, bool requireReady = false)
-    {
-        selected = null;
-        if (!defensiveParryEnabled || playerContext == null) return false;
-        float bestTime = float.PositiveInfinity, bestDistance = float.PositiveInfinity;
-        int bestId = int.MaxValue;
-        var contexts = CharacterContextRegistry.ActiveContexts;
-        for (int i = 0; i < contexts.Count; i++)
-        {
-            var actor = contexts[i];
-            if (actor == null || !actor.isActiveAndEnabled || actor.TargetIdentity != AITargetIdentity.Enemy) continue;
-            var attack = actor.DefensiveParryAttack;
-            if (attack == null || !attack.TryGetIncomingThreat(playerContext, out float time, requireReady)) continue;
-            Vector3 delta = actor.transform.position - playerContext.transform.position;
-            delta.y = 0f;
-            float distance = delta.sqrMagnitude;
-            int id = actor.GetInstanceID();
-            if (!DefensiveParryGeometry.PreferThreat(time, distance, id, bestTime, bestDistance, bestId) ||
-                (requireReady && !TrySelectDefensiveParryDefender(attack, out _))) continue;
-            selected = attack; bestTime = time; bestDistance = distance; bestId = id;
-        }
-        return selected != null;
-    }
+        => TrySelectParryOffer(out selected);
 
     public bool TrySelectDefensiveParryDefender(DefensiveParryAttack attack, out DefensiveParryController selected)
     {

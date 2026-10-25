@@ -18,6 +18,24 @@ public sealed class SkillVfxAuthoringSlot : MonoBehaviour
 
     public int CueIndex => cueIndex;
 
+#if UNITY_EDITOR
+    // Authoring identity survives a hierarchy drag and domain reload. It is not
+    // runtime VFX data, and must never be inferred from a prefab name or cue index.
+    [SerializeField, HideInInspector] SetAnimationVfxData authoringOwner;
+    [SerializeField, HideInInspector] ScriptableObject authoringSource;
+    [SerializeField, HideInInspector] string authoringEntry;
+    public SetAnimationVfxData AuthoringOwner => authoringOwner;
+    public ScriptableObject AuthoringSource => authoringSource;
+    public string AuthoringEntry => authoringEntry;
+    public bool HasAuthoringBinding => !string.IsNullOrEmpty(authoringEntry);
+    public void BindAuthoring(SetAnimationVfxData owner, ScriptableObject source, string entry)
+    {
+        authoringOwner = owner; authoringSource = source; authoringEntry = entry;
+    }
+    public bool MatchesAuthoring(SetAnimationVfxData owner, string entry) =>
+        !HasAuthoringBinding || (authoringOwner == owner && authoringSource == owner.TimelineSourceAsset && authoringEntry == entry);
+#endif
+
     public void Configure(int value)
     {
         cueIndex = Mathf.Max(0, value);
@@ -76,23 +94,28 @@ public sealed class SkillVfxAuthoringSlot : MonoBehaviour
         gameObject.name = $"Vfx_Slot_{cueIndex + 1}";
     }
 
-    SetAnimationVfxData ResolveAuthoring()
+    public SetAnimationVfxData ResolveAuthoring()
     {
-        SetAnimationVfxData authoring = GetComponentInParent<SetAnimationVfxData>();
-        if (authoring != null)
-            return authoring;
-
+#if UNITY_EDITOR
+        if (HasAuthoringBinding)
+            return authoringOwner != null && authoringOwner.IsVfxSlotAttached(this) ? authoringOwner : null;
+#endif
 #if UNITY_EDITOR
         SetAnimationVfxData[] candidates = FindObjectsByType<SetAnimationVfxData>(
             FindObjectsInactive.Include,
             FindObjectsSortMode.None);
+        SetAnimationVfxData match = null;
         for (int i = 0; i < candidates.Length; i++)
         {
             if (candidates[i] != null && candidates[i].ContainsAuthoringTransform(transform))
-                return candidates[i];
+            {
+                if (match != null) return null;
+                match = candidates[i];
+            }
         }
+        return match;
+#else
+        return GetComponentInParent<SetAnimationVfxData>();
 #endif
-
-        return null;
     }
 }

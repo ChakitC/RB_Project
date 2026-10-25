@@ -185,8 +185,17 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
         Undo.IncrementCurrentGroup();
         int group = Undo.GetCurrentGroup();
         Undo.SetCurrentGroupName("Save Skill Parry Window");
-        var target = skill.ParrySettings != null ? skill.ParrySettings.Copy() : new SkillDefensiveParrySettings();
         Undo.RecordObject(skill, "Save Parry Settings");
+        ApplyTo(skill);
+        EditorUtility.SetDirty(skill);
+        AssetDatabase.SaveAssetIfDirty(skill);
+        Undo.CollapseUndoOperations(group);
+        Reload();
+        return true;
+    }
+    internal void ApplyTo(SkillDefinition destination)
+    {
+        var target = destination.ParrySettings != null ? destination.ParrySettings.Copy() : new SkillDefensiveParrySettings();
         target.enabled = parryEnabled;
         target.mode = mode;
         target.timedApproachSeconds = timedApproachSeconds;
@@ -200,12 +209,8 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
             target.windows[0].startNormalized = start; target.windows[0].endNormalized = end;
         }
         target.hitboxSteps = (int[])windows[0].hitboxSteps.Clone();
-        skill.defensiveParry = target;
-        EditorUtility.SetDirty(skill);
-        AssetDatabase.SaveAssetIfDirty(skill);
-        Undo.CollapseUndoOperations(group);
-        Reload();
-        return true;
+        destination.defensiveParry = target;
     }
+
 }
 #endif

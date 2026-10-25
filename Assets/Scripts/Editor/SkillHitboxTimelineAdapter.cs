@@ -43,57 +43,7 @@ public sealed partial class SkillHitboxTimelineAdapter
 
     void DrawBrowser(SkillHitboxAuthoringSession session, float height)
     {
-        GUILayout.Label("HITBOXES", EditorStyles.boldLabel);
-        if (session.payloads.Count == 0)
-        { EditorGUILayout.HelpBox("Add a Hitbox payload in Skill Designer to start.", MessageType.Info); return; }
-        PayloadIndex = Mathf.Clamp(PayloadIndex, 0, session.payloads.Count - 1);
-        var names = session.payloads.Select((p, i) => $"{i + 1}. {(p.source != null ? p.source.name : "Missing payload")}").ToArray();
-        int next = EditorGUILayout.Popup(PayloadIndex, names);
-        if (next != PayloadIndex)
-        {
-            var previous = session.Windows(Selected(session)).Find(w => w.Start.id == selectedWindow);
-            EndTimelineDrag(); PayloadIndex = next; GroupIndex = ShapeIndex = 0;
-            var shared = session.Windows(Selected(session)).Find(w =>
-                w.Start.id == previous.Start?.id || w.End.id == previous.End?.id);
-            SelectWindow(session, shared.Start?.id);
-        }
-        var draft = Selected(session);
-        if (draft.source == null) { EditorGUILayout.HelpBox("Payload missing. Revert to reload.", MessageType.Error); return; }
-        using (new EditorGUILayout.HorizontalScope())
-        {
-            if (GUILayout.Button("+ Group")) AddGroup(session, draft);
-            using (new EditorGUI.DisabledScope(GroupIndex < 0 || GroupIndex >= draft.hitboxLayout.Groups.Count))
-                if (GUILayout.Button("+ Shape")) AddShape(session, draft);
-        }
-        browserScroll = EditorGUILayout.BeginScrollView(browserScroll, GUILayout.Height(Mathf.Max(40, height - 75)));
-        try
-        {
-            var groups = draft.hitboxLayout.Groups;
-            GroupIndex = groups.Count == 0 ? -1 : Mathf.Clamp(GroupIndex, 0, groups.Count - 1);
-            for (int g = 0; g < groups.Count; g++)
-            {
-                var group = groups[g]; if (group == null) continue;
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    bool chosen = GUILayout.Toggle(GroupIndex == g, $"{group.GroupKey}   ({group.Shapes.Count})", EditorStyles.miniButton);
-                    if (chosen && GroupIndex != g) { GroupIndex = g; ShapeIndex = 0; Repaint?.Invoke(); SceneView.RepaintAll(); }
-                    if (GUILayout.Button("...", GUILayout.Width(25))) ShowGroupMenu(session, draft, g);
-                }
-                if (GroupIndex != g) continue;
-                for (int s = 0; s < group.Shapes.Count; s++)
-                {
-                    var shape = group.Shapes[s]; if (shape == null) continue;
-                    using (new EditorGUILayout.HorizontalScope())
-                    {
-                        GUILayout.Space(14);
-                        if (GUILayout.Toggle(ShapeIndex == s, new GUIContent($"{s + 1}. {shape.ShapeName}", shape.Type.ToString()), EditorStyles.miniButton))
-                        { ShapeIndex = s; }
-                    }
-                }
-            }
-            if (groups.Count == 0) EditorGUILayout.HelpBox("Create a group, then attach its shapes to a bone.", MessageType.Info);
-        }
-        finally { EditorGUILayout.EndScrollView(); }
+        DrawHitBrowser(session);
     }
 
     void AddGroup(SkillHitboxAuthoringSession session, SkillHitboxAuthoringSession.PayloadDraft draft)
@@ -147,96 +97,7 @@ public sealed partial class SkillHitboxTimelineAdapter
 
     void DrawSelectionInspector(SkillHitboxAuthoringSession session, SetAnimationVfxData target, float width, float height)
     {
-        var draft = Selected(session);
-        if (draft == null || draft.source == null || GroupIndex < 0 || GroupIndex >= draft.hitboxLayout.Groups.Count)
-        { GUILayout.Label("Select a group or shape", EditorStyles.boldLabel); return; }
-        var group = draft.hitboxLayout.Groups[GroupIndex]; if (group == null) return;
-        ShapeIndex = group.Shapes.Count == 0 ? -1 : Mathf.Clamp(ShapeIndex, 0, group.Shapes.Count - 1);
-        using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
-        {
-            SceneHandles.Mode = (SkillHitboxSceneHandles.EditMode)GUILayout.Toolbar((int)SceneHandles.Mode,
-                new[] { "Move", "Rotate", "Size", "Scale" }, EditorStyles.toolbarButton, GUILayout.Width(240));
-            GUILayout.FlexibleSpace();
-            HideOthers = GUILayout.Toggle(HideOthers, "Solo", EditorStyles.toolbarButton, GUILayout.Width(40));
-            if (GUILayout.Button("Frame", EditorStyles.toolbarButton, GUILayout.Width(50))) FrameSelected(session, target);
-        }
-        inspectorScroll = EditorGUILayout.BeginScrollView(inspectorScroll, GUILayout.Height(Mathf.Max(40, height - 36)));
-        try
-        {
-            DrawHitDetails(session);
-            bool wide = width >= 820;
-            using (var columns = wide ? new EditorGUILayout.HorizontalScope() : null)
-            {
-            using (new EditorGUILayout.VerticalScope(wide ? new[] { GUILayout.Width(330) } : Array.Empty<GUILayoutOption>()))
-            {
-                GUILayout.Label("ATTACHMENT", EditorStyles.boldLabel);
-                string key = EditorGUILayout.DelayedTextField("Group", group.GroupKey);
-                if (key != group.GroupKey) { session.RenameGroup(draft, GroupIndex, key); GUIUtility.ExitGUI(); }
-                var anchor = (SkillHitboxLayoutData.AnchorSpace)EditorGUILayout.EnumPopup("Follow", group.Anchor);
-                if (anchor != group.Anchor) ChangeAnchor(session, target, draft, group, anchor, "");
-                if (group.Anchor != SkillHitboxLayoutData.AnchorSpace.Payload)
-                {
-                    var root = SkillHitboxSceneHandles.AnchorRoot(target, group.Anchor);
-                    if (root != null)
-                    {
-                        var boneRect = EditorGUILayout.GetControlRect();
-                        HandleBoneDrop(boneRect, session, target, draft, group);
-                        var field = EditorGUI.PrefixLabel(boneRect, new GUIContent("Bone"));
-                        string label = string.IsNullOrEmpty(group.AnchorPath) ? "(root)" : group.AnchorPath;
-                        if (GUI.Button(field, new GUIContent(label + "  ...", "Open Bone Picker, or drop a bone from Hierarchy here."), EditorStyles.miniButton))
-                            SkillHitboxBonePickerWindow.Open(session, target, draft, group, () => { Repaint?.Invoke(); SceneView.RepaintAll(); });
-                        GUILayout.Label("Click to pick a bone, or drop from Hierarchy.", EditorStyles.miniLabel);
-                    }
-                    else EditorGUILayout.HelpBox("Anchor root unavailable on this model.", MessageType.Warning);
-                }
-                GUILayout.Space(6);
-                GUILayout.Label("Green = active. Gray = inactive. The selected shape has edit handles and a SELECTED label.", EditorStyles.wordWrappedMiniLabel);
-            }
-            if (wide) GUILayout.Space(16);
-            using (new EditorGUILayout.VerticalScope())
-            {
-                GUILayout.Label("SHAPE", EditorStyles.boldLabel);
-                if (ShapeIndex < 0 || group.Shapes[ShapeIndex] == null)
-                    EditorGUILayout.HelpBox("Add a shape to this group.", MessageType.Info);
-                else
-                {
-                    var so = new SerializedObject(session);
-                    var shape = so.FindProperty("payloads").GetArrayElementAtIndex(PayloadIndex).FindPropertyRelative("hitboxLayout").FindPropertyRelative("groups")
-                        .GetArrayElementAtIndex(GroupIndex).FindPropertyRelative("shapes").GetArrayElementAtIndex(ShapeIndex);
-                    EditorGUILayout.PropertyField(shape.FindPropertyRelative("shapeName"), new GUIContent("Name"));
-                    EditorGUILayout.PropertyField(shape.FindPropertyRelative("type"));
-                    EditorGUILayout.PropertyField(shape.FindPropertyRelative("localPosition"), new GUIContent("Position"));
-                    EditorGUILayout.PropertyField(shape.FindPropertyRelative("localEulerAngles"), new GUIContent("Rotation"));
-                    var type = (SkillHitboxLayoutData.HitBoxType)shape.FindPropertyRelative("type").enumValueIndex;
-                    EditorGUILayout.PropertyField(shape.FindPropertyRelative(type == SkillHitboxLayoutData.HitBoxType.Box ? "size" : "radius"));
-                    if (type == SkillHitboxLayoutData.HitBoxType.Capsule)
-                    {
-                        EditorGUILayout.PropertyField(shape.FindPropertyRelative("height"));
-                        var direction = shape.FindPropertyRelative("direction");
-                        EditorGUI.BeginChangeCheck();
-                        int axis = EditorGUILayout.Popup("Axis", direction.intValue, new[] { "X", "Y", "Z" });
-                        if (EditorGUI.EndChangeCheck()) direction.intValue = axis;
-                    }
-                    colliderDetails = EditorGUILayout.Foldout(colliderDetails, "Scale & collider center", true);
-                    if (colliderDetails)
-                    { EditorGUILayout.PropertyField(shape.FindPropertyRelative("localScale")); EditorGUILayout.PropertyField(shape.FindPropertyRelative("center")); }
-                    so.ApplyModifiedProperties();
-                    using (new EditorGUILayout.HorizontalScope())
-                    {
-                        if (GUILayout.Button("Duplicate Shape"))
-                        {
-                            session.Record("Duplicate Hitbox Shape"); group.Shapes.Add(JsonUtility.FromJson<SkillHitboxLayoutData.HitBoxShapeData>(JsonUtility.ToJson(group.Shapes[ShapeIndex])));
-                            ShapeIndex = group.Shapes.Count - 1; GUIUtility.ExitGUI();
-                        }
-                        if (GUILayout.Button("Delete Shape"))
-                        { session.Record("Remove Hitbox Shape"); group.Shapes.RemoveAt(ShapeIndex); ShapeIndex = Mathf.Max(0, ShapeIndex - 1); GUIUtility.ExitGUI(); }
-                    }
-                }
-            }
-            }
-            DrawRepairMarkers(session);
-        }
-        finally { EditorGUILayout.EndScrollView(); }
+        DrawWorkspaceDetails(session, target, width);
     }
 
     internal static bool TryBoneDropPath(Transform root, UnityEngine.Object[] references, out string path)
@@ -319,7 +180,16 @@ public sealed partial class SkillHitboxTimelineAdapter
                     if (group.Shapes[s] == null) continue;
                     bool selected = p == PayloadIndex && g == GroupIndex && s == ShapeIndex;
                     if (SceneHandles.Draw(session, basis, group.Shapes[s], active ? Color.green : Color.gray, selected))
-                    { PayloadIndex = p; GroupIndex = g; ShapeIndex = s; Repaint?.Invoke(); }
+                    {
+                        PayloadIndex = p;
+                        var matching = session.Windows(draft).Where(w => StepFor(draft, w.Start.id)?.GroupKeys.Any(k => SameKey(k, group.GroupKey)) == true).ToList();
+                        if (!matching.Any(w => w.Start.id == selectedWindow))
+                        {
+                            var hit = matching.Find(w => time >= w.Start.time && time < w.End.time);
+                            SelectHit(session, hit.Start?.id ?? matching.FirstOrDefault().Start?.id, true);
+                        }
+                        GroupIndex = g; ShapeIndex = s; CaptureWorkspace(session); Repaint?.Invoke();
+                    }
                     if (selected)
                     {
                         var hits = session.Windows(draft).Select((window, index) => new { window, index })

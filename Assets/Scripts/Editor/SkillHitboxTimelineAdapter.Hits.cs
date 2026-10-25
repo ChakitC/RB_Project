@@ -14,16 +14,7 @@ public sealed partial class SkillHitboxTimelineAdapter
 
     void SelectWindow(SkillHitboxAuthoringSession session, string id)
     {
-        selectedWindow = id;
-        var draft = Selected(session);
-        var step = draft != null ? StepFor(draft, id) : null;
-        if (step != null)
-        {
-            int group = draft.hitboxLayout.Groups.ToList().FindIndex(g => g != null &&
-                step.GroupKeys.Any(k => string.Equals(k, g.GroupKey, StringComparison.OrdinalIgnoreCase)));
-            if (group >= 0 && group != GroupIndex) { GroupIndex = group; ShapeIndex = 0; }
-        }
-        Repaint?.Invoke(); SceneView.RepaintAll();
+        SelectHit(session, id, true);
     }
 
     internal void AddHit(SkillHitboxAuthoringSession session, SkillHitboxAuthoringSession.PayloadDraft draft, float time)
@@ -141,7 +132,7 @@ public sealed partial class SkillHitboxTimelineAdapter
         var draft = Selected(session); if (draft == null) return;
         var so = new SerializedObject(session); var step = SerializedStep(so, session, draft, selectedWindow);
         if (step == null) return;
-        GUILayout.Label("SELECTED HIT · " + draft.source.name, EditorStyles.boldLabel);
+        GUILayout.Label(new GUIContent("SELECTED HIT · " + draft.source.name, draft.source.name), EditorStyles.boldLabel, GUILayout.MinWidth(0));
         EditorGUILayout.PropertyField(step.FindPropertyRelative("hitPolicy"));
         EditorGUILayout.PropertyField(step.FindPropertyRelative("clearHitCacheOnEnter"));
         using (new EditorGUI.DisabledScope(!step.FindPropertyRelative("overrideKnockback").boolValue))
@@ -150,7 +141,7 @@ public sealed partial class SkillHitboxTimelineAdapter
             EditorGUILayout.PropertyField(step.FindPropertyRelative("knockbackReaction"), new GUIContent("Reaction"));
             EditorGUILayout.PropertyField(step.FindPropertyRelative("knockbackInterruptsActions"), new GUIContent("Interrupt actions"));
         }
-        GUILayout.Label("These values apply only to this payload's selected Hit.", EditorStyles.miniLabel);
+        GUILayout.Label("These values apply only to this payload's selected Hit.", EditorStyles.wordWrappedMiniLabel);
         so.ApplyModifiedProperties(); GUILayout.Space(12);
     }
 }

@@ -121,7 +121,7 @@ public sealed class SkillVfxAuthoringEntry : MonoBehaviour
     {
         get
         {
-            SkillVfxAuthoringSlot slot = GetComponentInParent<SkillVfxAuthoringSlot>();
+            SkillVfxAuthoringSlot slot = GetComponentInParent<SkillVfxAuthoringSlot>(true);
             return slot != null ? slot.CueIndex : cueIndex;
         }
     }
@@ -147,7 +147,7 @@ public sealed class SkillVfxAuthoringEntry : MonoBehaviour
     public AnimationClip AnimClip => animClip;
 
     private bool UsesLoopKey => action != AnimationVfxAction.OneShot;
-    private bool ShowLegacyCueIndex => GetComponentInParent<SkillVfxAuthoringSlot>() == null;
+    private bool ShowLegacyCueIndex => GetComponentInParent<SkillVfxAuthoringSlot>(true) == null;
     private bool ShowAnchorPath => RequiresPrefab &&
                                    (anchor == AnimationVfxAnchor.CustomChildPath ||
                                     anchor == AnimationVfxAnchor.GenericBone);
@@ -401,6 +401,17 @@ public sealed class SkillVfxAuthoringEntry : MonoBehaviour
         bool allowParticlesToFinishAfterStop,
         float stopExtraLife,
         bool forceRestart)
+        => SampleTimelinePreview(elapsedTime, stopTime, allowParticlesToFinishAfterStop,
+            stopExtraLife, forceRestart, null, 0f);
+
+    public bool SampleTimelinePreview(
+        float elapsedTime,
+        float stopTime,
+        bool allowParticlesToFinishAfterStop,
+        float stopExtraLife,
+        bool forceRestart,
+        System.Action<float> sampleAnimationAtTime,
+        float eventStartTime)
     {
 #if UNITY_EDITOR
         if (Application.isPlaying || action == AnimationVfxAction.StopLoop || elapsedTime < 0f ||
@@ -431,7 +442,25 @@ public sealed class SkillVfxAuthoringEntry : MonoBehaviour
         visualPreviewActive = false;
         visualPreviewLooping = false;
         visualPreviewStopping = false;
-        if (!PreparePlaybackPreview(restart))
+        bool prepared;
+        if (restart && sampleAnimationAtTime != null)
+        {
+            // Bind at the exact event time even if playback skipped that frame
+            // or the user scrubbed directly into the middle of the effect.
+            try
+            {
+                sampleAnimationAtTime(eventStartTime);
+                prepared = PreparePlaybackPreview(true);
+            }
+            finally
+            {
+                sampleAnimationAtTime(eventStartTime + sampleTime);
+            }
+            visualPreviewFollowAnchor?.ApplyNow();
+        }
+        else
+            prepared = PreparePlaybackPreview(restart);
+        if (!prepared)
         {
             StopTimelinePreview();
             return false;
@@ -859,20 +888,23 @@ public sealed class SkillVfxAuthoringEntry : MonoBehaviour
 
     SetAnimationVfxData ResolveAuthoring()
     {
-        SetAnimationVfxData authoring = GetComponentInParent<SetAnimationVfxData>();
-        if (authoring != null)
-            return authoring;
+        var slot = GetComponentInParent<SkillVfxAuthoringSlot>(true);
+        if (slot != null) return slot.ResolveAuthoring();
 
         SetAnimationVfxData[] candidates = FindObjectsByType<SetAnimationVfxData>(
             FindObjectsInactive.Include,
             FindObjectsSortMode.None);
+        SetAnimationVfxData match = null;
         for (int i = 0; i < candidates.Length; i++)
         {
             if (candidates[i] != null && candidates[i].ContainsAuthoringTransform(transform))
-                return candidates[i];
+            {
+                if (match != null) return null;
+                match = candidates[i];
+            }
         }
 
-        return null;
+        return match;
     }
 
     static void EnsureSceneViewParticleEffectsVisible()

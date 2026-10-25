@@ -4,6 +4,11 @@ using NUnit.Framework;
 
 public sealed class SkillCastArchitectureTests
 {
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public void ParryTargetHandleSurvivesCastLifecycle(bool animated, bool cancel) =>
+        Run("TargetHandleCase", animated, cancel);
     [TestCase("ARejectedStartNeverRunsOnStartedAndKeepsTheChargeAvailable")]
     [TestCase("ACastRefusedByCanProceedCostsNothing")]
     [TestCase("AcceptanceRunsOnceBeforeStartedAndRejectsReentrantCommands")]

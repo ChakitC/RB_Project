@@ -7,6 +7,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
 {
     public SkillDefinition skill;
     public AllyContext ally;
+    [Tooltip("Legacy serialized value. Targeted Parry offers no longer use Command Range.")]
     [Min(0f)] public float commandRange = 8f;
     [Min(0.01f)] public float knockbackDistance = 2f;
     [Min(0.01f)] public float knockbackSeconds = 0.4f;
@@ -62,14 +63,24 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         ctx?.ResolveReferences();
         var next = ctx != null ? ctx.SkillManager : null;
         if (next == subscribedManager) return;
-        if (subscribedManager != null) subscribedManager.CastStarted -= OnCastStarted;
+        if (subscribedManager != null)
+        {
+            subscribedManager.CastStarted -= OnCastStarted;
+            subscribedManager.CastCancelled -= OnOfferCastCancelled;
+            EndParryOffer();
+        }
         subscribedManager = next;
-        if (subscribedManager != null) subscribedManager.CastStarted += OnCastStarted;
+        if (subscribedManager != null)
+        {
+            subscribedManager.CastStarted += OnCastStarted;
+            subscribedManager.CastCancelled += OnOfferCastCancelled;
+        }
     }
     void Update()
     {
         CooperativeSession?.Tick();
         if (ctx != null && ctx.SkillManager != subscribedManager) RefreshSubscription();
+        RefreshParryOffer();
         if (!windupHold.IsValid) return;
         if (!OwnsCurrentSkill || ctx.HealthSystem == null || !ctx.HealthSystem.IsAlive)
         { ReleaseWindup(); return; }
@@ -94,6 +105,14 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         windowStartNormalized = profile.windowStartNormalized; windowEndNormalized = profile.windowEndNormalized;
         knockbackDistance = profile.knockbackDistance; knockbackSeconds = profile.knockbackSeconds;
         requestId = cast.RequestId; life = ctx.LifeGeneration; resolved = false;
+        parryTarget = cast.PrimaryTarget ?? SkillTargetHandle.None;
+        offerEnded = false;
+        offerBrain = ctx.AnimBrain;
+        int offerRequest = requestId, offerLife = life;
+        var offerTarget = parryTarget;
+        offerPlaybackHandler = signal => OnOfferPlayback(signal, offerRequest, offerLife, offerTarget);
+        if (offerBrain != null) offerBrain.PlaybackEvent += offerPlaybackHandler;
+        if (!SkillTargetHandle.IsAssigned(parryTarget)) LastResult = "Parry offer has no locked target";
         previousRoot = ctx.transform.position;
         observedChargeSpeed = 0f;
         // CastStarted is raised after playback accepts the request, before its first advance.
@@ -105,6 +124,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
             windupRemaining = profile.windupSeconds;
             windupStartFrame = Time.frameCount;
         }
+        RefreshParryOffer();
     }
     public void Bind(SkillHitboxSequenceRuntime runtime, SkillCastContext cast)
     {
@@ -119,12 +139,9 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
     }
     public InterruptionCommandResult RequestParry(PlayerContext player)
     {
-        var eligibility = EvaluateParryCommand(player, out string reason);
+        var eligibility = EvaluateParryReadiness(player, out var selected, out _, out _, out string reason);
         if (eligibility != InterruptionCommandResult.Success) return Result(eligibility, reason);
         if (IsCooperative) return RequestCooperativeParry(player);
-        if (player.interruptionCommand == null ||
-            !player.interruptionCommand.TrySelectDefensiveParryDefender(this, out var selected))
-            return Result(InterruptionCommandResult.NoAvailableAlly, "No available party defender");
         float duration = profile.ApproachDuration;
         Vector3 guardPosition = default, destination = default;
         Quaternion guardRotation = Quaternion.identity;
@@ -181,7 +198,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         return $"attack={GetInstanceID()} request={requestId} skill='{skill?.SkillDefinitionDisplayName}' " +
             $"currentCast='{current}' profileConfigured={profile != null && profile.IsConfigured} " +
             $"mode={profile?.mode} ownsCast={OwnsCurrentSkill} window={WindowIndex} open={WindowOpen} timeN={time:F3} " +
-            $"range={commandRange:F2} result={result} reason='{reason}' " +
+            $"target={parryTarget?.OriginalInstanceId} targetLife={parryTarget?.OriginalLifeGeneration} result={result} reason='{reason}' " +
             $"incoming={TryGetIncomingThreat(player, out _, false)}";
     }
 
@@ -196,8 +213,21 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
     public bool TryGetIncomingThreat(PlayerContext player, out float contactSeconds, bool requireReady = true)
     {
         contactSeconds = float.PositiveInfinity;
-        if (player == null || !WindowOpen || ctx.HealthSystem == null || !ctx.HealthSystem.IsAlive ||
-            (requireReady && !CanAcceptCommand(player))) return false;
+        if (!HasParryOfferFor(player, requestId, life) || !WindowOpen) return false;
+        if (requireReady)
+            return EvaluateParryReadiness(player, out _, out _, out contactSeconds, out _) == InterruptionCommandResult.Success;
+        if (profile.mode != DefensiveParryMode.Contact)
+        {
+            float scale = ctx.UsesWorldSlow ? TimeSlowManager.Instance.WorldTimeScale : 1f;
+            contactSeconds = scale > 0f ? profile.ApproachDuration / scale : float.PositiveInfinity;
+            return true;
+        }
+        return TryPredictContactThreat(player, out contactSeconds);
+    }
+
+    bool TryPredictContactThreat(PlayerContext player, out float contactSeconds)
+    {
+        contactSeconds = float.PositiveInfinity;
         Vector3 forward = ctx.transform.forward;
         forward.y = 0f;
         if (forward.sqrMagnitude < 0.0001f) return false;
@@ -219,6 +249,8 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
 
     InterruptionCommandResult EvaluateParryCommand(PlayerContext player, out string reason)
     {
+        reason = "No live Parry offer for this Player's locked target life";
+        if (!HasParryOfferFor(player, requestId, life)) return InterruptionCommandResult.NoValidTarget;
         reason = "Charge window closed";
         if (!WindowOpen || ctx.LifeGeneration != life)
             return InterruptionCommandResult.TargetWindowClosed;
@@ -231,6 +263,12 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
             (player.stateHub != null && player.stateHub.LifeSM.CurrentId != LifeStateId.Alive) ||
             ctx.HealthSystem == null || !ctx.HealthSystem.IsAlive)
             return InterruptionCommandResult.NoValidTarget;
+        reason = "Player action admission rejected Parry";
+        if (player.stateHub == null || !player.stateHub.GetAdmission(CharacterAction.Parry).Allowed)
+            return InterruptionCommandResult.SkillRejected;
+        reason = "Player interruption already executing";
+        if (player.interruptionController != null && player.interruptionController.IsExecuting)
+            return InterruptionCommandResult.SkillRejected;
         reason = "Player contacted before guard";
         if (HasPassedTarget(player)) return InterruptionCommandResult.TargetWindowClosed;
         if (player.DefensiveParry != null && player.DefensiveParry.IsExecuting)
@@ -238,9 +276,9 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         Vector3 delta = ctx.transform.position - player.transform.position;
         reason = "Different floor";
         if (Mathf.Abs(delta.y) > 1f) return InterruptionCommandResult.NoValidTarget;
-        delta.y = 0f;
-        reason = "Out of range";
-        if (delta.magnitude > commandRange) return InterruptionCommandResult.NoValidTarget;
+        reason = "Player outside incoming contact lane";
+        if (profile.mode == DefensiveParryMode.Contact && !TryPredictContactThreat(player, out _))
+            return InterruptionCommandResult.NoValidTarget;
         reason = "Obstructed";
         if (Physics.Linecast(player.transform.position + Vector3.up, ctx.transform.position + Vector3.up,
             worldLayers, QueryTriggerInteraction.Ignore)) return InterruptionCommandResult.TeleportFailed;
@@ -383,6 +421,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
     void LateUpdate()
     {
         if (ctx == null) return;
+        RefreshParryOffer();
         if (approach != null) TickApproach();
         if (Time.deltaTime > 0f)
         {
@@ -399,6 +438,10 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         (acceptedWindow < 0 || approach != null || acceptedWindow == WindowIndex);
     public void ResetExecution()
     {
+        EndParryOffer();
+        if (offerBrain != null) offerBrain.PlaybackEvent -= offerPlaybackHandler;
+        offerBrain = null;
+        offerPlaybackHandler = null;
         CooperativeSession?.Cancel();
         CooperativeSession = null;
         TraceParry("Execution reset/ended");
@@ -418,6 +461,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         profile = null;
         suppressExecution = false;
         passedTargets.Clear();
+        parryTarget = SkillTargetHandle.None;
         consumedWindows.Clear(); suppressedWindows.Clear();
         playerColliders.Clear();
         protectedPlayer = null;
@@ -433,7 +477,11 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
     void OnDisable()
     {
         ResetExecution();
-        if (subscribedManager != null) subscribedManager.CastStarted -= OnCastStarted;
+        if (subscribedManager != null)
+        {
+            subscribedManager.CastStarted -= OnCastStarted;
+            subscribedManager.CastCancelled -= OnOfferCastCancelled;
+        }
         subscribedManager = null;
     }
 }

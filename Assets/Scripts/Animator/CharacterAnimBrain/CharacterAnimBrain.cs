@@ -201,8 +201,6 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         AnimProfile.GetAnimationVfxTrack(CharacterAnimProfileSO.DashForwardVfxEntryId);
     private AnimationVfxTrack DashBackwardVfxTrack =>
         AnimProfile.GetAnimationVfxTrack(CharacterAnimProfileSO.DashBackwardVfxEntryId);
-    private ClipTransition DashLeft => AnimProfile.dashL;
-    private ClipTransition DashRight => AnimProfile.dashR;
     private ClipTransition DeadClip => AnimProfile.dead;
     private ClipTransition ShootPulseClip => AnimProfile.shootPulse;
     private ClipTransition ShootHoldLoopClip => AnimProfile.shootHoldLoop;
@@ -222,7 +220,6 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     private float UtilityWarpOutCastPointNormalized => AnimProfile.utilityWarpOutCastPointNormalized;
     private ClipTransition UtilityWarpInClip => AnimProfile.utilityWarpInClip;
     private float UtilityWarpInCastPointNormalized => AnimProfile.utilityWarpInCastPointNormalized;
-    private ClipTransition LegacySkillClip => AnimProfile.skillClip;
     private ClipTransition SkillClip => ResolveSkillClip(_skillChannel.Request.Definition);
     public PairOffsetProfilesSO PairOffsetProfiles => AnimProfile != null ? AnimProfile.pairOffsetProfiles : null;
     public SkillDefinition ActiveSkillDefinition => _skillChannel.Request.Definition;
@@ -1042,11 +1039,6 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         RefreshStatusLocomotion();
     }
 
-    public void PlaySkill()
-    {
-        PlaySkill(null);
-    }
-
     public void PlaySkill(SkillDefinition skillDef)
     {
         using var commandScope = signals.Begin();
@@ -1061,11 +1053,6 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         ClearActiveSkillRequest();
         _skillChannel.Request.Definition = skillDef;
         TryResetLocomotionState(skill);
-    }
-
-    public bool TryPlaySkill(int requestId, float castPointNormalized)
-    {
-        return TryPlaySkill(requestId, null, castPointNormalized, null, usePlanarRootMotion: false);
     }
 
     public bool TryPlaySkill(int requestId, SkillDefinition skillDef, float castPointNormalized)
@@ -1486,7 +1473,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         if (skillDef != null && skillDef.skillClip != null && skillDef.skillClip.IsValid)
             return skillDef.skillClip;
 
-        return LegacySkillClip;
+        return null;
     }
 
     private bool HasValidUtilityWarpOutClip()
@@ -1842,9 +1829,16 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         Timeline.EnsureSkillVfxPresenter(skillDef);
     }
 
-    internal void ApplyActiveSkillRootMotionPolicy() => SetRootMotionShape(
-        _skillChannel.Request.UsesPlanarRootMotion,
-        _skillChannel.Request.IgnoresCharacterCollisionDuringRootMotion);
+    internal void ApplyActiveSkillRootMotionPolicy()
+    {
+        var request = _skillChannel.Request;
+        bool preserveHeight = request.Definition != null && request.Definition.PreserveVerticalRootMotion;
+        SetRootMotionShape(
+            request.UsesPlanarRootMotion && !preserveHeight,
+            request.UsesPlanarRootMotion,
+            request.IgnoresCharacterCollisionDuringRootMotion,
+            false);
+    }
 
     private void ArmUtilityRequest(int requestId, float castPointNormalized)
     {

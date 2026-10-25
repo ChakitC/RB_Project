@@ -254,6 +254,12 @@ public sealed class FieldAllyMember : MonoBehaviour
         _sequenceRunner.ReleaseReservation(owner);
     }
 
+    internal bool OwnsReservation(object owner)
+    {
+        EnsureModules();
+        return _sequenceRunner.OwnsReservation(owner);
+    }
+
     public bool TryBeginTransientExecution(object owner, bool protectActor = true)
         => TryBeginTransientExecution(owner, protectActor, true);
 

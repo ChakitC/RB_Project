@@ -1,5 +1,350 @@
 # Validation
 
+## Targeted Defensive Parry offers (2026-10-23)
+
+Enemy casts capture `SkillTargetHandle` once and send offers only to that Player.
+Fixtures must provide a live target; proximity or registry membership no longer
+creates eligibility. `DefensiveParryRangeRunnerTests` retains its historical name
+but now verifies legacy range independence/reentry, Contact lane/floor/LOS,
+target identity/life, receiver reenable/rebinding, stale callbacks, window
+consumption, sticky selection and ready-only cue/input agreement. Skill lifecycle
+tests check the same target handle on immediate/animated start, release, commit,
+cancellation and execution failure. The Enemy melee integration test also changes
+the sensor target after acceptance and verifies the request stays locked.
+
+Compilation: `CheckAssemblyBuild.ps1` passed with 0 errors / 110 warnings
+(`../BuildArtifacts/TargetedParry/build-final.txt`). Unity MCP full recompile
+completed with no compile errors, including Editor/test assemblies. Console was
+inspected: intentional observer-exception tests, existing Unity/Animancer
+Inspector exceptions and one MCP timeout remain in history; the Console as a
+whole is not claimed error-free.
+
+Automated checks:
+
+- EditMode filter `Parry`: 241/243 passed. Two asset checks remain failing outside
+  the changed offer code: `AuthoredBeginSegmentKeepsFeetNearGround` measures
+  `foot.l` at 0.253048718 m versus a 0.25 m maximum; and
+  `ProductionAssetsHaveNoDefensiveTestDependencies` detects a test dependency in
+  `Assets/Prefab/GameEnemy/Enemy_B_GR_01 Variant.prefab`. No animation or prefab
+  assets were changed to bypass those checks. Result:
+  `../BuildArtifacts/TargetedParry/parry-final-summary.json`.
+- Focused offer runner: 11/11; SkillCastArchitectureTests: 23/23;
+  SkillCastTransactionSmokeTests: 26/26. These overlap the broad filter and must
+  not be added together as a unique-test count.
+- PlayMode `DefensiveParryRangeRuntimeTests`: 1/1, exercising range exit/reentry,
+  playback cancellation and the next cast across real frames.
+
+Runtime: MCP scripts exercised actual Rector Skill 1 and Three Beat in
+`RectorDefensiveParry.unity`, using the request API with real party actors and
+animation. Near (2 m), far (12 m), no Ally/self guard, temporary unready/reentry,
+wall rejection then removal, lateral sidestep, no input, and Three Beat passed.
+Three Beat accepted and succeeded exactly three times; no-input applied damage.
+Checks verified reservations and movement/control cleanup after resolution or
+cancellation (dead actors correctly remain unable to move).
+
+Two-Enemy checks verified one accepted offer per input and stable selection.
+With the unselected attack cancelled after acceptance, the selected Parry
+succeeded. With both attacks left live, the other hit interrupted the guard and
+damaged Player; cleanup still passed. This is retained combat behavior, not
+multi-attack immunity. Evidence: `../BuildArtifacts/TargetedParry/runtime.txt`
+and `runtime-sidestep.txt`; in-memory audit sources are alongside them, outside
+Assets. Physical keyboard input, standalone builds and a fresh visual cue
+screenshot were not tested. Contact/Cooperative, recoil and camera regressions
+were covered by automated tests rather than a separate manual combat session.
+
+Play Mode was stopped; GameSetup remained clean in memory, the previous start
+scene setting and timeScale 0.1 were restored. Earlier range-cap and dim-warning
+validation entries below are historical and superseded by this contract.
+
+## Formation watchdog at low frame rates (2026-10-23 follow-up)
+
+Resolved the render-hitch limitation recorded in the formation ownership check
+below. Chain playback and formation's fallback watchdog now share a bounded
+`AnimationPlaybackWatchdog` budget driven by clamped `AnimationDeltaTime`, not
+unscaled `WorldTime`. The start frame is excluded; timeout is recognized after
+the exhausted frame could evaluate animation events. Clip duration, playback
+speed and authored grace remain the source of the timeout; no quality settings,
+global clocks, serialized parameters or prefab/graph bindings were changed.
+
+- Regression first failed on the previous implementation with `Playback
+  interrupted` (`FormationWatchdog/regression-before.json`). The test deliberately
+  sleeps 100ms per frame while clamping game delta to 20ms, advances a real
+  utility playable, and checks both normal speed and 0.5 world slow, pause/resume,
+  exactly one relocation, both casts, two completed requests and released control.
+  A separately stalled graph still fails within a bounded number of frames,
+  releases reservation/playback and sets retry cooldown. Temporary time settings
+  are restored in a finally block.
+- Compilation: required `CheckAssemblyBuild.ps1` passed, **0 errors / 110
+  warnings**. Unity also compiled the new runtime file, Editor fixture and test
+  wrapper with `scriptCompilationFailed=false`.
+- Automated: Play Mode category `FormationFollow` **9/9 passed**, including the
+  new `FormationWarpSurvivesClampedFrames`; Edit Mode AnimBrain smoke filter
+  **142/142 passed**, including its existing wrappers.
+- Production: GameSetup -> Test Stage 03 MapRun, loaded Aires/Feno and both real
+  EveryFrame trees. Kept the original **PC_RPAsset render scale 1.5** and normal
+  `maximumDeltaTime=0.3333333`. A temporary Editor callback injected 800ms hitches
+  for 25 frames, then removed itself. Recorded unscaled deltas of **0.83-0.90s**
+  versus animation delta **0.333s**. Requests 31/32 completed Warp Out and 33/34
+  completed Warp In, with CanMove=false at each cast. Neither actor emitted an
+  interruption; both were visible, movable, unreserved and free of chain
+  playback afterward, with no new warp through frame 8533. No render-scale
+  adjustment or asset cloning was used in this run.
+- Console: **0 errors and 0 watchdog warnings** in the production run. Other
+  warnings include the existing StageIntro kinematic-velocity restore messages.
+  Meta audit remains **64 missing-script errors / 13 warnings** in unrelated
+  assets, with no error on the new watchdog file. Editor returned to Edit Mode;
+  no scene was saved and prior user changes were preserved.
+
+Evidence: `../BuildArtifacts/FormationWatchdog/` contains `build.txt`,
+`regression-before.json`, `playmode.json`, `editmode.json`, `production-events.txt`,
+`production-after.json`, `production-console.json`, `production.png`, and
+`meta-audit.json`. This is the validation for the watchdog follow-up; the earlier
+broader enemy-suite failures below are outside this change and were not rerun.
+
+## Formation Follow / Warp ownership (2026-10-23)
+
+The two companion graphs now expose `WarpToFormation` before
+`MoveToFormationSlotNavMesh` under a Selector. Run the Edit Mode `Formation`
+filter and Play Mode category `FormationFollow` through Unity Test Runner.
+The category includes `ContextFormationControlAndAbort`,
+`LegacyAllyTreesFollowMovingPlayer`, the movement-ownership bridge, and five new
+formation cases. The legacy-named graph test now asserts the explicit Follow
+task's bindings in both production trees.
+
+The new cases exercise real AnimBrain/Driver utility playback while CanMove is
+false, a single cast-time relocation, return to follow, two actors sharing each
+graph, invalid-path handoff after two seconds, absent clips, stalled events,
+timeout, paused retry cooldown, rejected destinations, and teardown. Interruptions
+include combat, stun, external control, down/death, external agent suspension,
+module replacement, tree abort, disable/re-enable, old-life callbacks, replacement
+playback, cinematic ownership, and an injected active knockback. Normal hit
+admission rejects Chain playback, so the knockback case injects the motor state
+to verify continuation policy without changing that existing hit-admission rule.
+Reentrant cancellation also starts a new request and reservation, then verifies
+that old cleanup leaves its visibility and controls alone.
+
+Headless fixtures advance the real Animancer playable graph explicitly and use
+short synthetic clips; they are separate from the production MapRun smoke check.
+Root and nested peer layouts are both covered. Graph migration is invoked through
+Opsive API and tested for idempotence and node GUID preservation.
+
+Compilation, automated results and production evidence are recorded in
+`../BuildArtifacts/FormationWarp/`; see the final validation results below.
+
+Final validation results:
+
+- Compilation: required scanned-source `CheckAssemblyBuild.ps1` passed with
+  **0 errors / 110 warnings**. Unity compiled runtime, Editor and test assemblies.
+- Automated: Play Mode `FormationFollow` **8/8 passed**; Edit Mode `Formation`
+  **9/9 passed** (including seven PartyFormation cases, migration and menu
+  formation separation); `CharacterAnimBrainSmokeTests` filter **142/142 passed**
+  including the existing wrapper cases. Final JSON reports and `build-final.txt`
+  are in the evidence directory.
+- Production: GameSetup -> Basement -> Test Stage 03 MapRun, using the loaded
+  Aires (`Ally 1`) and Feno (`Ally 2`). Intro was skipped through the rig's normal
+  disable/cleanup path. Both EveryFrame trees contained one Warp and one Follow,
+  bound their own Ctx, and resolved a root motor with a nested animation brain.
+  Moved both to admitted NavMesh at (-23.00, -0.79, -3.70). Requests 65/66 each
+  completed Warp Out with CanMove=false at the cast; 67/68 completed Warp In.
+  Both were visible, unreserved, movable and free of chain playback afterward.
+  Moving Player to (0.00, 0.09, 4.20) made them follow to (-1.50, 0.01, 2.40)
+  and (1.50, 0.01, 2.40); no additional warp requests were emitted through
+  frame 3269. Evidence: `production-events.txt`, `production-after-warp.json`,
+  `production-follow-resumed.json`, and `production-after.png`.
+- Rendering limitation: at the original 2560x1440 setting this Editor ran near
+  1 FPS (unscaled delta ~0.7-0.9s versus clamped animation delta ~0.333s). The
+  existing Brain watchdog interrupted clips before their cast, despite correct
+  lease cleanup. The successful production check used a temporary cloned URP
+  asset with render scale 0.25, bringing frame delta below 0.1s. The original
+  pipeline was restored; no quality asset or scene was saved. The extreme-frame-
+  hitch timing mismatch remains outside this formation ownership change.
+- Production rebind initially exposed `ArgumentNullException: mask` in
+  presentation-layer disposal. Removing its null-mask reset fixed the repeated
+  initialization exception; the animation smoke suite and subsequent MapRun
+  run verified the correction. Final Console contained one MCP evaluation
+  timeout, with no gameplay exceptions after this correction.
+- Broader AI run before final focused validation: 10/16 passed. Besides the
+  subsequently fixed formation timing regression, `LiveTreeSharesAssetButNotActorState`
+  failed its occluded-target assertion; NavigationAndRecovery, ReloadAndAbort,
+  RealReloadCompletesWithoutHeldFire and WorldSlowPauseAndMovementHandoff then
+  failed in Setup with no sensor target. These enemy-suite failures were not
+  changed or claimed fixed by this task; the full AI suite is not green.
+- Project meta audit reported **64 missing-script errors / 13 warnings** outside
+  the new formation files (`meta-audit.json`); those unrelated assets were left
+  intact. Editor was returned to Edit Mode, with prior user changes preserved.
+
+## Animation Profile legacy cleanup (2026-10-22)
+
+Removed character-level Skill fallback and unused left/right Dash slots, standalone
+Parry animation assets, their serialized bindings, migration tool and compatibility
+APIs. The two clipless production Skills (Aires Active and Feno Minigun Turret) now
+own the complete former Roma_Grenade transition. Parameterless animation commands
+and the helper's no-Skill pose path were removed; helper input requires a configured
+Party Command. Explicit Skill execution and immediate/external-animation policies
+are unchanged.
+
+- Compilation: `CheckAssemblyBuild.ps1` passed after the final runtime edit,
+  **0 errors / 110 warnings**. Unity compiled runtime, Editor and PlayMode test code
+  successfully. HotReload reported transient errors while the migration type was
+  being removed; the final full Unity compile has no errors.
+- EditMode: **141/141** AnimationTransitionRegressionRunnerTests and **94/94**
+  SkillDefinition tests passed. Coverage includes animation lifecycle, missing/null
+  Skill clips, production transition ownership, Combo execution, Parry ownership,
+  profile override, contact-melee interception and SkillManager contracts.
+  An initial broader ParryReadyCue run was **244/245**; its only failure is the
+  previously recorded `PartyHudTests.SeparatePrefabKeepsFourColumnsAndThreeHpOnlyAllies`
+  assertion at line 45. The HUD prefab was not changed.
+- PlayMode: **3/3** AnimationArchitectureRuntimeTests passed: real-frame movement
+  intent ordering; both migrated production Skill clips reaching one cast moment,
+  completing, cancelling without a cast and returning to locomotion; four-direction
+  Dash and character-owned Parry/struggle/impact/completion/interruption. These are
+  animation integration checks, not a full production combat playthrough. Actual
+  Aires taunt and Feno summon payloads were not exercised in a live gameplay scene;
+  the existing automated SkillManager and melee payload contracts passed.
+- Data: all **95** captured ScriptableObject records match the baseline after only
+  the intended transition migration and field removals. This comparison preserves
+  separate sub-assets even when their names match. Parry data, other Skill clips,
+  payload settings and the seven Combo roots are unchanged. Scoped reference diffs
+  contain only the expected additions/removals; no new broken reference was found.
+  Unity's prefab save upgraded old Rigidbody serialization names/version while
+  preserving their values. Original clip/model files and surviving GUIDs are retained.
+- Static metadata scan: **64 existing missing-script errors / 13 warnings** across
+  the project; all 64 errors are outside changed files. There are no duplicate or
+  malformed GUID errors. The old asset/script GUIDs and removed serialized fields
+  have no remaining runtime/asset references in this scope.
+- Editor: GameSetup is stopped and clean, its file hash matches the before-run
+  baseline, and pre-existing unrelated edits were preserved. Test-runner changes
+  to Time Scale (**0.1**) and Enter Play Mode Options (**1**) were restored. Existing
+  Transform/Animator inspector and Animancer SoloAnimationEditor exceptions remain;
+  this does not claim a globally error-free Console.
+
+Evidence: repository-root `BuildArtifacts/AnimationLegacyCleanup/`, including
+`build-final.txt`, `animation-final.json`, `skills-final.json`, `playmode-final.json`,
+`verification.json`, `reference-diff.json`, `meta-check.json` and before/after snapshots.
+
+## Animancer callback after test teardown (2026-10-21)
+
+Reproduced the exact `AnimancerLayer.Play -> LocomotionState_Live -> OnSkillEnd`
+NullReferenceException by capturing a skill end delegate, destroying the EditMode
+fixture, then invoking the delegate. The lease/generation still matched although
+the Unity Brain/profile had been destroyed. `AnimationTimelineBinding` now checks
+host lifetime and playable validity before state callbacks, and host lifetime for
+channel guards. Lease cleanup remains independent of playable validity.
+
+- Compilation: `CheckAssemblyBuild.ps1` passed, **0 errors / 110 warnings**;
+  Unity 6000.3.25f1 also compiled the runtime and Editor test changes successfully.
+- EditMode: **138/138 animation transition regression cases**, including three new
+  destroyed-host/state/fixture callback cases, and **94/94 SkillDefinition cases**
+  passed. The broader two-assembly run was **332/333**. Its only failure is the
+  unrelated `PartyHudTests.SeparatePrefabKeepsFourColumnsAndThreeHpOnlyAllies`
+  assertion at line 45: the existing `PlayerUI_PartyHud.prefab` has `FollowUpOffers`
+  active. That prefab is clean and matches Git; its configuration was preserved.
+- PlayMode: `AnimationArchitectureRuntimeTests.LiveAndCrawlConsumeMovementInTheWritingFrame`
+  passed **1/1**. This is a frame-order check, not a full gameplay playthrough.
+- After-run checks: no recurrence of the locomotion callback exception was found
+  after the final EditMode run. Expected exception-probe logs and existing Unity
+  Transform/Animator/SoloAnimationEditor inspector exceptions remain distinct from
+  this callback fix; the Console is not globally error-free.
+- Preservation: **73 serialized files plus 73 .meta files** match the fresh
+  before-run hashes. The complete audit of **2,035 objects / 20,941 reference fields**
+  is unchanged, including GUID/local IDs and all **28 pre-existing missing references**.
+  GameSetup is stopped, clean, and retains its original 11 roots. No asset resave or
+  migration was performed for this fix.
+
+Evidence: repository-root `BuildArtifacts/AnimancerCallback/`, including
+`reproduction-before.txt`, `editmode-results.xml`, `playmode-results.xml`,
+`build-result.txt`, `hashes-before.json`, `audit-before.txt`, and `audit-after.txt`.
+The preliminary test run's three new cases tripped on ordinary dynamic-clip warnings
+because of an overly broad explicit log assertion; the final run uses the normal
+Test Runner error handling and asserts no callback effects after destruction.
+
+## Skill Inspector reconnect and visual verification (2026-10-21)
+
+This follow-up supersedes the incomplete Inspector checks recorded below.
+Reconnected to `RB_Project` on Unity 6000.3.25f1. The previously stalled test had
+actually failed: Odin normalized a Hitbox LayerMask from `-1` to the named-layer
+bits during drawing. A scoped payload drawer now preserves all 32 bits until an
+explicit edit. Visual review also found non-finite layout heights when Odin drew
+a populated Hitbox step list; Hitbox uses Unity serialized drawers and its existing
+HitboxStep PropertyDrawer directly.
+
+- Compilation: Unity compiled the Editor/test changes successfully. No default
+  Assembly-CSharp source changed, so CheckAssemblyBuild was not required.
+- Automated: **94/94 EditMode tests passed again**, including real Aires Hitbox
+  payload data, expanded steps, finite layout checks, Show All, collapsed sections,
+  unchanged JSON/file bytes and clean dirty flags for root and embedded objects.
+  Existing Hitbox/Parry smoke assertions passed **51/51** again; source-selection
+  assertions passed **3/3** again. MCP disconnected/timed out while waiting, but
+  completed XML and smoke reports were recovered and inspected.
+- Visual: inspected actual Unity GUIView render captures for Projectile, Heal,
+  Hitbox, Composite, Summon and Combo, Animation & Timing, the explicit source
+  chooser, and Single/Combo Timeline tracks. Temporary copies were used; Heal and
+  Summon were temporary authoring fixtures. The blank Hitbox view was corrected
+  and recaptured. Captures are `Inspector-*.png` and `Timeline-*.png` under the
+  evidence folder. These are Editor-rendered views, not mockups.
+- Editor workflow: on temporary copies, the Inspector's serialized timing field
+  passed edit/Undo/Redo/Save/reload while preserving payload/clip references.
+  OpenForSkill selected the correct single/step owner. A real Parry draft locked
+  Inspector editing; a cancelled source switch kept the draft and binding; Save
+  All committed the draft and cleared the lock. Actions used Editor APIs. Physical
+  mouse interaction remains unverified because desktop automation exposes a
+  different Unity project. Full gameplay was not exercised.
+- Preservation: all **73 files** match the baseline taken at the start of this
+  follow-up. `GameSetup.unity` had changed before this run; that change was retained.
+  All **86 loaded skill/sub-asset objects** have identical JSON and clean dirty
+  flags. All **20,941 reference fields**, GUIDs/local IDs and the **28 existing
+  missing references** match the follow-up baseline. No new missing reference.
+  Temporary assets and the preview scene were removed. A leftover test VFX root
+  was removed by exact local ID; a serialized copy of the complete live GameSetup
+  then matched its original file byte-for-byte before clearing test-induced dirtiness.
+  Unity finished ready, stopped and with GameSetup clean; auto-tick was restored to 16 ms.
+
+Evidence: repository-root `BuildArtifacts/SkillInspector/recheck-tests-final.xml`,
+`recheck-timeline-tests.txt`, `recheck-source-tests.txt`, `editor-workflow.txt`,
+`recheck-verification.json`, before/after loaded-object snapshots and captures.
+The Console is not globally error-free: expected architecture-probe logs, temporary
+copy duplicate-ID logs, MCP timeouts and a post-test Animancer locomotion callback
+NullReferenceException were captured. The callback is outside Inspector drawing;
+the passing EditMode run does not establish full gameplay correctness.
+
+## Skill Inspector authoring (2026-10-21)
+
+This change is Editor/test-only. Unity 6000.3.25f1 compiled the affected assemblies
+successfully; the default Assembly-CSharp build script is not required because
+no default-assembly source changed in this Inspector work.
+
+- Unity EditMode assembly `SkillDefinition.Tests`: **94/94 passed**, including
+  the existing definition/architecture tests and 22 Inspector cases. Coverage
+  includes execution visibility/options, conditional Composite children, cycles,
+  unknown payloads, cancel/confirm, external references, Single/Combo preservation,
+  embedded graph Undo/Redo and GUID/local-ID restoration, save/reload, empty creation,
+  and explicit Timeline source/entry selection with a cancelled draft confirmation.
+- Existing Editor smoke fixtures, invoked in Unity through their NUnit assertions:
+  `SkillHitboxAuthoringTests` **33/33**, `DefensiveParryTimelineTests` **18/18**,
+  and `AnimationVfxSourceSelectionTests` **3/3** passed. These cover combined Save
+  All, draft isolation, Hitbox/Parry Undo/Redo/reload and existing source selection.
+  The Save All fixture now specifies a one-second explicit lifetime for its empty
+  VFX prefab, satisfying the existing lifetime validation without changing runtime rules.
+- Asset audit: **43 skills**, **73 existing serialized files**, **2,035 objects**,
+  and **20,941 reference fields**. Before/after reference audit output is identical,
+  including GUIDs/local IDs. All 73 file hashes are unchanged. The **28 pre-existing
+  missing references** remain identical; no new missing reference was found.
+- Editor interaction is automated: a real EditorWindow hosts the actual custom
+  Inspector and executes Layout/Repaint for Projectile, Heal, Hitbox, Composite,
+  Summon and Combo, including Show All. Replacement/save/reload uses temporary
+  assets only. A subsequent extension also asserts collapsed sections and every
+  embedded object's JSON/dirty state; its targeted rerun was blocked by Unity MCP
+  main-thread timeouts, so those additional assertions are not included in the
+  94/94 result above. Physical mouse interaction and visual layout review of the target
+  Editor remain unverified: the available desktop surface showed another project.
+  Full gameplay PlayMode and standalone builds are outside this authoring change.
+
+Evidence is under repository-root `BuildArtifacts/SkillInspector/`: `tests-final.xml`,
+the three smoke reports, `audit-before.txt`, `audit-after.txt`, and
+`verification-summary.json`. The Console still contains existing TransformInspector,
+AnimatorInspector and Animancer SoloAnimationEditor exceptions, plus intentional
+architecture-probe test logs. Do not describe the whole Console as error-free.
+
 ## Skill definition rename (2026-10-21)
 
 - Compilation: `CheckAssemblyBuild.ps1` passed, 0 errors / 110 warnings.
@@ -5450,3 +5795,449 @@ frame's raycastTarget disabled. The Screen and Room prefabs each contain 23
 updated cached cards. Visual evidence: `BuildArtifacts/BasementSupply/Selection-Reference-1920x1080.png`
 and the four `Basement-Room-WxH.png` captures. Existing Animancer SoloAnimationEditor,
 AnimatorInspector and TransformInspector exceptions remain separate from this change.
+
+
+### Animation Event VFX Timeline draft workspace (2026-10-23)
+
+This supersedes the save-on-release/Load-Sync behavior recorded in the
+2026-09-20 Timeline Save All entry above. All Timeline timing, point/range,
+VFX, Hitbox and Parry edits now stay in drafts until Save All. See
+ARCHITECTURE/ANIMATION_VFX.md for the current controls, save boundary and shortcuts.
+
+Coverage added in AnimationTimelineAuthoringTests, exposed to the dedicated
+SkillDefinition.Tests assembly through TimelineAuthoringRunnerTests:
+
+- Source JSON stays unchanged during add/move/remove and VFX hierarchy edits;
+  discard reloads all categories. Empty VFX events remain valid, while an
+  unconfigured effect blocks save without partial writes.
+- Stable event IDs, equal timestamps, multiple effects per event, insertion,
+  crossing, delete and one-operation Undo/Redo preserve ownership. Serialized
+  callbacks and End Event survive commit and asset reload.
+- Transient draft copies retain the source Skill ID without triggering the
+  persistent-asset duplicate-ID validator. The real-character Hitbox preview
+  smoke test emitted no duplicate-ID errors after this fix.
+- External source conflicts reject Save All and retain drafts. Related combo
+  owner/execution assets commit together without saving unrelated dirty assets.
+  Profile entries and Main/Cutscene remain isolated within the session.
+- Frame snapping uses 24/30/60 fps, keeps valid time bounds, and ignores invalid
+  clips/nonfinite input. Viewport zoom round-trips coordinates and keeps the
+  cursor anchor. Frame ruler strides stay on distinct integral frames.
+- The real IMGUI window is exercised through Layout/Repaint at 1920x848 and
+  approximately 850x700 (display DPI rounding allowed), with keyboard stepping,
+  the expanded marker hit area, click-versus-drag threshold, crossing and Undo.
+  These are programmatic Editor events, not physical mouse/keyboard testing or
+  a visual screenshot review.
+
+An actual script compile/domain reload retained a dirty temporary session,
+its selected event ID and 0.4 time, one VFX hierarchy entry, and its rebound
+resolver. Original source JSON stayed unchanged. Temporary test windows and
+assets were removed after verification.
+
+Regression runs: SkillDefinition.Tests + VfxLifecycle.Tests passed 130/130;
+Hitbox smoke checks passed 33/33, Parry 18/18 and source selection 3/3.
+PlayMode VfxLifecyclePlayMode.Tests passed 5/5, including the new
+TimelineDraftRuntimeTests: save a draft, reload its asset, bind the runtime
+sequence, spawn both effects for the moved event and verify session cleanup.
+The final focused Timeline suite passed 26/26 (19 seconds), including the
+expanded real-window mouse/keyboard checks and all frame-ruler rate cases.
+
+Compilation: Unity Editor compiled successfully. CheckAssemblyBuild.ps1 passed
+with 0 errors and 110 warnings. Existing TransformInspector/AnimatorInspector
+SerializedObjectNotCreatableException and Animancer SoloAnimationEditor
+InvalidCastException appeared during reloads. HotReload also logged a temporary
+playerdata.json sharing violation during PlayMode setup. These stacks are outside
+the Timeline; the complete project Console is not claimed to be error-free.
+No standalone player build or physical-input acceptance is claimed.
+
+Timeline selection lock follow-up: the common mode toolbar now includes a
+serialized `Lock` / `Locked` toggle. Selection regression cases cover keeping
+the same dirty draft, selected event and source asset while another actor is
+selected; automatic following when unlocked; and explicit `Use Selection`
+while locked without turning the lock off.
+Unity compilation passed and the focused Timeline suite passed 29/29, including
+the real-window layout/input regression. This follow-up changes Editor code
+only; no additional player build or runtime smoke run was needed. The previously
+recorded Inspector/Animancer exceptions remain separate Console findings.
+The final Console check also contained PrefabPalette missing-path errors from
+PaletteOverlay.OnWillBeDestroyed; no Timeline stack was reported.
+
+Event Details layout follow-up: replacing the GetRect/BeginArea combination with
+a shared GUILayout layout tree prevents the scroll view from being sized from
+Layout's placeholder rectangle. Panel resizing now captures and handles its
+mouse drag before timeline scrubbing. The live-window regression checks the
+time/prefab field bounds, resizes the panel, enters a time through the visible
+field and undoes it, at 1920x848, 1920x983 and approximately 850x700.
+Unity compilation and the focused live-window test passed (1/1, covering all
+three sizes). In the existing Aires window, time and prefab controls were
+confirmed inside the details panel. The original source JSON, VFX draft values
+and selected VFX event were retained; the existing draft was rebound to Aires
+after test teardown restored the scene component. No Timeline Console errors
+were reported; existing PrefabPalette/Inspector errors remain. Verification used
+programmatic IMGUI input and control bounds, without a screenshot capture or
+physical-input review. No runtime code changed or additional runtime run occurred.
+
+### Hit-first Hitbox workspace (2026-10-23)
+
+Hitbox now uses a Hit/group/shape browser, a central timeline and a details panel.
+Below 1200 pixels the three columns become a browser/timeline row with details below.
+Splitters, scroll positions, foldouts, stable Hit ID and group/shape selection are
+Editor-only window state. Clicking a Hit seeks its midpoint without retiming or
+changing Hierarchy selection. Create Group and Make Group Unique are single-Undo
+operations; Duplicate Hit retains shared groups. The overflow Revert Hitbox Changes
+restores Hit timing and layout while retaining other timing and VFX drafts.
+
+Real IMGUI field input exposed that HideAndDontSave includes NotEditable. Hitbox
+sessions now use HideInHierarchy | DontSave and clear NotEditable on reload, so
+serialized Shape, damage and knockback fields remain editable without writing the
+source. The details pane expands to its available height; validation rows update
+on Layout so a changing issue list cannot invalidate Repaint's control tree.
+
+- Compilation: Unity Editor compilation passed, with no C# compile errors.
+  Changes in this follow-up are confined to Editor code, the test assembly and
+  documentation; no default Assembly-CSharp/runtime source changed.
+- Automated: TimelineAuthoringRunnerTests passed **44/44**. Additional existing
+  Hitbox checks passed **33/33**, Parry **18/18**, source selection **3/3**.
+  Coverage includes shared groups and copied geometry, Create Group for all three
+  shape types, Undo/Redo, scoped Revert, draft isolation, clean-session identity,
+  Lock, source conflicts and existing event/viewport regressions.
+- Live-window automation: actual IMGUI mouse/key/scroll events and rendered
+  control bounds passed at 1920x983, 1280x720, 1200x720, 1198x720 and approximately
+  850x700. Both Hit selection routes seek the midpoint; typed time snaps and
+  undoes; splitters resize; Shape text edits remain in the draft; independent
+  scroll panes work. Empty Shapes/Groups/Hits/payloads, forty Hits and long names
+  render without GUILayout errors. Fixture windows dispose their drafts before
+  closing, including interrupted test enumerators.
+- User-state check: the original Aires source JSON, complete Timeline draft JSON
+  and VFX authoring values were unchanged. Its stable selected Hit was retained,
+  Lock remained enabled, and its status remained Unsaved: Timing · VFX. The
+  original scene binding was restored after Test Runner restored the scene.
+  The final teardown check found one original Timeline window and no temporary
+  Timeline test asset folders remaining.
+
+The Console still contains the existing TransformInspector/AnimatorInspector
+SerializedObjectNotCreatableException and Animancer SoloAnimationEditor
+InvalidCastException during reload. No Hitbox/Timeline error remained in the
+passing run. This is programmatic live-window verification, not screenshot or
+physical-mouse review; no additional PlayMode run or standalone player build is
+claimed for this Editor-only change.
+The final Console inspection also contained the existing PrefabPalette missing
+Editor/Generated path errors from PaletteOverlay teardown.
+
+### Hitbox screenshot regression follow-up (2026-10-23)
+
+The earlier layout tests only required a 400-pixel timeline. They did not catch
+two expanding divider controls consuming the remaining center width. Dividers
+now have explicit 6-pixel dimensions, and the center group has an expandable
+maximum width. The two-line Hit button clears miniButton's fixed drawing height;
+reserving a taller GUILayout rect alone did not prevent clipped text. The attack
+picker refreshes when its target/source/entry binding changes and retains valid
+directly assigned sources absent from Character Stats.
+
+- Compilation: full Unity script compilation passed. A transient Hot Reload
+  InvalidProgramException disappeared after the full compile; no C# errors remain.
+  Changes are limited to Editor code/tests/documentation.
+- Automated: TimelineAuthoringRunnerTests **47/47 passed** (59.55 seconds).
+  New cases cover directly assigned Skill/Combo entries without Character Stats,
+  cache rebuilding after rebinding/source changes, and draft identity preservation.
+- Live-window automation: the five-size IMGUI test now asserts that the timeline
+  fills the space between the browser and details, both vertical dividers are
+  exactly 6 pixels, the compact divider is 6 pixels tall, and the Hit row's style
+  and 38-pixel rect fit both text lines. Selection, input, resizing and scrolling
+  continue to pass. In the existing 1920x983 Aires window, the measured timeline
+  is 1295 pixels wide and the selected Hit row is 38 pixels tall; the active
+  source appears in the attack choices after scene rebinding.
+- Preservation: original Source, Timeline draft, Hitbox session and VFX authoring
+  JSON are unchanged. Lock and the selected Hit survive; preview was restored
+  to its original end-of-clip position after the rebound Animator initialized.
+  Teardown leaves one original window and zero temporary test asset folders.
+
+Verification used programmatic IMGUI input and control/style geometry, not a new
+screenshot capture. The existing PrefabPalette, Transform/Animator Inspector and
+Animancer SoloAnimationEditor Console errors remain outside this change. No new
+player build or PlayMode run was needed for these Editor-only fixes.
+
+### Hierarchy selection and VFX slot ownership (2026-10-23)
+
+Unlocked Timeline selection now resolves one existing authoring target consistently
+in both tabs. Unlock checks the current selection immediately. Unsupported models
+and ambiguous containers keep the current draft with an explanation and an explicit
+setup action. Selecting a bound slot/effect resolves its recorded owner and event.
+Slot creation records Editor-only owner/source/entry references and uses Undo-aware
+parenting. Detached or misplaced slots block affected saves/rebuilds; repair keeps
+all effects and their world poses in one Undo operation. Flat Combo entries and
+standalone Cutscene entries retain their own identity. Legacy ownership adoption,
+effect cue indices and parent checks include inactive Cutscene groups.
+
+- Compilation: Unity compiled the final code; CheckAssemblyBuild.ps1 passed with
+  **0 errors, 110 warnings**. Default-assembly authoring files were touched, so the
+  required scanned-source build was run. Final log is in the task workspace at
+  work/timeline/hierarchy-build.log. No standalone player build is claimed.
+- EditMode: **71/71 passed** (60 Timeline cases + 11 VFX lifecycle cases), job
+  57784344666f4b768008609b5046d916. Coverage includes invalid selection/draft retention,
+  Lock/unlock, Hitbox following, ambiguous containers/external roots, selecting an
+  effect, multi-effect repair/Undo, source switches, Combo entries, inactive groups,
+  standalone Cutscene, creation Undo/Redo, and saved/reloaded prefab ownership.
+  The existing live IMGUI input/bounds tests also passed at five window sizes.
+  A transient-object serialization test uses JsonUtility instance references;
+  prefab serialization/load verifies persisted owner references in an isolated
+  hierarchy without saving or closing the user's scene.
+- PlayMode: **5/5 passed**, job bb036caf07e54d9e9a3ad735cb74dff9, including saved-draft
+  runtime binding/presentation and production VFX lifecycle/tail cleanup checks.
+- Actual GameSetup inspection: after the user confirmed both root-level POISON
+  slots were unused, only those two were removed through Undo. Six remaining slots
+  have valid owner/source/entry bindings; none remains at the scene root and no
+  ownership issues remain. Legacy Feno slots correctly bind to the inactive
+  Cutscene group. Registering ownership did not change their transforms.
+- Preservation: Roma, Aires and Feno source JSON and all eleven existing effect
+  data records match the pre-change snapshot. The open Timeline draft also matches
+  its pre-test snapshot. The user's unlocked preference and Image selection were
+  restored after Test Runner; no temporary Timeline test asset folders remain.
+  Selecting the real unconfigured Rector keeps Roma's draft and exposes Setup,
+  without adding a component just from selection. Scene changes remain unsaved;
+  no Save All or user-scene save was performed by this task.
+
+Console inspection still contains pre-existing PrefabPalette and Inspector/Animancer
+errors outside this change. Verification used real IMGUI events/control geometry,
+live hierarchy inspection and isolated assets, not a new desktop screenshot.
+
+### Old VFX slots after changing Skill (2026-10-23)
+
+An accepted change to another source now replaces slots across the entire source
+root, including legacy flat slots and inactive Main/Cutscene groups. Same-skill
+mode switches retain the draft and effects; a scoped VFX revert still rebuilds only
+its selected mode. Ownership checks precede cleanup. Source selection and hierarchy
+replacement are one Undo operation. No serialized field or runtime format changed.
+
+- Compilation: native Unity compile passed. Required CheckAssemblyBuild.ps1 passed
+  with **0 errors, 110 warnings**; log: work/timeline/slot-switch-build.log in the
+  task workspace. Existing script .meta files were retained; no player build claimed.
+- EditMode: **83/83 passed**, job 6bd799f0bb1e4fec93c605d9598bf1fb
+  (69 Timeline, 3 source-selection and 11 VFX lifecycle cases). Nine new cases cover
+  flat-to-Cutscene, Cutscene-to-Cutscene into either mode, Cutscene-to-flat, inactive
+  slots, unrelated children/owners, atomic Undo/Redo, dirty same-skill mode switches,
+  event identity, scoped revert, a rejected source guard and failed Save All.
+  The existing IMGUI layout/input and draft/Hitbox regressions also passed.
+- PlayMode: **5/5 passed**, job 76dac7eb2bb7477390805cef1a873a8c, including saved-draft
+  runtime binding/presentation and VFX lifecycle cleanup. The connector's direct
+  run_tests requests lost their session before starting a job; the existing MCP
+  RunTests handler was invoked inside the Editor, and the completed job was polled.
+- Live GameSetup inspection: the original six slots and eleven effects remain,
+  all six bindings valid, zero root-level slots. Roma/Aires/Feno source data,
+  effect data and slot transforms match the pre-change snapshot. The existing Roma
+  draft is unchanged. Image selection and the unlocked preference were restored.
+  No user Source or scene was saved, and no temporary Timeline test folders remain.
+
+Console still reports the pre-existing PrefabPalette and Transform/Animator
+Inspector/Animancer errors. No new Timeline/slot error was found in the final check.
+
+### VFX details scroll viewport height (2026-10-23)
+
+The Event Details outer panel expanded correctly, but its inner scroll viewport
+was constrained by a lone MinHeight(110). An explicit expanding maximum now lets
+the viewport fill the panel in both side and bottom layouts. Regression assertions
+measure the inner viewport and exercise the bottom Add control, rather than only
+checking that fields fall inside the outer help box.
+
+- Compilation: native Unity compile passed; only Editor code and the existing
+  EditMode test assembly changed. No default-assembly build or PlayMode rerun was
+  needed for this layout fix. Existing script metadata was retained.
+- EditMode UI: **3/3 passed**, job 878c07f1286e4270bcd5e10d9cb69815, in 52.20 seconds:
+  RealWindowLayoutAndKeyboard, HitboxWorkspaceLayoutAndInput, and the new
+  VfxDetailsFillPanelAndScrollToLastEffect. VFX details are checked at 1920x983,
+  1280x720, 1000x720, 998x720 and 850x700. Real scroll-wheel input reaches the last
+  effect and a real click adds an effect to the draft at each size (up to six
+  effects), without changing the Source or scrolling the Timeline.
+  An initial job timed out before any test started; the completed job used the
+  existing in-Editor MCP RunTests handler with a longer initialization timeout.
+- Actual Aires window at 1920x983: panel height 795, inner viewport height 789,
+  scroll offset zero, bottom Add button at y=634 fully visible. Verification used
+  live IMGUI geometry/input, not a desktop screenshot.
+- Preservation: the pre-existing Aires draft, selected Event and playhead are
+  retained. Rector/Aires/Roma/Feno source JSON and effect data match the snapshot.
+  Aires Hierarchy selection and the unlocked preference are restored; no temporary
+  Timeline test folders remain. No user Source or scene was saved.
+
+Final Console inspection contains the existing Transform/Animator Inspector and
+Animancer SoloAnimationEditor exceptions; no new Timeline layout exception appeared.
+
+### VFX Anchor preview refresh (2026-10-24)
+
+Event Details now queues a forced VFX resample at the current playhead instead
+of stopping preview when serialized effect/placement fields change. Main versus
+Cutscene and playing versus paused state are preserved. Runtime code is unchanged.
+
+- Native Unity Editor compilation passed. No default-assembly build was required.
+- Existing Timeline regression/UI cases: 70 passed in job
+  `607fc0caae2f456eb83c47e240d41eb6`. The four new cases initially exposed missing
+  fixture setup (StartLoop key and the hidden window's Cutscene split).
+- Corrected Anchor regression cases: 4/4 passed in job
+  `d274059ee2834e60825a473f226f3f46` (6.15 seconds). They change SerializedProperties,
+  sample actual preview objects, assert the new anchor parent in Main/Cutscene,
+  and preserve playback state, both times, draft edits, source and Selection.
+- Restored the actual Aires binding, Selection, unlocked preference and playhead
+  after Test Runner. Source/effect data match the pre-test snapshot. Reloaded
+  session event IDs were reconciled to the snapshot in both Timeline and Hitbox;
+  serialized Timeline draft matches exactly. No user source or scene was saved.
+- Existing Inspector/Animancer exceptions remain in Console. Preview behavior was
+  checked through EditMode sampling, not a manual dropdown or PlayMode smoke run.
+
+### VFX scrub/Play anchor parity (2026-10-24)
+
+Preview initialization now samples each cue's exact event pose before binding,
+then restores the current animation pose in finally. Existing preview overloads
+remain available; runtime asset formats and playback code are unchanged.
+
+- Native Unity compilation passed. Required default-assembly build check passed:
+  0 errors, 110 existing warnings (anchor-parity-build.log outside Assets).
+- EditMode: 89/89 passed, job `a859795af1a24b80ad2d67c6821b8532`, 85.54 seconds.
+  Includes Timeline and VFX lifecycle regression, existing Anchor refresh tests,
+  and four new parameterized cases exercising twelve anchor/mode combinations.
+  New coverage compares actual preview position/rotation after continuous frames
+  that skip event times against forward/backward scrubbing. It covers CasterRoot,
+  CastOrigin, GenericBone, WorldSpace/FollowAnchor, Main/Cutscene, OneShot/StartLoop,
+  multiple events and unsaved timing. It verifies exact event position for World
+  Space and restoration of the actor's playhead pose without writing source/draft.
+- PlayMode: 5/5 passed, job `d0d8ab3f28434fe291653cd665d181eb`, 15.12 seconds:
+  VFX lifecycle/production effects and saved-draft runtime smoke coverage.
+- Actual Aires preservation: both source assets and working copies match the
+  pre-task snapshot; Timeline session JSON, both VFX entries and their placement
+  transforms are unchanged. Restored original Selection, Lock and playhead.
+  No user source/scene was saved. No temporary Timeline test folder remains.
+- Console contains the existing Inspector/Animancer exceptions. Anchor parity is
+  verified by live EditMode object sampling; no desktop visual comparison was made.
+  World-space particle trail history is outside this placement/anchor fix.
+
+### Aires Skill 1 Party Command preview versus runtime (2026-10-24)
+
+The actual Aires clip exposed a separate motion-policy mismatch: Full Clip preview
+raises the actor root by 2.968272 m at normalized time 0.4125 and 0.4797542 m at
+0.5125. Helper/Party Command casts request planar root motion; RootMotionCCDriver
+discards vertical displacement and applies yaw only. The old preview consequently
+raised CastOrigin VFX even though helper runtime did not.
+
+Skill Main now defaults to Party Command motion, with explicit Full Clip/In Place
+alternatives in Source details / Preview diagnostics. Cutscene stays Full Clip.
+Nested models keep their local attachment pose while the owning actor root moves.
+Stopping restores the original actor/model transforms; bone animation is preserved.
+
+- Native Unity compilation passed. Only Editor code/tests changed; no default
+  assembly build was required for this follow-up.
+- EditMode: 96/96 passed, job `7cd34f85ae524414ac67ac724f112c33`, 114.39 seconds.
+  AiresPartyCommandPreviewMatchesRuntimeCuePose uses the actual Aires prefab,
+  clip and saved VFX data on temporary copies, comparing preview transforms with
+  instances spawned by AnimationVfxPresenter using the same planar actor pose.
+  Six additional cases check Party Command/Full Clip/In Place, nested/standalone
+  models, forward/backward seeking, retained bone motion and transform restoration.
+  Existing scrub/Play anchor parity, draft, UI and VFX lifecycle tests also pass.
+- PlayMode smoke: 5/5 passed, job `ca90af9a818747b98f79f28a4ea5a873`, 15.43 seconds.
+- Restored actual Aires Selection, Lock and playhead (0.5838279). Both source assets,
+  both working copies, Timeline/Hitbox/Parry sessions, VFX entries and authored
+  placement transforms match the pre-task snapshot. No user source/scene was saved.
+- Existing Inspector/Animancer exceptions remain. This checks the real runtime VFX
+  presenter plus helper motion policy, not an end-to-end manually triggered Party
+  Command encounter; collision/target placement and override anchors are game-state
+  dependent and are not simulated by the Timeline.
+
+### Aires root-relative VFX versus equipped Cast Origin (2026-10-24)
+
+Live inspection in MapRun identified the remaining anchor mismatch. Aires was
+`PartyRuntimeRoot/Ally 1/AllyVishe/Aires(Clone)`; its SkillUserSystem had
+`useWeaponMuzzleForCastOrigin = true` and resolved CastOrigin to
+`Weapon.R/SubmachineGun_02_Mounted/FirePoint` beneath the animated right hand.
+The model-only GameSetup authoring target had no skill user and resolved the same
+anchor enum to the character root. These are different positions and rotations;
+flattening root motion alone cannot make them equivalent.
+
+For the requested root-relative placement, the two Aires Main entries were changed
+to CasterRoot in the existing draft, without moving their placement transforms or
+saving the source asset. The event panel now explains Cast Origin's runtime/muzzle
+semantics and the model-only fallback. Runtime anchor behavior is unchanged.
+
+The AiresPartyCommandPreviewMatchesRuntimeCuePose regression now uses root-anchored
+temporary copies of the production cues and a separate runtime FirePoint offset
+by (0.5, 2, 1) with rotation (-42, 21, 13). Previously that fixture supplied the
+root for both anchors, so it could not reveal the equipped-weapon distinction.
+The comparison still invokes the real AnimationVfxPresenter with the production
+prefabs and actual Aires animation. It does not save the user's pending draft or
+claim a full encounter replay with that unsaved data.
+
+- Native Unity compile passed; only Editor UI/test code changed, so a default
+  assembly build was not required. Existing Inspector/Animancer exceptions remain.
+- Timeline EditMode regression: 85/85 passed, job
+  `43a349d3f9104c4d8f0999de3f02d02c`, 119.17 seconds. This includes the amended
+  Aires runtime-presenter comparison, draft/session and real-window UI checks.
+- Both original assets and working copies match the pre-change snapshot. The two
+  VFX entries retain their placement transforms and other fields; only Anchor is
+  intentionally CasterRoot. Timeline/Hitbox sessions are unchanged, and the clean
+  Parry session released during reload was restored from its exact snapshot.
+- The window is bound back to Aires and shows `Unsaved: VFX`. Source assets were
+  not saved. PlayMode encounter replay with the changed data requires Save All;
+  no additional PlayMode run was performed for this Editor/data-only correction.
+
+### Preserve Aires Skill 1 jump height (2026-10-24)
+
+Planar helper playback removed the clip's jump height in gameplay, and the earlier
+Party Command preview setting reproduced that loss. SkillDefinition now offers
+`PreserveVerticalRootMotion` (serialized `preserveVerticalRootMotion`, default false).
+The active skill policy retains Y when enabled, without removing helper yaw or
+changing character/world collision handling. Other skills keep their prior planar
+behavior. Timeline Source details edits this setting on the working skill only;
+Party Command preview reads that working value, and Save All commits it with the
+other pending edits. Aires Skill 1 has this option enabled in the user's draft;
+the source asset is deliberately not saved automatically.
+
+Coverage includes both enabled/disabled policies with the actual Aires clip,
+preview-to-runtime VFX pose parity against a separate FirePoint, and Undo/Redo/
+Save of the new setting alongside an edited event and effect placement. The new
+PlayMode test runs CharacterAnimBrain, Animancer, RootMotionCCDriver and
+CharacterMovementMotor with a CharacterController on temporary objects. It asserts
+a jump above 2 m, landing within 0.25 m of the starting height, both timeline VFX
+spawning at their actor-root offsets, yaw retained, and policy released at completion.
+The disabled case stays planar. Production skill/prefab assets are not modified.
+
+- Default assembly build passed: 0 errors, 110 existing warnings (27.27 seconds).
+- PlayMode: 2/2 passed, job `4d2c61a4ee794b7184a7176c041d93c0`, 3.99 seconds.
+  This tests the actual animation/movement/presenter path with helper's planar
+  request, not a manually replayed full Party Command encounter.
+- Native Unity compile passed. EditMode batch `ba64b34cfbfc42c7854b5c537670650d`
+  passed 96/98 initially. The new save test's temporary effect needed an explicit
+  lifetime; after fixing that fixture it passed in `a8e5876ad3c34842a23801e96810780f`.
+  The existing 850x700 input test passed unchanged on isolated rerun
+  `2b219c5e003743768a3f777d489293e1`. All 98 distinct cases therefore passed,
+  including both vertical-policy preview variants and VFX lifecycle regressions.
+- Live Aires window sampling at normalized 0.4125 measured +2.968272 m of root
+  height. Restored its original playhead, target binding, selection and Lock.
+  The retained draft enables vertical motion, with both VFX still CasterRoot.
+  Source assets were not saved; current/expected working copies, Timeline/Hitbox/
+  Parry sessions, VFX entries and placement transforms match. The added default
+  false field was reconciled against the captured source baseline without
+  replacing user data. Final status: `Unsaved: Timing · VFX`, no source conflict.
+- Console still contains Inspector/PrefabPalette errors and a transient destroyed
+  authoring-target reference from Test Runner scene recreation; the original
+  Aires target was rebound and checked after testing. No compiler errors remain.
+- No files or metadata were created/moved/renamed. An optional whole-project
+  metadata scan was stopped without a result; it was not needed for these edits.
+
+### Timeline Anchor Point terminology and resolution (2026-10-24)
+
+- Editor-only UI: descriptive Anchor Point names, actual preview Transform path,
+  explicit root fallback reasons, and After Spawn choices mapped to the existing
+  parentToAnchor bool. No runtime/serialized-value changes or asset migration.
+- Native Unity compile succeeded; scriptCompilationFailed=false and Console query
+  for compiler errors returned zero. Existing PrefabPalette, TransformInspector and
+  Animancer SoloAnimationEditor errors remain unrelated to this UI change.
+- EditMode job `de3dc802a76342c29daaac63f80c05b2`: 10/11 passed in 12.88s.
+  The new bound-transform fixture attempted to instantiate abstract CharacteContext;
+  corrected it to inactive PlayerContext. Isolated rerun
+  `079043c7b1554a94a8e8d1ca2f29c456` passed 1/1 in 2.37s. All 11 distinct cases passed:
+  six model-only anchor/fallback cases, bound transforms/full hierarchy paths,
+  both Aires root-motion preview modes, draft Undo/Save, and the real IMGUI scroll test.
+- The IMGUI test exercised 1920x983, 1280x720, 1000x720, 998x720 and 850x700,
+  scrolling to and clicking the bottom controls across multiple effects.
+  Live Aires diagnostics resolved both current entries to `GameObject/Aires`;
+  a read-only CastOrigin probe reported the missing runtime cast-point fallback.
+- After reload/tests, restored target, selection, Lock and playhead. Timeline,
+  Hitbox and Parry snapshots, working copies, source assets, VFX entry JSON and
+  placement transforms all match the captured pre-change state exactly.
+  Status remains `Unsaved: Timing · VFX`, with no conflict. No Save All was issued.
+- No runtime code changed; no default-assembly build or new PlayMode run required.

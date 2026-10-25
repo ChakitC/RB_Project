@@ -224,8 +224,6 @@ public sealed class CharacterAnimProfileSO : ScriptableObject
     [SerializeField] private AnimationVfxTrack dashForwardVfxTrack = new();
     public ClipTransition dashB;
     [SerializeField] private AnimationVfxTrack dashBackwardVfxTrack = new();
-    public ClipTransition dashL;
-    public ClipTransition dashR;
 
     [Header("Dead (Layer 0)")]
     public ClipTransition dead;
@@ -265,9 +263,6 @@ public sealed class CharacterAnimProfileSO : ScriptableObject
     [Header("Utility Warp In (Layer 0)")]
     public ClipTransition utilityWarpInClip;
     [Range(0f, 1f)] public float utilityWarpInCastPointNormalized = 0.35f;
-
-    [Header("Skill (Layer 0, Legacy Fallback)")]
-    public ClipTransition skillClip;
 
     public bool TryGetAnimationVfxEntry(
         string entryId,

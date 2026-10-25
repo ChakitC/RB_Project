@@ -1,5 +1,52 @@
 # Skill System
 
+## Skill animation ownership
+
+Animation-driven execution resolves only `SkillDefinition.skillClip`. A missing or
+invalid transition rejects animation playback; the cast request's existing
+immediate/external-animation policy still decides whether execution may continue.
+There is no fallback to Character Animation Profile. Aires Active and Feno Minigun
+Turret now own copies of their former Roma_Grenade transition, including fade,
+speed, start time and events. Existing authored Skill clips are preserved; Combo
+roots remain clipless and use the selected execution step's clip.
+Parameterless animation/helper commands have been removed: callers must supply a
+SkillDefinition. The helper input dispatches a configured Party Command; with no
+command available it does not summon an actor to play a fallback pose.
+
+## Skill Inspector authoring (2026-10-21)
+
+Select Single/Combo and an Execution Type first. Assets/Create/Game/Skill creates
+NewSkill.asset without choosing a projectile execution. Existing assets retain
+their serialized layout, IDs, GUIDs and bindings.
+
+The Inspector orders Skill Type, Identity, Gameplay & Effects, Animation & Timing,
+and Advanced. Gameplay stats follow the execution and its options; Composite
+includes every child, including upgrade-gated children. Unknown/missing/cyclic
+execution shows all stats. Show All Settings reveals stored values without changing
+them. Hidden values are never reset. Multiple selection edits common fields only.
+
+Replacing execution requires confirmation and preserves root settings and combo
+step assets. The replaced embedded execution graph is removed in one Undo group.
+References from other assets or loaded objects block removal. Unsaved newly added
+sub-assets are recognized by their owner path, before Unity updates IsSubAsset.
+Undo registration occurs after adding the new sub-asset so Redo restores its binding.
+
+Animation & Timing groups the clip/transition, cast duration, release and placement
+percentages, chain continuation, and marker summary. Advanced contains party
+placement, Parry, Cutscene, feedback and upgrade tree configuration. Existing
+validation is shown once in the relevant section. Execution options still use
+Odin's payload drawers; root properties use Unity serialized fields.
+Hitbox payload fields use Unity's serialized drawers as well, retaining the existing
+HitboxStep drawer without Odin's list bridge. The skill-payload LayerMask drawer
+preserves all 32 bits (including Everything and unnamed layers) until an explicit
+edit; opening or repainting the Inspector must never normalize a saved mask.
+
+Open Animation Event VFX Timeline passes the selected skill and stable combo entry
+to the existing window. Select an existing scene/prefab-stage SetAnimationVfxData
+when no matching current target is available. No component is created automatically.
+Pending Timeline drafts lock Inspector edits, including multi-selection; Resolve
+Timeline Changes uses the existing Save All / Discard / Cancel workflow.
+
 ## Skill definition naming (2026-10-21)
 
 `SkillDefinition` is the shared executable skill asset type (formerly
@@ -706,8 +753,14 @@ API:
 - `OriginalInstanceId` is diagnostics only. Never look an object back up by instance id and
   substitute it for the original target: a cast locks one actor and must not silently retarget.
 
-The handle rides on `SkillCastRequest.PrimaryTarget` and arrives at the payload as
-`SkillCastContext.PrimaryTarget`. It is deliberately **not** stored in `SkillCastExecutionState`,
+The handle rides on `SkillCastRequest.PrimaryTarget`, every lifecycle snapshot's
+`ActiveSkillCastInfo.PrimaryTarget`, and the payload's `SkillCastContext.PrimaryTarget`.
+The cast-info constructor keeps its existing arguments and adds an optional target
+handle at the end. `CharacterSkillManager.TryStartCastSlot(int, SkillTargetHandle)`
+adds explicit target binding while preserving the one-argument API. AI slot tasks
+capture their context sensor's current actor once at start. Opted-in Enemy melee
+steps also bind that target when they create their request. Defensive Parry sends
+an offer only to that locked Player; it never reacquires a target during playback. It is deliberately **not** stored in `SkillCastExecutionState`,
 which is scratch space for passing output between payloads inside one cast, not cast input.
 
 ## Cast Cost Policy

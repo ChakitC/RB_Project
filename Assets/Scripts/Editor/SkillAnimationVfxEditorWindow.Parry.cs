@@ -11,6 +11,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
     int parryUndoGroup;
     bool parryDragEnd;
     bool parryDragImpact;
+    Vector2 parryMouseDown;
+    bool parryDidDrag;
 
     void UpdateAuthoringDirtyState() => hasUnsavedChanges = HasPendingAuthoringChanges();
 
@@ -60,13 +62,14 @@ public sealed partial class SkillAnimationVfxEditorWindow
     }
 
     bool IsParryMainSource(IAnimationVfxTimelineSource source) => parrySession != null &&
-        source?.SourceAsset == parrySession.skill && source is not CutsceneSkillVfxTimelineSource &&
+        source?.SourceAsset == parrySession.skill && source.EntryId != "cutscene" &&
         !(source is IAnimationVfxTimelineMultiMode mode && mode.IsSecondaryMode);
 
     bool ShowParryTrack(IAnimationVfxTimelineSource source) => IsParryMainSource(source) && parrySession.IsEnabled;
 
     void AddParryContextItems(GenericMenu menu, IAnimationVfxTimelineSource source, float time, bool clickInCutscene)
     {
+        time = SnapTime(source, time);
         if (!IsParryMainSource(source) || clickInCutscene)
         {
             menu.AddDisabledItem(new GUIContent("Parry/Main Skill only"));
@@ -102,8 +105,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
                 { if (CanEdit()) { EndParryDrag(); draft.DisableParry(); UpdateAuthoringDirtyState(); Repaint(); } });
             }
             if (draft.IsDirty)
-                menu.AddItem(new GUIContent("Parry/Save Parry"), false, () => { if (CanEdit()) SaveParryDraft(); });
-            else menu.AddDisabledItem(new GUIContent("Parry/Save Parry"));
+                menu.AddItem(new GUIContent("Parry/Save All Changes"), false, () => { if (CanEdit()) SaveParryDraft(); });
+            else menu.AddDisabledItem(new GUIContent("Parry/Save All Changes"));
             menu.AddItem(new GUIContent("Parry/Revert Parry"), false, () =>
             { if (CanEdit()) { EndParryDrag(); draft.Reload(); UpdateAuthoringDirtyState(); Repaint(); } });
         }
@@ -211,12 +214,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         }
     }
 
-    bool SaveParryDraft()
-    {
-        if (parrySession != null && !parrySession.Save(out string error))
-        { EditorUtility.DisplayDialog("Save Parry Window", error, "OK"); return false; }
-        UpdateAuthoringDirtyState(); Repaint(); return true;
-    }
+    bool SaveParryDraft() { return SaveAllWithDialog(); }
 
     void SetParryWindow(float start, float end)
     {
@@ -274,11 +272,12 @@ public sealed partial class SkillAnimationVfxEditorWindow
             int control = GUIUtility.GetControlID("Parry Window".GetHashCode(), FocusType.Passive);
             var evt = Event.current;
             if (Application.isPlaying) { EndParryDrag(); return; }
-            bool overImpact = window.useImpactMarker && impact.Contains(evt.mousePosition);
-            if (evt.type == EventType.MouseDown && evt.button == 0 && (overImpact || start.Contains(evt.mousePosition) || end.Contains(evt.mousePosition)))
+            bool overImpact = window.useImpactMarker && MarkerHit(impact, evt.mousePosition);
+            if (evt.type == EventType.MouseDown && evt.button == 0 && (overImpact || MarkerHit(start, evt.mousePosition) || MarkerHit(end, evt.mousePosition)))
             {
                 parryDragImpact = overImpact;
-                parryDragEnd = end.Contains(evt.mousePosition) && (!start.Contains(evt.mousePosition) || evt.mousePosition.x >= start.center.x);
+                parryDragEnd = MarkerHit(end, evt.mousePosition) && (!MarkerHit(start, evt.mousePosition) || evt.mousePosition.x >= start.center.x);
+                parryMouseDown = evt.mousePosition; parryDidDrag = false;
                 parrySession.selectedWindow = i;
                 parryDragControl = control; GUIUtility.hotControl = control;
                 Undo.IncrementCurrentGroup(); parryUndoGroup = Undo.GetCurrentGroup();
@@ -288,7 +287,9 @@ public sealed partial class SkillAnimationVfxEditorWindow
             {
                 if (evt.type == EventType.MouseDrag)
                 {
-                    float time = MouseToNormalized(row, evt.mousePosition.x);
+                    parryDidDrag |= (evt.mousePosition - parryMouseDown).sqrMagnitude > 16;
+                    if (!parryDidDrag) { evt.Use(); continue; }
+                    float time = SnapTime(source, MouseToNormalized(row, evt.mousePosition.x));
                     if (parryDragImpact)
                     {
                         parrySession.SetImpact(i, true, Mathf.Clamp(time, parrySession.EndAt(i), parrySession.ImpactLimit(i)));

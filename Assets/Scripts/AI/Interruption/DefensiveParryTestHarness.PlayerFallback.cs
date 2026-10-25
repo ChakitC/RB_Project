@@ -71,9 +71,9 @@ public sealed partial class DefensiveParryTestHarness
         yield return new WaitForSecondsRealtime(.05f);
         var cue = Player.GetComponentInChildren<DefensiveParryReadyCue>();
         bool unavailable = reserved && !Player.interruptionCommand.TrySelectDefensiveParryAttack(out _) &&
-            Player.interruptionCommand.TrySelectDefensiveParryThreat(out var threat) && threat == Rector.DefensiveParryAttack &&
-            cue != null && cue.ThreatAttack == threat && !cue.IsReady && !cue.IsPromptVisible;
-        report.AppendLine($"{(unavailable ? "PASS" : "FAIL")} unavailable receivers keep the charge telegraph without a ready prompt");
+            !Player.interruptionCommand.TrySelectDefensiveParryThreat(out _) &&
+            cue != null && cue.ThreatAttack == null && !cue.IsReady && !cue.IsPromptVisible;
+        report.AppendLine($"{(unavailable ? "PASS" : "FAIL")} unavailable receivers show no ready cue");
         Player.FieldAllyMember.ReleaseReservation(owner);
 
         foreach (string reason in new[] { "Timeout", "Disable", "Down", "Death", "ControlLoss" })

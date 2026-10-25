@@ -1,0 +1,297 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Animancer;
+using UnityEditor;
+using UnityEngine;
+
+// Working copies never enter the AssetDatabase. Original identities are exposed to
+// authoring/preview; only Commit writes the original objects after all preflight checks.
+public sealed class AnimationTimelineDraftSession : ScriptableObject
+{
+    [Serializable] public sealed class Owner
+    {
+        public ScriptableObject original, working;
+        public string baseline;
+        [NonSerialized] public string cachedInput, cachedSnapshot;
+    }
+    [Serializable] sealed class SequenceIds
+    {
+        public string key;
+        public List<string> ids = new();
+    }
+    [SerializeField] List<Owner> owners = new();
+    [SerializeField] List<SequenceIds> sequences = new();
+    public ScriptableObject root;
+    public string entry;
+    public bool IsDirty => owners.Any(o => o.original != null && Snapshot(o) != o.baseline);
+    public bool HasConflict => owners.Any(o => o.original == null || EditorJsonUtility.ToJson(o.original) != o.baseline);
+
+    public static AnimationTimelineDraftSession Create(ScriptableObject root, string entry)
+    {
+        var session = CreateInstance<AnimationTimelineDraftSession>();
+        session.hideFlags = HideFlags.HideAndDontSave;
+        session.root = root; session.entry = entry;
+        session.AddOwner(root);
+        var source = AnimationVfxTimelineSourceFactory.Create(root, entry);
+        session.AddOwner(source?.SourceAsset);
+        if (source?.SourceAsset is SkillDefinition skill)
+            foreach (var payload in SkillHitboxAuthoringSession.FindPayloads(skill.payload)) session.AddOwner(payload);
+        // Composite payloads can contain the hitbox sub-assets being edited.
+        if (source?.SourceAsset is SkillDefinition withPayload) session.AddPayloadParents(withPayload.payload);
+        foreach (var owner in session.owners) session.Remap(owner.working, false);
+        return session;
+    }
+
+    void AddPayloadParents(SkillPayloadDef payload)
+    {
+        if (payload is not CompositeSkillPayloadDef composite || owners.Any(o => o.original == payload)) return;
+        AddOwner(payload);
+        foreach (var step in composite.Steps)
+            if (step is PayloadStep child) AddPayloadParents(child.Payload);
+    }
+    void AddOwner(ScriptableObject original)
+    {
+        if (original == null || owners.Any(o => o.original == original)) return;
+        var copy = Instantiate(original); copy.name = original.name; copy.hideFlags = HideFlags.HideAndDontSave;
+        owners.Add(new Owner { original = original, working = copy, baseline = EditorJsonUtility.ToJson(original) });
+    }
+    public T Working<T>(T original) where T : ScriptableObject => owners.FirstOrDefault(o => o.original == original)?.working as T;
+    public ScriptableObject Original(ScriptableObject copy) => owners.FirstOrDefault(o => o.working == copy)?.original ?? copy;
+    public IAnimationVfxTimelineSource Source(string requestedEntry = null)
+    {
+        string sourceEntry = requestedEntry ?? (root is SkillDefinition skill && skill.IsCutsceneSkill && entry == "cutscene" ? "main" : entry);
+        var inner = AnimationVfxTimelineSourceFactory.Create(Working(root), sourceEntry);
+        if (inner == null) return null;
+        InvalidateEvents(inner);
+        return inner is IAnimationVfxTimelineMultiMode ? new MultiSource(this, inner) : new DraftSource(this, inner);
+    }
+    static void InvalidateEvents(IAnimationVfxTimelineSource source)
+    {
+        if (source?.Transition?.SerializedEvents != null) source.Transition.SerializedEvents.Events = null;
+        if (source is IAnimationVfxTimelineMultiMode multi && multi.ReferenceTransition?.SerializedEvents != null)
+            multi.ReferenceTransition.SerializedEvents.Events = null;
+    }
+    static void InvalidateEvents(ScriptableObject asset)
+    {
+        foreach (var entry in AnimationVfxTimelineSourceFactory.GetEntries(asset))
+            InvalidateEvents(AnimationVfxTimelineSourceFactory.Create(asset, entry.Id));
+    }
+    public void Record(IAnimationVfxTimelineSource source, string label)
+    {
+        Undo.RegisterCompleteObjectUndo(this, label);
+        foreach (var owner in owners) Undo.RegisterCompleteObjectUndo(owner.working, label);
+    }
+    SequenceIds Ids(IAnimationVfxTimelineSource source)
+    {
+        string key = owners.FindIndex(o => o.original == source.SourceAsset) + ":" + source.EntryId;
+        var ids = sequences.FirstOrDefault(s => s.key == key);
+        if (ids == null) { ids = new SequenceIds { key = key }; sequences.Add(ids); }
+        int count = Mathf.Max(0, (source.Transition?.SerializedEvents?.NormalizedTimes?.Length ?? 1) - 1);
+        while (ids.ids.Count < count) ids.ids.Add(Guid.NewGuid().ToString("N"));
+        if (ids.ids.Count > count) ids.ids.RemoveRange(count, ids.ids.Count - count);
+        return ids;
+    }
+    public string IdAt(IAnimationVfxTimelineSource source, int index)
+    {
+        var ids = Ids(source).ids;
+        return index >= 0 && index < ids.Count ? ids[index] : null;
+    }
+    public int IndexOf(IAnimationVfxTimelineSource source, string id) => source == null || id == null ? -1 : Ids(source).ids.IndexOf(id);
+    public int Add(IAnimationVfxTimelineSource source, float time, StringAsset name)
+    {
+        var ids = Ids(source).ids; Record(source, "Add Timeline Event");
+        var events = source.Transition.SerializedEvents ?? new AnimancerEvent.Sequence.Serializable();
+        int index = events.AddEvent(Mathf.Clamp(time, 0, .999f), null, name);
+        ids.Insert(index, Guid.NewGuid().ToString("N")); events.Events = null; source.Transition.SerializedEvents = events;
+        return index;
+    }
+    public int Move(IAnimationVfxTimelineSource source, int index, float time)
+    {
+        var ids = Ids(source).ids; if (index < 0 || index >= ids.Count) return -1;
+        Record(source, "Move Timeline Event");
+        var events = source.Transition.SerializedEvents;
+        string id = ids[index]; var callback = events.Callbacks != null && index < events.Callbacks.Length ? events.Callbacks[index] : null;
+        var name = events.Names != null && index < events.Names.Length ? events.Names[index] : null;
+        events.RemoveEvent(index); ids.RemoveAt(index);
+        int next = events.AddEvent(Mathf.Clamp(time, 0, .999f), callback, name); ids.Insert(next, id); events.Events = null;
+        return next;
+    }
+    public void Remove(IAnimationVfxTimelineSource source, int index)
+    {
+        var ids = Ids(source).ids; if (index < 0 || index >= ids.Count) return;
+        Record(source, "Remove Timeline Event"); source.Transition.SerializedEvents.RemoveEvent(index); ids.RemoveAt(index);
+        source.Transition.SerializedEvents.Events = null;
+    }
+
+    public void MergeHitbox(SkillHitboxAuthoringSession hitbox, IAnimationVfxTimelineSource source)
+    {
+        if (hitbox == null || source?.Transition == null || source.SourceAsset != hitbox.skill || source.EntryId == "cutscene") return;
+        var ids = Ids(source).ids;
+        var events = source.Transition.SerializedEvents ?? new AnimancerEvent.Sequence.Serializable();
+        // The hitbox session is the owner of hit marker IDs and step associations.
+        var original = hitbox.skill.skillClip.SerializedEvents;
+        var existing = new List<(string id, float time, CombatTimelineEventName name)>();
+        for (int i = 0; i < ids.Count; i++)
+            if (Enum.TryParse<CombatTimelineEventName>(NameAt(events, i), true, out var name) && hitbox.Owns(name))
+                existing.Add((ids[i], events.NormalizedTimes[i], name));
+        var wanted = hitbox.markers.OrderBy(m => m.time).ToArray();
+        if (existing.Count == wanted.Length && existing.Select((v, i) => v.time == wanted[i].time && v.name == wanted[i].name).All(v => v))
+        {
+            int n = 0;
+            for (int i = 0; i < ids.Count; i++)
+                if (Enum.TryParse<CombatTimelineEventName>(NameAt(events, i), true, out var name) && hitbox.Owns(name)) ids[i] = "hit:" + wanted[n++].id;
+            return;
+        }
+        for (int i = ids.Count - 1; i >= 0; i--)
+            if (Enum.TryParse<CombatTimelineEventName>(NameAt(events, i), true, out var name) && hitbox.Owns(name))
+            { events.RemoveEvent(i); ids.RemoveAt(i); }
+        foreach (var marker in wanted)
+        {
+            var name = StringAsset.Find(CombatTimelineEventNames.ToStringReference(marker.name), out _);
+            if (name == null) continue;
+            var callback = original?.Callbacks != null && marker.originalIndex >= 0 && marker.originalIndex < original.Callbacks.Length ? original.Callbacks[marker.originalIndex] : null;
+            int index = events.AddEvent(marker.time, callback, name); ids.Insert(index, "hit:" + marker.id);
+        }
+        events.Events = null; source.Transition.SerializedEvents = events;
+    }
+    static string NameAt(AnimancerEvent.Sequence.Serializable events, int i) => events.Names != null && i < events.Names.Length ? events.Names[i]?.name : null;
+
+    public void RevertVfx(IAnimationVfxTimelineSource source)
+    {
+        Record(source, "Revert VFX Changes");
+        var saved = AnimationVfxTimelineSourceFactory.Create(root, entry);
+        if (saved is IAnimationVfxTimelineMultiMode mode) mode.SetMode(source.EntryId == "cutscene");
+        if (saved.EntryId != source.EntryId) saved = AnimationVfxTimelineSourceFactory.Create(root, source.EntryId);
+        var ids = Ids(source).ids; var events = source.Transition.SerializedEvents ?? new AnimancerEvent.Sequence.Serializable();
+        for (int i = ids.Count - 1; i >= 0; i--)
+            if (NameAt(events, i) == "Vfx") { events.RemoveEvent(i); ids.RemoveAt(i); }
+        var original = saved.Transition?.SerializedEvents;
+        for (int i = 0; i < (original?.NormalizedTimes?.Length ?? 1) - 1; i++)
+            if (NameAt(original, i) == "Vfx")
+            {
+                int at = events.AddEvent(original.NormalizedTimes[i], original.Callbacks != null && i < original.Callbacks.Length ? original.Callbacks[i] : null, original.Names[i]);
+                ids.Insert(at, Guid.NewGuid().ToString("N"));
+            }
+        events.Events = null; source.Transition.SerializedEvents = events;
+        source.ReplaceCues(Enumerable.Range(0, saved.CueCount).Select(i => CopyCue(saved.GetCue(i))).ToList());
+    }
+    static AnimationVfxCue CopyCue(IAnimationVfxCue cue) => cue == null ? null : new AnimationVfxCue
+    {
+        cueIndex = cue.CueIndex, action = cue.Action, prefab = cue.Prefab,
+        anchor = cue.Anchor, anchorMode = cue.AnchorMode, customAnchorPath = cue.CustomAnchorPath,
+        humanoidBone = cue.HumanoidBone, localPosition = cue.LocalPosition,
+        localEulerAngles = cue.LocalEulerAngles, localScale = cue.LocalScale,
+        loopKey = cue.LoopKey, lifetimeMode = cue.LifetimeMode, explicitLifetime = cue.ExplicitLifetime,
+        sessionEndMode = cue.SessionEndMode, extraLife = cue.ExtraLife,
+        allowParticlesToFinish = cue.AllowParticlesToFinish, animClip = cue.AnimClip
+    };
+    public bool VfxTimingChanged(IAnimationVfxTimelineSource source)
+    {
+        var saved = AnimationVfxTimelineSourceFactory.Create(root, entry);
+        if (saved is IAnimationVfxTimelineMultiMode multi) multi.SetMode(source.EntryId == "cutscene");
+        if (saved.EntryId != source.EntryId) saved = AnimationVfxTimelineSourceFactory.Create(root, source.EntryId);
+        string Times(IAnimationVfxTimelineSource s)
+        {
+            var e = s?.Transition?.SerializedEvents;
+            return string.Join("|", Enumerable.Range(0, Math.Max(0, (e?.NormalizedTimes?.Length ?? 1) - 1)).Where(i => NameAt(e, i) == "Vfx").Select(i => e.NormalizedTimes[i].ToString("R")));
+        }
+        return Times(source) != Times(saved);
+    }
+    public List<string> Validate()
+    {
+        var issues = new List<string>();
+        foreach (var owner in owners)
+        {
+            if (owner.original == null || !AssetDatabase.Contains(owner.original)) issues.Add("Source asset is missing or has not been saved.");
+            else if (EditorJsonUtility.ToJson(owner.original) != owner.baseline) issues.Add(owner.original.name + ": changed outside this Timeline. Revert All to reload before saving.");
+        }
+        return issues;
+    }
+    public bool Commit(out string error)
+    {
+        var issues = Validate(); if (issues.Count > 0) { error = string.Join("\n", issues); return false; }
+        var changes = owners.Select(o => (owner:o, json:Snapshot(o))).Where(v => v.json != v.owner.baseline).ToArray();
+        Undo.IncrementCurrentGroup(); int group = Undo.GetCurrentGroup();
+        Undo.SetCurrentGroupName("Save All Timeline Changes");
+        try
+        {
+            foreach (var change in changes)
+            {
+                Undo.RegisterCompleteObjectUndo(change.owner.original, "Save All Timeline Changes");
+                EditorJsonUtility.FromJsonOverwrite(change.json, change.owner.original); EditorUtility.SetDirty(change.owner.original);
+                // Json/Undo restore serialized fields but Animancer's runtime cache
+                // is not serialized; discard it before marker counting or playback.
+                InvalidateEvents(change.owner.original);
+            }
+            foreach (var asset in changes.Select(c => c.owner.original)) AssetDatabase.SaveAssetIfDirty(asset);
+            foreach (var owner in owners) { owner.baseline = EditorJsonUtility.ToJson(owner.original); owner.cachedInput = null; }
+            Undo.CollapseUndoOperations(group); error = null; return true;
+        }
+        catch (Exception ex)
+        {
+            Undo.RevertAllDownToGroup(group); error = "Save failed; the draft is retained. " + ex.Message; return false;
+        }
+    }
+    string Snapshot(Owner owner)
+    {
+        if (owner.working == null) return null;
+        string input = EditorJsonUtility.ToJson(owner.working);
+        if (input == owner.cachedInput) return owner.cachedSnapshot;
+        var copy = Instantiate(owner.working);
+        try
+        {
+            copy.name = owner.original.name; copy.hideFlags = owner.original.hideFlags; Remap(copy, true);
+            owner.cachedInput = input; owner.cachedSnapshot = EditorJsonUtility.ToJson(copy);
+            return owner.cachedSnapshot;
+        }
+        finally { DestroyImmediate(copy); }
+    }
+    void Remap(ScriptableObject value, bool toOriginal)
+    {
+        using var so = new SerializedObject(value); var property = so.GetIterator();
+        while (property.Next(true))
+            if (property.propertyType == SerializedPropertyType.ObjectReference)
+                foreach (var owner in owners)
+                    if (property.objectReferenceValue == (toOriginal ? owner.working : owner.original))
+                    { property.objectReferenceValue = toOriginal ? owner.original : owner.working; break; }
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+    void OnDestroy() { foreach (var owner in owners) if (owner.working != null) DestroyImmediate(owner.working); }
+
+    class DraftSource : IAnimationVfxTimelineSource
+    {
+        protected readonly AnimationTimelineDraftSession session;
+        protected readonly IAnimationVfxTimelineSource inner;
+        public DraftSource(AnimationTimelineDraftSession session, IAnimationVfxTimelineSource inner) { this.session = session; this.inner = inner; }
+        public ScriptableObject SourceAsset => session.Original(inner.SourceAsset);
+        public string EntryId => inner.EntryId;
+        public string DisplayName => inner.DisplayName;
+        public ClipTransition Transition => inner.Transition;
+        public int MarkerCount => inner.MarkerCount;
+        public IReadOnlyList<AnimationVfxTimelineLane> Lanes => inner.Lanes;
+        public float PointValue => inner.PointValue;
+        public Vector2 RangeValue => inner.RangeValue;
+        public int CueCount => inner.CueCount;
+        public IAnimationVfxCue GetCue(int index) => inner.GetCue(index);
+        public void SetPointValue(float value) => inner.SetPointValue(value);
+        public void SetRangeValue(Vector2 value) => inner.SetRangeValue(value);
+        public void ReplaceCues(IReadOnlyList<AnimationVfxCue> cues) => inner.ReplaceCues(cues);
+        public void MoveCueIndex(int from, int to) => inner.MoveCueIndex(from, to);
+        public void RemoveCueIndex(int index) => inner.RemoveCueIndex(index);
+        public void CollectValidationIssues(List<string> issues) => inner.CollectValidationIssues(issues);
+        public void Save() { } // Working copy only. Commit is the single persistence boundary.
+    }
+    sealed class MultiSource : DraftSource, IAnimationVfxTimelineMultiMode
+    {
+        IAnimationVfxTimelineMultiMode Multi => (IAnimationVfxTimelineMultiMode)inner;
+        public MultiSource(AnimationTimelineDraftSession session, IAnimationVfxTimelineSource inner) : base(session, inner) { }
+        public string SecondaryModeLabel => Multi.SecondaryModeLabel;
+        public bool IsSecondaryMode => Multi.IsSecondaryMode;
+        public void SetMode(bool secondary) => Multi.SetMode(secondary);
+        public ClipTransition ReferenceTransition => Multi.ReferenceTransition;
+        public IAnimationVfxCueSource ReferenceCueSource => Multi.ReferenceCueSource;
+    }
+}
+#endif

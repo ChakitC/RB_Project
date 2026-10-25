@@ -172,6 +172,9 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
     }
 
     public SkillCastStartResult TryStartCastSlot(int slotIndex)
+        => TryStartCastSlot(slotIndex, null);
+
+    public SkillCastStartResult TryStartCastSlot(int slotIndex, SkillTargetHandle primaryTarget)
     {
         CacheReferences();
 
@@ -181,7 +184,7 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
         if (!TryGetCommandSlot(slotIndex, out SkillSlot slot))
             return new SkillCastStartResult(SkillCastStartKind.Rejected, 0);
 
-        return TryBeginCast(slot);
+        return TryBeginCast(slot, primaryTarget);
     }
 
     public bool HasConfiguredCommandSlot(int slotIndex)
@@ -602,6 +605,9 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
             return new SkillCastStartResult(SkillCastStartKind.Rejected, 0);
         EnsureCastOrchestrator();
         var admission = ctx.stateHub.GetAdmission(CharacterAction.Melee);
+        // Parryable enemy melee uses the same locked-recipient contract as AI slot casts.
+        var parryTarget = ctx.TargetIdentity == AITargetIdentity.Enemy && step.executionSkill.defensiveParry != null && ctx.AITargetSensor != null
+            ? SkillTargetHandle.For(ctx.AITargetSensor.CurrentTargetContext) : SkillTargetHandle.None;
         return castOrchestrator.TryStartCast(new SkillCastRequest(
             entry.runtimeSkill, skillUser, animDriver,
             canProceed: () => isActiveAndEnabled && ctx != null && ctx.stateHub != null && ctx.stateHub.CanContinue(CharacterAction.Melee),
@@ -609,7 +615,7 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
             allowImmediateFallback: false, stampCooldown: false,
             costPolicy: SkillCastCostPolicy.IgnoreEnergyAndCharge,
             executionKind: SkillExecutionKind.BasicMelee, meleeType: meleeType,
-            meleeChainWindow: step.chainWindowN, debugSource: "BasicMelee"));
+            meleeChainWindow: step.chainWindowN, debugSource: "BasicMelee", primaryTarget: parryTarget));
     }
 
     private SkillCastStartResult TryBeginEntryCast(

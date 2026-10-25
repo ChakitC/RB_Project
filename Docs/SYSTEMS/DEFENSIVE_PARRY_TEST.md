@@ -1,5 +1,60 @@
 # Defensive Parry — production and regression scene
 
+## Animation ownership after cleanup
+
+Test actors and production actors use `CharacterStats.animProfile.parry`. Fixtures
+must configure that inline data and call `TryBeginParry(requestId)`. The standalone
+Parry animation assets and explicit-profile overload have been removed. Guard
+settings still own gameplay and presentation settings, while animation overrides
+continue to resolve through CharacterAnimBrain's current profile.
+
+## Targeted Enemy offers (2026-10-23)
+
+Defensive Parry is offered by the attacker to the Player locked in the cast's
+`SkillTargetHandle`. `ActiveSkillCastInfo.PrimaryTarget` carries that same handle
+through the skill lifecycle. AI slot casts and opted-in Enemy melee capture `ctx.AITargetSensor.CurrentTargetContext`
+at start; later sensor changes never redirect an existing offer. Missing targets,
+non-Player targets and expired target lives do not offer Parry. This does not add
+area-attack recipients or alter legacy Pre-Cast Interruption.
+
+`DefensiveParryAttack` registers idempotently with the target's existing
+`InterruptionCommandController`. Selection reads this Player-local inbox, not a
+scene-wide actor scan. Offers are identified by attacker, caster life and request;
+selection additionally captures the current window. Receivers can be re-enabled
+or replaced during the cast. Cancellation, completed/interrupted playback, death,
+disable and expired lives withdraw offers; release/commit alone do not end them.
+Old request callbacks cannot withdraw newer offers.
+
+`commandRange` is retained only for serialization/API compatibility and no longer
+limits eligibility or settings validity. Crossing 8 units does not consume a
+window. Contact checks the existing incoming lane and physical interception;
+Timed Approach and Cooperative use their existing placement/path/impact checks
+without requiring the Contact lane. Floor, obstruction, action admission,
+passed-hit and defender availability checks remain. The separate minimum Ally
+body-gap rule still chooses self guard when too close. There is no replacement
+maximum range or speed cap: a safe Timed/Cooperative path can start beyond 8 units.
+
+The shared readiness query returns the window, defender, impact estimate and
+rejection reason. A selected ready offer stays selected until it becomes
+ineligible or its window changes. New selection ranks Contact by its existing
+contact prediction and Timed/Cooperative by approach duration in the caster's
+clock; equal times use inbox arrival order. Input revalidates before acceptance.
+Accepted guards retain their original execution, interruption and impact rules.
+Each consumed window stays consumed while later combo windows remain available.
+
+The cue displays only the selected ready offer. No dim/unavailable warning is
+shown before a window or while placement is blocked; legacy unavailable fields
+are retained but unused by the normal presentation flow. Fade-out does not keep
+input eligible. Camera visibility affects presentation only. Cooperative input
+continues to route to the active session.
+
+Regression coverage: `DefensiveParryRangeRunnerTests` now covers range-independent
+offers, lane/floor/obstruction re-entry, locked recipients, pooling, receiver
+replacement, stale withdrawal, sticky selection, shared cue readiness and consumed
+windows. `DefensiveParryRangeRuntimeTests` checks real-frame range movement and
+playback cancellation. Skill lifecycle target propagation is covered by
+`SkillCastArchitectureTests.ParryTargetHandleSurvivesCastLifecycle`.
+
 ## Rector Three Beat — one Skill asset (2026-10-18)
 
 Use `Assets/Data/Skills/Enemies/Rector/Rector_ThreeBeat_Parry.asset` as the Enemy's
@@ -405,7 +460,7 @@ Choose **Parry > Mode**:
   being behind the defender, unsafe ground and obstructed approaches remain rejected.
   **Rector Skill 1** retains **0.22 seconds** and **1.6 m**. Close Parry needs no asset change.
 
-Other attack parameters (range, world mask, windup, threat prediction and knockback)
+Other attack parameters (world mask, windup, threat prediction and knockback)
 are editable in the Skill Inspector's **Defensive Parry** section. Duration belongs
 to the attack, not the defender. A zero duration does not switch modes: select
 **Contact** explicitly. Contact does not use duration or stand-off distance.
@@ -462,7 +517,7 @@ without restoring the consumed hitboxes or awarding success. Death/playback loss
 still cleans up the owned motion scope.
 
 Leave enough animation time for defender recoil/Exit and the next safe placement.
-The current range, incoming-direction and supported-approach checks still apply;
+The mode-specific incoming-direction and supported-approach checks still apply;
 adding windows does not turn a departing attack into an incoming one. In particular,
 Rector's existing one-way charge is not automatically redesigned as a multi-hit
 combo. Author window timing/steps and movement for the intended skill.
@@ -607,7 +662,8 @@ Console still reported the existing URP AutodeskInteractive shadergraph load
 error and a TimeSlowManager cleanup error on leaving Play Mode; these remain
 outside the facing change.
 
-Ready and unavailable cues use separate prefabs on `DefensiveParryReadyCue`:
+Historical presentation before targeted offers (superseded 2026-10-23):
+ready and unavailable cues used separate prefabs on `DefensiveParryReadyCue`:
 `cuePrefab` is the gold `ParryReadyFlare`; `unavailableCuePrefab` is a smaller,
 dim blue cross flare, matching the approved reference. Its asset retains the
 legacy `ParryUnavailableRing` name to preserve references, but no longer draws a ring.
@@ -632,21 +688,24 @@ assembly build (0 errors, 110 warnings). Its shader compiled without errors and
 was rendered in Unity: `../BuildArtifacts/BlockCueBlueStates.png`. Play Mode was
 not repeated after this color/shape/size revision; the transition logic is unchanged.
 
-The bright ready flare and input use the same eligibility query. Range is 8 m in XZ,
-height difference at most 1 m, with world LOS, NavMesh, placement and reservation
-checks. Selection does not spend resources or reserve the ally; acceptance repeats
+The bright ready flare and input use the same readiness query on the Player's
+targeted offers. There is no command-range cap. Height difference remains at most
+1 m, with world LOS, NavMesh, placement and reservation checks. Selection does not
+spend resources or reserve the ally; acceptance repeats
 the checks and takes actor/landing reservations for the companion. Self guard takes
 the Player reservation and control tokens, faces the attacker and stays in place;
 it does not teleport or fade. A bright flare means input is
-available, not guaranteed interception. No key prompt is displayed. A dim blue flare warns of
-the incoming attack even when neither actor can guard. `TrySelectDefensiveParryThreat`
-uses the attack window and incoming lane without receiver/range availability gates.
+available, not guaranteed interception. No key prompt or dim warning is displayed.
+`TrySelectDefensiveParryThreat` retains its public signature but now returns only
+ready targeted offers, using the same selector as the command and cue.
 
-Defensive Parry does not require aiming or a committed target. The command queries
-active enemy contexts for opted-in attacks whose forward charge lane overlaps the
-Player, then selects the eligible attack with the earliest estimated contact time.
-Distance and instance ID break ties. Attacks moving away or passing beside Player
-are excluded. Each candidate still needs an available defender and safe placement.
+Defensive Parry does not require Player aiming. The Enemy must lock that Player
+in its cast request. The command reads only offers addressed to that Player and
+keeps the selected ready attack for the same window. On reselection, Contact uses
+estimated contact time; Timed/Cooperative use authored approach duration adjusted
+by attacker clock. Arrival order breaks ties. Contact requires the incoming lane;
+Timed/Cooperative use their own safe approach checks. Each candidate still needs
+an available defender and safe placement.
 The ready cue calls this same selector; an offscreen threat remains blockable although
 its world-space flare is hidden. Legacy interruption targeting is unchanged.
 
@@ -669,12 +728,12 @@ passed (0 failed, 0 skipped; 0.30 seconds). Post-change gameplay/rendering remai
 unverified; these tests validate presentation state and recovery, not rendered pixels.
 
 `GuardSetting.readyCue` plays `RB_Project_BlockOpen_SFX` through the Sfx mix when
-the actionable flare becomes visible. Unavailable blue flares and offscreen flares
-are silent. The local cue remembers the last announced caster/request/life so it
-does not repeat every frame or when the same selected attack flickers with range
+the actionable flare becomes visible. Offscreen flares are silent; unavailable
+blue flares are no longer shown. The local cue remembers the last announced caster/request/life so it
+does not repeat every frame or when the same selected attack flickers with readiness
 or camera visibility; a new request or newly selected attack can announce again.
 
-Before a hitbox is active, Rector's `Defensive Parry` estimates the lane with half-width 1.5 m,
+For Contact mode, before a hitbox is active, the threat predictor estimates the lane with half-width 1.5 m,
 forward reach 2.3 m and speed 8 m/s. Active hitbox bounds and measured forward speed
 replace those estimates when available; Player collider extents expand the lane.
 This predicts a straight charge, not future steering or a guaranteed collision.
@@ -766,8 +825,9 @@ It binds original Rector Skill 1 and Aires definitions without changing the skil
 payload or costs. Attack settings live inside the Skill asset; presentation assets
 live in `Assets/Data/DefensiveParry`:
 
-- `Rector_Skill_1.asset > Defensive Parry`: command range, normalized window, allowed hitbox steps, timed approach stand-off,
+- `Rector_Skill_1.asset > Defensive Parry`: normalized window, allowed hitbox steps, timed approach stand-off,
   knockback distance/time, world mask and threat-prediction width/reach/speed.
+  Legacy command range remains serialized but has no effect.
 - `GuardSetting.asset`: placement/guard dimensions, timeout,
   slide distance/time, warp fade, impact prefab/lifetime and global HitLag.
 - `CharacterStats.animProfile > Parry`: Begin/Impact/Struggle clips, guard pose and phase/fade timing.

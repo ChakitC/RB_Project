@@ -20,6 +20,7 @@ public sealed class SkillDefensiveParrySettings
     public bool UsesCooperative => mode == DefensiveParryMode.Cooperative;
     public float ApproachDuration => UsesTimedApproach ? timedApproachSeconds : 0f;
     public SkillDefensiveParrySettings Copy() => JsonUtility.FromJson<SkillDefensiveParrySettings>(JsonUtility.ToJson(this));
+    [Tooltip("Legacy serialized value. Targeted Parry offers no longer use Command Range.")]
     [Min(0f)] public float commandRange = 8f;
     public LayerMask worldLayers = 1;
     [Tooltip("Preparation before the skill clip advances or releases payload. Uses the caster's time domain; zero disables it.")]
@@ -98,7 +99,7 @@ public sealed class SkillDefensiveParrySettings
             (!HasMultipleWindowData || System.Array.TrueForAll(windows, w => w != null && w.onSuccess == DefensiveParryOutcome.InterruptSkill)))) &&
         (!UsesTimedApproach || (timedApproachSeconds > 0f && !float.IsInfinity(timedApproachSeconds) &&
             approachStandOff > 0f && !float.IsInfinity(approachStandOff))) &&
-        commandRange > 0f && windupSeconds >= 0f && WindowsAreValid &&
+        windupSeconds >= 0f && WindowsAreValid &&
         knockbackDistance >= 0f && knockbackSeconds > 0f &&
         slideDistance >= 0f && !float.IsInfinity(slideDistance) &&
         slideSeconds > 0f && !float.IsInfinity(slideSeconds) &&

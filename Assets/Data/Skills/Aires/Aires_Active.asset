@@ -47,9 +47,42 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2bf1e9671b0aa4244b9b18308a3dc403, type: 3}
   m_Name: Aires_Active
   m_EditorClassIdentifier: 
+  comboEnabled: 0
+  comboSteps: []
+  placementTimingSource: 0
+  placementPointNormalized: 0.35
+  parrySettings:
+    enabled: 0
+    mode: 0
+    timedApproachSeconds: 0.22
+    cooperative:
+      duration: 3
+      initialMeter: 0.5
+      gainPerPress: 0.1
+      drainPerSecond: 0.2
+      worldScale: 0.15
+      enemyStruggleClip: {fileID: 0}
+      enemyStruggleFadeSeconds: 0.06
+    commandRange: 8
+    worldLayers:
+      serializedVersion: 2
+      m_Bits: 1
+    windupSeconds: 0
+    windowStartNormalized: 0
+    windowEndNormalized: 0.62
+    hitboxSteps: 0000000001000000
+    windows: []
+    approachStandOff: 1.6
+    threatHalfWidth: 1.5
+    threatForwardReach: 2.3
+    estimatedChargeSpeed: 8
+    knockbackDistance: 2
+    knockbackSeconds: 0.4
+    slideDistance: 1.5
+    slideSeconds: 0.35
   icon: {fileID: 0}
   displayName: 
-  skillId: Aires_Active
+  skillId: aires_active
   tags: 17
   description: 
   baseDamage: 10
@@ -58,11 +91,16 @@ MonoBehaviour:
   baseManaCost: 10
   baseCastTime: 0.5
   baseCooldown: 0
+  baseMaxCharges: 1
   baseCritChance: 5
   baseProjectilesCount: 1
   projectileSpeed: 5
   AreaofEffec: 0
   baseRadius: 0
+  partyCommandPlacementMode: 0
+  partyCommandNoTargetPlacement: 0
+  partyCommandTargetDistance: 1.5
+  partyCommandPlayerDistance: 3
   baseEffectDuration: 0
   baseHealPower: 0
   upgradeTree: {fileID: 0}
@@ -75,7 +113,7 @@ MonoBehaviour:
       _NormalizedTimes: []
       _Callbacks: []
       _Names: []
-    _Clip: {fileID: 0}
+    _Clip: {fileID: -8374479895102863559, guid: 875bf0d7944892c47a1c8eb164dc64c2, type: 3}
     _NormalizedStartTime: NaN
   ignoreCharacterCollisionDuringRootMotion: 1
   castPointNormalized: 0.35

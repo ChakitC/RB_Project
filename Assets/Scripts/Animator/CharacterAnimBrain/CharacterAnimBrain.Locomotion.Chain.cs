@@ -11,7 +11,7 @@ public sealed partial class CharacterAnimBrain
         private AnimancerState state => playback.State;
         private bool _prevApplyRootMotion;
         private bool _completedNormally;
-        private float _watchdogDeadline;
+        private readonly AnimationPlaybackWatchdog watchdog = new();
         private readonly Action _onEndCache;
 
         public Locomotion_Chain(CharacterAnimBrain owner)
@@ -58,7 +58,7 @@ public sealed partial class CharacterAnimBrain
                 Transition = chainClip, NormalizedStart = 0f,
                 Channel = owner._chainChannel, InvokeAuthoredEnd = true,
             }, owner.BindActiveChainTimelineEvents, _onEndCache);
-            _watchdogDeadline = owner.AnimationTime + ResolveWatchdogDuration(state) + owner.ChainPlaybackWatchdogGraceSeconds;
+            watchdog.Start(ResolveWatchdogDuration(state) + owner.ChainPlaybackWatchdogGraceSeconds);
         }
 
         public override void Update()
@@ -70,13 +70,13 @@ public sealed partial class CharacterAnimBrain
             owner.PollActiveChainPlayback(state);
             if (!owner.sessions.IsCurrent(token)) return;
 
-            if (owner.AnimationTime >= _watchdogDeadline)
+            if (watchdog.HasExpired(owner.AnimationDeltaTime))
                 ForceExitFromWatchdog();
         }
 
         public override void OnExitState()
         {
-            _watchdogDeadline = float.PositiveInfinity;
+            watchdog.Stop();
 
             playback.Stop();
 
@@ -140,7 +140,7 @@ public sealed partial class CharacterAnimBrain
             if (owner.locomotionSM.CurrentState != this)
                 return;
 
-            _watchdogDeadline = float.PositiveInfinity;
+            watchdog.Stop();
 
             bool castReleased = owner._chainChannel.Request.Released;
             int requestId = owner.ActiveChainRequestId;

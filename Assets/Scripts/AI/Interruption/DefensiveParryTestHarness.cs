@@ -74,7 +74,7 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
             float playerHp = Player.HealthSystem.currentHealth, allyHp = Ally.HealthSystem.currentHealth;
             StartCharge();
             yield return new WaitForSecondsRealtime(3.2f);
-            bool expectedParry = trial != 3 && trial != 4;
+            bool expectedParry = trial != 4;
             bool passed = expectedParry
                 ? Rector.DefensiveParryAttack.SuccessCount == 1 && Mathf.Approximately(Player.HealthSystem.currentHealth, playerHp) && Mathf.Approximately(Ally.HealthSystem.currentHealth, allyHp)
                 : Rector.DefensiveParryAttack.SuccessCount == 0 && !Ally.DefensiveParry.IsExecuting;

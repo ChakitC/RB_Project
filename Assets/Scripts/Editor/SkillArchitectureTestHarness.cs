@@ -14,6 +14,55 @@ public static class SkillArchitectureTestHarness
 {
     const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
 
+    public static void TargetHandleCase(bool animated, bool cancel)
+    {
+        var rig = new MeleeSkillIntegrationTests();
+        var energyRig = new SkillCastTransactionSmokeTests();
+        var caster = (CharacteContext)typeof(MeleeSkillIntegrationTests).GetMethod("MakeRig", Hidden)
+            .Invoke(rig, new object[] { false });
+        var user = (SkillUserSystem)typeof(SkillCastTransactionSmokeTests).GetMethod("CreateEnergyUser", Hidden)
+            .Invoke(energyRig, new object[] { 100f });
+        var skill = ScriptableObject.CreateInstance<SkillDefinition>();
+        var payload = ScriptableObject.CreateInstance<SkillArchitectureProbePayload>();
+        var clip = new AnimationClip();
+        clip.SetCurve("", typeof(Transform), "localPosition.x", AnimationCurve.Linear(0, 0, 1, 0));
+        skill.payload = payload; skill.skillClip = new ClipTransition { Clip = clip };
+        var target = SkillTargetHandle.For(caster);
+        var events = new List<ActiveSkillCastInfo>();
+        var order = new List<string>();
+        var orchestrator = new SkillCastOrchestrator(caster);
+        orchestrator.CastStarted += info => { events.Add(info); order.Add("started"); };
+        orchestrator.CastReleased += info => { events.Add(info); order.Add("released"); };
+        orchestrator.CastCommitted += info => { events.Add(info); order.Add("committed"); };
+        orchestrator.CastCancelled += (info, _) => { events.Add(info); order.Add("cancelled"); };
+        try
+        {
+            var result = orchestrator.TryStartCast(new SkillCastRequest(new SkillInstance { def = skill }, user,
+                caster.AnimDriver, useAnimationDriver: animated, primaryTarget: target));
+            Assert.IsTrue(result.Started);
+            if (animated)
+            {
+                Assert.IsTrue(orchestrator.TryGetActiveCast(out var active));
+                Assert.AreSame(target, active.PrimaryTarget);
+                if (cancel) orchestrator.CancelPendingCast(SkillCastCancelReason.Disabled);
+                else
+                {
+                    var graph = caster.GetComponent<AnimancerComponent>();
+                    graph.Evaluate(0f); graph.Evaluate(.6f); graph.Evaluate(.01f);
+                }
+            }
+            Assert.That(order, Is.EqualTo(cancel ? new[] { "started", "cancelled" } : new[] { "started", "released", "committed" }));
+            foreach (var info in events) Assert.AreSame(target, info.PrimaryTarget);
+            if (!cancel) Assert.AreSame(target, payload.LastContext.PrimaryTarget);
+        }
+        finally
+        {
+            orchestrator.CancelPendingCast();
+            Object.DestroyImmediate(skill); Object.DestroyImmediate(payload); Object.DestroyImmediate(clip);
+            energyRig.TearDown(); rig.Cleanup();
+        }
+    }
+
     public static void ExceptionCase(string phase, bool animated)
     {
         var rig = new MeleeSkillIntegrationTests();

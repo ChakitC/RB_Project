@@ -55,5 +55,9 @@ public sealed partial class InterruptionCommandController
         if (selected != null) reason = "Ready";
         return selected != null;
     }
-    void OnDisable() => ActiveCooperativeParry?.Cancel();
+    void OnDisable()
+    {
+        ClearParryOffers();
+        ActiveCooperativeParry?.Cancel();
+    }
 }

@@ -22,6 +22,10 @@ public sealed partial class SkillAnimationVfxEditorWindow
 
     void InitializeHitboxAuthoring()
     {
+        hitboxWorkspace ??= new SkillHitboxWorkspaceState();
+        hitboxPanel.Workspace = hitboxWorkspace;
+        if (hitboxSession != null) hitboxPanel.RestoreWorkspace(hitboxSession);
+        hitboxValidationDirty = true;
         SceneView.duringSceneGui -= DrawHitboxScene;
         SceneView.duringSceneGui += DrawHitboxScene;
         Undo.undoRedoPerformed -= HitboxUndoChanged;
@@ -31,7 +35,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         hitboxChoicesDirty = true;
         hitboxPanel.Repaint = () =>
         {
-            if (hitboxSession != null) hitboxIssues = hitboxSession.Validate(AnchorExists);
+            hitboxValidationDirty = true;
             UpdateAuthoringDirtyState(); Repaint();
         };
         saveChangesMessage = "Save all pending VFX, Hitbox and Parry changes for this entry?";
@@ -44,18 +48,20 @@ public sealed partial class SkillAnimationVfxEditorWindow
         Undo.undoRedoPerformed -= HitboxUndoChanged;
         EditorApplication.projectChanged -= InvalidateHitboxChoices;
         hitboxPreviewAnimator = null;
-        // Dirty drafts survive assembly reload as serialized transient ScriptableObjects.
-        if (hitboxSession != null && !hitboxSession.IsDirty) ReleaseHitboxSession();
+        // Selection IDs also belong to clean sessions. Keep them across recompile;
+        // changing source or closing the window remains the disposal boundary.
+        if (hitboxSession != null) hitboxPanel.CaptureWorkspace(hitboxSession);
     }
 
-    void OnDestroy() { ReleaseHitboxSession(); ReleaseParrySession(); }
+    void OnDestroy() { ReleaseHitboxSession(); ReleaseParrySession(); ReleaseTimelineDraft(); }
 
     void ReleaseHitboxSession()
     {
         hitboxPanel.EndTimelineDrag();
         if (hitboxSession != null) DestroyImmediate(hitboxSession);
         hitboxSession = null; hitboxSourceAsset = null; hitboxSourceEntry = null;
-        hitboxIssues.Clear(); UpdateAuthoringDirtyState();
+        hitboxIssues.Clear(); hitboxWorkspace.hitId = hitboxWorkspace.groupKey = null;
+        hitboxValidationDirty = true; UpdateAuthoringDirtyState();
     }
 
     bool HitboxSourceChanged => hitboxMode && hitboxSession != null && authoringTarget != null &&
@@ -87,29 +93,24 @@ public sealed partial class SkillAnimationVfxEditorWindow
     }
     public override void DiscardChanges()
     {
-        if (HasVfxChanges()) authoringTarget.LoadTimelineVfxData(GetSource());
+        StopPreview(true);
         if (hitboxSession != null) hitboxSession.Reload();
         if (parrySession != null) parrySession.Reload();
-        base.DiscardChanges();
+        ReleaseTimelineDraft(); EnsureTimelineDraft();
+        foreach (var source in DraftSources()) authoringTarget.LoadTimelineVfxData(source);
+        selectedEventId = null; selectedEventIndex = -1; timelineSaveError = null;
+        base.DiscardChanges(); Repaint();
     }
 
-    bool SaveHitboxDraft()
-    {
-        if (hitboxSession == null) return true;
-        if (!hitboxSession.Save(out string error, AnchorExists))
-        {
-            hitboxIssues = hitboxSession.Validate(AnchorExists);
-            EditorUtility.DisplayDialog("Hitbox Save", error, "OK"); return false;
-        }
-        UpdateAuthoringDirtyState(); hitboxIssues.Clear(); Repaint(); return true;
-    }
+    bool SaveHitboxDraft() { return SaveAllWithDialog(); }
     bool AnchorExists(SkillHitboxAuthoringSession.PayloadDraft payload, SkillHitboxLayoutData.HitBoxGroupData group) =>
         SkillHitboxSceneHandles.TryBasis(authoringTarget, payload, group, out _);
 
     void HitboxUndoChanged()
     {
         hitboxChoicesDirty = true;
-        if (hitboxSession != null) hitboxIssues = hitboxSession.Validate(AnchorExists);
+        if (hitboxSession != null)
+        { hitboxPanel.RestoreWorkspace(hitboxSession); hitboxValidationDirty = true; }
         UpdateAuthoringDirtyState();
         Repaint(); SceneView.RepaintAll();
     }
@@ -120,11 +121,18 @@ public sealed partial class SkillAnimationVfxEditorWindow
 
     void DrawHitboxModeSelector()
     {
-        int mode = GUILayout.Toolbar(hitboxMode ? 1 : 0, new[] { "Animation / VFX", "Hitbox" });
-        if ((mode == 1) == hitboxMode || !ConfirmHitboxDraft()) return;
-        StopPreview(true); ReleaseHitboxSession();
-        hitboxMode = mode == 1; _cutsceneModeActive = false; _playheadInCutscene = false;
-        if (hitboxMode) SetupHitboxCharacter(authoringTarget != null ? authoringTarget.gameObject : Selection.activeGameObject);
+        int mode;
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            mode = GUILayout.Toolbar(hitboxMode ? 1 : 0, new[] { "Animation / VFX", "Hitbox" });
+            bool locked = GUILayout.Toggle(selectionLocked,
+                new GUIContent(selectionLocked ? "Locked" : "Lock",
+                    "Keep this Timeline on its current target when selecting other objects. Use Selection still changes the target explicitly."),
+                EditorStyles.toolbarButton, GUILayout.Width(76f));
+            if (locked != selectionLocked) { SetSelectionLocked(locked); GUIUtility.ExitGUI(); }
+        }
+        if ((mode == 1) == hitboxMode) return;
+        StopPreview(true); hitboxMode = mode == 1; _playheadInCutscene = false;
         SceneView.RepaintAll();
     }
 
@@ -133,63 +141,35 @@ public sealed partial class SkillAnimationVfxEditorWindow
         minSize = new Vector2(850, 670);
         if (authoringTarget == null) return;
         if (EditorUtility.IsPersistent(authoringTarget))
-        { EditorGUILayout.HelpBox("Open the prefab in Prefab Mode, or select a scene instance, to preview safely.", MessageType.Warning); return; }
+        { EditorGUILayout.HelpBox("Open the prefab in Prefab Mode, or select a scene instance to preview.", MessageType.Warning); return; }
         var source = GetSource();
-        var skill = source?.SourceAsset as SkillDefinition;
-        if (skill == null) { EditorGUILayout.HelpBox("Choose a Skill or a migrated Melee combo step.", MessageType.Info); return; }
+        if (source?.SourceAsset is not SkillDefinition skill)
+        { EditorGUILayout.HelpBox("Choose a Skill or a migrated Melee combo step.", MessageType.Info); return; }
         if (hitboxSession == null || hitboxSession.skill != skill)
         {
             if (!ConfirmHitboxDraft()) return;
             ReleaseHitboxSession(); hitboxSession = SkillHitboxAuthoringSession.Create(skill);
-            hitboxSourceAsset = authoringTarget.TimelineSourceAsset;
-            hitboxSourceEntry = authoringTarget.TimelineEntryId;
-            hitboxPreviewAnimator = GetPreviewAnimator();
-            hitboxIssues = hitboxSession.Validate(AnchorExists);
+            hitboxSourceAsset = authoringTarget.TimelineSourceAsset; hitboxSourceEntry = authoringTarget.TimelineEntryId;
+            hitboxValidationDirty = true;
         }
-        using (new EditorGUI.DisabledScope(Application.isPlaying))
+        // Validation may add/remove controls above the workspace. Keep that tree
+        // stable between Layout and Repaint, including edits arriving from Scene View.
+        if (hitboxValidationDirty && Event.current.type == EventType.Layout)
+        { hitboxIssues = hitboxSession.Validate(AnchorExists); hitboxValidationDirty = false; }
+        if (hitboxIssues.Count > 0)
         {
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
-            {
-                GUILayout.Label(GetClip(source) != null ? GetClip(source).name : "No animation clip", EditorStyles.boldLabel);
-                GUILayout.FlexibleSpace();
-                GUILayout.Label(hitboxSession.IsDirty ? "Unsaved changes" : "Saved", EditorStyles.miniLabel, GUILayout.Width(105));
-                hitboxShowValidation = GUILayout.Toggle(hitboxShowValidation, hitboxIssues.Count == 0 ? "Checks OK" : $"{hitboxIssues.Count} issues", EditorStyles.toolbarButton, GUILayout.Width(75));
-                if (GUILayout.Button("Revert", EditorStyles.toolbarButton, GUILayout.Width(60)))
-                {
-                    if (!hitboxSession.IsDirty || EditorUtility.DisplayDialog("Revert Hitboxes", "Discard this Hitbox draft and reload the skill?", "Revert", "Cancel"))
-                    { hitboxSession.Reload(); hitboxIssues = hitboxSession.Validate(AnchorExists); }
-                }
-            }
+            hitboxShowValidation = EditorGUILayout.Foldout(hitboxShowValidation, $"Hitbox: {hitboxIssues.Count} issues", true);
             if (hitboxShowValidation)
             {
-                hitboxValidationScroll = EditorGUILayout.BeginScrollView(hitboxValidationScroll, GUILayout.Height(hitboxIssues.Count == 0 ? 35 : 85));
-                if (hitboxIssues.Count == 0) GUILayout.Label("Ready to save. Preview never deals damage.", EditorStyles.miniLabel);
+                hitboxValidationScroll = EditorGUILayout.BeginScrollView(hitboxValidationScroll, GUILayout.MaxHeight(90));
                 foreach (var issue in hitboxIssues) EditorGUILayout.HelpBox(issue, MessageType.Warning);
                 EditorGUILayout.EndScrollView();
             }
-            if (Event.current.type == EventType.Repaint)
-            {
-                float bottom = GUILayoutUtility.GetLastRect().yMax;
-                if (!Mathf.Approximately(bottom, hitboxHeaderBottom)) { hitboxHeaderBottom = bottom; Repaint(); }
-            }
-            float timelineHeight = Mathf.Clamp(position.height * .27f, 140, 240);
-            var selectedPayload = hitboxPanel.Selected(hitboxSession);
-            bool hasWindows = selectedPayload != null && hitboxSession.Windows(selectedPayload).Count > 0;
-            float bodyHeight = Mathf.Max(160, position.height - hitboxHeaderBottom - timelineHeight - (hasWindows ? 114 : 50));
-            hitboxPanel.DrawPanel(hitboxSession, authoringTarget, bodyHeight);
-            GUILayout.Space(5);
-            DrawTransport(source, GetClip(source), GetPreviewAnimator());
-            hitboxPanel.DrawWindows(hitboxSession, normalizedTime);
-            hitboxTimelineScroll = EditorGUILayout.BeginScrollView(hitboxTimelineScroll, GUILayout.Height(timelineHeight));
-            float contentHeight = Mathf.Max(timelineHeight - 20, hitboxPanel.TimelineHeight(hitboxSession));
-            var rect = GUILayoutUtility.GetRect(300, 10000, contentHeight, contentHeight);
-            BeginSpaceScrub(new Rect(rect.x + 100f, rect.y, Mathf.Max(1f, rect.width - 100f), rect.height));
-            hitboxPanel.DrawTimeline(hitboxSession, rect, normalizedTime, ScrubTo);
-            if (hitboxPanel.IsDragging && isPlaying) PausePreview();
-            EditorGUILayout.EndScrollView();
         }
+        using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
+            DrawHitboxWorkspace(source);
         UpdateAuthoringDirtyState();
-        if (GUI.changed) { hitboxIssues = hitboxSession.Validate(AnchorExists); Repaint(); SceneView.RepaintAll(); }
+        if (GUI.changed) { hitboxValidationDirty = true; Repaint(); SceneView.RepaintAll(); }
     }
 
     void DrawHitboxScene(SceneView view)
@@ -201,7 +181,9 @@ public sealed partial class SkillAnimationVfxEditorWindow
             if (!ReferenceEquals(hitboxPreviewAnimator, null)) StopPreview(true);
             hitboxPreviewAnimator = animator;
         }
+        hitboxPanel.PreviewTime = ScrubTo;
         hitboxPanel.DrawScene(hitboxSession, authoringTarget, normalizedTime);
+        hitboxPanel.CaptureWorkspace(hitboxSession);
         UpdateAuthoringDirtyState();
     }
 }

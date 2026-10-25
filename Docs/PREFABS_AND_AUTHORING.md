@@ -605,6 +605,23 @@ panels at 1280 x 720 and 1920 x 1080 after changing these settings.
 
 ## Character Prefab Context
 
+### Companion formation task bindings
+
+`Aires_Behavior` and `AllyAI` expose catch-up as a Selector containing
+`WarpToFormation` then `MoveToFormationSlotNavMesh` (FollowFormation). Bind both
+tasks to graph variables `Ctx` (CharacteContext), `player` (GameObject),
+`InCombat` (bool), and `FormationFollowState` (FormationFollowState). Do not bind
+the state to a global or GameObject variable: each tree owns a separate runtime
+instance and resets it for a new actor life. Keep the existing InitializeAIContext
+before these branches and keep combat's existing priority/abort behavior.
+
+Use `Tools/RB/AI/Split Companion Follow and Warp` outside Play Mode for the two
+production graphs. Repeating the command validates without adding nodes. New
+formation branches must not put a self-aborting CanMove/CanAct condition above
+Warp: its own utility animation and FieldAlly reservation intentionally report
+the actor busy. The runtime checks external interruption separately. No additional
+prefab component is required; references continue through the context hub.
+
 ### Player system groups
 
 `Assets/Prefab/Player/Player.prefab` has six direct children under
@@ -2686,6 +2703,12 @@ directional mixer from these clips.
 `Locomotion Param Lerp`, `Snap To 8 Directions`, `Locomotion Fade Duration`, and
 `Locomotion Playback Speed` tune that generated mixer.
 
+Skill animation belongs to `SkillDefinition.skillClip`; there is no character-level
+Skill fallback. Aires Active and Feno Minigun Turret have their former transition
+assigned directly to their Skill assets. Combo roots use their execution steps' clips.
+Dash uses Forward and Backward only; lateral directions use Forward. The unused
+Left/Right Dash fields have been removed; source animation clips remain available.
+
 ## Animation Preview Authoring
 
 `SoloRootMotionPreview` supports a single-clip preview and an `Upper Body`
@@ -4508,15 +4531,11 @@ not supply animation. Give new playable characters their own Parry data as well.
 
 Existing Aires, Roma, Feno and Milano animation profiles were migrated with the
 previous clips and timing. Their inline settings can now be edited independently.
-The hidden legacy `DefensiveParryActorProfile.animation`, controller field and old
-`ParryAnimationProfile` assets are retained for serialization/migration compatibility;
-normal Parry gameplay does not read them. The old explicit driver overload remains
-for source compatibility. Do not author new animation there.
-
-**Tools > RB > Defensive Parry > Migrate Animation To Character Profiles** copies
-legacy data into empty character profiles, supports Undo, preserves existing authored
-Parry data and rejects conflicting character bindings. It also migrates the four
-existing player profiles from Player.prefab's old fallback. It is safe to rerun.
+Parry animation is authored only on the character profile. Guard settings and the
+controller have no animation reference; `TryBeginParry(requestId)` resolves the
+character's current profile, including an explicit profile override. The former
+standalone animation assets, compatibility overload and migration menu were removed.
+Production authoring configures `animProfile.parry` directly.
 
 ## StateHub debug migration and pause ownership
 

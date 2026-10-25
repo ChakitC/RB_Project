@@ -208,8 +208,9 @@ internal sealed class CharacterAnimationPresentation
     internal void DisposePresentationLayers()
     {
         StopPresentationTransitions();
-        if (fullBodyActionLayer != null && fullBodyActionLayer.Playable.IsValid())
-            fullBodyActionLayer.Mask = null;
+        // Stop has already zeroed this layer. Keep its copied native mask until the
+        // next Bind replaces it: assigning null asks Animancer for a static default
+        // mask which can have been destroyed by a scene unload without domain reload.
         upperActionPresentationLayer = null;
         fullBodyActionLayer = null;
         if (fullBodyActionMask != null)

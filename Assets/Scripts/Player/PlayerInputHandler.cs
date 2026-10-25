@@ -186,7 +186,6 @@ public class PlayerInputHandler : MonoBehaviour
             return;
         }
 
-        ctx.allyHelper?.SummonAllyHelper();
     }
 
     public void OnPartyCommandNext(InputAction.CallbackContext c)

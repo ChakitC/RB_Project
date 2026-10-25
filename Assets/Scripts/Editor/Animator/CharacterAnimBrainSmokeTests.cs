@@ -190,11 +190,11 @@ public sealed class CharacterAnimBrainSmokeTests
     public void ExplicitCancelCallbackCanStartTheNextSkill()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(101, null, 0f);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f);
         bool accepted = false;
         rig.Brain.SkillCastInterrupted += id =>
         {
-            if (id == 101) accepted = rig.Brain.TryPlaySkill(102, null, 0f);
+            if (id == 101) accepted = rig.Brain.TryPlaySkill(102, rig.Skill, 0f);
         };
         rig.Brain.CancelSkillCastRequest(101);
         rig.Brain.CancelSkillCastRequest(101);
@@ -207,7 +207,7 @@ public sealed class CharacterAnimBrainSmokeTests
     public void ThrowingPlaybackObserverDoesNotDropLegacyTerminal()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(101, null, 0f);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f);
         System.Action<CharacterAnimBrain.PlaybackSignal> broken = signal =>
         {
             if (signal.Phase == CharacterAnimBrain.PlaybackPhase.Interrupted)
@@ -226,13 +226,41 @@ public sealed class CharacterAnimBrainSmokeTests
     public void OldEndCallbackCannotFinishReusedRequestId()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(101, null, 0f);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f);
         var graph = rig.Brain.GetComponent<AnimancerComponent>();
         var oldEnd = graph.Layers[0].CurrentState.SharedEvents.OnEnd;
         rig.Brain.CancelSkillCastRequest(101);
-        Assert.That(rig.Brain.TryPlaySkill(101, null, 0f), Is.True);
+        Assert.That(rig.Brain.TryPlaySkill(101, rig.Skill, 0f), Is.True);
         oldEnd();
         Assert.That(rig.Brain.IsSkillPlaybackActive, Is.True);
+    }
+
+    [TestCase("host")]
+    [TestCase("state")]
+    [TestCase("fixture")]
+    public void QueuedCallbacksCannotOutliveTheirOwnerOrPlayable(string destroyed)
+    {
+        int markerCalls = 0;
+        Rig rig = CreateRig();
+        rig.Skill.skillClip.Events.Add(.3f, () => markerCalls++);
+        Assert.That(rig.Brain.TryPlaySkill(101, rig.Skill, 0f), Is.True);
+        var state = rig.Brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState;
+        var callbacks = new List<System.Action>();
+        for (int i = 0; i < state.SharedEvents.Count; i++)
+            callbacks.Add(state.SharedEvents[i].callback);
+        callbacks.Add(state.SharedEvents.OnEnd);
+
+        // Keep the exact delegates that Animancer queued, not a newly read event sequence.
+        // Edit Mode does not guarantee lifecycle messages for ordinary MonoBehaviours.
+        if (destroyed == "host") Object.DestroyImmediate(rig.Brain);
+        else if (destroyed == "state") state.Destroy();
+        else TearDown();
+        rig.ClearSignals();
+
+        foreach (var callback in callbacks) callback?.Invoke();
+
+        Assert.That(markerCalls, Is.Zero);
+        Assert.That(rig.Signals, Is.Empty, "A retired owner must not cast or complete a skill.");
     }
 
     [Test]
@@ -269,13 +297,13 @@ public sealed class CharacterAnimBrainSmokeTests
     public void ReentrantCancellationDrainsTerminalSignalsInOrder()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(41, null, 0f);
+        rig.Brain.TryPlaySkill(41, rig.Skill, 0f);
         rig.ClearSignals();
         rig.Brain.PlaybackEvent += signal =>
         {
             if (signal.RequestId == 41 && signal.Phase == CharacterAnimBrain.PlaybackPhase.Interrupted)
             {
-                rig.Brain.TryPlaySkill(42, null, 0f);
+                rig.Brain.TryPlaySkill(42, rig.Skill, 0f);
                 rig.Brain.CancelSkillCastRequest(42);
             }
         };
@@ -289,13 +317,14 @@ public sealed class CharacterAnimBrainSmokeTests
     public void AuthoredEndCannotCompletePlaybackStartedByItsCallback()
     {
         CharacterAnimBrain target = null;
-        Rig rig = CreateRig(profile => profile.skillClip.Events.OnEnd = () =>
+        Rig rig = CreateRig();
+        rig.Skill.skillClip.Events.OnEnd = () =>
         {
             target.CancelSkillCastRequest(41);
-            target.TryPlaySkill(41, null, 0f);
-        });
+            target.TryPlaySkill(41, rig.Skill, 0f);
+        };
         target = rig.Brain;
-        Assert.That(target.TryPlaySkill(41, null, 0f), Is.True);
+        Assert.That(target.TryPlaySkill(41, rig.Skill, 0f), Is.True);
         var oldEnd = target.GetComponent<AnimancerComponent>().Layers[0].CurrentState.SharedEvents.OnEnd;
         oldEnd();
         Assert.That(target.IsSkillPlaybackActive, Is.True);
@@ -307,13 +336,13 @@ public sealed class CharacterAnimBrainSmokeTests
     public void SameReferenceInvalidationAdvancesBindingAndInvalidatesCallbacks()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(41, null, 0f);
+        rig.Brain.TryPlaySkill(41, rig.Skill, 0f);
         var oldEnd = rig.Brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState.SharedEvents.OnEnd;
         int generation = Diagnostic<int>(rig.Brain, "BindingGeneration");
         rig.Brain.InvalidateAnimationBinding();
         rig.Tick();
         Assert.That(Diagnostic<int>(rig.Brain, "BindingGeneration"), Is.GreaterThan(generation));
-        Assert.That(rig.Brain.TryPlaySkill(41, null, 0f), Is.True);
+        Assert.That(rig.Brain.TryPlaySkill(41, rig.Skill, 0f), Is.True);
         oldEnd();
         Assert.That(rig.Brain.IsSkillPlaybackActive, Is.True);
         Assert.That(rig.SkillInterruptedIds, Is.EqualTo(new[] { 41 }));
@@ -323,9 +352,9 @@ public sealed class CharacterAnimBrainSmokeTests
     public void DisableRejectsReentrantPlaybackAndDrainsCleanup()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(41, null, 0f);
+        rig.Brain.TryPlaySkill(41, rig.Skill, 0f);
         bool accepted = true;
-        rig.Brain.SkillCastInterrupted += id => { if (id == 41) accepted = rig.Brain.TryPlaySkill(42, null, 0f); };
+        rig.Brain.SkillCastInterrupted += id => { if (id == 41) accepted = rig.Brain.TryPlaySkill(42, rig.Skill, 0f); };
         rig.Disable();
         Assert.That(accepted, Is.False);
         Assert.That(rig.Brain.IsSkillPlaybackActive, Is.False);
@@ -340,13 +369,13 @@ public sealed class CharacterAnimBrainSmokeTests
     public void DeathTerminalObserversSeeTheNewPriority()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(41, null, 0f);
+        rig.Brain.TryPlaySkill(41, rig.Skill, 0f);
         bool accepted = true;
         CharacterAnimationMode observed = default;
         rig.Brain.SkillCastInterrupted += id =>
         {
             observed = rig.Brain.CurrentAnimationMode;
-            accepted = rig.Brain.TryPlaySkill(42, null, 0f);
+            accepted = rig.Brain.TryPlaySkill(42, rig.Skill, 0f);
         };
         rig.Brain.PlayDead();
         Assert.That(observed, Is.EqualTo(CharacterAnimationMode.Dead));
@@ -362,7 +391,7 @@ public sealed class CharacterAnimBrainSmokeTests
         rig.Brain.RootMotionPolicyChanged += seen.Add;
         UnityEngine.TestTools.LogAssert.Expect(LogType.Exception,
             new System.Text.RegularExpressions.Regex("InvalidOperationException: root policy probe"));
-        rig.Brain.TryPlaySkill(41, null, 0f, null, true);
+        rig.Brain.TryPlaySkill(41, rig.Skill, 0f, null, true);
         Assert.That(seen.Exists(policy => policy.Active && policy.PlanarOnly && policy.ApplyYaw), Is.True);
         Assert.That(seen.Exists(policy => policy.Active && !policy.PlanarOnly), Is.False);
     }
@@ -371,12 +400,12 @@ public sealed class CharacterAnimBrainSmokeTests
     public void VfxSignalRetainsOldIdentityWhenObserverStartsAnotherSkill()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(41, null, 0f);
+        rig.Brain.TryPlaySkill(41, rig.Skill, 0f);
         var seen = new List<int>();
         rig.Brain.SkillAnimationVfxCueRaised += cue =>
         {
             rig.Brain.CancelSkillCastRequest(41);
-            rig.Brain.TryPlaySkill(42, null, 0f);
+            rig.Brain.TryPlaySkill(42, rig.Skill, 0f);
         };
         rig.Brain.SkillTimelineEventRaised += (id, name) => seen.Add(id);
         typeof(CharacterAnimBrain).GetMethod("RaiseSkillVfxTimelineEvent", Hidden).Invoke(rig.Brain, new object[] { 0 });
@@ -411,14 +440,14 @@ public sealed class CharacterAnimBrainSmokeTests
     public void DestroyedModelReleasesSessionBeforeReplacementArrives()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(41, null, 0f);
+        rig.Brain.TryPlaySkill(41, rig.Skill, 0f);
         var model = new GameObject("Replaceable model");
         model.transform.SetParent(rig.Brain.transform, false);
         rig.Brain.GetComponent<AnimancerComponent>().Animator = model.AddComponent<Animator>();
         rig.Brain.InvalidateAnimationBinding();
         rig.Tick();
         rig.ClearSignals();
-        rig.Brain.TryPlaySkill(41, null, 0f);
+        rig.Brain.TryPlaySkill(41, rig.Skill, 0f);
         Object.DestroyImmediate(model);
         UnityEngine.TestTools.LogAssert.Expect(LogType.Warning,
             new System.Text.RegularExpressions.Regex("Initialization failed"));
@@ -552,7 +581,7 @@ public sealed class CharacterAnimBrainSmokeTests
     {
         Rig rig = CreateRig();
 
-        bool started = rig.Brain.TryPlaySkill(101, null, 0f, null, usePlanarRootMotion: true);
+        bool started = rig.Brain.TryPlaySkill(101, rig.Skill, 0f, null, usePlanarRootMotion: true);
 
         Assert.That(started, Is.True);
         Assert.That(rig.Brain.IsSkillPlaybackActive, Is.True);
@@ -566,7 +595,7 @@ public sealed class CharacterAnimBrainSmokeTests
     public void SkillCompletionEmitsExactlyOneTerminalAndReleasesLocomotion()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(101, null, 0f);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f);
         rig.ClearSignals();
 
         rig.EndSkillClip();
@@ -589,7 +618,7 @@ public sealed class CharacterAnimBrainSmokeTests
     {
         // Keep the historic test entry point; explicit cancellation now publishes one terminal.
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(101, null, 0f);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f);
         rig.ClearSignals();
 
         rig.Brain.CancelSkillCastRequest(101);
@@ -603,7 +632,7 @@ public sealed class CharacterAnimBrainSmokeTests
     public void ExternalControlLossInterruptsAnActiveSkillExactlyOnce()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(101, null, 0f);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f);
         rig.ClearSignals();
 
         rig.Brain.InterruptActivePlaybackForExternalControlLoss();
@@ -613,14 +642,25 @@ public sealed class CharacterAnimBrainSmokeTests
         Assert.That(rig.Brain.IsSkillPlaybackActive, Is.False);
     }
 
-    [Test]
-    public void SkillWithoutAValidClipFailsSafely()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void SkillWithoutAValidClipFailsSafely(bool emptyTransition)
     {
-        Rig rig = CreateRig(profile => profile.skillClip = null);
+        Rig rig = CreateRig();
+        rig.Skill.skillClip = emptyTransition ? new ClipTransition() : null;
 
-        bool started = rig.Brain.TryPlaySkill(101, null, 0f);
+        bool started = rig.Brain.TryPlaySkill(101, rig.Skill, 0f);
 
         Assert.That(started, Is.False);
+        Assert.That(rig.Brain.IsSkillPlaybackActive, Is.False);
+        Assert.That(rig.Signals, Is.Empty);
+    }
+
+    [Test]
+    public void NullSkillDefinitionFailsWithoutUsingCharacterAnimation()
+    {
+        Rig rig = CreateRig();
+        Assert.That(rig.Brain.TryPlaySkill(101, null, 0f), Is.False);
         Assert.That(rig.Brain.IsSkillPlaybackActive, Is.False);
         Assert.That(rig.Signals, Is.Empty);
     }
@@ -630,7 +670,7 @@ public sealed class CharacterAnimBrainSmokeTests
     {
         Rig rig = CreateRig(configureBrain: false);
 
-        Assert.That(rig.Brain.TryPlaySkill(101, null, 0f), Is.False);
+        Assert.That(rig.Brain.TryPlaySkill(101, rig.Skill, 0f), Is.False);
         Assert.That(rig.Brain.TryPlayUtilityWarpOut(102), Is.False);
         Assert.That(rig.Brain.TryPlayChainCutscene(103, rig.CutsceneA), Is.False);
         Assert.That(rig.Brain.TryPlayStageIntro(), Is.False);
@@ -724,7 +764,7 @@ public sealed class CharacterAnimBrainSmokeTests
         rig.Brain.PlayDash(0.2f, Vector2.up);
         rig.Brain.PlayReload(0.5f);
         rig.Brain.NotifyShotFired();
-        bool skillStarted = rig.Brain.TryPlaySkill(101, null, 0f);
+        bool skillStarted = rig.Brain.TryPlaySkill(101, rig.Skill, 0f);
 
         Assert.That(skillStarted, Is.False);
         Assert.That(rig.Brain.IsChainPlaybackActive, Is.True,
@@ -818,7 +858,7 @@ public sealed class CharacterAnimBrainSmokeTests
     public void ActiveSkillPlaybackReportsRequestScopedTiming()
     {
         Rig rig = CreateRig();
-        Assert.That(rig.Brain.TryPlaySkill(21, null, 0f), Is.True);
+        Assert.That(rig.Brain.TryPlaySkill(21, rig.Skill, 0f), Is.True);
 
         MethodInfo timingMethod = typeof(CharacterAnimBrain).GetMethod(
             "TryGetActiveSkillPlaybackTiming",
@@ -907,7 +947,7 @@ public sealed class CharacterAnimBrainSmokeTests
     public void StageIntroInterruptsAnActiveSkillExactlyOnce()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(101, null, 0f);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f);
         rig.ClearSignals();
 
         rig.Brain.TryPlayStageIntro();
@@ -923,7 +963,7 @@ public sealed class CharacterAnimBrainSmokeTests
     public void SwappingTheAnimProfileInterruptsActivePlaybackExactlyOnce()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(101, null, 0f);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f);
         rig.ClearSignals();
 
         rig.Brain.SetAnimProfileOverride(rig.CreateSecondProfile());
@@ -933,14 +973,14 @@ public sealed class CharacterAnimBrainSmokeTests
         Assert.That(rig.Brain.IsSkillPlaybackActive, Is.False);
 
         // The rebound profile must still be able to drive playback.
-        Assert.That(rig.Brain.TryPlaySkill(102, null, 0f), Is.True);
+        Assert.That(rig.Brain.TryPlaySkill(102, rig.Skill, 0f), Is.True);
     }
 
     [Test]
     public void DisableInterruptsActivePlaybackWithoutDuplicateTerminals()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(101, null, 0f);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f);
         rig.Brain.TryPlayChainCutscene(1, rig.CutsceneA);
         rig.ClearSignals();
 
@@ -989,7 +1029,7 @@ public sealed class CharacterAnimBrainSmokeTests
     {
         Rig rig = CreateRig();
 
-        rig.Brain.TryPlaySkill(101, null, 0f, null, usePlanarRootMotion: true);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f, null, usePlanarRootMotion: true);
 
         RootMotionPolicy policy = rig.Brain.RootMotion;
         Assert.That(policy.Active, Is.True);
@@ -1008,7 +1048,7 @@ public sealed class CharacterAnimBrainSmokeTests
     public void RootMotionPolicyIsClearedWhenThePlaybackEnds()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(101, null, 0f, null, usePlanarRootMotion: true);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f, null, usePlanarRootMotion: true);
 
         rig.EndSkillClip();
 
@@ -1029,7 +1069,7 @@ public sealed class CharacterAnimBrainSmokeTests
             "Registering mid-flight must hand the adapter the current policy immediately.");
         Assert.That(seen[0], Is.EqualTo(RootMotionPolicy.Inactive));
 
-        rig.Brain.TryPlaySkill(101, null, 0f, null, usePlanarRootMotion: true);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f, null, usePlanarRootMotion: true);
         Assert.That(seen[seen.Count - 1].Active, Is.True);
         Assert.That(seen[seen.Count - 1].PlanarOnly, Is.True);
 
@@ -1039,7 +1079,7 @@ public sealed class CharacterAnimBrainSmokeTests
         rig.Brain.UnregisterRootMotionAdapter(adapter);
         int countAfterUnregister = seen.Count;
 
-        rig.Brain.TryPlaySkill(102, null, 0f);
+        rig.Brain.TryPlaySkill(102, rig.Skill, 0f);
         Assert.That(seen.Count, Is.EqualTo(countAfterUnregister),
             "An unregistered adapter must stop receiving policy changes.");
     }
@@ -1051,7 +1091,7 @@ public sealed class CharacterAnimBrainSmokeTests
 
         // No adapter: the Brain writes the Animator itself, which is what an adapterless summon
         // or turret has always relied on.
-        rig.Brain.TryPlaySkill(101, null, 0f);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f);
         Assert.That(rig.Animator.applyRootMotion, Is.True);
         rig.EndSkillClip();
         Assert.That(rig.Animator.applyRootMotion, Is.False);
@@ -1060,7 +1100,7 @@ public sealed class CharacterAnimBrainSmokeTests
         rig.Brain.RegisterRootMotionAdapter(adapter);
         rig.Animator.applyRootMotion = false;
 
-        rig.Brain.TryPlaySkill(102, null, 0f);
+        rig.Brain.TryPlaySkill(102, rig.Skill, 0f);
 
         Assert.That(rig.Brain.RootMotion.Active, Is.True, "The policy is still declared.");
         Assert.That(rig.Animator.applyRootMotion, Is.False,
@@ -1077,7 +1117,7 @@ public sealed class CharacterAnimBrainSmokeTests
         System.Action<RootMotionPolicy> adapter = _ => { };
         rig.Brain.RegisterRootMotionAdapter(adapter);
 
-        rig.Brain.TryPlaySkill(101, null, 0f);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f);
         Assert.That(rig.Brain.RootMotion.Active, Is.True);
         Assert.That(rig.Animator.applyRootMotion, Is.False,
             "While an adapter owns the flag the Brain must not write it.");
@@ -1093,7 +1133,7 @@ public sealed class CharacterAnimBrainSmokeTests
     public void TeardownClearsTheRootMotionPolicy()
     {
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(101, null, 0f, null, usePlanarRootMotion: true);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f, null, usePlanarRootMotion: true);
 
         rig.Disable();
 
@@ -1108,7 +1148,7 @@ public sealed class CharacterAnimBrainSmokeTests
         // The session status is what makes this safe: an explicit interrupt and the state exiting
         // both try to close the same request in the same frame.
         Rig rig = CreateRig();
-        rig.Brain.TryPlaySkill(101, null, 0f);
+        rig.Brain.TryPlaySkill(101, rig.Skill, 0f);
         rig.ClearSignals();
 
         rig.Brain.InterruptActivePlaybackForExternalControlLoss();
@@ -1173,7 +1213,7 @@ public sealed class CharacterAnimBrainSmokeTests
     {
         ContextRig rig = CreateContextRig();
 
-        Assert.That(rig.Brain.TryPlaySkill(101, null, 0f), Is.True,
+        Assert.That(rig.Brain.TryPlaySkill(101, rig.Skill, 0f), Is.True,
             "A character with no inspector override must bind through ctx.baseStats.animProfile.");
         Assert.That(rig.Context.AnimBrain, Is.SameAs(rig.Brain),
             "Initialisation registers the Brain back into its context.");
@@ -1220,14 +1260,14 @@ public sealed class CharacterAnimBrainSmokeTests
     public void SwappingTheBaseStatsAnimProfileRebindsWithoutExplicitInvalidation()
     {
         ContextRig rig = CreateContextRig();
-        Assert.That(rig.Brain.TryPlaySkill(101, null, 0f), Is.True);
+        Assert.That(rig.Brain.TryPlaySkill(101, rig.Skill, 0f), Is.True);
 
         rig.Stats.animProfile = rig.BuildSecondProfile();
         rig.Tick();
 
         Assert.That(rig.SkillInterruptedIds, Is.EqualTo(new[] { 101 }),
             "A profile swap must interrupt the playback that belonged to the old profile.");
-        Assert.That(rig.Brain.TryPlaySkill(102, null, 0f), Is.True,
+        Assert.That(rig.Brain.TryPlaySkill(102, rig.Skill, 0f), Is.True,
             "The rebound profile must still drive playback.");
     }
 
@@ -1236,7 +1276,7 @@ public sealed class CharacterAnimBrainSmokeTests
     {
         ContextRig rig = CreateContextRig();
         rig.Tick();
-        Assert.That(rig.Brain.TryPlaySkill(101, null, 0f), Is.True);
+        Assert.That(rig.Brain.TryPlaySkill(101, rig.Skill, 0f), Is.True);
 
         rig.RepointAnimancerAtANewAnimator();
         rig.Tick();
@@ -1244,6 +1284,105 @@ public sealed class CharacterAnimBrainSmokeTests
         Assert.That(rig.SkillInterruptedIds, Is.EqualTo(new[] { 101 }),
             "A rebuilt model must interrupt playback bound to the old Animator.");
         Assert.That(rig.Context.AnimBrain, Is.SameAs(rig.Brain));
+    }
+
+    [TestCase("Assets/Data/Skills/Aires/Aires_Active.asset")]
+    [TestCase("Assets/Data/Skills/Feno/Feno.Skill_MinigunTerret.asset")]
+    public void MigratedSkillsOwnTheirCompleteTransition(string path)
+    {
+        var definition = UnityEditor.AssetDatabase.LoadAssetAtPath<SkillDefinition>(path);
+        Assert.That(definition.skillClip.IsValid, Is.True);
+        Assert.That(definition.skillClip.Clip.name, Is.EqualTo("Roma_Grenade"));
+        Assert.That(definition.skillClip.FadeDuration, Is.EqualTo(.25f));
+        Assert.That(definition.skillClip.Speed, Is.EqualTo(1f));
+        Assert.That(float.IsNaN(definition.skillClip.NormalizedStartTime), Is.True);
+        Assert.That(definition.skillClip.Events.Count, Is.Zero);
+        Rig rig = CreateRig();
+        Assert.That(rig.Brain.TryPlaySkill(101, definition, .35f), Is.True);
+        Assert.That(rig.Brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState.Clip,
+            Is.SameAs(definition.skillClip.Clip));
+    }
+
+    public System.Collections.IEnumerator RuntimeMigratedSkillPlayback()
+    {
+        Rig rig = CreateRig();
+        var graph = rig.Brain.GetComponent<AnimancerComponent>();
+        foreach (string path in new[] { "Assets/Data/Skills/Aires/Aires_Active.asset",
+                     "Assets/Data/Skills/Feno/Feno.Skill_MinigunTerret.asset" })
+        {
+            var definition = UnityEditor.AssetDatabase.LoadAssetAtPath<SkillDefinition>(path);
+            rig.ClearSignals();
+            Assert.That(rig.Brain.TryPlaySkill(101, definition, definition.GetCastPointNormalized()), Is.True);
+            Assert.That(rig.Signals, Does.Not.Contain("Skill:CastMoment:101"));
+            float deadline = Time.realtimeSinceStartup + 8f;
+            while (rig.Brain.IsSkillPlaybackActive && Time.realtimeSinceStartup < deadline)
+            {
+                graph.Evaluate(1f / 60f);
+                yield return null;
+            }
+            Assert.That(rig.Brain.IsSkillPlaybackActive, Is.False, path);
+            Assert.That(rig.Signals.FindAll(s => s == "Skill:CastMoment:101").Count, Is.EqualTo(1));
+            Assert.That(rig.SkillCompletedCount, Is.EqualTo(1));
+            Assert.That(rig.CurrentStateName, Is.EqualTo("LocomotionState_Live"));
+            rig.ClearSignals();
+            Assert.That(rig.Brain.TryPlaySkill(102, definition, definition.GetCastPointNormalized()), Is.True);
+            rig.Brain.CancelSkillCastRequest(102);
+            yield return null;
+            Assert.That(rig.Signals, Does.Not.Contain("Skill:CastMoment:102"));
+            Assert.That(rig.SkillInterruptedIds, Is.EqualTo(new[] { 102 }));
+        }
+    }
+
+    public System.Collections.IEnumerator RuntimeDashAndCharacterParry()
+    {
+        Rig rig = CreateRig();
+        var profile = Object.Instantiate(UnityEditor.AssetDatabase.LoadAssetAtPath<CharacterAnimProfileSO>(
+            "Assets/Data/Animation/Roma/Roma_AnimProfile.asset"));
+        createdObjects.Add(profile);
+        rig.Brain.SetAnimProfileOverride(profile);
+        var graph = rig.Brain.GetComponent<AnimancerComponent>();
+        foreach (Vector2 direction in new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right })
+        {
+            rig.Brain.PlayDash(.15f, direction);
+            Assert.That(graph.Layers[0].CurrentState.Clip,
+                Is.SameAs(direction == Vector2.down ? profile.dashB.Clip : profile.dashF.Clip));
+            float deadline = Time.realtimeSinceStartup + 3f;
+            while (rig.CurrentStateName == "Locomotion_Dash" && Time.realtimeSinceStartup < deadline)
+            {
+                graph.Evaluate(1f / 60f);
+                yield return null;
+            }
+            Assert.That(rig.CurrentStateName, Is.EqualTo("LocomotionState_Live"));
+        }
+        var driver = rig.Brain.gameObject.AddComponent<CharacterAnimDriver>();
+        typeof(CharacterAnimDriver).GetField("brain", Hidden).SetValue(driver, rig.Brain);
+        // The test issues commands explicitly; do not let the driver's absent StateHub supply intents.
+        driver.enabled = false;
+        for (int request = 201; request <= 202; request++)
+        {
+            rig.ClearSignals();
+            Assert.That(driver.TryBeginParry(request), Is.True);
+            Assert.That(graph.Layers[0].CurrentState.Clip, Is.SameAs(profile.parry.beginClip));
+            if (request == 202)
+            {
+                driver.BeginCooperativeStruggle(request);
+                if (profile.parry.cooperativeStruggleClip != null)
+                    Assert.That(graph.Layers[0].CurrentState.Clip, Is.SameAs(profile.parry.cooperativeStruggleClip));
+                yield return null;
+            }
+            Assert.That(driver.TryParryImpact(request), Is.True);
+            Assert.That(graph.Layers[0].CurrentState.Clip, Is.SameAs(profile.parry.impactClip));
+            float deadline = Time.realtimeSinceStartup + 4f;
+            while (rig.Brain.IsParryPlaybackActive && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Assert.That(rig.Brain.IsParryPlaybackActive, Is.False);
+            Assert.That(rig.Signals, Does.Contain($"Parry:Completed:{request}"));
+            Assert.That(rig.CurrentStateName, Is.EqualTo("LocomotionState_Live"));
+        }
+        Assert.That(driver.TryBeginParry(203), Is.True);
+        driver.EndParry(203, true);
+        Assert.That(rig.Brain.IsParryPlaybackActive, Is.False);
+        Assert.That(rig.Signals, Does.Contain("Parry:Interrupted:203"));
     }
 
     // ---- Harness ------------------------------------------------------------------------------
@@ -1260,6 +1399,7 @@ public sealed class CharacterAnimBrainSmokeTests
     {
         var def = ScriptableObject.CreateInstance<SkillDefinition>();
         def.name = "TestSkillGem";
+        def.skillClip = rig.Skill.skillClip;
         rig.Track(def);
         return def;
     }
@@ -1270,6 +1410,7 @@ public sealed class CharacterAnimBrainSmokeTests
         readonly List<Object> tracked;
 
         public readonly CharacterAnimBrain Brain;
+        public readonly SkillDefinition Skill;
         public readonly Animator Animator;
         public readonly ClipTransition CutsceneA;
         public readonly ClipTransition CutsceneB;
@@ -1286,6 +1427,7 @@ public sealed class CharacterAnimBrainSmokeTests
             bool configureBrain)
         {
             this.tracked = tracked;
+            Skill = BuildSkill(tracked);
 
             var go = new GameObject("CharacterAnimBrainSmokeTestRig");
             tracked.Add(go);
@@ -1381,6 +1523,7 @@ public sealed class CharacterAnimBrainSmokeTests
         readonly AnimancerComponent animancer;
 
         public readonly CharacterAnimBrain Brain;
+        public readonly SkillDefinition Skill;
         public readonly EnemyContext Context;
         public readonly CharacterStats Stats;
 
@@ -1389,6 +1532,7 @@ public sealed class CharacterAnimBrainSmokeTests
         public ContextRig(List<Object> tracked)
         {
             this.tracked = tracked;
+            Skill = BuildSkill(tracked);
 
             var go = new GameObject("CharacterAnimBrainContextRig");
             tracked.Add(go);
@@ -1427,6 +1571,15 @@ public sealed class CharacterAnimBrainSmokeTests
         }
     }
 
+    static SkillDefinition BuildSkill(List<Object> tracked)
+    {
+        var skill = ScriptableObject.CreateInstance<SkillDefinition>();
+        skill.name = "SmokeTestSkill";
+        tracked.Add(skill);
+        skill.skillClip = MakeClipTransition(tracked, "skill");
+        return skill;
+    }
+
     static CharacterAnimProfileSO BuildAnimProfile(List<Object> tracked)
     {
         var profile = ScriptableObject.CreateInstance<CharacterAnimProfileSO>();
@@ -1439,7 +1592,6 @@ public sealed class CharacterAnimBrainSmokeTests
         profile.locomotionDirectionalClips.left = MakeClip(tracked, "left");
         profile.locomotionDirectionalClips.right = MakeClip(tracked, "right");
 
-        profile.skillClip = MakeClipTransition(tracked, "skill");
         profile.utilityWarpOutClip = MakeClipTransition(tracked, "warpOut");
         profile.utilityWarpOutCastPointNormalized = 0f;
         profile.utilityWarpInClip = MakeClipTransition(tracked, "warpIn");

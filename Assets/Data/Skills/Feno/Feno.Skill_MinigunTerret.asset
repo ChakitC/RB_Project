@@ -41,6 +41,8 @@ MonoBehaviour:
   steps:
   - rid: 764561127316127858
   - rid: 764561127316127859
+  overrideTargetPlacement: 0
+  targetStandOffDistanceAtCastPoint: 1
   references:
     version: 2
     RefIds:
@@ -119,6 +121,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   comboEnabled: 0
   comboSteps: []
+  placementTimingSource: 0
+  placementPointNormalized: 0.35
   parrySettings:
     enabled: 0
     mode: 0
@@ -146,6 +150,8 @@ MonoBehaviour:
     estimatedChargeSpeed: 8
     knockbackDistance: 2
     knockbackSeconds: 0.4
+    slideDistance: 1.5
+    slideSeconds: 0.35
   icon: {fileID: 21300000, guid: 1aaa0728882cff44ea3e2767302f110f, type: 3}
   displayName: Minigun Terret
   skillId: feno.skill.minigunterret
@@ -173,13 +179,13 @@ MonoBehaviour:
   payload: {fileID: -1258634666557999225}
   castCue: {fileID: 0}
   skillClip:
-    _FadeDuration: 0
+    _FadeDuration: 0.25
     _Speed: 1
     _Events:
       _NormalizedTimes: []
       _Callbacks: []
       _Names: []
-    _Clip: {fileID: 0}
+    _Clip: {fileID: -8374479895102863559, guid: 875bf0d7944892c47a1c8eb164dc64c2, type: 3}
     _NormalizedStartTime: NaN
   ignoreCharacterCollisionDuringRootMotion: 1
   castPointNormalized: 0.35
@@ -218,8 +224,6 @@ MonoBehaviour:
   preCastIndicatorPrefab: {fileID: 0}
   cancelPreCastOnStun: 1
   cancelPreCastOnStagger: 1
-  placementTimingSource: 0
-  placementPointNormalized: 0.35
   references:
     version: 2
     RefIds: []

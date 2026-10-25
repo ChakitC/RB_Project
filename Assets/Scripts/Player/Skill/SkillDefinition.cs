@@ -219,6 +219,11 @@ public partial class SkillDefinition : SkillDefinitionBase
     [SerializeField] private bool ignoreCharacterCollisionDuringRootMotion = true;
 
     [PropertyOrder(-35)]
+    [FoldoutGroup("Presentation", Expanded = true), LabelText("Preserve Vertical Root Motion"), ToggleLeft]
+    [Tooltip("Keep the clip's jump height when Party Command or a helper requests planar root motion. Other skills retain their existing planar policy.")]
+    [SerializeField] private bool preserveVerticalRootMotion;
+
+    [PropertyOrder(-35)]
     [FoldoutGroup("Presentation", Expanded = true), LabelText("Cast Point"), Range(0f, 1f), SuffixLabel("normalized")]
     [HideIf(nameof(IsCombo))]
     public float castPointNormalized = DefaultCastPointNormalized;
@@ -243,6 +248,7 @@ public partial class SkillDefinition : SkillDefinitionBase
     public AnimationCurve HitLagShape => hitLagShape;
     public bool HasHitLag => HasHitLagMarker();
     public bool IgnoreCharacterCollisionDuringRootMotion => ignoreCharacterCollisionDuringRootMotion;
+    public bool PreserveVerticalRootMotion => preserveVerticalRootMotion;
 
     [PropertyOrder(-25)]
     [FoldoutGroup("Cutscene Skill", Expanded = false), LabelText("Is Cutscene Skill"), ToggleLeft]
@@ -441,7 +447,9 @@ public partial class SkillDefinition : SkillDefinitionBase
     void OnValidate()
     {
         skillId = NormalizeSkillId(skillId);
-        if (string.IsNullOrEmpty(skillId))
+        // Transient editor working copies share their source identity. Only assets
+        // participate in the project-wide uniqueness constraint.
+        if (string.IsNullOrEmpty(skillId) || !AssetDatabase.Contains(this))
             return;
 
         string[] guids = AssetDatabase.FindAssets("t:SkillDefinition");

@@ -22,7 +22,6 @@ public static class DefensiveParryProductionAuthoring
         // Follow the character binding so renaming the settings asset does not create a replacement.
         var actor = aires.defensiveParry != null ? aires.defensiveParry : GetOrCreate<DefensiveParryActorProfile>("GuardSetting.asset");
         if (aires.animProfile == null) throw new InvalidOperationException("Aires needs an Animation Profile.");
-        ParryAnimationProfileMigration.TryMigrate(aires.animProfile, actor.animation);
         var animation = aires.animProfile.parry ??= new ParryAnimationSettings();
         if (animation.beginClip == null)
         {

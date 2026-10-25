@@ -56,7 +56,8 @@ internal static class SkillPayloadAssetUtility
 
     public static bool IsEmbedded(SkillDefinition skill, SkillPayloadDef payload)
     {
-        if (skill == null || payload == null || !AssetDatabase.IsSubAsset(payload))
+        // Newly added objects already have the owner path before IsSubAsset updates.
+        if (skill == null || payload == null)
             return false;
 
         string skillPath = AssetDatabase.GetAssetPath(skill);
@@ -173,7 +174,11 @@ internal static class SkillPayloadAssetUtility
 
     private static void DestroyEmbeddedPayloads(List<SkillPayloadDef> payloads, bool recordUndo)
     {
-        for (int i = 0; i < payloads.Count; i++)
+        // Snapshot links before any target is destroyed. Destroy parents first so
+        // Undo recreates children before restoring their parents' serialized links.
+        if (recordUndo && payloads.Count > 0)
+            Undo.RegisterCompleteObjectUndo(payloads.Cast<UnityEngine.Object>().ToArray(), "Remove Skill Execution Graph");
+        for (int i = payloads.Count - 1; i >= 0; i--)
         {
             SkillPayloadDef payload = payloads[i];
             if (payload == null)
@@ -203,9 +208,6 @@ internal static class SkillPayloadAssetUtility
         SkillPayloadDef previousPayload = skill.payload;
         List<SkillPayloadDef> previousPayloadGraph =
             GetEmbeddedPayloadGraphPostOrder(skill, previousPayload);
-        if (recordUndo)
-            Undo.RegisterCompleteObjectUndo(skill, "Replace Skill Execution");
-
         var newPayload = ScriptableObject.CreateInstance(payloadType) as SkillPayloadDef;
         if (newPayload == null)
             throw new InvalidOperationException($"Could not create payload type '{payloadType.FullName}'.");
@@ -213,10 +215,14 @@ internal static class SkillPayloadAssetUtility
         newPayload.name = $"{GetPayloadDisplayName(payloadType)} Execution";
         newPayload.hideFlags = HideFlags.None;
 
-        if (recordUndo)
-            Undo.RegisterCreatedObjectUndo(newPayload, "Create Skill Execution");
-
         AssetDatabase.AddObjectToAsset(newPayload, skill);
+        if (recordUndo)
+        {
+            Undo.RegisterCreatedObjectUndo(newPayload, "Create Skill Execution");
+            // Register the owner's state after creation: RegisterCreatedObjectUndo
+            // flushes objects currently being recorded by Undo.
+            Undo.RegisterCompleteObjectUndo(skill, "Replace Skill Execution");
+        }
         skill.payload = newPayload;
         EditorUtility.SetDirty(newPayload);
         EditorUtility.SetDirty(skill);

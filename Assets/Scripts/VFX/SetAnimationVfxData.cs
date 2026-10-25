@@ -126,6 +126,12 @@ public class SetAnimationVfxData : MonoBehaviour
     void OnTimelineSourceAssetChanged()
     {
 #if UNITY_EDITOR
+        var nextAsset = sourceAsset; var nextEntry = selectedEntryId;
+        if (TimelineSourceChangeGuard != null)
+        {
+            if (!TimelineSourceChangeGuard(nextAsset, nextEntry)) return;
+            AssignTimelineSourceAsset(nextAsset); sourceAsset = nextAsset; selectedEntryId = nextEntry;
+        }
         if (rebuildingAuthoring)
             return;
 
@@ -147,6 +153,12 @@ public class SetAnimationVfxData : MonoBehaviour
     void OnTimelineEntryChanged()
     {
 #if UNITY_EDITOR
+        var nextAsset = sourceAsset; var nextEntry = selectedEntryId;
+        if (TimelineSourceChangeGuard != null)
+        {
+            if (!TimelineSourceChangeGuard(nextAsset, nextEntry)) return;
+            AssignTimelineSourceAsset(nextAsset); sourceAsset = nextAsset; selectedEntryId = nextEntry;
+        }
         SetActiveAuthoringEntry(selectedEntryId);
         if (!rebuildingAuthoring)
             RebuildTimelineAuthoring("Change Animation VFX Entry");
@@ -219,6 +231,9 @@ public class SetAnimationVfxData : MonoBehaviour
         if (TimelineSourceAsset == asset && string.Equals(TimelineEntryId, entryId, System.StringComparison.Ordinal))
             return;
 
+        if (TimelineSourceChangeGuard != null && !TimelineSourceChangeGuard(asset, entryId)) return;
+        Undo.IncrementCurrentGroup();
+        int undoGroup = Undo.GetCurrentGroup();
         Undo.RecordObject(this, "Change Animation VFX Source");
         rebuildingAuthoring = true;
         try
@@ -234,8 +249,16 @@ public class SetAnimationVfxData : MonoBehaviour
             rebuildingAuthoring = false;
         }
 
-        RebuildTimelineAuthoring("Change Animation VFX Source");
-        EditorUtility.SetDirty(this);
+        try
+        {
+            RebuildTimelineAuthoring("Change Animation VFX Source");
+            EditorUtility.SetDirty(this);
+        }
+        finally
+        {
+            // Restore the source selector and both modes' slots together on Undo.
+            Undo.CollapseUndoOperations(undoGroup);
+        }
 #else
         AssignTimelineSourceAsset(asset);
         sourceAsset = asset;
@@ -252,6 +275,25 @@ public class SetAnimationVfxData : MonoBehaviour
     {
         if (rebuildingAuthoring)
             return false;
+
+        Transform sourceRoot = GetSourceRoot();
+        bool changingAsset = authoringSourceAsset != source?.SourceAsset;
+        if (sourceRoot != null)
+        {
+            // Combo entries can expose the same execution asset under different
+            // owners. Slot bindings retain the selected root asset's identity.
+            foreach (var slot in sourceRoot.GetComponentsInChildren<SkillVfxAuthoringSlot>(true))
+                if (slot.AuthoringOwner == this && slot.AuthoringSource != TimelineSourceAsset)
+                    changingAsset = true;
+        }
+
+        bool switchingSource = changingAsset || authoringEntryId != source?.EntryId;
+        var ownershipIssues = CollectVfxSlotOwnershipIssues(switchingSource);
+        if (ownershipIssues.Count > 0)
+        {
+            Debug.LogWarning(string.Join("\n", ownershipIssues), this);
+            return false;
+        }
 
         string entryId = source != null ? source.EntryId : ActiveAuthoringEntryId;
         Transform root = GetOrCreateModeContainer(entryId, undoLabel);
@@ -272,7 +314,10 @@ public class SetAnimationVfxData : MonoBehaviour
         try
         {
             Undo.RecordObject(this, label);
-            RemoveExistingAuthoring(root);
+            // A different skill replaces all of the previous skill's authoring,
+            // including inactive modes and legacy flat slots. Reverting one mode
+            // of the same skill must leave the other mode's draft untouched.
+            RemoveExistingAuthoring(changingAsset ? sourceRoot : root);
 
             bool canRebuild = source != null && source.MarkerCount > 0 && character != null;
             if (canRebuild)
@@ -386,6 +431,7 @@ public class SetAnimationVfxData : MonoBehaviour
     public void CreateOrSyncTimelineVfxSlots()
     {
 #if UNITY_EDITOR
+        if (TimelineRevertRequested != null) { TimelineRevertRequested(); return; }
         RebuildTimelineAuthoring(SyncUndoLabel);
 #endif
     }
@@ -407,7 +453,7 @@ public class SetAnimationVfxData : MonoBehaviour
         if (root == null)
             return false;
 
-        CreateSlotObject(root, cueIndex, "Add Animation VFX Slot");
+        CreateSlotObject(root, cueIndex, "Add Animation VFX Slot", source.EntryId);
         MarkHierarchyDirty(root);
         return true;
 #else
@@ -416,7 +462,7 @@ public class SetAnimationVfxData : MonoBehaviour
     }
 
     [Title("Data Sync")]
-    [InfoBox("Authoring hierarchy is out of sync with the selected source and entry. Click 'Load / Sync VFX Data' to rebuild from saved data.", InfoMessageType.Warning, nameof(IsAuthoringOutOfSync))]
+    [InfoBox("Authoring hierarchy is out of sync with the selected source and entry. Use 'Revert VFX Changes' to rebuild from saved data.", InfoMessageType.Warning, nameof(IsAuthoringOutOfSync))]
     [ButtonGroup("vfxDataSyncRow")]
     [GUIColor(0.55f, 0.9f, 0.55f)]
     [Button("Save VFX Data")]
@@ -424,6 +470,7 @@ public class SetAnimationVfxData : MonoBehaviour
     public void SaveTimelineVfxData()
     {
 #if UNITY_EDITOR
+        if (TimelineSaveRequested != null) { TimelineSaveRequested(); return; }
         if (UsesModeContainers())
         {
             SaveAllTimelineVfxData();
@@ -451,11 +498,12 @@ public class SetAnimationVfxData : MonoBehaviour
 
     [ButtonGroup("vfxDataSyncRow")]
     [GUIColor(1f, 0.78f, 0.35f)]
-    [Button("Load / Sync VFX Data")]
+    [Button("Revert VFX Changes")]
     [PropertyTooltip("Discard unsaved hierarchy changes and rebuild from the selected Source Asset and Entry.")]
     public void LoadTimelineVfxData()
     {
 #if UNITY_EDITOR
+        if (TimelineRevertRequested != null) { TimelineRevertRequested(); return; }
         if (UsesModeContainers())
         {
             LoadAllTimelineVfxData();
@@ -469,6 +517,7 @@ public class SetAnimationVfxData : MonoBehaviour
     public void SaveTimelineVfxData(IAnimationVfxTimelineSource source)
     {
 #if UNITY_EDITOR
+        if (TimelineDraftResolver != null) { Debug.LogWarning("Use Save All in the Timeline window.", this); return; }
         if (source == null || !PrepareTimelineAuthoring(source) ||
             !TryBuildSourceData(source, out List<AnimationVfxCue> cues, out List<string> issues))
         {
@@ -508,6 +557,16 @@ public class SetAnimationVfxData : MonoBehaviour
         foreach (IAnimationVfxTimelineSource source in EnumerateModeSources())
             RebuildTimelineAuthoring(LoadUndoLabel, source);
         MigrateLegacyFlatAuthoring();
+#endif
+    }
+
+    // Shift authoring instances when inserting a marker; their contents remain drafts.
+    public void ShiftTimelineVfxSlots(int from, int delta)
+    {
+#if UNITY_EDITOR
+        var slots = GetSourceSlots();
+        Undo.RecordObjects(slots, "Insert VFX Event");
+        foreach (var slot in slots) if (slot != null && slot.CueIndex >= from) slot.SetCueIndex(slot.CueIndex + delta);
 #endif
     }
 
@@ -670,6 +729,13 @@ public class SetAnimationVfxData : MonoBehaviour
         float playheadTime,
         IReadOnlyList<float> markerTimes,
         bool forceRestart)
+        => SampleTimelineVfx(playheadTime, markerTimes, forceRestart, null);
+
+    public void SampleTimelineVfx(
+        float playheadTime,
+        IReadOnlyList<float> markerTimes,
+        bool forceRestart,
+        System.Action<float> sampleAnimationAtTime)
     {
 #if UNITY_EDITOR
         if (Application.isPlaying || markerTimes == null)
@@ -811,7 +877,9 @@ public class SetAnimationVfxData : MonoBehaviour
                     sample.StopTime,
                     sample.AllowParticlesToFinish,
                     sample.StopExtraLife,
-                    forceRestart))
+                    forceRestart,
+                    sampleAnimationAtTime,
+                    clampedPlayheadTime - sample.ElapsedTime))
             {
                 nextTimelinePreviewEntries.Add(entry);
             }
@@ -974,6 +1042,74 @@ public class SetAnimationVfxData : MonoBehaviour
     }
 
 #if UNITY_EDITOR
+    public bool IsVfxSlotAttached(SkillVfxAuthoringSlot slot)
+    {
+        if (slot == null || !slot.HasAuthoringBinding || slot.AuthoringOwner != this || slot.AuthoringSource != TimelineSourceAsset) return false;
+        if (!UsesModeContainers() && slot.AuthoringEntry != TimelineEntryId) return false;
+        Transform root = ResolveScanRoot(slot.AuthoringEntry);
+        return root != null && slot.transform.IsChildOf(root) && slot.MatchesAuthoring(this, slot.AuthoringEntry);
+    }
+
+    public void BindExistingVfxSlotOwners()
+    {
+        Transform root = GetSourceRoot();
+        if (root == null || TimelineSourceAsset == null) return;
+        var candidates = FindObjectsByType<SetAnimationVfxData>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        foreach (var slot in root.GetComponentsInChildren<SkillVfxAuthoringSlot>(true))
+        {
+            if (slot.HasAuthoringBinding) continue;
+            int owners = 0;
+            foreach (var candidate in candidates) if (candidate.ContainsAuthoringTransform(slot.transform)) owners++;
+            if (owners != 1) continue;
+            var group = slot.GetComponentInParent<SkillVfxAuthoringGroup>(true);
+            string entry = UsesModeContainers() && group != null ? group.EntryId : TimelineEntryId;
+            var source = AnimationVfxTimelineSourceFactory.Create(TimelineSourceAsset, entry);
+            if (source == null || (authoringSourceAsset != null && source.SourceAsset != authoringSourceAsset && !UsesModeContainers())) continue;
+            Undo.RecordObject(slot, "Remember VFX Slot Owner");
+            slot.BindAuthoring(this, TimelineSourceAsset, entry);
+            EditorUtility.SetDirty(slot);
+        }
+    }
+
+    public List<string> CollectVfxSlotOwnershipIssues(bool changingSource = false)
+    {
+        var issues = new List<string>();
+        foreach (var slot in FindObjectsByType<SkillVfxAuthoringSlot>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            bool contained = ContainsAuthoringTransform(slot.transform);
+            // An explicit source switch rebuilds this owner's old hierarchy after
+            // the Timeline's Save/Discard/Cancel guard has accepted the switch.
+            if (changingSource && contained && slot.AuthoringOwner == this &&
+                (slot.AuthoringSource != TimelineSourceAsset || (!UsesModeContainers() && slot.AuthoringEntry != TimelineEntryId))) continue;
+            if (slot.HasAuthoringBinding && (slot.AuthoringOwner == this || contained) && !IsVfxSlotAttached(slot))
+                issues.Add($"{slot.name}: VFX slot is outside its recorded owner/source/entry. Repair Slot Ownership before saving.");
+            else if (!slot.HasAuthoringBinding && contained && slot.ResolveAuthoring() != this)
+                issues.Add($"{slot.name}: VFX slot ownership is ambiguous.");
+        }
+        return issues;
+    }
+
+    public bool RepairVfxSlotParent(SkillVfxAuthoringSlot slot, out string error)
+    {
+        error = null;
+        if (slot == null || slot.AuthoringOwner != this || slot.AuthoringSource != TimelineSourceAsset ||
+            !AnimationVfxTimelineSourceFactory.GetEntries(TimelineSourceAsset).Exists(e => e.Id == slot.AuthoringEntry))
+        { error = "The recorded owner/source/entry is unavailable. The slot was kept unchanged."; return false; }
+        if (slot.gameObject.scene != gameObject.scene || EditorUtility.IsPersistent(slot))
+        { error = "Repair requires the owner and slot in the same editable scene."; return false; }
+        if (!UsesModeContainers() && slot.AuthoringEntry != TimelineEntryId)
+        { error = "Select the slot's recorded source entry before repairing its parent."; return false; }
+        Undo.IncrementCurrentGroup(); int undo = Undo.GetCurrentGroup();
+        const string label = "Repair VFX Slot Ownership";
+        Transform root = GetOrCreateModeContainer(slot.AuthoringEntry, label);
+        if (root == null || root == slot.transform || root.IsChildOf(slot.transform))
+        { error = "No valid source root for this slot."; return false; }
+        // Keep the authored world pose and every entry, including multiple effects.
+        Undo.SetTransformParent(slot.transform, root, label);
+        Undo.CollapseUndoOperations(undo); MarkHierarchyDirty(root);
+        return true;
+    }
+
     public bool TryGetSelectedGenericBonePath(out string path, out string error)
     {
         path = null;
@@ -1014,9 +1150,20 @@ public class SetAnimationVfxData : MonoBehaviour
         return AnimationVfxAnchorResolver.Resolve(context, cue);
     }
 
+    [System.NonSerialized] public System.Func<ScriptableObject, string, IAnimationVfxTimelineSource> TimelineDraftResolver;
+    [System.NonSerialized] public System.Func<ScriptableObject, string, bool> TimelineSourceChangeGuard;
+    [System.NonSerialized] public System.Action TimelineSaveRequested;
+    [System.NonSerialized] public System.Action TimelineRevertRequested;
+
+    public void RestoreTimelineSelectionWithoutRebuild(ScriptableObject asset, string entry)
+    {
+        AssignTimelineSourceAsset(asset); sourceAsset = asset; selectedEntryId = entry;
+        SetActiveAuthoringEntry(entry);
+    }
+
     IAnimationVfxTimelineSource CreateTimelineSource()
     {
-        return AnimationVfxTimelineSourceFactory.Create(TimelineSourceAsset, TimelineEntryId);
+        return TimelineDraftResolver?.Invoke(TimelineSourceAsset, TimelineEntryId) ?? AnimationVfxTimelineSourceFactory.Create(TimelineSourceAsset, TimelineEntryId);
     }
 
     // Read-only snapshot for the Timeline's combined save and dirty indicator.
@@ -1027,12 +1174,14 @@ public class SetAnimationVfxData : MonoBehaviour
         cues = null;
         issues = new List<string>();
         if (source == null) { issues.Add("Choose a timeline source."); return false; }
+        issues.AddRange(CollectVfxSlotOwnershipIssues());
+        if (issues.Count > 0) return false;
         bool bound = UsesModeContainers() ? ResolveScanRoot(source.EntryId) != null :
             authoringSourceAsset == source.SourceAsset && authoringEntryId == source.EntryId;
         bool populated = GetSourceEntries(source.EntryId).Length > 0 || GetSourceSlots(source.EntryId).Length > 0;
         if (!bound && !populated) return true;
         if (!bound && authoringSourceAsset != null)
-        { issues.Add("VFX hierarchy belongs to another entry. Load / Sync VFX Data first."); return false; }
+        { issues.Add("VFX hierarchy belongs to another entry. Revert VFX Changes first."); return false; }
         if (!TryBuildSourceData(source, out cues, out issues, true))
         { issues.Add("Could not read VFX authoring roots."); return false; }
         return issues.Count == 0;
@@ -1045,7 +1194,8 @@ public class SetAnimationVfxData : MonoBehaviour
         bool allowEmpty = false)
     {
         cues = new List<AnimationVfxCue>();
-        issues = new List<string>();
+        issues = CollectVfxSlotOwnershipIssues();
+        if (issues.Count > 0) return false;
         if (!TryGetAuthoringRoots(out Transform character, out Transform root))
             return false;
 
@@ -1090,7 +1240,7 @@ public class SetAnimationVfxData : MonoBehaviour
         return true;
     }
 
-    static void RebuildAuthoring(
+    void RebuildAuthoring(
         IAnimationVfxTimelineSource source,
         Transform character,
         Transform root,
@@ -1098,7 +1248,7 @@ public class SetAnimationVfxData : MonoBehaviour
     {
         var slots = new Dictionary<int, SkillVfxAuthoringSlot>();
         for (int cueIndex = 0; cueIndex < source.MarkerCount; cueIndex++)
-            slots.Add(cueIndex, CreateSlotObject(root, cueIndex, undoLabel));
+            slots.Add(cueIndex, CreateSlotObject(root, cueIndex, undoLabel, source.EntryId));
 
         for (int i = 0; i < source.CueCount; i++)
         {
@@ -1107,7 +1257,7 @@ public class SetAnimationVfxData : MonoBehaviour
                 continue;
             if (!slots.TryGetValue(cue.CueIndex, out SkillVfxAuthoringSlot slot))
             {
-                slot = CreateSlotObject(root, cue.CueIndex, undoLabel);
+                slot = CreateSlotObject(root, cue.CueIndex, undoLabel, source.EntryId);
                 slots.Add(cue.CueIndex, slot);
             }
             SkillVfxAuthoringEntry entry = CreateEntryObject(slot.transform, cue, undoLabel);
@@ -1118,21 +1268,28 @@ public class SetAnimationVfxData : MonoBehaviour
     static SkillVfxAuthoringEntry CreateEntryObject(Transform root, IAnimationVfxCue cue, string undoLabel)
     {
         GameObject entryObject = new GameObject($"Vfx_{cue.CueIndex + 1}_{cue.Action}");
-        entryObject.transform.SetParent(root, false);
         Undo.RegisterCreatedObjectUndo(entryObject, undoLabel);
+        Undo.SetTransformParent(entryObject.transform, root, undoLabel);
+        entryObject.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        entryObject.transform.localScale = Vector3.one;
         SkillVfxAuthoringEntry entry = Undo.AddComponent<SkillVfxAuthoringEntry>(entryObject);
+        Undo.RecordObject(entry, undoLabel);
         entry.Configure(cue);
         entry.CreateAuthoredPrefabInstance(undoLabel);
         return entry;
     }
 
-    static SkillVfxAuthoringSlot CreateSlotObject(Transform root, int cueIndex, string undoLabel)
+    SkillVfxAuthoringSlot CreateSlotObject(Transform root, int cueIndex, string undoLabel, string entryId)
     {
         GameObject slotObject = new GameObject($"Vfx_Slot_{cueIndex + 1}");
-        slotObject.transform.SetParent(root, false);
         Undo.RegisterCreatedObjectUndo(slotObject, undoLabel);
+        Undo.SetTransformParent(slotObject.transform, root, undoLabel);
+        slotObject.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        slotObject.transform.localScale = Vector3.one;
         SkillVfxAuthoringSlot slot = Undo.AddComponent<SkillVfxAuthoringSlot>(slotObject);
+        Undo.RecordObject(slot, undoLabel);
         slot.Configure(cueIndex);
+        slot.BindAuthoring(this, TimelineSourceAsset, entryId);
         return slot;
     }
 
@@ -1199,7 +1356,7 @@ public class SetAnimationVfxData : MonoBehaviour
         for (int i = entries.Length - 1; i >= 0; i--)
         {
             if (entries[i] != null && entries[i].transform != root &&
-                entries[i].GetComponentInParent<SkillVfxAuthoringSlot>() == null)
+                entries[i].GetComponentInParent<SkillVfxAuthoringSlot>(true) == null)
                 Undo.DestroyObjectImmediate(entries[i].gameObject);
         }
     }
@@ -1274,28 +1431,43 @@ public class SetAnimationVfxData : MonoBehaviour
 
     SkillVfxAuthoringEntry[] GetSourceEntries()
     {
-        return GetSourceEntries(ActiveAuthoringEntryId);
+        return GetSourceEntries(UsesModeContainers() ? ActiveAuthoringEntryId : TimelineEntryId);
     }
 
     SkillVfxAuthoringEntry[] GetSourceEntries(string entryId)
     {
         Transform root = ResolveScanRoot(entryId);
-        return root != null
-            ? root.GetComponentsInChildren<SkillVfxAuthoringEntry>(includeInactiveObjects)
-            : System.Array.Empty<SkillVfxAuthoringEntry>();
+        if (root == null) return System.Array.Empty<SkillVfxAuthoringEntry>();
+        var entries = new List<SkillVfxAuthoringEntry>();
+        foreach (var entry in root.GetComponentsInChildren<SkillVfxAuthoringEntry>(includeInactiveObjects))
+        {
+#if UNITY_EDITOR
+            var slot = entry.GetComponentInParent<SkillVfxAuthoringSlot>(true);
+            if (slot != null && !slot.MatchesAuthoring(this, entryId)) continue;
+#endif
+            entries.Add(entry);
+        }
+        return entries.ToArray();
     }
 
     SkillVfxAuthoringSlot[] GetSourceSlots()
     {
-        return GetSourceSlots(ActiveAuthoringEntryId);
+        return GetSourceSlots(UsesModeContainers() ? ActiveAuthoringEntryId : TimelineEntryId);
     }
 
     SkillVfxAuthoringSlot[] GetSourceSlots(string entryId)
     {
         Transform root = ResolveScanRoot(entryId);
-        return root != null
-            ? root.GetComponentsInChildren<SkillVfxAuthoringSlot>(includeInactiveObjects)
-            : System.Array.Empty<SkillVfxAuthoringSlot>();
+        if (root == null) return System.Array.Empty<SkillVfxAuthoringSlot>();
+        var slots = new List<SkillVfxAuthoringSlot>();
+        foreach (var slot in root.GetComponentsInChildren<SkillVfxAuthoringSlot>(includeInactiveObjects))
+        {
+#if UNITY_EDITOR
+            if (!slot.MatchesAuthoring(this, entryId)) continue;
+#endif
+            slots.Add(slot);
+        }
+        return slots.ToArray();
     }
 
     bool UsesModeContainers()
@@ -1335,8 +1507,10 @@ public class SetAnimationVfxData : MonoBehaviour
 
         string label = string.IsNullOrWhiteSpace(undoLabel) ? SyncUndoLabel : undoLabel;
         GameObject container = new GameObject("VFX_Container");
-        container.transform.SetParent(root, false);
         Undo.RegisterCreatedObjectUndo(container, label);
+        Undo.SetTransformParent(container.transform, root, label);
+        container.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        container.transform.localScale = Vector3.one;
         SkillVfxAuthoringGroup group = Undo.AddComponent<SkillVfxAuthoringGroup>(container);
         group.Configure(normalized);
         return container.transform;
@@ -1389,7 +1563,7 @@ public class SetAnimationVfxData : MonoBehaviour
             SkillVfxAuthoringEntry entry = entries[i];
             if (entry != null &&
                 !IsInsideAuthoringGroup(entry.transform, root) &&
-                entry.GetComponentInParent<SkillVfxAuthoringSlot>() == null)
+                entry.GetComponentInParent<SkillVfxAuthoringSlot>(true) == null)
             {
                 Undo.DestroyObjectImmediate(entry.gameObject);
             }

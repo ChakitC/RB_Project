@@ -14,9 +14,6 @@ public sealed partial class CharacterAnimBrain
     internal float ParryRecoveryDuration => IsParryPlaybackActive && parryState != null
         ? parryState.RecoveryDuration : 0f;
 
-    internal bool TryBeginParry(int requestId, ParryAnimationProfile profile)
-        => TryBeginParryPlayback(requestId, ParryAnimationSettings.FromLegacy(profile));
-
     internal bool TryBeginParry(int requestId) => TryBeginParryPlayback(requestId, ParryAnimation);
 
     bool TryBeginParryPlayback(int requestId, ParryAnimationSettings profile)

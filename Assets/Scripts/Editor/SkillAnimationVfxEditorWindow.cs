@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Animancer;
 using UnityEditor;
 using UnityEngine;
@@ -21,8 +22,14 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
     readonly List<TimelineEvent> timelineEvents = new List<TimelineEvent>();
     readonly List<float> vfxMarkerTimes = new List<float>();
     readonly List<Track> tracks = new List<Track>();
+    // Window-local hit geometry is also used by the live IMGUI regression checks.
+    readonly Dictionary<string, Rect> eventMarkerRects = new();
+    Vector2 windowGuiOrigin;
 
     [SerializeField] SetAnimationVfxData authoringTarget;
+    [SerializeField] bool selectionLocked;
+    enum PreviewMotion { PartyCommand, FullClip, InPlace }
+    [SerializeField] PreviewMotion skillPreviewMotion = PreviewMotion.PartyCommand;
     bool isPlaying;
     bool loopPlayback;
     float playbackSpeed = 1f;
@@ -69,6 +76,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
     void OnEnable()
     {
         wantsMouseMove = true;
+        EnsureTimelineDraft();
         InitializeHitboxAuthoring();
         EditorApplication.update -= OnEditorUpdate;
         editorUpdateSubscribed = false;
@@ -76,6 +84,11 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
         Selection.selectionChanged -= OnSelectionChanged;
         Selection.selectionChanged += OnSelectionChanged;
+        EditorApplication.hierarchyChanged -= HierarchyChanged;
+        EditorApplication.hierarchyChanged += HierarchyChanged;
+        Undo.undoRedoPerformed -= HierarchyChanged;
+        Undo.undoRedoPerformed += HierarchyChanged;
+        hierarchyStatusDirty = true;
         SkillVfxAuthoringEntry.PreviewActivityChanged -= OnPreviewActivityChanged;
         SkillVfxAuthoringEntry.PreviewActivityChanged += OnPreviewActivityChanged;
         SkillVfxAuthoringEntry.CleanupOrphanedVisualPreviews();
@@ -86,11 +99,14 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void OnDisable()
     {
+        if (markerUndoGroup >= 0) { Undo.CollapseUndoOperations(markerUndoGroup); markerUndoGroup = -1; }
         StopHitboxAuthoring();
         EndParryDrag();
         if (parrySession != null && !parrySession.IsDirty) ReleaseParrySession();
         EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
         Selection.selectionChanged -= OnSelectionChanged;
+        EditorApplication.hierarchyChanged -= HierarchyChanged;
+        Undo.undoRedoPerformed -= HierarchyChanged;
         SkillVfxAuthoringEntry.PreviewActivityChanged -= OnPreviewActivityChanged;
         StopPreview(true);
         StopEditorUpdates();
@@ -98,11 +114,15 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void OnGUI()
     {
+        if (Event.current.type == EventType.Repaint) windowGuiOrigin = GUIUtility.GUIToScreenPoint(Vector2.zero);
+        if (DrawInspectorRequest()) return;
         HandlePreviewShortcuts();
+        HandleTimelineEditKeys();
         ClearDestroyedAuthoringTarget();
         GuardExternalHitboxSourceChange();
         GuardExternalParrySourceChange();
         DrawHitboxModeSelector();
+        DrawHierarchySelectionStatus();
         if (hitboxMode) DrawHitboxSetup();
         else DrawAuthoringTarget();
         DrawSaveAllBar();
@@ -125,10 +145,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         DrawTransport(source, clip, animator);
 
 
-        float height = RulerHeight + TrackHeight * Mathf.Max(3, tracks.Count);
-        Rect timelineArea = GUILayoutUtility.GetRect(
-            300f, 10000f, height, 10000f, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
-        DrawTimeline(timelineArea, source, clip);
+        DrawTimelineWorkspace(source, clip);
         UpdateAuthoringDirtyState();
     }
 
@@ -181,6 +198,8 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     }
 
+    static bool MarkerHit(Rect marker, Vector2 point) => new Rect(marker.center.x - 10, marker.y, 20, marker.height).Contains(point);
+
     static bool DrawTintedButton(string label, Color color)
     {
         Color previousColor = GUI.backgroundColor;
@@ -192,8 +211,25 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void DrawSourceSummary(IAnimationVfxTimelineSource source, AnimationClip clip, Animator animator)
     {
+        bool skillMotion = source?.SourceAsset is SkillDefinition &&
+            !(source is IAnimationVfxTimelineMultiMode mode && mode.IsSecondaryMode);
+        string motionLabel = skillMotion ? " · " + ObjectNames.NicifyVariableName(skillPreviewMotion.ToString()) : "";
+        showSourceDetails = EditorGUILayout.Foldout(showSourceDetails, "Source details / Preview diagnostics" + motionLabel, true);
+        if (!showSourceDetails) return;
         using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
         {
+            if (skillMotion)
+            {
+                EditorGUI.BeginChangeCheck();
+                skillPreviewMotion = (PreviewMotion)EditorGUILayout.EnumPopup("Skill Preview Motion", skillPreviewMotion);
+                if (EditorGUI.EndChangeCheck()) RequestScrubSample(_playheadInCutscene);
+                var skill = source.SourceAsset as SkillDefinition;
+                var working = timelineDraft?.Working(skill) ?? skill;
+                EditorGUI.BeginChangeCheck();
+                bool preserveHeight = EditorGUILayout.Toggle(new GUIContent("Preserve Vertical Root Motion", "Keep this skill's jump height in Party Command preview and gameplay. Saved with Save All."), working.PreserveVerticalRootMotion);
+                if (EditorGUI.EndChangeCheck()) SetPreserveVerticalRootMotion(source, preserveHeight);
+                EditorGUILayout.HelpBox("Party Command follows the skill's vertical root motion setting and applies yaw. Full Clip: all authored root motion. In Place: keep the actor root fixed. Cutscene uses Full Clip.", MessageType.Info);
+            }
             using (new EditorGUI.DisabledScope(true))
             {
                 EditorGUILayout.ObjectField("Source", source?.SourceAsset, typeof(ScriptableObject), false);
@@ -232,6 +268,8 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
                 if (GUILayout.Button("Stop", EditorStyles.toolbarButton, GUILayout.Width(48f)))
                     StopPreview(true);
             }
+            using (new EditorGUI.DisabledScope(source == null || clip == null || EditorApplication.isPlayingOrWillChangePlaymode))
+                if (GUILayout.Button("+ Add Event", EditorStyles.toolbarButton, GUILayout.Width(95))) ShowAddEventMenu(source);
             loopPlayback = GUILayout.Toggle(loopPlayback, "Loop", EditorStyles.toolbarButton, GUILayout.Width(48f));
             GUILayout.Label("Speed", GUILayout.Width(40f));
             playbackSpeed = GUILayout.HorizontalSlider(playbackSpeed, 0.1f, 2f, GUILayout.Width(100f));
@@ -245,6 +283,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
                     EditorGUIUtility.PingObject(source.SourceAsset);
             }
         }
+        DrawTimingTools(source);
     }
 
     void BuildTracks(IAnimationVfxTimelineSource source)
@@ -274,7 +313,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
             hasVfx |= multi.ReferenceCueSource != null && multi.ReferenceCueSource.CueCount > 0;
         hasVfx |= timelineEvents.Exists(e => e.EventName == CombatTimelineEventName.Vfx) ||
             _cutsceneTimelineEvents.Exists(e => e.EventName == CombatTimelineEventName.Vfx);
-        if (hasVfx) tracks.Add(new Track("VFX", TrackKind.Vfx, null));
+        tracks.Add(new Track("VFX", TrackKind.Vfx, null));
         if (ShowParryTrack(source)) tracks.Add(new Track(parrySession.IsDirty ? "Parry Window *" : "Parry Window", TrackKind.Parry, null));
         if (timelineEvents.Exists(e => GetTrackIndex(e.EventName) < 0) ||
             _cutsceneTimelineEvents.Exists(e => GetTrackIndex(e.EventName) < 0))
@@ -283,24 +322,37 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void DrawTimeline(Rect area, IAnimationVfxTimelineSource source, AnimationClip clip)
     {
-        EditorGUI.DrawRect(area, new Color(0.13f, 0.13f, 0.13f));
-        Rect contentArea = new Rect(area.x + LabelWidth, area.y, Mathf.Max(1f, area.width - LabelWidth), area.height);
-        DrawRuler(new Rect(contentArea.x, area.y, contentArea.width, RulerHeight), clip);
+        EditorGUI.DrawRect(area, new Color(.13f, .13f, .13f));
         for (int i = 0; i < tracks.Count; i++)
-            DrawTrackBackground(GetTrackRect(area, i), tracks[i].Label, i);
-        if (source == null || clip == null)
-            return;
-
-        BeginSpaceScrub(contentArea);
-        AnimationClip refClip = source is IAnimationVfxTimelineMultiMode rm && rm.ReferenceTransition is { IsValid: true } rt
-            ? rt.Clip : null;
-        DrawAnimationTrack(GetTrackContentRect(area, FindTrack(TrackKind.Animation)), clip, _cutsceneSkillFraction, refClip);
-        DrawAdapterLanes(area, source);
-        DrawEventMarkers(area, source);
-        DrawParryRange(area, source);
-        DrawPlayhead(contentArea);
-        HandleTimelineContextMenu(contentArea, source);
-        HandleTimelineScrub(contentArea, clip);
+        {
+            var row = GetTrackRect(area, i); DrawTrackBackground(row, tracks[i].Label, i);
+            if (Event.current.type == EventType.MouseDown && Event.current.button == 0 &&
+                new Rect(row.x, row.y, LabelWidth, row.height).Contains(Event.current.mousePosition))
+            { selectedLaneIndex = i; selectedEventId = null; Event.current.Use(); }
+        }
+        Rect visible = new Rect(area.x + LabelWidth, area.y, Mathf.Max(1, area.width - LabelWidth), area.height);
+        var e = Event.current;
+        if (e.type == EventType.ScrollWheel && e.control && visible.Contains(e.mousePosition))
+        { viewport.SetZoom(viewport.zoom * Mathf.Pow(1.15f, -e.delta.y), viewport.ToTime(visible, e.mousePosition.x)); e.Use(); Repaint(); }
+        GUI.BeginGroup(visible);
+        try
+        {
+            var content = new Rect(0, 0, visible.width, visible.height);
+            var inner = new Rect(-LabelWidth, 0, visible.width + LabelWidth, visible.height);
+            DrawRuler(new Rect(0, 0, visible.width, RulerHeight), clip);
+            if (source == null || clip == null) return;
+            BeginSpaceScrub(viewport.Content(content));
+            AnimationClip reference = source is IAnimationVfxTimelineMultiMode multi ? multi.ReferenceTransition?.Clip : null;
+            DrawAnimationTrack(GetTrackContentRect(inner, FindTrack(TrackKind.Animation)), clip, _cutsceneSkillFraction, reference);
+            DrawAdapterLanes(inner, source); DrawEventMarkers(inner, source); DrawParryRange(inner, source);
+            if (!timelineEvents.Any(v => v.EventName == CombatTimelineEventName.Vfx) && _cutsceneTimelineEvents.Count == 0)
+            {
+                var row = GetTrackRect(inner, FindTrack(TrackKind.Vfx));
+                if (GUI.Button(new Rect(8, row.y + 7, 200, 24), "+ Add VFX at Playhead")) AddEventAtPlayhead(source, CombatTimelineEventName.Vfx);
+            }
+            DrawPlayhead(content); HandleTimelineContextMenu(content, source); HandleTimelineScrub(content, clip);
+        }
+        finally { GUI.EndGroup(); }
     }
 
     void DrawAdapterLanes(Rect area, IAnimationVfxTimelineSource source)
@@ -315,8 +367,9 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
                 float time = draggingPointTrack == i ? draggedNormalizedTime : track.Lane.GetPointValue(source);
                 Rect marker = GetMarkerRect(row, time);
                 DrawMarker(marker, new Color(1f, 0.72f, 0.18f), track.Lane.GetPointLabel(), 220f);
-                if (!Application.isPlaying && !track.Lane.ReadOnly && current.type == EventType.MouseDown && current.button == 0 && marker.Contains(current.mousePosition))
+                if (!Application.isPlaying && !track.Lane.ReadOnly && current.type == EventType.MouseDown && current.button == 0 && MarkerHit(marker, current.mousePosition))
                 {
+                    selectedLaneIndex = i; selectedEventId = null; markerMouseDown = current.mousePosition; markerDidDrag = false;
                     draggingPointTrack = i;
                     draggedNormalizedTime = time;
                     isPlaying = false;
@@ -338,10 +391,11 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
                 Rect end = GetMarkerRect(row, range.y);
                 DrawMarker(start, new Color(0.2f, 0.85f, 0.75f), "Open");
                 DrawMarker(end, new Color(0.95f, 0.55f, 0.2f), "Close");
-                if (current.type == EventType.MouseDown && current.button == 0 && (start.Contains(current.mousePosition) || end.Contains(current.mousePosition)))
+                if (!Application.isPlaying && !track.Lane.ReadOnly && current.type == EventType.MouseDown && current.button == 0 && (MarkerHit(start, current.mousePosition) || MarkerHit(end, current.mousePosition)))
                 {
+                    selectedLaneIndex = i; selectedEventId = null; markerMouseDown = current.mousePosition; markerDidDrag = false;
                     draggingRangeTrack = i;
-                    draggingRangeEnd = end.Contains(current.mousePosition);
+                    draggingRangeEnd = MarkerHit(end, current.mousePosition);
                     draggedNormalizedTime = draggingRangeEnd ? range.y : range.x;
                     isPlaying = false;
                     current.Use();
@@ -352,12 +406,15 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         if ((draggingPointTrack >= 0 || draggingRangeTrack >= 0) && current.type == EventType.MouseDrag)
         {
             int trackIndex = draggingPointTrack >= 0 ? draggingPointTrack : draggingRangeTrack;
-            draggedNormalizedTime = MouseToNormalized(GetTrackContentRect(area, trackIndex), current.mousePosition.x);
+            markerDidDrag |= (current.mousePosition - markerMouseDown).sqrMagnitude > 16;
+            draggedNormalizedTime = SnapTime(source, MouseToNormalized(GetTrackContentRect(area, trackIndex), current.mousePosition.x), draggingPointTrack >= 0 ? .999f : 1f);
             ScrubTo(draggedNormalizedTime);
             current.Use();
         }
         else if ((draggingPointTrack >= 0 || draggingRangeTrack >= 0) && current.rawType == EventType.MouseUp)
         {
+            if (!markerDidDrag) { draggingPointTrack = draggingRangeTrack = -1; current.Use(); return; }
+            timelineDraft.Record(source, "Move Timeline Point / Range");
             if (draggingPointTrack >= 0)
                 tracks[draggingPointTrack].Lane.SetPointValue(source, draggedNormalizedTime);
             else
@@ -375,134 +432,143 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void DrawEventMarkers(Rect area, IAnimationVfxTimelineSource source)
     {
-        Event current = Event.current;
-        for (int i = 0; i < timelineEvents.Count; i++)
+        var current = Event.current;
+        if (current.type == EventType.Repaint) eventMarkerRects.Clear();
+        var hits = new List<(TimelineEvent item, bool cutscene, Rect marker, string id)>();
+        void DrawEvents(List<TimelineEvent> items, bool cutscene)
         {
-            TimelineEvent timelineEvent = timelineEvents[i];
-            int trackIndex = GetTrackIndex(timelineEvent.EventName);
-            bool readOnly = tracks[trackIndex].Lane?.ReadOnly ?? false;
-            Rect row = GetTrackContentRect(area, trackIndex);
-            float time = draggingEventIndex == timelineEvent.SerializedIndex ? draggedNormalizedTime : timelineEvent.NormalizedTime;
-            Rect marker = GetMarkerRect(row, time);
-            Color color = GetEventColor(timelineEvent.EventName);
-            if (readOnly) color.a *= 0.55f;
-            DrawMarker(marker, color, timelineEvent.DisplayName);
-            if (current.type == EventType.MouseDown && current.button == 0 && marker.Contains(current.mousePosition))
+            var idSource = cutscene ? timelineDraft.Source("cutscene") : source;
+            foreach (var item in items)
             {
-                if (!readOnly)
-                {
-                    draggingEventIndex = timelineEvent.SerializedIndex;
-                    draggedNormalizedTime = time;
-                    isPlaying = false;
-                }
-                selectedEventIndex = timelineEvent.SerializedIndex;
-                SelectAndPreviewEntry(timelineEvent);
-                current.Use();
+                int trackIndex = GetTrackIndex(item.EventName); if (trackIndex < 0) continue;
+                var row = GetTrackContentRect(area, trackIndex);
+                bool dragging = cutscene ? _draggingCutsceneEventIndex == item.SerializedIndex : draggingEventIndex == item.SerializedIndex;
+                float time = dragging && markerDidDrag ? draggedNormalizedTime : item.NormalizedTime;
+                var marker = cutscene ? GetCutsceneMarkerRect(row, time) : GetMarkerRect(row, time);
+                string id = timelineDraft.IdAt(idSource, item.SerializedIndex);
+                if (current.type == EventType.Repaint && id != null)
+                    eventMarkerRects[id] = new Rect(GUIUtility.GUIToScreenPoint(marker.position) - windowGuiOrigin, marker.size);
+                bool selected = selectedEventId == id && selectedEventCutscene == cutscene;
+                if (selected) EditorGUI.DrawRect(new Rect(marker.x - 2, marker.y - 2, marker.width + 4, marker.height + 4), Color.white);
+                var color = GetEventColor(item.EventName); if (IsEventReadOnly(idSource, item.EventName)) color.a *= .5f;
+                float next = items.Where(v => v.NormalizedTime > item.NormalizedTime && GetTrackIndex(v.EventName) == trackIndex)
+                    .Select(v => (cutscene ? GetCutsceneMarkerRect(row, v.NormalizedTime) : GetMarkerRect(row, v.NormalizedTime)).x).DefaultIfEmpty(row.xMax).Min();
+                DrawMarker(marker, color, item.DisplayName, Mathf.Max(0, Mathf.Min(100, next - marker.xMax - 5)));
+                int count = items.Count(v => GetTrackIndex(v.EventName) == trackIndex && Mathf.Abs(v.NormalizedTime - item.NormalizedTime) < .000001f);
+                if (count > 1) GUI.Label(new Rect(marker.x - 3, marker.y - 1, 24, 15), count.ToString(), EditorStyles.whiteMiniLabel);
+                var hit = new Rect(marker.center.x - 10, marker.y, 20, marker.height);
+                GUI.Label(hit, new GUIContent("", item.DisplayName + "\n" + time.ToString("0.0000")), GUIStyle.none);
+                if (hit.Contains(current.mousePosition)) hits.Add((item, cutscene, marker, id));
             }
-            if (!readOnly && !Application.isPlaying && current.type == EventType.ContextClick && marker.Contains(current.mousePosition))
+        }
+        DrawEvents(timelineEvents, false); DrawEvents(_cutsceneTimelineEvents, true);
+        void Select(TimelineEvent item, bool cutscene, string id, bool beginDrag)
+        {
+            selectedEventId = id; selectedEventCutscene = cutscene; selectedEventIndex = item.SerializedIndex; selectedLaneIndex = -1;
+            markerMouseDown = current.mousePosition; markerDidDrag = false;
+            var selectedSource = cutscene ? timelineDraft.Source("cutscene") : source;
+            if (beginDrag && !IsEventReadOnly(selectedSource, item.EventName) && !Application.isPlaying)
             {
-                int capturedIndex = timelineEvent.SerializedIndex;
-                string capturedName = timelineEvent.DisplayName;
+                if (cutscene) _draggingCutsceneEventIndex = item.SerializedIndex; else draggingEventIndex = item.SerializedIndex;
+                draggedNormalizedTime = item.NormalizedTime;
+            }
+            if (cutscene) ScrubToCutscene(item.NormalizedTime); else ScrubTo(item.NormalizedTime);
+            Repaint();
+        }
+        if (current.type == EventType.MouseDown && current.button == 0 && hits.Count > 0)
+        {
+            GUI.FocusControl(null); EditorGUIUtility.editingTextField = false;
+            if (hits.Count == 1) { var hit = hits[0]; Select(hit.item, hit.cutscene, hit.id, true); }
+            else
+            {
                 var menu = new GenericMenu();
-                menu.AddItem(new GUIContent($"Select '{capturedName}'"), false, () =>
-                {
-                    selectedEventIndex = capturedIndex;
-                    SelectAndPreviewEntry(FindTimelineEvent(capturedIndex));
-                    Repaint();
-                });
-                menu.AddItem(new GUIContent($"Remove '{capturedName}'"), false, () =>
-                {
-                    selectedEventIndex = capturedIndex;
-                    RemoveSelectedEvent(source);
-                });
+                foreach (var hit in hits) { var capture = hit; menu.AddItem(new GUIContent(capture.item.DisplayName + " [" + (capture.item.SerializedIndex + 1) + "]"), selectedEventId == capture.id, () => Select(capture.item, capture.cutscene, capture.id, false)); }
                 menu.ShowAsContext();
-                current.Use();
             }
-        }
-        if (draggingEventIndex >= 0 && current.type == EventType.MouseDrag)
-        {
-            TimelineEvent dragged = FindTimelineEvent(draggingEventIndex);
-            draggedNormalizedTime = MouseToNormalized(GetTrackContentRect(area, GetTrackIndex(dragged.EventName)), current.mousePosition.x);
-            ScrubTo(draggedNormalizedTime);
             current.Use();
         }
-        else if (draggingEventIndex >= 0 && current.rawType == EventType.MouseUp)
+        if (current.type == EventType.ContextClick && hits.Count > 0)
         {
-            CommitEventTime(source, draggingEventIndex, draggedNormalizedTime);
-            draggingEventIndex = -1;
+            var menu = new GenericMenu();
+            foreach (var hit in hits)
+            {
+                var capture = hit; var targetSource = hit.cutscene ? timelineDraft.Source("cutscene") : source;
+                menu.AddItem(new GUIContent("Select/" + hit.item.DisplayName + " [" + (hit.item.SerializedIndex + 1) + "]"), false, () => Select(capture.item, capture.cutscene, capture.id, false));
+                if (!IsEventReadOnly(targetSource, hit.item.EventName) && !Application.isPlaying)
+                    menu.AddItem(new GUIContent("Remove/" + hit.item.DisplayName + " [" + (hit.item.SerializedIndex + 1) + "]"), false, () =>
+                    {
+                        if (capture.cutscene) RemoveCutsceneEvent(GetSource(), timelineDraft.IndexOf(timelineDraft.Source("cutscene"), capture.id));
+                        else { var active = GetSource(); BuildTimelineEvents(active); selectedEventIndex = timelineDraft.IndexOf(active, capture.id); RemoveSelectedEvent(active); }
+                    });
+            }
+            menu.ShowAsContext(); current.Use();
+        }
+        bool isCutscene = _draggingCutsceneEventIndex >= 0;
+        int draggingIndex = isCutscene ? _draggingCutsceneEventIndex : draggingEventIndex;
+        if (draggingIndex >= 0 && current.type == EventType.MouseDrag)
+        {
+            markerDidDrag |= (current.mousePosition - markerMouseDown).sqrMagnitude > 16;
+            if (markerDidDrag)
+            {
+                var item = isCutscene ? FindCutsceneTimelineEvent(draggingIndex) : FindTimelineEvent(draggingIndex);
+                var row = GetTrackContentRect(area, GetTrackIndex(item.EventName));
+                float time = isCutscene ? Mathf.InverseLerp(row.xMin, row.xMax, current.mousePosition.x) / Mathf.Max(.0001f, _cutsceneSkillFraction) : MouseToNormalized(row, current.mousePosition.x);
+                draggedNormalizedTime = SnapTime(isCutscene ? timelineDraft.Source("cutscene") : source, time, .999f);
+                if (markerUndoGroup < 0) { Undo.IncrementCurrentGroup(); markerUndoGroup = Undo.GetCurrentGroup(); }
+                if (isCutscene) { CommitCutsceneEventTime(source, draggingIndex, draggedNormalizedTime); _draggingCutsceneEventIndex = selectedEventIndex; }
+                else { CommitEventTime(source, draggingIndex, draggedNormalizedTime); draggingEventIndex = selectedEventIndex; }
+                if (isCutscene) ScrubToCutscene(draggedNormalizedTime); else ScrubTo(draggedNormalizedTime);
+            }
             current.Use();
         }
-
-        if (_cutsceneSkillFraction > 0f)
+        if (draggingIndex >= 0 && current.rawType == EventType.MouseUp)
         {
-            for (int i = 0; i < _cutsceneTimelineEvents.Count; i++)
-            {
-                TimelineEvent ev = _cutsceneTimelineEvents[i];
-                int trackIndex = GetTrackIndex(ev.EventName);
-                Rect row = GetTrackContentRect(area, trackIndex);
-                float evTime = _draggingCutsceneEventIndex == ev.SerializedIndex ? draggedNormalizedTime : ev.NormalizedTime;
-                Rect marker = GetCutsceneMarkerRect(row, evTime);
-                Color color = GetEventColor(ev.EventName);
-                DrawMarker(marker, color, ev.DisplayName);
-                if (current.type == EventType.MouseDown && current.button == 0 && marker.Contains(current.mousePosition))
-                {
-                    _draggingCutsceneEventIndex = ev.SerializedIndex;
-                    draggedNormalizedTime = evTime;
-                    isPlaying = false;
-                    current.Use();
-                }
-                if (!Application.isPlaying && tracks[trackIndex].Lane?.ReadOnly != true &&
-                    current.type == EventType.ContextClick && marker.Contains(current.mousePosition))
-                {
-                    int capturedIndex = ev.SerializedIndex;
-                    string capturedName = ev.DisplayName;
-                    var menu = new GenericMenu();
-                    menu.AddItem(new GUIContent($"Remove '{capturedName}'"), false, () =>
-                        RemoveCutsceneEvent(source, capturedIndex));
-                    menu.ShowAsContext();
-                    current.Use();
-                }
-            }
-
-            if (_draggingCutsceneEventIndex >= 0 && current.type == EventType.MouseDrag)
-            {
-                TimelineEvent dragged = FindCutsceneTimelineEvent(_draggingCutsceneEventIndex);
-                Rect row = GetTrackContentRect(area, GetTrackIndex(dragged.EventName));
-                float rawNorm = Mathf.InverseLerp(row.xMin, row.xMax, current.mousePosition.x);
-                draggedNormalizedTime = _cutsceneSkillFraction > 0f
-                    ? Mathf.Clamp01(rawNorm / _cutsceneSkillFraction)
-                    : Mathf.Clamp01(rawNorm);
-                ScrubToCutscene(draggedNormalizedTime);
-                current.Use();
-            }
-            else if (_draggingCutsceneEventIndex >= 0 && current.rawType == EventType.MouseUp)
-            {
-                CommitCutsceneEventTime(source, _draggingCutsceneEventIndex, draggedNormalizedTime);
-                _draggingCutsceneEventIndex = -1;
-                current.Use();
-            }
+            if (markerUndoGroup >= 0) { Undo.CollapseUndoOperations(markerUndoGroup); markerUndoGroup = -1; }
+            draggingEventIndex = _draggingCutsceneEventIndex = -1; markerDidDrag = false; current.Use();
         }
     }
 
     void DrawRuler(Rect area, AnimationClip clip)
     {
-        EditorGUI.DrawRect(area, new Color(0.17f, 0.17f, 0.17f));
-        float skillLen = clip != null ? clip.length : 0f;
-        float totalLen = _cutsceneSkillFraction > 0f
-            ? skillLen / Mathf.Max(0.001f, 1f - _cutsceneSkillFraction)
-            : skillLen;
-        for (int i = 0; i <= 10; i++)
+        EditorGUI.DrawRect(area, new Color(.17f, .17f, .17f));
+        float length = clip != null ? clip.length : 0;
+        float total = _cutsceneSkillFraction > 0 ? length / Mathf.Max(.001f, 1 - _cutsceneSkillFraction) : length;
+        if (total <= 0) return;
+        float step = AnimationTimelineViewport.TickStep(total * viewport.Span, area.width);
+        float start = Mathf.Ceil(viewport.start * total / step) * step;
+        var reference = GetCutsceneClip(GetSource());
+        if (viewport.frames)
         {
-            float n = i / 10f;
-            float x = Mathf.Lerp(area.xMin, area.xMax, n);
-            EditorGUI.DrawRect(new Rect(x, area.yMax - 8f, 1f, 8f), new Color(0.55f, 0.55f, 0.55f));
-            GUI.Label(new Rect(x + 2f, area.y + 2f, 58f, 18f), (totalLen * n).ToString("0.00") + "s", EditorStyles.miniLabel);
+            void DrawFrames(AnimationClip active, float offset, string prefix)
+            {
+                if (!AnimationTimelineViewport.HasFrames(active)) return;
+                float stride = AnimationTimelineViewport.TickStep(total * viewport.Span, area.width, active.frameRate);
+                float begin = Mathf.Ceil(Mathf.Max(0, viewport.start * total - offset) / stride) * stride;
+                float end = Mathf.Min(active.length, (viewport.start + viewport.Span) * total - offset);
+                for (float local = begin; local <= end + .000001f; local += stride)
+                {
+                    float x = viewport.ToPixel(area, (offset + local) / total);
+                    EditorGUI.DrawRect(new Rect(x, area.yMax - 8, 1, 8), new Color(.55f, .55f, .55f));
+                    GUI.Label(new Rect(x + 2, area.y + 2, 68, 18), prefix + Mathf.RoundToInt(local * active.frameRate) + "f", EditorStyles.miniLabel);
+                }
+            }
+            if (_cutsceneSkillFraction > 0) DrawFrames(reference, 0, "C ");
+            DrawFrames(clip, total * _cutsceneSkillFraction, _cutsceneSkillFraction > 0 ? "M " : "");
         }
-        if (_cutsceneSkillFraction > 0f)
+        else
+        for (float t = start; t <= (viewport.start + viewport.Span) * total + .00001f; t += step)
         {
-            float sepX = Mathf.Lerp(area.xMin, area.xMax, _cutsceneSkillFraction);
-            EditorGUI.DrawRect(new Rect(sepX - 1f, area.y, 2f, area.height), new Color(0.3f, 0.9f, 0.6f, 0.7f));
+            float x = viewport.ToPixel(area, t / total);
+            EditorGUI.DrawRect(new Rect(x, area.yMax - 8, 1, 8), new Color(.55f, .55f, .55f));
+            bool cutscene = _cutsceneSkillFraction > 0 && t < total * _cutsceneSkillFraction;
+            var currentClip = cutscene ? reference : clip;
+            float local = cutscene ? t : t - total * _cutsceneSkillFraction;
+            string label = viewport.frames && AnimationTimelineViewport.HasFrames(currentClip)
+                ? (cutscene ? "C " : _cutsceneSkillFraction > 0 ? "M " : "") + Mathf.RoundToInt(local * currentClip.frameRate) + "f"
+                : t.ToString("0.###") + "s";
+            GUI.Label(new Rect(x + 2, area.y + 2, 68, 18), label, EditorStyles.miniLabel);
         }
+        if (_cutsceneSkillFraction > 0) EditorGUI.DrawRect(new Rect(viewport.ToPixel(area, _cutsceneSkillFraction), area.y, 2, area.height), new Color(.3f, .9f, .6f));
     }
 
     static void DrawTrackBackground(Rect row, string label, int index)
@@ -544,7 +610,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         if (!scrub || !contentArea.Contains(current.mousePosition))
             return;
         isPlaying = false;
-        float rawNorm = Mathf.InverseLerp(contentArea.xMin, contentArea.xMax, current.mousePosition.x);
+        float rawNorm = viewport.ToTime(contentArea, current.mousePosition.x);
         if (_cutsceneSkillFraction > 0f && rawNorm < _cutsceneSkillFraction)
         {
             ScrubToCutscene(rawNorm / _cutsceneSkillFraction);
@@ -552,7 +618,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         else
         {
             _playheadInCutscene = false;
-            ScrubTo(MouseToNormalized(contentArea, current.mousePosition.x));
+            ScrubTo(MouseToNormalized(viewport.Content(contentArea), current.mousePosition.x));
         }
         current.Use();
     }
@@ -565,13 +631,13 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         int trackIndex = Mathf.FloorToInt((current.mousePosition.y - contentArea.y - RulerHeight) / TrackHeight);
         // Animation and empty timeline space remain entry points for hidden rows.
         bool background = trackIndex < 0 || trackIndex >= tracks.Count;
-        float rawNorm = Mathf.InverseLerp(contentArea.xMin, contentArea.xMax, current.mousePosition.x);
+        float rawNorm = viewport.ToTime(contentArea, current.mousePosition.x);
         bool clickInCutscene = _cutsceneSkillFraction > 0f && rawNorm < _cutsceneSkillFraction;
         float capturedCutsceneTime = clickInCutscene ? Mathf.Clamp01(rawNorm / _cutsceneSkillFraction) : 0f;
-        float time = clickInCutscene ? 0f : MouseToNormalized(contentArea, current.mousePosition.x);
+        float time = clickInCutscene ? 0f : MouseToNormalized(viewport.Content(contentArea), current.mousePosition.x);
         if (!background && tracks[trackIndex].Kind == TrackKind.Parry && !clickInCutscene && parrySession != null)
         {
-            Rect row = GetTrackRect(contentArea, trackIndex);
+            Rect row = viewport.Content(GetTrackRect(contentArea, trackIndex));
             for (int i = 0; i < parrySession.WindowCount; i++)
             {
                 if (GetMarkerRect(row, parrySession.StartAt(i)).Contains(current.mousePosition))
@@ -610,6 +676,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         float time, bool clickInCutscene, float capturedCutsceneTime)
     {
         Track track = tracks[trackIndex];
+        time = SnapTime(source, time, track.Kind == TrackKind.Point ? .999f : 1f);
         if (track.Kind == TrackKind.Parry)
         {
             AddParryContextItems(menu, source, time, clickInCutscene);
@@ -647,12 +714,20 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
     void AddTimelineEventContextItem(GenericMenu menu, IAnimationVfxTimelineSource source,
         CombatTimelineEventName eventName, float time, bool clickInCutscene, float capturedCutsceneTime)
     {
-        menu.AddItem(new GUIContent(GetEventMenuPath(eventName)), false, () =>
+        var effective = clickInCutscene ? timelineDraft.Source("cutscene") : source;
+        bool generic = eventName == CombatTimelineEventName.Vfx || eventName == CombatTimelineEventName.HitLag;
+        if (!generic && !effective.Lanes.Any(l => l.EventNames.Contains(eventName))) return;
+        string path = GetEventMenuPath(eventName);
+        if (IsEventReadOnly(effective, eventName)) { menu.AddDisabledItem(new GUIContent(path + " (read only)")); return; }
+        if (ResolveOrCreateEventNameAsset(eventName) == null) { menu.AddDisabledItem(new GUIContent(path + " (missing event asset)")); return; }
+        if (!AllowsDuplicateEvent(effective, eventName) && effective.Transition?.SerializedEvents?.Names?.Any(n => n != null && n.name == eventName.ToString()) == true)
+        { menu.AddDisabledItem(new GUIContent(path + " (already exists)")); return; }
+        menu.AddItem(new GUIContent(path), false, () =>
         {
             _playheadInCutscene = clickInCutscene;
             if (clickInCutscene) _cutsceneNormalizedTime = capturedCutsceneTime;
-            normalizedTime = clickInCutscene ? 0f : time;
-            AddEventAtPlayhead(source, eventName);
+            normalizedTime = clickInCutscene ? 0 : time;
+            AddEventAtPlayhead(GetSource(), eventName);
             if (!clickInCutscene) ScrubTo(time);
             Repaint();
         });
@@ -660,10 +735,9 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void AddEventAtPlayhead(IAnimationVfxTimelineSource source, CombatTimelineEventName eventName, bool useActiveEntry = false)
     {
-        if (source == null || eventName == CombatTimelineEventName.None)
+        if (Application.isPlaying || source == null || eventName == CombatTimelineEventName.None)
             return;
 
-        Debug.Log($"[AddEvent] useActiveEntry={useActiveEntry} _playheadInCutscene={_playheadInCutscene} _cutsceneModeActive={_cutsceneModeActive} IsSecondary={((source as IAnimationVfxTimelineMultiMode)?.IsSecondaryMode)} entryId={source.EntryId} clip={source.Transition?.Clip?.name}");
 
         if (!useActiveEntry && _playheadInCutscene
             && source is IAnimationVfxTimelineMultiMode multiMode
@@ -709,10 +783,28 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         StringAsset nameAsset = ResolveOrCreateEventNameAsset(eventName);
         ClipTransition transition = source.Transition;
         if (nameAsset == null || transition == null)
-            return;
-        Undo.RecordObject(source.SourceAsset, "Add Animation Timeline Event");
+        { timelineSaveError = "Missing event name asset or animation: " + eventName; return; }
+        Undo.IncrementCurrentGroup(); int addGroup = Undo.GetCurrentGroup();
+        Undo.SetCurrentGroupName("Add Animation Timeline Event");
+        timelineDraft.Record(source, "Add Animation Timeline Event");
         AnimancerEvent.Sequence.Serializable events = transition.SerializedEvents ?? new AnimancerEvent.Sequence.Serializable();
-        selectedEventIndex = events.AddEvent(Mathf.Clamp(normalizedTime, 0f, 0.999f), null, nameAsset);
+        if (hitboxSession != null && hitboxSession.Owns(eventName) && source.EntryId != "cutscene")
+        {
+            hitboxSession.AddMarker(eventName, SnapTime(source, normalizedTime, .999f));
+            timelineDraft.MergeHitbox(hitboxSession, source);
+            var marker = hitboxSession.markers[hitboxSession.markers.Count - 1];
+            selectedEventId = "hit:" + marker.id; selectedLaneIndex = -1;
+            selectedEventIndex = timelineDraft.IndexOf(source, selectedEventId);
+            Undo.CollapseUndoOperations(addGroup); BuildTimelineEvents(source); return;
+        }
+        float addTime = SnapTime(source, normalizedTime, .999f);
+        int newCue = timelineEvents.Count(v => v.EventName == CombatTimelineEventName.Vfx && v.NormalizedTime <= addTime);
+        if (isVfxEvent && authoringTarget != null) authoringTarget.ShiftTimelineVfxSlots(newCue, 1);
+        selectedEventIndex = timelineDraft.Add(source, addTime, nameAsset);
+        events = transition.SerializedEvents;
+        selectedEventId = timelineDraft.IdAt(source, selectedEventIndex);
+        selectedLaneIndex = -1;
+        selectedEventCutscene = source.EntryId == "cutscene" && !_cutsceneModeActive;
         events.Events = null;
         transition.SerializedEvents = events;
         source.Save();
@@ -723,52 +815,53 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
             if (added.VfxCueIndex >= 0)
                 authoringTarget.EnsureTimelineVfxSlot(source, added.VfxCueIndex);
         }
+        Undo.CollapseUndoOperations(addGroup);
     }
 
     void RemoveSelectedEvent(IAnimationVfxTimelineSource source)
     {
-        AnimancerEvent.Sequence.Serializable events = source?.Transition?.SerializedEvents;
-        float[] times = events?.NormalizedTimes;
-        if (times == null || selectedEventIndex < 0 || selectedEventIndex >= times.Length - 1)
-            return;
-        TimelineEvent selected = FindTimelineEvent(selectedEventIndex);
-        if (!EditorUtility.DisplayDialog("Remove Timeline Event", $"Remove '{selected.DisplayName}' from '{source.DisplayName}'?", "Remove", "Cancel"))
-            return;
-        Undo.RecordObject(source.SourceAsset, "Remove Animation Timeline Event");
-        if (selected.EventName == CombatTimelineEventName.Vfx && authoringTarget != null)
-            authoringTarget.RemoveTimelineVfxCue(selected.VfxCueIndex);
-        events.RemoveEvent(selectedEventIndex);
-        events.Events = null;
-        source.Transition.SerializedEvents = events;
-        source.Save();
-        selectedEventIndex = -1;
-        BuildTimelineEvents(source);
+        if (source == null || selectedEventIndex < 0) return;
+        var selected = FindTimelineEvent(selectedEventIndex);
+        string id = timelineDraft.IdAt(source, selectedEventIndex);
+        if (id != null && id.StartsWith("hit:") && hitboxSession != null)
+            hitboxSession.RemoveMarker(id.Substring(4));
+        else
+        {
+            Undo.IncrementCurrentGroup(); int group = Undo.GetCurrentGroup();
+            if (selected.EventName == CombatTimelineEventName.Vfx && authoringTarget != null)
+                authoringTarget.RemoveTimelineVfxCue(selected.VfxCueIndex);
+            timelineDraft.Remove(source, selectedEventIndex);
+            Undo.CollapseUndoOperations(group);
+        }
+        selectedEventIndex = -1; selectedEventId = null;
+        timelineDraft.MergeHitbox(hitboxSession, source); BuildTimelineEvents(source);
     }
 
     void CommitEventTime(IAnimationVfxTimelineSource source, int serializedIndex, float newTime)
     {
-        AnimancerEvent.Sequence.Serializable events = source?.Transition?.SerializedEvents;
-        float[] times = events?.NormalizedTimes;
-        if (times == null || serializedIndex < 0 || serializedIndex >= times.Length - 1)
-            return;
-        IInvokable[] callbacks = events.Callbacks;
-        StringAsset[] names = events.Names;
-        IInvokable callback = callbacks != null && serializedIndex < callbacks.Length ? callbacks[serializedIndex] : null;
-        StringAsset name = names != null && serializedIndex < names.Length ? names[serializedIndex] : null;
-        TimelineEvent moved = FindTimelineEvent(serializedIndex);
-        Undo.RecordObject(source.SourceAsset, "Move Animation Timeline Event");
-        events.RemoveEvent(serializedIndex);
-        int newIndex = events.AddEvent(Mathf.Clamp(newTime, 0f, 0.999f), callback, name);
-        events.Events = null;
-        source.Transition.SerializedEvents = events;
-        source.Save();
+        if (source?.Transition == null) return;
+        string id = timelineDraft.IdAt(source, serializedIndex);
+        if (id == null) return;
+        newTime = SnapTime(source, newTime, .999f);
+        if (Mathf.Approximately(source.Transition.SerializedEvents.NormalizedTimes[serializedIndex], newTime)) return;
+        if (id.StartsWith("hit:") && hitboxSession != null)
+        {
+            hitboxSession.MoveMarker(id.Substring(4), newTime);
+            timelineDraft.MergeHitbox(hitboxSession, source);
+        }
+        else
+        {
+            Undo.IncrementCurrentGroup(); int group = Undo.GetCurrentGroup();
+            var moved = FindTimelineEvent(serializedIndex);
+            int next = timelineDraft.Move(source, serializedIndex, newTime);
+            BuildTimelineEvents(source);
+            var reordered = FindTimelineEvent(next);
+            if (moved.EventName == CombatTimelineEventName.Vfx && moved.VfxCueIndex != reordered.VfxCueIndex)
+                authoringTarget?.MoveTimelineVfxCue(moved.VfxCueIndex, reordered.VfxCueIndex);
+            Undo.CollapseUndoOperations(group);
+        }
+        selectedEventId = id; selectedEventIndex = timelineDraft.IndexOf(source, id);
         BuildTimelineEvents(source);
-        TimelineEvent reordered = FindTimelineEvent(newIndex);
-        if (moved.EventName == CombatTimelineEventName.Vfx && moved.VfxCueIndex >= 0 &&
-            reordered.VfxCueIndex >= 0 && moved.VfxCueIndex != reordered.VfxCueIndex)
-            authoringTarget?.MoveTimelineVfxCue(moved.VfxCueIndex, reordered.VfxCueIndex);
-        selectedEventIndex = -1;
-        BuildTimelineEvents(GetSource());
     }
 
     void CommitCutsceneEventTime(IAnimationVfxTimelineSource source, int serializedIndex, float newTime)
@@ -792,37 +885,14 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void RemoveCutsceneEvent(IAnimationVfxTimelineSource source, int serializedIndex)
     {
-        if (source is not IAnimationVfxTimelineMultiMode multiMode || multiMode.ReferenceTransition == null)
-            return;
-        string savedEntry = authoringTarget?.ActiveAuthoringEntryId;
-        multiMode.SetMode(true);
-        authoringTarget?.SetActiveAuthoringEntry("cutscene");
+        if (source is not IAnimationVfxTimelineMultiMode multi) return;
+        string previous = authoringTarget.ActiveAuthoringEntryId;
         try
         {
-            BuildTimelineEvents(source);
-            TimelineEvent target = FindTimelineEvent(serializedIndex);
-            if (target.EventName == CombatTimelineEventName.None)
-                return;
-            if (!EditorUtility.DisplayDialog("Remove Cutscene Event",
-                $"Remove '{target.DisplayName}' from cutscene?", "Remove", "Cancel"))
-                return;
-            AnimancerEvent.Sequence.Serializable events = source.Transition?.SerializedEvents;
-            if (events == null)
-                return;
-            Undo.RecordObject(source.SourceAsset, "Remove Cutscene Timeline Event");
-            if (target.EventName == CombatTimelineEventName.Vfx && authoringTarget != null)
-                authoringTarget.RemoveTimelineVfxCue(target.VfxCueIndex);
-            events.RemoveEvent(serializedIndex);
-            events.Events = null;
-            source.Transition.SerializedEvents = events;
-            source.Save();
+            multi.SetMode(true); authoringTarget.SetActiveAuthoringEntry("cutscene");
+            BuildTimelineEvents(source); selectedEventIndex = serializedIndex; RemoveSelectedEvent(source);
         }
-        finally
-        {
-            multiMode.SetMode(false);
-            authoringTarget?.SetActiveAuthoringEntry(savedEntry ?? CurrentAuthoringEntryId());
-            BuildTimelineEvents(GetSource());
-        }
+        finally { multi.SetMode(false); authoringTarget.SetActiveAuthoringEntry(previous); BuildTimelineEvents(GetSource()); }
     }
 
     void BuildTimelineEvents(IAnimationVfxTimelineSource source)
@@ -1055,7 +1125,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
                 vfxMarkerTimes.Add(timelineEvent.NormalizedTime * clip.length);
         }
 
-        authoringTarget.SampleTimelineVfx(normalizedTime * clip.length, vfxMarkerTimes, forceRestart);
+        SampleVfxWithEventPose(clip, normalizedTime, forceRestart);
     }
 
     // Samples the cutscene clip's VFX cues against its own authoring container while the playhead
@@ -1076,7 +1146,23 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         }
 
         authoringTarget.SetActiveAuthoringEntry("cutscene");
-        authoringTarget.SampleTimelineVfx(_cutsceneNormalizedTime * cutsceneClip.length, vfxMarkerTimes, forceRestart);
+        SampleVfxWithEventPose(cutsceneClip, _cutsceneNormalizedTime, forceRestart);
+    }
+
+    float vfxPoseClipLength;
+    System.Action<float> sampleVfxAnimationPose;
+
+    void SampleVfxWithEventPose(AnimationClip clip, float time, bool forceRestart)
+    {
+        vfxPoseClipLength = clip.length;
+        sampleVfxAnimationPose ??= SampleVfxAnimationPose;
+        authoringTarget.SampleTimelineVfx(time * clip.length, vfxMarkerTimes,
+            forceRestart, vfxPoseClipLength > 0f ? sampleVfxAnimationPose : null);
+    }
+
+    void SampleVfxAnimationPose(float seconds)
+    {
+        previewSession.Sample(seconds / vfxPoseClipLength);
     }
 
     void OnEditorUpdate()
@@ -1214,18 +1300,19 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void SelectAndPreviewEntry(TimelineEvent timelineEvent)
     {
-        if (authoringTarget == null || timelineEvent.EventName != CombatTimelineEventName.Vfx)
-            return;
-        SkillVfxAuthoringSlot slot = authoringTarget.FindSlot(timelineEvent.VfxCueIndex);
-        SkillVfxAuthoringEntry entry = authoringTarget.FindEntry(timelineEvent.VfxCueIndex);
-        Selection.activeGameObject = slot != null ? slot.gameObject : entry != null ? entry.gameObject : null;
+        var source = GetSource();
+        selectedEventId = timelineDraft?.IdAt(source, timelineEvent.SerializedIndex);
+        selectedEventCutscene = false; selectedLaneIndex = -1;
         ScrubTo(timelineEvent.NormalizedTime);
     }
 
     void SetSourceSelection(ScriptableObject asset, string entryId)
     {
+        if (authoringTarget != null && authoringTarget.TimelineSourceAsset == asset && authoringTarget.TimelineEntryId == entryId) return;
+        if (TrySwitchTimelineMode(asset, entryId)) return;
         if (!ConfirmHitboxDraft()) return;
         ReleaseHitboxSession();
+        ReleaseTimelineDraft();
         StopPreview(true);
         authoringTarget.SetTimelineSource(asset, entryId);
         ResetSelection();
@@ -1238,6 +1325,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
             return;
         if (!ConfirmHitboxDraft()) return;
         ReleaseHitboxSession();
+        ReleaseTimelineDraft();
         StopPreview(true);
         authoringTarget = target;
         ResetSelection();
@@ -1247,6 +1335,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void ResetSelection()
     {
+        selectedEventId = null; selectedLaneIndex = -1; selectedEventCutscene = false;
         draggingEventIndex = -1;
         selectedEventIndex = -1;
         draggingPointTrack = -1;
@@ -1281,15 +1370,13 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     IAnimationVfxTimelineSource GetSource()
     {
-        if (authoringTarget == null)
-            return null;
-        IAnimationVfxTimelineSource source = AnimationVfxTimelineSourceFactory.Create(
-            authoringTarget.TimelineSourceAsset, authoringTarget.TimelineEntryId);
-        if (source is IAnimationVfxTimelineMultiMode multiMode)
-        {
-            multiMode.SetMode(_cutsceneModeActive);
-            authoringTarget.SetActiveAuthoringEntry(CurrentAuthoringEntryId());
-        }
+        if (authoringTarget == null || authoringTarget.TimelineSourceAsset == null) return null;
+        EnsureTimelineDraft();
+        var source = timelineDraft.Source();
+        if (source is IAnimationVfxTimelineMultiMode multi) multi.SetMode(!hitboxMode && _cutsceneModeActive);
+        authoringTarget.SetActiveAuthoringEntry(hitboxMode ? "main" : CurrentAuthoringEntryId());
+        EnsureTimelineHitboxSession(source);
+        timelineDraft.MergeHitbox(hitboxSession, source);
         return source;
     }
 
@@ -1300,19 +1387,19 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void TryUseCurrentSelection(bool clearWhenMissing = false)
     {
-        // Hitbox setup is an explicit gesture; clicking unrelated hierarchy objects must not
-        // add authoring components or discard a pinned draft.
-        if (hitboxMode)
-        {
-            if (clearWhenMissing && !hitboxSetupInProgress) SetupHitboxCharacter(Selection.activeGameObject);
-            return;
-        }
+        // Automatic selection following respects Lock, including after a domain reload.
+        // Use Selection is an explicit target change and keeps the usual draft confirmation.
+        if (selectionLocked && !clearWhenMissing) return;
         GameObject selected = Selection.activeGameObject;
-        SetAnimationVfxData target = selected != null ? selected.GetComponentInParent<SetAnimationVfxData>() : null;
-        if (target == null && selected != null)
-            target = selected.GetComponentInChildren<SetAnimationVfxData>(true);
-        if (target != null || clearWhenMissing)
+        var target = AnimationVfxHierarchySelection.Resolve(selected, out _);
+        if (target != null)
+        {
             SetAuthoringTarget(target);
+            if (target == authoringTarget) SelectHierarchySlot(selected);
+        }
+        // An unsupported/ambiguous selection never clears the current draft.
+        // Setup is an explicit button and cannot run just by clicking a bone.
+        Repaint();
     }
 
     void ClearDestroyedAuthoringTarget()
@@ -1459,7 +1546,15 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         Animator animator,
         AnimationClip clip)
     {
-        previewSession.Configure(animator, clip);
+        bool skillMotion = source?.SourceAsset is SkillDefinition &&
+            !(source is IAnimationVfxTimelineMultiMode mode && mode.IsSecondaryMode);
+        var context = animator != null ? animator.GetComponentInParent<CharacteContext>() : null;
+        var skill = source?.SourceAsset as SkillDefinition;
+        var working = skill != null ? timelineDraft?.Working(skill) ?? skill : null;
+        previewSession.ConfigureForSkillMotion(animator, clip,
+            skillMotion && context != null ? context.transform : animator != null ? animator.transform : null,
+            skillMotion ? skillPreviewMotion : PreviewMotion.FullClip,
+            skillMotion && working != null && working.PreserveVerticalRootMotion);
         if (source?.SourceAsset is CutsceneDefSO)
         {
             AnimationClip cameraClip = GetCutsceneCameraClip(source);
@@ -1476,19 +1571,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     static StringAsset ResolveOrCreateEventNameAsset(CombatTimelineEventName eventName)
     {
-        StringReference reference = CombatTimelineEventNames.ToStringReference(eventName);
-        StringAsset asset = StringAsset.Find(reference, out _);
-        if (asset != null)
-            return asset;
-        EnsureAssetFolder(EventAssetFolder);
-        string name = CombatTimelineEventNames.ToAnimancerEventName(eventName);
-        if (string.IsNullOrWhiteSpace(name))
-            return null;
-        asset = ScriptableObject.CreateInstance<StringAsset>();
-        asset.name = name;
-        AssetDatabase.CreateAsset(asset, AssetDatabase.GenerateUniqueAssetPath($"{EventAssetFolder}/{name}.asset"));
-        AssetDatabase.SaveAssets();
-        return asset;
+        return StringAsset.Find(CombatTimelineEventNames.ToStringReference(eventName), out _);
     }
 
     static void EnsureAssetFolder(string folderPath)
@@ -1532,16 +1615,16 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         float combined = _playheadInCutscene
             ? _cutsceneNormalizedTime * _cutsceneSkillFraction
             : _cutsceneSkillFraction + normalizedTime * (1f - _cutsceneSkillFraction);
-        float x = Mathf.Lerp(contentArea.xMin, contentArea.xMax, combined);
+        float x = viewport.ToPixel(contentArea, combined);
         EditorGUI.DrawRect(new Rect(x - 1f, contentArea.y, 2f, contentArea.height), new Color(1f, 0.25f, 0.2f));
     }
 
     void RepaintViews() { Repaint(); SceneView.RepaintAll(); }
     static Rect GetTrackRect(Rect area, int index) => new Rect(area.x, area.y + RulerHeight + TrackHeight * index, area.width, TrackHeight);
-    static Rect GetTrackContentRect(Rect area, int index)
+    Rect GetTrackContentRect(Rect area, int index)
     {
         Rect row = GetTrackRect(area, index);
-        return new Rect(row.x + LabelWidth, row.y, Mathf.Max(1f, row.width - LabelWidth), row.height);
+        return viewport.Content(new Rect(row.x + LabelWidth, row.y, Mathf.Max(1f, row.width - LabelWidth), row.height));
     }
     Rect GetMarkerRect(Rect row, float normalized)
     {
@@ -1558,7 +1641,13 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
     static void DrawMarker(Rect marker, Color color, string label, float labelWidth = 100f)
     {
         EditorGUI.DrawRect(marker, color);
-        GUI.Label(new Rect(marker.xMax + 3f, marker.y + 7f, labelWidth, 18f), label, EditorStyles.miniLabel);
+        string text = label;
+        if (labelWidth > 0 && EditorStyles.miniLabel.CalcSize(new GUIContent(text)).x > labelWidth)
+        {
+            while (text.Length > 0 && EditorStyles.miniLabel.CalcSize(new GUIContent(text + "…")).x > labelWidth) text = text.Substring(0, text.Length - 1);
+            text += "…";
+        }
+        GUI.Label(new Rect(marker.xMax + 3f, marker.y + 7f, labelWidth, 18f), new GUIContent(text, label), EditorStyles.miniLabel);
     }
     float MouseToNormalized(Rect row, float mouseX)
     {
@@ -1623,13 +1712,30 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         Quaternion placedRot;    // character world rotation when preview started
         Vector3 clipOriginPos;   // clip's root position at t=0 (authored origin)
         Quaternion clipOriginRot;// clip's root rotation at t=0
+        Transform motionRoot;
+        PreviewMotion motion;
+        bool preserveVerticalRootMotion;
+        Vector3 modelLocalPos;
+        Quaternion modelLocalRot;
+        Quaternion placedModelRot;
 
         public void Configure(Animator nextAnimator, AnimationClip nextClip)
+            => ConfigureForMotion(nextAnimator, nextClip,
+                nextAnimator != null ? nextAnimator.transform : null, PreviewMotion.FullClip);
+
+        public void ConfigureForMotion(Animator nextAnimator, AnimationClip nextClip, Transform nextRoot, PreviewMotion nextMotion)
+            => ConfigureForSkillMotion(nextAnimator, nextClip, nextRoot, nextMotion, false);
+
+        public void ConfigureForSkillMotion(Animator nextAnimator, AnimationClip nextClip, Transform nextRoot, PreviewMotion nextMotion, bool preserveHeight)
         {
-            if (animator == nextAnimator && clip == nextClip) return;
+            if (animator == nextAnimator && clip == nextClip && motionRoot == nextRoot)
+            { motion = nextMotion; preserveVerticalRootMotion = preserveHeight; return; }
             Stop();
             animator = nextAnimator;
             clip = nextClip;
+            motionRoot = nextRoot;
+            motion = nextMotion;
+            preserveVerticalRootMotion = preserveHeight;
         }
         public void ConfigureSecondary(Animator nextAnimator, AnimationClip nextClip)
         {
@@ -1663,15 +1769,27 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
             // authored to sweep freely through the scene and must animate unrestrained.
             if (!rootOffsetReady)
             {
-                placedPos = animator.transform.position;
-                placedRot = animator.transform.rotation;
+                placedPos = motionRoot.position;
+                placedRot = motionRoot.rotation;
+                placedModelRot = animator.transform.rotation;
+                modelLocalPos = animator.transform.localPosition;
+                modelLocalRot = animator.transform.localRotation;
+                Vector3 modelPos = animator.transform.position;
                 AnimationMode.BeginSampling();
                 try { AnimationMode.SampleAnimationClip(animator.gameObject, clip, 0f); }
                 finally { AnimationMode.EndSampling(); }
                 clipOriginPos = animator.transform.position;
                 clipOriginRot = animator.transform.rotation;
-                animator.transform.SetPositionAndRotation(placedPos, placedRot);
+                animator.transform.SetPositionAndRotation(modelPos, placedModelRot);
                 rootOffsetReady = true;
+            }
+
+            // Animation is evaluated on the model; helper runtime moves its actor
+            // root. Reset that frame before sampling so seeks do not accumulate motion.
+            if (motionRoot != animator.transform)
+            {
+                motionRoot.SetPositionAndRotation(placedPos, placedRot);
+                animator.transform.SetLocalPositionAndRotation(modelLocalPos, modelLocalRot);
             }
 
             AnimationMode.BeginSampling();
@@ -1685,13 +1803,32 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
             // Express authored motion in the clip origin's frame, then rotate it into
             // the placed actor's frame. World-space addition sends rotated actors backwards.
-            Vector3 displacement = placedRot * (Quaternion.Inverse(clipOriginRot) *
+            Vector3 displacement = placedModelRot * (Quaternion.Inverse(clipOriginRot) *
                 (animator.transform.position - clipOriginPos));
             Quaternion rotDelta = Quaternion.Inverse(clipOriginRot) * animator.transform.rotation;
-            animator.transform.SetPositionAndRotation(placedPos + displacement, placedRot * rotDelta);
+            Quaternion worldRotationDelta = placedModelRot * rotDelta * Quaternion.Inverse(placedModelRot);
+            if (motion == PreviewMotion.PartyCommand)
+            {
+                // Match the skill's runtime policy, including authored jump height.
+                if (!preserveVerticalRootMotion) displacement.y = 0f;
+                worldRotationDelta = Quaternion.AngleAxis(Mathf.DeltaAngle(0f, worldRotationDelta.eulerAngles.y), Vector3.up);
+            }
+            else if (motion == PreviewMotion.InPlace)
+            {
+                displacement = Vector3.zero;
+                worldRotationDelta = Quaternion.identity;
+            }
+            if (motionRoot != animator.transform)
+                animator.transform.SetLocalPositionAndRotation(modelLocalPos, modelLocalRot);
+            motionRoot.SetPositionAndRotation(placedPos + displacement, worldRotationDelta * placedRot);
         }
         public void Stop()
         {
+            if (rootOffsetReady && motionRoot != null && animator != null && motionRoot != animator.transform)
+            {
+                motionRoot.SetPositionAndRotation(placedPos, placedRot);
+                animator.transform.SetLocalPositionAndRotation(modelLocalPos, modelLocalRot);
+            }
             if (ownsAnimationMode && AnimationMode.InAnimationMode()) AnimationMode.StopAnimationMode();
             ownsAnimationMode = false;
             rootOffsetReady = false;
@@ -1699,6 +1836,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
             clip = null;
             secondaryAnimator = null;
             secondaryClip = null;
+            motionRoot = null;
         }
     }
 }

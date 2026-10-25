@@ -343,19 +343,22 @@ public sealed class SkillCastTransactionSmokeTests
         var user = new ProbeSkillUser(100f);
 
         var order = new List<string>();
-        orchestrator.CastReleased += _ => order.Add("released");
-        orchestrator.CastExecutionFailed += (_, __) => order.Add("failed");
+        var target = SkillTargetHandle.For(Track(new GameObject("locked target")).AddComponent<PlayerContext>());
+        var handles = new List<SkillTargetHandle>();
+        orchestrator.CastReleased += info => { order.Add("released"); handles.Add(info.PrimaryTarget); };
+        orchestrator.CastExecutionFailed += (info, _) => { order.Add("failed"); handles.Add(info.PrimaryTarget); };
 
         SkillCastStartResult result = orchestrator.TryStartCast(new SkillCastRequest(
             instance,
             user,
             animationDriver: null,
             useAnimationDriver: false,
-            debugSource: "test"));
+            debugSource: "test", primaryTarget: target));
 
         Assert.That(result.Kind, Is.EqualTo(SkillCastStartKind.Rejected));
         Assert.That(order, Is.EqualTo(new[] { "released", "failed" }),
             "The cast point still happened; the refusal is reported after it.");
+        foreach (var handle in handles) Assert.AreSame(target, handle);
         Assert.That(instance.CanCast(user), Is.True, "A payload that produced nothing costs nothing.");
     }
 

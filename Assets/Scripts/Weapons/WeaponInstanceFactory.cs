@@ -167,6 +167,7 @@ public static class WeaponInstanceFactory
                 break;
 
             case WeaponRarity.Epic:
+            case WeaponRarity.Legendary:
                 mainCount = 1;
                 subCount = 2;
                 break;

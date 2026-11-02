@@ -1,0 +1,265 @@
+[
+  {
+    "name": "SlowGoldWatch",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\SlowGoldWatch.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\SlowGoldWatch.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-9bb011ce-90b7-46a2-9769-39bd3c28aad4.png"
+  },
+  {
+    "name": "CasinoLuckyCoin",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\CasinoLuckyCoin.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\CasinoLuckyCoin.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-ef50d729-6d20-4952-b18b-4a9250c96e83.png",
+    "prompt": "Use case: background-extraction. Edit the provided CasinoLuckyCoin game item icon. Remove ONLY the patterned radial background outside the item and output one clean transparent RGBA PNG cutout. Retain the entire coin, orange face, four-point star and striped thickness. Preserve the exact object silhouette, angle, original scale and placement on the full square canvas, original colors, cream outlines, black ink, vintage screen-print grain and internal details. Do not redesign or add anything. Background must be true alpha transparency, no checkerboard and no replacement backdrop."
+  },
+  {
+    "name": "CleanersLighter",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\CleanersLighter.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\CleanersLighter.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-1d6f6746-3c0e-40fa-afeb-cfad24063f0f.png",
+    "prompt": "Use case: background-extraction. Edit the provided CleanersLighter game item icon. Remove ONLY the patterned radial background outside the item and output one clean transparent RGBA PNG cutout. Retain the complete open lighter AND its orange flame with its cream contour. Remove patterned background between the flame and open lid. Preserve the exact object silhouette, angle, original scale and placement on the full square canvas, original colors, cream outlines, black ink, vintage screen-print grain and internal details. Do not redesign or add anything. Background must be true alpha transparency, no checkerboard and no replacement backdrop."
+  },
+  {
+    "name": "CollectorsShades",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\CollectorsShades.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\CollectorsShades.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-261123a7-11ec-4ea1-b733-4cc0b623443f.png",
+    "prompt": "Use case: background-extraction. Edit the provided CollectorsShades game item icon. Remove ONLY the patterned radial background outside the item and output one clean transparent RGBA PNG cutout. Retain both orange lenses and all black-and-cream frame parts and arms. Make the open gaps around the arms and nose bridge transparent. Preserve the exact object silhouette, angle, original scale and placement on the full square canvas, original colors, cream outlines, black ink, vintage screen-print grain and internal details. Do not redesign or add anything. Background must be true alpha transparency, no checkerboard and no replacement backdrop."
+  },
+  {
+    "name": "DashboardRosary",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\DashboardRosary.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\DashboardRosary.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-c8a9921a-3b7f-4bfa-8655-78e8559dc9b3.png",
+    "prompt": "Use case: background-extraction. Edit the provided DashboardRosary game item icon. Remove ONLY the patterned radial background outside the item and output one clean transparent RGBA PNG cutout. Retain the entire shield emblem containing the rosary beads and cross, including its green interior and cream/black shield border. Remove the radial background OUTSIDE the shield. Preserve the exact object silhouette, angle, original scale and placement on the full square canvas, original colors, cream outlines, black ink, vintage screen-print grain and internal details. Do not redesign or add anything. Background must be true alpha transparency, no checkerboard and no replacement backdrop."
+  },
+  {
+    "name": "EmergencyPager",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\EmergencyPager.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\EmergencyPager.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-675214f9-1419-41b6-a49c-eb834495b73d.png",
+    "prompt": "Use case: background-extraction. Edit the provided EmergencyPager game item icon. Remove ONLY the patterned radial background outside the item and output one clean transparent RGBA PNG cutout. Retain the blue display and three blue buttons as opaque parts of the pager. Remove the radial backdrop and the three detached blue notification rays above it. Preserve the exact object silhouette, angle, original scale and placement on the full square canvas, original colors, cream outlines, black ink, vintage screen-print grain and internal details. Do not redesign or add anything. Background must be true alpha transparency, no checkerboard and no replacement backdrop."
+  },
+  {
+    "name": "GangSignetRing",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\GangSignetRing.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\GangSignetRing.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-0ef8e656-6de7-4388-99be-dd87ed1a4650.png",
+    "prompt": "Use case: background-extraction. Edit the provided GangSignetRing game item icon. Remove ONLY the patterned radial background outside the item and output one clean transparent RGBA PNG cutout. Retain the green seal and shield emblem, the black-and-cream band and every engraving. Preserve the exact object silhouette, angle, original scale and placement on the full square canvas, original colors, cream outlines, black ink, vintage screen-print grain and internal details. Do not redesign or add anything. Background must be true alpha transparency, no checkerboard and no replacement backdrop."
+  },
+  {
+    "name": "OldLeatherHolster",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\OldLeatherHolster.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\OldLeatherHolster.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-7ec99283-33b6-4fe7-9873-4a4ccfef6b90.png",
+    "prompt": "Use case: background-extraction. Edit the provided OldLeatherHolster Unity game icon. Remove ONLY the patterned radial background to create one clean transparent RGBA PNG cutout. Retain only the black-and-cream leather holster with stitching. Remove the large orange circular arrow behind it as part of the background. Preserve the original silhouette, angle, colors, cream highlights, vintage screen-print grain and internal details. Keep original object scale and position on the square canvas; do not enlarge, crop or redesign. True alpha transparency outside the object. Clean antialiased edges with no colored fringe or isolated specks, no checkerboard, no shadow, no replacement backdrop."
+  },
+  {
+    "name": "PointedLeatherShoes",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\PointedLeatherShoes.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\PointedLeatherShoes.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-82a8af05-8722-408f-8589-4b08ef359874.png",
+    "prompt": "Use case: background-extraction. Edit the provided PointedLeatherShoes Unity game icon. Remove ONLY the patterned radial background to create one clean transparent RGBA PNG cutout. Retain only the black-and-cream shoe. Remove the detached blue speed rays to its left. Preserve the original silhouette, angle, colors, cream highlights, vintage screen-print grain and internal details. Keep original object scale and position on the square canvas; do not enlarge, crop or redesign. True alpha transparency outside the object. Clean antialiased edges with no colored fringe or isolated specks, no checkerboard, no shadow, no replacement backdrop."
+  },
+  {
+    "name": "TapedMagazine",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\TapedMagazine.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\TapedMagazine.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-47b373e2-b54f-4dc2-b59c-ee4aa80a4e1c.png",
+    "prompt": "Use case: background-extraction. Edit the provided TapedMagazine Unity game icon. Remove ONLY the patterned radial background to create one clean transparent RGBA PNG cutout. Retain both magazines, all four cartridge tips, and the orange tape. Orange tape and bullet tips are opaque item details. Preserve the original silhouette, angle, colors, cream highlights, vintage screen-print grain and internal details. Keep original object scale and position on the square canvas; do not enlarge, crop or redesign. True alpha transparency outside the object. Clean antialiased edges with no colored fringe or isolated specks, no checkerboard, no shadow, no replacement backdrop."
+  },
+  {
+    "name": "TrunkAmmoBox",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\TrunkAmmoBox.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\TrunkAmmoBox.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-4fabe9b7-87f4-43a3-b912-c6a30d63b8ee.png",
+    "prompt": "Use case: background-extraction. Edit the provided TrunkAmmoBox Unity game icon. Remove ONLY the patterned radial background to create one clean transparent RGBA PNG cutout. Retain the complete open ammo box and its three orange cartridges. Preserve the dark interior of the box. Preserve the original silhouette, angle, colors, cream highlights, vintage screen-print grain and internal details. Keep original object scale and position on the square canvas; do not enlarge, crop or redesign. True alpha transparency outside the object. Clean antialiased edges with no colored fringe or isolated specks, no checkerboard, no shadow, no replacement backdrop."
+  },
+  {
+    "name": "UnderSuitVest",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\UnderSuitVest.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\UnderSuitVest.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-8d5b639b-f650-4d9c-854b-78f1b29b7f79.png",
+    "prompt": "Use case: background-extraction. Edit the provided UnderSuitVest Unity game icon. Remove ONLY the patterned radial background to create one clean transparent RGBA PNG cutout. Retain the complete black suit jacket and green armored vest together, including all green panels. Preserve the original silhouette, angle, colors, cream highlights, vintage screen-print grain and internal details. Keep original object scale and position on the square canvas; do not enlarge, crop or redesign. True alpha transparency outside the object. Clean antialiased edges with no colored fringe or isolated specks, no checkerboard, no shadow, no replacement backdrop."
+  },
+  {
+    "name": "CarrotleafHeavyWeaveArmor",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\CarrotleafHeavyWeaveArmor.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\CarrotleafHeavyWeaveArmor.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-ac147d79-48f4-4020-b667-31a1e5a01710.png",
+    "prompt": "Use case: background-extraction. Edit the provided CarrotleafHeavyWeaveArmor Unity game icon. Remove ONLY the patterned radial background to create one clean transparent RGBA PNG cutout. Retain the complete green armor and black-and-cream outlines and shoulder pieces. Preserve the original silhouette, angle, colors, cream highlights, vintage screen-print grain and internal details. Keep original object scale and position on the square canvas; do not enlarge, crop or redesign. True alpha transparency outside the object. Clean antialiased edges with no colored fringe or isolated specks, no checkerboard, no shadow, no replacement backdrop."
+  },
+  {
+    "name": "FenosFieldPack",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\FenosFieldPack.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\FenosFieldPack.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-11a6cfa5-7c41-4a3e-acc0-659351c98954.png",
+    "prompt": "Use case: background-extraction. Edit this FenosFieldPack game icon to remove the radial patterned backdrop and leave ONLY the item as a transparent RGBA PNG. Keep the entire backpack with its orange accents, straps, buckle and cream carrot emblem. Keep original square canvas, object scale and position, silhouette, angle, colors, cream highlights, dark ink and screen-print texture. No redesign, no added objects, no shadows. True alpha transparency, clean antialiased edges without stray pixels or colored fringe."
+  },
+  {
+    "name": "RabbitCharm",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\RabbitCharm.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\RabbitCharm.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-4cd2e377-0882-4f79-93d3-3e8ad3d26616.png",
+    "prompt": "Use case: background-extraction. Edit this RabbitCharm game icon to remove the radial patterned backdrop and leave ONLY the item as a transparent RGBA PNG. Keep the blue carrot-shaped pendant and BOTH dark loops of its cord. The spaces enclosed by the cord loops must become transparent; preserve the blue fill INSIDE the pendant. Keep original square canvas, object scale and position, silhouette, angle, colors, cream highlights, dark ink and screen-print texture. No redesign, no added objects, no shadows. True alpha transparency, clean antialiased edges without stray pixels or colored fringe."
+  },
+  {
+    "name": "RabbitGlove",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\RabbitGlove.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\RabbitGlove.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-0e299f1c-9d1e-4751-923a-0c080a7a3d62.png",
+    "prompt": "Use case: background-extraction. Edit this RabbitGlove game icon to remove the radial patterned backdrop and leave ONLY the item as a transparent RGBA PNG. Keep BOTH gloves and their orange cuffs. Make the background spaces between the gloves and around the fingers transparent. Keep original square canvas, object scale and position, silhouette, angle, colors, cream highlights, dark ink and screen-print texture. No redesign, no added objects, no shadows. True alpha transparency, clean antialiased edges without stray pixels or colored fringe."
+  },
+  {
+    "name": "RabbitHat",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\RabbitHat.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\RabbitHat.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-970b22a6-f9c3-4874-8119-f938fb873675.png",
+    "prompt": "Use case: background-extraction. Edit this RabbitHat game icon to remove the radial patterned backdrop and leave ONLY the item as a transparent RGBA PNG. Keep the cream hat and green hatband completely intact. Keep original square canvas, object scale and position, silhouette, angle, colors, cream highlights, dark ink and screen-print texture. No redesign, no added objects, no shadows. True alpha transparency, clean antialiased edges without stray pixels or colored fringe."
+  },
+  {
+    "name": "RabbitLag",
+    "kind": "Accessory",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Chibi\\RabbitLag.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\Cutout\\RabbitLag.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-69be4084-a4f1-4607-89af-b63209dcd104.png",
+    "prompt": "Use case: background-extraction. Edit this RabbitLag game icon to remove the radial patterned backdrop and leave ONLY the item as a transparent RGBA PNG. Keep BOTH boots with their blue straps, cream laces and buckles. Remove any backdrop between the boots. Keep original square canvas, object scale and position, silhouette, angle, colors, cream highlights, dark ink and screen-print texture. No redesign, no added objects, no shadows. True alpha transparency, clean antialiased edges without stray pixels or colored fringe."
+  },
+  {
+    "name": "HMG_RB01",
+    "kind": "Weapon",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Weapon_Icon\\ScreenPrint\\HMG_RB01.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Weapon_Icon\\Cutout\\HMG_RB01.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-12ab659a-572c-45dc-bc47-0d045dfc38f3.png",
+    "prompt": "Edit the supplied weapon icon by removing ONLY the orange-and-cream typographic poster background. Extract the exact entire HMG_RB01 weapon on a fully transparent RGBA background. Preserve original square canvas, complete silhouette, orientation, placement, relative scale, cream engraved outlines, near-black metal, brown wood and any green markings, screen-print distress and all weapon details exactly. All holes/open spaces outside the physical weapon, including trigger guard interior, must be transparent. Keep cream-colored tape, grip wrappings and highlights ON the weapon opaque. Remove ALL background letters, shapes, paper, rays and shadows. Do not redesign or add stroke, glow, drop shadow, checkerboard or any background. Do not crop muzzle, stock or scope. This is a faithful cutout, not a new illustration."
+  },
+  {
+    "name": "PT_RB01",
+    "kind": "Weapon",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Weapon_Icon\\ScreenPrint\\PT_RB01.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Weapon_Icon\\Cutout\\PT_RB01.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-c60a2148-d304-46f3-bc4e-48425cec7f80.png",
+    "prompt": "Edit the supplied weapon icon by removing ONLY the orange-and-cream typographic poster background. Extract the exact entire PT_RB01 weapon on a fully transparent RGBA background. Preserve original square canvas, complete silhouette, orientation, placement, relative scale, cream engraved outlines, near-black metal, brown wood and any green markings, screen-print distress and all weapon details exactly. All holes/open spaces outside the physical weapon, including trigger guard interior, must be transparent. Keep cream-colored tape, grip wrappings and highlights ON the weapon opaque. Remove ALL background letters, shapes, paper, rays and shadows. Do not redesign or add stroke, glow, drop shadow, checkerboard or any background. Do not crop muzzle, stock or scope. This is a faithful cutout, not a new illustration."
+  },
+  {
+    "name": "SMG_GR01",
+    "kind": "Weapon",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Weapon_Icon\\ScreenPrint\\SMG_GR01.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Weapon_Icon\\Cutout\\SMG_GR01.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-1305383d-10a8-4832-bf52-a86c7a152db8.png",
+    "prompt": "Edit the supplied weapon icon by removing ONLY the orange-and-cream typographic poster background. Extract the exact entire SMG_GR01 weapon on a fully transparent RGBA background. Preserve original square canvas, complete silhouette, orientation, placement, relative scale, cream engraved outlines, near-black metal, brown wood and any green markings, screen-print distress and all weapon details exactly. All holes/open spaces outside the physical weapon, including trigger guard interior, must be transparent. Keep cream-colored tape, grip wrappings and highlights ON the weapon opaque. Remove ALL background letters, shapes, paper, rays and shadows. Do not redesign or add stroke, glow, drop shadow, checkerboard or any background. Do not crop muzzle, stock or scope. This is a faithful cutout, not a new illustration."
+  },
+  {
+    "name": "SMG_RB01",
+    "kind": "Weapon",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Weapon_Icon\\ScreenPrint\\SMG_RB01.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Weapon_Icon\\Cutout\\SMG_RB01.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-d715daa9-c887-4c1b-b9c7-0b5465816d91.png",
+    "prompt": "Edit the supplied weapon icon by removing ONLY the orange-and-cream typographic poster background. Extract the exact entire SMG_RB01 weapon on a fully transparent RGBA background. Preserve original square canvas, complete silhouette, orientation, placement, relative scale, cream engraved outlines, near-black metal, brown wood and any green markings, screen-print distress and all weapon details exactly. All holes/open spaces outside the physical weapon, including trigger guard interior, must be transparent. Keep cream-colored tape, grip wrappings and highlights ON the weapon opaque. Remove ALL background letters, shapes, paper, rays and shadows. Do not redesign or add stroke, glow, drop shadow, checkerboard or any background. Do not crop muzzle, stock or scope. This is a faithful cutout, not a new illustration."
+  },
+  {
+    "name": "SMG_RB02",
+    "kind": "Weapon",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Weapon_Icon\\ScreenPrint\\SMG_RB02.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Weapon_Icon\\Cutout\\SMG_RB02.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-76c27aa2-5512-4f00-b5c4-905b89bb5dd6.png",
+    "prompt": "Edit the supplied weapon icon by removing ONLY the orange-and-cream typographic poster background. Extract the exact entire SMG_RB02 weapon on a fully transparent RGBA background. Preserve original square canvas, complete silhouette, orientation, placement, relative scale, cream engraved outlines, near-black metal, brown wood and any green markings, screen-print distress and all weapon details exactly. All holes/open spaces outside the physical weapon, including trigger guard interior, must be transparent. Keep cream-colored tape, grip wrappings and highlights ON the weapon opaque. Remove ALL background letters, shapes, paper, rays and shadows. Do not redesign or add stroke, glow, drop shadow, checkerboard or any background. Do not crop muzzle, stock or scope. This is a faithful cutout, not a new illustration."
+  },
+  {
+    "name": "SP_RB01",
+    "kind": "Weapon",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Weapon_Icon\\ScreenPrint\\SP_RB01.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Weapon_Icon\\Cutout\\SP_RB01.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-57970b27-6429-4e33-a28a-be164f95cbab.png",
+    "prompt": "Edit the supplied weapon icon by removing ONLY the orange-and-cream typographic poster background. Extract the exact entire SP_RB01 weapon on a fully transparent RGBA background. Preserve original square canvas, complete silhouette, orientation, placement, relative scale, cream engraved outlines, near-black metal, brown wood and any green markings, screen-print distress and all weapon details exactly. All holes/open spaces outside the physical weapon, including trigger guard interior, must be transparent. Keep cream-colored tape, grip wrappings and highlights ON the weapon opaque. Remove ALL background letters, shapes, paper, rays and shadows. Do not redesign or add stroke, glow, drop shadow, checkerboard or any background. Do not crop muzzle, stock or scope. This is a faithful cutout, not a new illustration."
+  },
+  {
+    "name": "Common",
+    "kind": "Background",
+    "category": "Defensive",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Common.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Defensive\\Common.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-229de2b8-2584-4694-ab83-78ad39bbd834.png",
+    "prompt": "Make a precise colorway edit of the supplied square vintage screen-print background. Replace only the orange printed ink (including its pale orange tints) with muted olive/lime green #87A63E. Preserve the cream paper areas exactly as warm ivory, preserve every shape, line, pattern, stripe/ray, halftone dot, distressed paper grain and layout in the same position and size. Keep the center and corners the same. This is the Defensive Common rarity background for a game icon: no objects, text, new geometry, frame or symbols. The output must be the same square full-bleed opaque background. Only change the orange ink hue; maintain contrast and texture."
+  },
+  {
+    "name": "Rear",
+    "kind": "Background",
+    "category": "Defensive",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Rear.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Defensive\\Rear.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-6de10793-2aa8-4d35-b54a-6730865a732d.png",
+    "prompt": "Make a precise colorway edit of the supplied square vintage screen-print background. Replace only the orange printed ink (including its pale orange tints) with muted olive/lime green #87A63E. Preserve the cream paper areas exactly as warm ivory, preserve every shape, line, pattern, stripe/ray, halftone dot, distressed paper grain and layout in the same position and size. Keep the center and corners the same. This is the Defensive Rear rarity background for a game icon: no objects, text, new geometry, frame or symbols. The output must be the same square full-bleed opaque background. Only change the orange ink hue; maintain contrast and texture."
+  },
+  {
+    "name": "Epic",
+    "kind": "Background",
+    "category": "Defensive",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Epic.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Defensive\\Epic.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-d88c7c12-18d6-4726-ba9f-994c6ec00516.png",
+    "prompt": "Make a precise colorway edit of the supplied square vintage screen-print background. Replace only the orange printed ink (including its pale orange tints) with muted olive/lime green #87A63E. Preserve the cream paper areas exactly as warm ivory, preserve every shape, line, pattern, stripe/ray, halftone dot, distressed paper grain and layout in the same position and size. Keep the center and corners the same. This is the Defensive Epic rarity background for a game icon: no objects, text, new geometry, frame or symbols. The output must be the same square full-bleed opaque background. Only change the orange ink hue; maintain contrast and texture."
+  },
+  {
+    "name": "Legennary",
+    "kind": "Background",
+    "category": "Defensive",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Legennary.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Defensive\\Legennary.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-06c8fe05-d8ce-47dd-bebd-f72a34505e91.png",
+    "prompt": "Make a precise colorway edit of the supplied square vintage screen-print background. Replace only the orange printed ink (including its pale orange tints) with muted olive/lime green #87A63E. Preserve the cream paper areas exactly as warm ivory, preserve every shape, line, pattern, stripe/ray, halftone dot, distressed paper grain and layout in the same position and size. Keep the center and corners the same. This is the Defensive Legennary rarity background for a game icon: no objects, text, new geometry, frame or symbols. The output must be the same square full-bleed opaque background. Only change the orange ink hue; maintain contrast and texture."
+  },
+  {
+    "name": "Common",
+    "kind": "Background",
+    "category": "Utility",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Common.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Utility\\Common.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-8b11d984-601e-4786-ac45-663ae864fdaa.png",
+    "prompt": "Make a precise colorway edit of the supplied square vintage screen-print background. Replace only the orange printed ink (including its pale orange tints) with sky cyan-blue #4FB5D8. Preserve the cream paper areas exactly as warm ivory, preserve every shape, line, pattern, stripe/ray, halftone dot, distressed paper grain and layout in the same position and size. Keep the center and corners the same. This is the Utility Common rarity background for a game icon: no objects, text, new geometry, frame or symbols. The output must be the same square full-bleed opaque background. Only change the orange ink hue; maintain contrast and texture."
+  },
+  {
+    "name": "Rear",
+    "kind": "Background",
+    "category": "Utility",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Rear.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Utility\\Rear.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-8702ab8a-0639-4314-8d90-e0839f5f1390.png",
+    "prompt": "Make a precise colorway edit of the supplied square vintage screen-print background. Replace only the orange printed ink (including its pale orange tints) with sky cyan-blue #4FB5D8. Preserve the cream paper areas exactly as warm ivory, preserve every shape, line, pattern, stripe/ray, halftone dot, distressed paper grain and layout in the same position and size. Keep the center and corners the same. This is the Utility Rear rarity background for a game icon: no objects, text, new geometry, frame or symbols. The output must be the same square full-bleed opaque background. Only change the orange ink hue; maintain contrast and texture."
+  },
+  {
+    "name": "Epic",
+    "kind": "Background",
+    "category": "Utility",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Epic.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Utility\\Epic.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-b66dcd1f-9476-4297-b164-33846ea198e4.png",
+    "prompt": "Make a precise colorway edit of the supplied square vintage screen-print background. Replace only the orange printed ink (including its pale orange tints) with sky cyan-blue #4FB5D8. Preserve the cream paper areas exactly as warm ivory, preserve every shape, line, pattern, stripe/ray, halftone dot, distressed paper grain and layout in the same position and size. Keep the center and corners the same. This is the Utility Epic rarity background for a game icon: no objects, text, new geometry, frame or symbols. The output must be the same square full-bleed opaque background. Only change the orange ink hue; maintain contrast and texture."
+  },
+  {
+    "name": "Legennary",
+    "kind": "Background",
+    "category": "Utility",
+    "source": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Legennary.png",
+    "dest": "P:\\Game_RB_Project\\RB_Project\\Assets\\Spain\\Accessory_Icon\\BgAccessory_Icon\\Utility\\Legennary.png",
+    "output": "C:\\Users\\Hyperlore14\\.codex\\generated_images\\01a1722c-8a5d-7591-b7b0-9997c20bac19\\exec-ed8daa85-4948-427f-a809-2ce6eb2ebf92.png",
+    "prompt": "Make a precise colorway edit of the supplied square vintage screen-print background. Replace only the orange printed ink (including its pale orange tints) with sky cyan-blue #4FB5D8. Preserve the cream paper areas exactly as warm ivory, preserve every shape, line, pattern, stripe/ray, halftone dot, distressed paper grain and layout in the same position and size. Keep the center and corners the same. This is the Utility Legennary rarity background for a game icon: no objects, text, new geometry, frame or symbols. The output must be the same square full-bleed opaque background. Only change the orange ink hue; maintain contrast and texture."
+  }
+]

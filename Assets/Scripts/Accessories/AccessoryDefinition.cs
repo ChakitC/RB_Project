@@ -15,6 +15,9 @@ public class AccessoryDefinition : ItemDefinition
     [Header("Accessory Category")]
     public AccessoryCategory category = AccessoryCategory.Offensive;
 
+    [Header("Rarity")]
+    public ItemRarity rarity = ItemRarity.Common;
+
     [Header("Accessory Tags")]
     public List<string> tags = new();
 

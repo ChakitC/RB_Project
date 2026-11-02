@@ -24,16 +24,32 @@ raises the Surge reload-speed snapshot from 1.3 to 1.4.
 
 ## Inventory icon art
 
-Weapon inventory sprites use `Assets/Spain/Weapon_Icon/ScreenPrint/`.
-The six square PNGs retain the original weapon silhouettes in a flat vintage
-print style; the original renders remain in the parent directory.
-Import as Single Sprite, with mipmaps disabled, Clamp wrap and Bilinear filtering.
+Weapon inventory sprites use `Assets/Spain/Weapon_Icon/Cutout/` (2026-10-25).
+The six square PNGs contain transparent weapon artwork extracted from the vintage
+ScreenPrint set. Original renders and ScreenPrint composites are retained.
+The shared `Resources/UI/ItemIconView.prefab` places the corresponding Common,
+Rare, Epic or Legendary `BgWepon` sprite underneath; weapon subtypes do not add
+another color scheme. Import as Single/FullRect Sprite with alpha transparency,
+mipmaps disabled, Clamp wrap and Bilinear filtering.
 Existing GunConfig icon references for SMG_RB01, SMG_RB02, SMG_GR01, HMG_RB01
 and SR_RB_01 point to the matching new sprites. Enemy SMG and HMG turret variants
 continue sharing their corresponding weapon icon.
 PT_RB01 is imported but has no matching GunConfig or existing serialized icon
 consumer. Configurations without both a model and icon were left unchanged.
 Generation prompts and source provenance: `Docs/Art/WeaponIconPrompts.txt`.
+Cutout/colorway prompts and preview captures: `BuildArtifacts/ItemIcons/`.
+
+## Legendary rarity compatibility
+
+`WeaponRarity` and `ItemRarity` retain Common=0, Rare=1, Epic=2 and append
+Legendary=3. Legendary weapon instances retain their identity through save/load,
+clone and shop previews. They initially share Epic's one main/two sub affixes,
+shop price premium and dismantle reward. An explicit Legendary entry in
+`WeaponUpgradeCurve.rarityLevelCaps` wins; otherwise the Epic cap applies.
+Optional Legendary drop pools/pickup shells fall back to Epic when unset.
+Existing shop/drop random probabilities are unchanged; Legendary is available
+for explicit authoring or grants. See [Inventory and items](INVENTORY_AND_ITEMS.md)
+for the shared UI and accessory definition rarity rules.
 
 ## Main Files
 
@@ -543,6 +559,14 @@ status: Armor `-15%`, 3s, max 1 stack, `RefreshDuration`,
 > a runtime contract with no in-game shooting effect until the turret can fire.
 
 ## Shoot Flow
+
+Player mouse input fires on left-click while holding right mouse (Aim) or sliding.
+Outside Slide, left-click alone feeds the Light basic-melee combo; E remains Heavy melee.
+Holding Aim and left mouse during melee starts aimed fire automatically when the
+whole combo ends. Releasing left mouse before completion cancels that pending fire.
+Un-aimed slide fire stops when Slide ends; holding Aim allows firing to continue.
+Releasing Aim also clears held-fire intent, so a held left button cannot continue
+hip firing after Aim ends. See [Melee Combo](MELEE_COMBO.md#player-controls).
 
 `TryShoot()`:
 

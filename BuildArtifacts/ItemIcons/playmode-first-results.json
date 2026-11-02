@@ -1,0 +1,149 @@
+{
+  "success": true,
+  "message": "Test job status retrieved.",
+  "error": null,
+  "data": {
+    "job_id": "29c5bddada484f3fb18975c908053a3b",
+    "status": "failed",
+    "mode": "PlayMode",
+    "started_unix_ms": 1792925444795,
+    "finished_unix_ms": 1792925477285,
+    "last_update_unix_ms": 1792925477285,
+    "progress": {
+      "completed": 11,
+      "total": 11,
+      "current_test_full_name": null,
+      "current_test_started_unix_ms": null,
+      "last_finished_test_full_name": "ItemIconPlayModeTests.TransparentHostStillReceivesGraphicRaycasts",
+      "last_finished_unix_ms": 1792925477272,
+      "stuck_suspected": false,
+      "editor_is_focused": true,
+      "run_in_background": true,
+      "focus_nudge_attempts": null,
+      "focus_nudge_limit": null,
+      "focus_nudge_status": null,
+      "blocked_reason": null,
+      "failures_so_far": [
+        {
+          "full_name": "BasementAccessoryPlayModeTests.OpenPickCancelEquipAndRestore",
+          "message": "  Expected: True\r\n  But was:  False\r\n"
+        }
+      ],
+      "failures_capped": false
+    },
+    "error": null,
+    "result": {
+      "mode": "PlayMode",
+      "summary": {
+        "total": 11,
+        "passed": 10,
+        "failed": 1,
+        "skipped": 0,
+        "durationSeconds": 14.3749997,
+        "resultState": "Failed(Child)"
+      },
+      "results": [
+        {
+          "name": "OpenPickCancelEquipAndRestore",
+          "fullName": "BasementAccessoryPlayModeTests.OpenPickCancelEquipAndRestore",
+          "state": "Failed",
+          "durationSeconds": 2.7788898,
+          "message": "  Expected: True\r\n  But was:  False\r\n",
+          "stackTrace": "at BasementAccessoryTestFixture+<OpenPickCancelEquipAndRestore>d__19.MoveNext () [0x00bb0] in P:\\Game_RB_Project\\RB_Project\\Assets\\Scripts\\Editor\\BasementAccessoryTestFixture.cs:307\r\nat UnityEngine.TestTools.TestEnumerator+<Execute>d__7.MoveNext () [0x0003a] in .\\Library\\PackageCache\\com.unity.test-framework@bd7f943e9647\\UnityEngine.TestRunner\\NUnitExtensions\\Attributes\\TestEnumerator.cs:44\r\n",
+          "output": "The character used for Ellipsis is not available in font asset [Sarabun-Regular SDF] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\nThe character used for Ellipsis is not available in font asset [Sarabun-Regular SDF] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\nThe character used for Ellipsis is not available in font asset [Sarabun-Regular SDF] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\nThe character used for Ellipsis is not available in font asset [Sarabun-Regular SDF] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\nThe character used for Ellipsis is not available in font asset [Sarabun-Regular SDF] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\nThe character used for Ellipsis is not available in font asset [Sarabun-Regular SDF] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\n[SaveManager] No PlayerInventory participant found for partial save.\r\n"
+        },
+        {
+          "name": "EquipmentOpenBackRestoreAndMutualExclusion",
+          "fullName": "BasementGunMenuPlayModeTests.EquipmentOpenBackRestoreAndMutualExclusion",
+          "state": "Passed",
+          "durationSeconds": 2.2725179,
+          "message": null,
+          "stackTrace": null,
+          "output": "The character used for Ellipsis is not available in font asset [LiberationSans SDF - Fallback] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\n"
+        },
+        {
+          "name": "InterruptedOpenAndLostTargetRestoreState",
+          "fullName": "BasementGunMenuPlayModeTests.InterruptedOpenAndLostTargetRestoreState",
+          "state": "Passed",
+          "durationSeconds": 0.7719746,
+          "message": null,
+          "stackTrace": null,
+          "output": "The character used for Ellipsis is not available in font asset [LiberationSans SDF - Fallback] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\n"
+        },
+        {
+          "name": "PerCharacterMenuCameraAndLiveBlendTiming",
+          "fullName": "BasementGunMenuPlayModeTests.PerCharacterMenuCameraAndLiveBlendTiming",
+          "state": "Passed",
+          "durationSeconds": 2.4805648,
+          "message": null,
+          "stackTrace": null,
+          "output": "The character used for Ellipsis is not available in font asset [LiberationSans SDF - Fallback] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\n"
+        },
+        {
+          "name": "WeaponsEquipPersistAndRejectOtherOwner",
+          "fullName": "BasementGunMenuPlayModeTests.WeaponsEquipPersistAndRejectOtherOwner",
+          "state": "Passed",
+          "durationSeconds": 4.1342127,
+          "message": null,
+          "stackTrace": null,
+          "output": "The character used for Ellipsis is not available in font asset [LiberationSans SDF - Fallback] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\n"
+        },
+        {
+          "name": "EmptyMissingArtworkAndLongDescription",
+          "fullName": "BasementSupplyPlayModeTests.EmptyMissingArtworkAndLongDescription",
+          "state": "Passed",
+          "durationSeconds": 0.5384773,
+          "message": null,
+          "stackTrace": null,
+          "output": ""
+        },
+        {
+          "name": "SelectionFilteringAndReopen",
+          "fullName": "BasementSupplyPlayModeTests.SelectionFilteringAndReopen",
+          "state": "Passed",
+          "durationSeconds": 0.0567145,
+          "message": null,
+          "stackTrace": null,
+          "output": ""
+        },
+        {
+          "name": "InterruptedVisitsRestoreExactState",
+          "fullName": "BasementSupplyRoomPlayModeTests.InterruptedVisitsRestoreExactState",
+          "state": "Passed",
+          "durationSeconds": 0.2174628,
+          "message": null,
+          "stackTrace": null,
+          "output": ""
+        },
+        {
+          "name": "InvalidBindingsAndMapViewRejectEntry",
+          "fullName": "BasementSupplyRoomPlayModeTests.InvalidBindingsAndMapViewRejectEntry",
+          "state": "Passed",
+          "durationSeconds": 0.0350505,
+          "message": null,
+          "stackTrace": null,
+          "output": "[Basement Supply] Room, screen, cameras, fade and Basement bindings are required.\r\n"
+        },
+        {
+          "name": "ShopFadeAndBackRestore",
+          "fullName": "BasementSupplyRoomPlayModeTests.ShopFadeAndBackRestore",
+          "state": "Passed",
+          "durationSeconds": 0.5781569,
+          "message": null,
+          "stackTrace": null,
+          "output": ""
+        },
+        {
+          "name": "TransparentHostStillReceivesGraphicRaycasts",
+          "fullName": "ItemIconPlayModeTests.TransparentHostStillReceivesGraphicRaycasts",
+          "state": "Passed",
+          "durationSeconds": 0.0251573,
+          "message": null,
+          "stackTrace": null,
+          "output": ""
+        }
+      ]
+    }
+  },
+  "hint": null
+}

@@ -233,6 +233,7 @@ public sealed class BasementAccessoryTestFixture
         hiddenRenderer.sharedMaterial = originalBodyMaterial;
         hiddenRenderer.forceRenderingOff = true;
         var a=Item("clicked-item");
+        a.item.icon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Spain/Accessory_Icon/Cutout/SlowGoldWatch.png");
         var group = root.GetComponent<CanvasGroup>();
         yield return null;
         yield return null;
@@ -290,11 +291,17 @@ public sealed class BasementAccessoryTestFixture
         var displayedIcon = Get<UnityEngine.UI.Image>(Get<BasementAccessorySlotView[]>(screen, "slots")[4], "icon");
         var sharedIcon = displayedIcon.GetComponentInChildren<ItemIconView>(true);
         Assert.That(sharedIcon, Is.Not.Null, "Accessory artwork must use the shared icon view.");
-        Assert.That(sharedIcon.FrameImage.enabled, Is.EqualTo(displayedIcon.sprite != null));
+        Assert.That(sharedIcon.BackgroundImage.enabled, Is.EqualTo(displayedIcon.sprite != null));
+        Assert.That(sharedIcon.ArtworkImage.sprite, Is.SameAs(displayedIcon.sprite));
+        Assert.That(sharedIcon.BackgroundImage.raycastTarget, Is.False);
+        Assert.That(sharedIcon.ArtworkImage.raycastTarget, Is.False);
+        Assert.That(sharedIcon.FrameImage.enabled, Is.False);
         Assert.That(sharedIcon.FrameImage.raycastTarget, Is.False);
         screen.SelectSlot(4);screen.UnequipSelected();
         Assert.That(EquipmentAssignmentService.GetEquippedSlotData(inventory,EquipmentItemKind.Accessory,owner,4).IsEmpty,Is.True);
         Assert.That(sharedIcon.FrameImage.enabled, Is.False, "Unequip must clear the shared frame.");
+        Assert.That(sharedIcon.BackgroundImage.enabled, Is.False, "Unequip must clear the background.");
+        Assert.That(sharedIcon.ArtworkImage.enabled, Is.False, "Unequip must clear the artwork.");
         screen.Close();
         deadline = Time.unscaledTime + 5f;
         bool sawCharacterReturn = false;
@@ -304,7 +311,7 @@ public sealed class BasementAccessoryTestFixture
             sawCharacterReturn |= dither > 0.2f && dither < 1f && !bodyRenderer.forceRenderingOff;
             yield return null;
         }
-        Assert.That(sawCharacterReturn, Is.True);
+        Assert.That(sawCharacterReturn, Is.True, "Closing must visibly fade the other party member back in.");
         Assert.That(bodyRenderer.sharedMaterial, Is.SameAs(originalBodyMaterial));
         Assert.That(eyeRenderer.sharedMaterial, Is.SameAs(originalEyeMaterial));
         Assert.That(bodyRenderer.forceRenderingOff, Is.False);

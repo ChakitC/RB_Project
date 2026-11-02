@@ -15,7 +15,7 @@ MonoBehaviour:
   itemId: Accessory.RabbitGlove
   displayName: RabbitGlove
   description: Adds 3 weapon stability and reduces reload time by 4%.
-  icon: {fileID: 21300000, guid: 6b62fc64b2c547d4982edae120d5fdce, type: 3}
+  icon: {fileID: 21300000, guid: 2f316aa6fcc739847a6b97179af24147, type: 3}
   pickupVisualPrefab: {fileID: 625717932374746569, guid: f5fda9291f6894d49b60bba6b6fe7fa4, type: 3}
   pickupVisualPositionOffset: {x: 0, y: 0, z: 0}
   pickupVisualRotationOffset: {x: 0, y: 0, z: 0}
@@ -26,6 +26,7 @@ MonoBehaviour:
   baseBuyPrice: 150
   baseSellPrice: 45
   category: 0
+  rarity: 0
   tags:
   - Weapon
   - Stability

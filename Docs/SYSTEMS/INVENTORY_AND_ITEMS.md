@@ -1,6 +1,6 @@
 # Inventory And Items
 
-## Shared item icons and rarity frames (2026-10-18)
+## Shared item icons, category colors and rarity (2026-10-25)
 
 `ItemIconView` owns item artwork, aspect preservation, rarity selection and empty
 state for inventory/equipment/upgrade slots, the five Accessory slots, GunMenu
@@ -9,23 +9,52 @@ Each host retains its original Image reference and calls `ItemIconView.Bind(imag
 slotData)` or `BindDefinition(image, item)`. Names, categories, selection,
 tooltips, click and drag/drop handling remain in the owning screen.
 
-`Assets/Resources/UI/ItemIconView.prefab` is the shared transparent frame view,
-nested directly under the host Image. Its rect stretches with zero offsets;
-both images preserve aspect. Change its Common/Rare/Epic sprites or border layout
-once for all consumers. Artwork remains separate. Existing production prefabs
-use nested instances; dynamic shop/drag/test images instantiate the same resource
-on first bind and reuse it on later binds. The host Image's raycast setting is
-preserved (shop icons receive hover), while the overlay never receives raycasts.
+`Assets/Resources/UI/ItemIconView.prefab` is nested directly under each host Image.
+For weapons and accessories it draws `Background`, then transparent `Artwork`.
+Background stretches to the host; artwork has a 4% inset and preserves aspect.
+The host retains its sprite, enabled state and raycast setting for drag/hover and
+Supply fallback checks, with alpha zero while the child layers render. Rebinding
+to a generic item restores its previous tint and the legacy Art Deco frame.
+Decorative images never receive raycasts. Missing artwork or an empty slot clears
+all layers. Existing production nested instances inherit this shared prefab;
+dynamic shop/drag/test icons instantiate it once and reuse it.
 
-Weapon instances select Common/Rare/Epic; other items and definition-only Supply
-previews use Common because they have no instance rarity. Missing artwork and
-empty slots hide both images and clear the frame. Category colors remain separate.
-Sprites in `Assets/Spain/UI/ItemRarityFrames/` use Single/FullRect, transparency
-and no mipmaps. Legacy `InventorySlotUI` frame fields remain hidden for older
-scene serialization, are cleared in migrated prefabs and no longer select frames.
-Run `InventoryRarityFrameTests` for prefab coverage, rebind/empty behavior and
-dynamic reuse/raycast preservation; existing Accessory, GunMenu and Supply
-PlayMode suites cover the surrounding screen behavior.
+Item sprites use `Assets/Spain/Accessory_Icon/Cutout/` (18) and
+`Assets/Spain/Weapon_Icon/Cutout/` (6); original Chibi/ScreenPrint art is retained.
+The prefab's four background sets contain Common, Rare, Epic and Legendary:
+
+| Set | Source | Category accent |
+| --- | --- | --- |
+| Offensive | `Accessory_Icon/BgAccessory_Icon/` | `#EB7E11` |
+| Defensive | `Accessory_Icon/BgAccessory_Icon/Defensive/` | `#87A63E` |
+| Utility | `Accessory_Icon/BgAccessory_Icon/Utility/` | `#4FB5D8` |
+| Weapon | `Weapon_Icon/BgWepon/` | Existing weapon rarity border; Legendary `#F5A623` |
+
+These source paths are under `Assets/Spain/`. Existing filenames `Rear` and
+`Legennary` map to Rare and Legendary. Background color is baked into its sprite;
+the runtime Image stays white so cream paper is preserved. Category color never
+tints item artwork. Accessory inventory borders use the same category palette;
+the Accessory screen retains its existing authored category accents.
+
+`AccessoryDefinition.rarity` is per definition and defaults to Common. Existing
+accessories keep their categories and start at Common. `ItemRarityUtility` uses
+this definition rarity in slots, previews and pickups, even when a drop pool was
+rolled at another rarity. It adds no accessory instance save field. Weapon slots
+use `WeaponInstanceData.rarity`; weapon definition previews default to Common.
+
+Both rarity enums preserve Common=0, Rare=1, Epic=2 and append Legendary=3.
+Legendary can be authored/granted and round-trips through weapon saves. Initially
+it uses Epic's one main/two sub affixes, price premium and dismantle reward.
+`WeaponUpgradeCurve` uses an explicit Legendary cap when present, otherwise the
+Epic cap. `EnemyDropProfile.legendaryPool` and
+`ItemDropManager.legendaryPickupPrefab` are optional and fall back to Epic.
+Existing random drop/shop rarity probabilities are unchanged.
+
+Keep legacy serialized frame fields for old scene references and generic items.
+Icon sprites use Single/FullRect, alpha transparency and no mipmaps. Run
+`InventoryRarityFrameTests` and `LegendaryRarityTests` for mappings, prefab bindings,
+rebind/empty/reuse behavior and compatibility. Accessory, GunMenu and Supply
+PlayMode suites cover surrounding screen interactions.
 
 ## Basement menu presentation profiles (2026-10-10)
 

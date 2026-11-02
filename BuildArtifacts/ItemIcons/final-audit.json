@@ -1,0 +1,15 @@
+{
+  "productionBindingAssertions": "passed",
+  "productionIconViews": 69,
+  "layerMismatches": [],
+  "compilationFailed": false,
+  "activeScene": "Assets/Tests/DefensiveParry/TestSkill.unity",
+  "cutoutSprites": 24,
+  "rarityBackgroundSprites": 16,
+  "remappedDefinitions": 25,
+  "editModePassed": 12,
+  "editModeTotal": 12,
+  "playModePassed": 10,
+  "playModeTotal": 11,
+  "remainingFailure": "BasementAccessoryPlayModeTests.OpenPickCancelEquipAndRestore: sawCharacterReturn after closing. Equip, unequip and layered icon assertions passed before this failure."
+}

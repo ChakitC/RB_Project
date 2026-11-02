@@ -406,6 +406,7 @@ public class WeaponUpgradeService : MonoBehaviour
         switch (instance.rarity)
         {
             case WeaponRarity.Epic:
+            case WeaponRarity.Legendary:
                 baseScrap = epicBaseScrap;
                 scrapPerLevel = epicScrapPerLevel;
                 break;

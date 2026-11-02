@@ -32,6 +32,7 @@ public class EnemyDropProfile : ScriptableObject
     public DropTable commonPool;
     public DropTable rarePool;
     public DropTable epicPool;
+    public DropTable legendaryPool;
 
     public int RollGoldAmount() => RollInclusive(minimumGold, maximumGold);
     public int RollScrapAmount() => RollInclusive(minimumScrap, maximumScrap);

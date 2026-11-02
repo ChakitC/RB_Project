@@ -35,6 +35,7 @@ public class InventorySlotUI : MonoBehaviour,
     [SerializeField] private Color commonBorderColor = new(0.45f, 0.48f, 0.52f, 1f);
     [SerializeField] private Color rareBorderColor = new(0.2f, 0.55f, 0.95f, 1f);
     [SerializeField] private Color epicBorderColor = new(0.7f, 0.35f, 0.95f, 1f);
+    [SerializeField] private Color legendaryBorderColor = new Color32(245, 166, 35, 255);
     [SerializeField] private Color hoverBorderColor = new(1f, 0.68f, 0.2f, 1f);
 
     CanvasGroup canvasGroup;
@@ -238,12 +239,16 @@ public class InventorySlotUI : MonoBehaviour,
         if (isPointerInside && !isDraggingVisual)
             return hoverBorderColor;
 
+        if (slotData.item is AccessoryDefinition accessory)
+            return AccessoryCategoryColors.Resolve(accessory.category);
+
         if (slotData.HasWeaponInstance && slotData.weaponInstance != null)
         {
             return slotData.weaponInstance.rarity switch
             {
                 WeaponRarity.Rare => rareBorderColor,
                 WeaponRarity.Epic => epicBorderColor,
+                WeaponRarity.Legendary => legendaryBorderColor,
                 _ => commonBorderColor
             };
         }

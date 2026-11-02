@@ -310,6 +310,7 @@ public class RandomShopCatalog : ShopCatalogBase
         {
             WeaponRarity.Rare => 150,
             WeaponRarity.Epic => 350,
+            WeaponRarity.Legendary => 350,
             _ => 0,
         };
 

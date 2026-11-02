@@ -199,7 +199,8 @@ public class WeaponUpgradeCurve : ScriptableObject
             }
         }
 
-        return Mathf.Max(0, maxLevel);
+        // Legendary initially shares Epic's cap unless explicitly authored.
+        return rarity == WeaponRarity.Legendary ? GetMaxLevel(WeaponRarity.Epic) : Mathf.Max(0, maxLevel);
     }
 
     public WeaponUpgradeResolvedCost GetCostForNextLevel(WeaponInstanceData instance)

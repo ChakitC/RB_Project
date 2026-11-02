@@ -10,6 +10,7 @@ public class ItemDropManager : MonoBehaviour
     [SerializeField] private GameObject commonPickupPrefab;
     [SerializeField] private GameObject rarePickupPrefab;
     [SerializeField] private GameObject epicPickupPrefab;
+    [SerializeField] private GameObject legendaryPickupPrefab;
 
     [Header("Weapon Instance")]
     [SerializeField] private WeaponAffixDatabase weaponAffixDatabase;
@@ -59,6 +60,9 @@ public class ItemDropManager : MonoBehaviour
             Debug.LogWarning($"DropItem: invalid amount {amount} for {item.displayName}");
             return;
         }
+
+        if (item is AccessoryDefinition accessory)
+            rarity = WeaponRarityUtility.FromItemRarity(accessory.rarity);
 
         GameObject pickupPrefab = ResolvePickupPrefab(rarity, nameof(DropItem));
         if (pickupPrefab == null)
@@ -143,6 +147,7 @@ public class ItemDropManager : MonoBehaviour
     {
         GameObject pickupPrefab = rarity switch
         {
+            WeaponRarity.Legendary => legendaryPickupPrefab != null ? legendaryPickupPrefab : ResolveDefaultPickupPrefab(WeaponRarity.Epic),
             WeaponRarity.Epic => epicPickupPrefab != null ? epicPickupPrefab : (rarePickupPrefab != null ? rarePickupPrefab : commonPickupPrefab),
             WeaponRarity.Rare => rarePickupPrefab != null ? rarePickupPrefab : commonPickupPrefab,
             _ => commonPickupPrefab

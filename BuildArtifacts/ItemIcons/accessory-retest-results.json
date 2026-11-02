@@ -1,0 +1,59 @@
+{
+  "success": true,
+  "message": "Test job status retrieved.",
+  "error": null,
+  "data": {
+    "job_id": "51da311c2d0543bb8b1831833c417003",
+    "status": "failed",
+    "mode": "PlayMode",
+    "started_unix_ms": 1792926126183,
+    "finished_unix_ms": 1792926129349,
+    "last_update_unix_ms": 1792926129349,
+    "progress": {
+      "completed": 1,
+      "total": 1,
+      "current_test_full_name": null,
+      "current_test_started_unix_ms": null,
+      "last_finished_test_full_name": "BasementAccessoryPlayModeTests.OpenPickCancelEquipAndRestore",
+      "last_finished_unix_ms": 1792926129347,
+      "stuck_suspected": false,
+      "editor_is_focused": true,
+      "run_in_background": true,
+      "focus_nudge_attempts": null,
+      "focus_nudge_limit": null,
+      "focus_nudge_status": null,
+      "blocked_reason": null,
+      "failures_so_far": [
+        {
+          "full_name": "BasementAccessoryPlayModeTests.OpenPickCancelEquipAndRestore",
+          "message": "  Closing must visibly fade the other party member back in.\r\n  Expected: True\r\n  But was:  False\r\n"
+        }
+      ],
+      "failures_capped": false
+    },
+    "error": null,
+    "result": {
+      "mode": "PlayMode",
+      "summary": {
+        "total": 1,
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "durationSeconds": 1.6958548,
+        "resultState": "Failed(Child)"
+      },
+      "results": [
+        {
+          "name": "OpenPickCancelEquipAndRestore",
+          "fullName": "BasementAccessoryPlayModeTests.OpenPickCancelEquipAndRestore",
+          "state": "Failed",
+          "durationSeconds": 1.6739842,
+          "message": "  Closing must visibly fade the other party member back in.\r\n  Expected: True\r\n  But was:  False\r\n",
+          "stackTrace": "at BasementAccessoryTestFixture+<OpenPickCancelEquipAndRestore>d__19.MoveNext () [0x00c5c] in P:\\Game_RB_Project\\RB_Project\\Assets\\Scripts\\Editor\\BasementAccessoryTestFixture.cs:314\r\nat UnityEngine.TestTools.TestEnumerator+<Execute>d__7.MoveNext () [0x0003a] in .\\Library\\PackageCache\\com.unity.test-framework@bd7f943e9647\\UnityEngine.TestRunner\\NUnitExtensions\\Attributes\\TestEnumerator.cs:44\r\n",
+          "output": "The character used for Ellipsis is not available in font asset [Sarabun-Regular SDF] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\nThe character used for Ellipsis is not available in font asset [Sarabun-Regular SDF] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\nThe character used for Ellipsis is not available in font asset [Sarabun-Regular SDF] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\nThe character used for Ellipsis is not available in font asset [Sarabun-Regular SDF] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\nThe character used for Ellipsis is not available in font asset [Sarabun-Regular SDF] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\nThe character used for Ellipsis is not available in font asset [Sarabun-Regular SDF] or any potential fallbacks. Switching Text Overflow mode to Truncate.\r\n[SaveManager] No PlayerInventory participant found for partial save.\r\n"
+        }
+      ]
+    }
+  },
+  "hint": null
+}

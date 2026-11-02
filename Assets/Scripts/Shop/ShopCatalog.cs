@@ -228,6 +228,7 @@ public class ShopCatalogEntry
         return weaponRarity switch
         {
             WeaponRarity.Epic => 3,
+            WeaponRarity.Legendary => 3,
             WeaponRarity.Rare => 2,
             _ => 1
         };

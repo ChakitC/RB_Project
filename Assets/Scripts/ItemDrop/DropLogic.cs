@@ -26,6 +26,7 @@ public static class DropLogic
             ItemRarity.Common => profile.commonPool,
             ItemRarity.Rare => profile.rarePool,
             ItemRarity.Epic => profile.epicPool,
+            ItemRarity.Legendary => profile.legendaryPool != null ? profile.legendaryPool : profile.epicPool,
             _ => profile.commonPool
         };
     }

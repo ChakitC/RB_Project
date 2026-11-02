@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 // Window preferences and selection are separate from undoable authoring data.
@@ -13,6 +14,33 @@ public sealed class SkillHitboxWorkspaceState
     public bool advanced, unusedExpanded, solo;
     public SkillHitboxSceneHandles.EditMode editMode;
     public Vector2 browserScroll, detailsScroll, timelineScroll;
+
+    [Serializable]
+    public sealed class HitDetails
+    {
+        public PrefabHitboxSkillPayloadDef payload;
+        public string startId;
+        public bool timing = true;
+        public bool groups, damage, knockback, impactVfx, cameraShake, hitLag;
+    }
+
+    // Presentation preferences belong to the window, never the undoable Hit data.
+    [SerializeField] List<HitDetails> hitDetails = new();
+    [SerializeField] HitDetails sharedHitDetails;
+
+    public HitDetails DetailsFor(PrefabHitboxSkillPayloadDef payload, string startId)
+    {
+        // Hit categories follow the lane, independently of the VFX categories.
+        if (sharedHitDetails == null)
+        {
+            sharedHitDetails = hitDetails.Find(item => item != null && item.payload == payload && item.startId == startId)
+                ?? new HitDetails();
+            sharedHitDetails.payload = null;
+            sharedHitDetails.startId = null;
+            hitDetails.Clear();
+        }
+        return sharedHitDetails;
+    }
 
     public void FitColumns(float width)
     {

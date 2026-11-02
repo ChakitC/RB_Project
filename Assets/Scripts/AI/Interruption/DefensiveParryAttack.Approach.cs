@@ -8,7 +8,10 @@ public sealed partial class DefensiveParryAttack
     bool suppressExecution;
     int approachStartFrame;
     bool approachUsesImpact;
-    public bool IsTimedApproach => approach != null;
+    bool awaitingRushLoop;
+    float deferredApproachDuration;
+    bool deferredPlaybackReady;
+    public bool IsTimedApproach => approach != null || awaitingRushLoop;
     public float ApproachProgress => approach != null ? approach.Progress : 0f;
     public Vector3 ApproachDestination => approach != null ? approach.Destination : transform.position;
 
@@ -33,20 +36,39 @@ public sealed partial class DefensiveParryAttack
 
     bool CanPlanApproachPlayback()
     {
-        if (!ctx.AnimBrain.TryGetActiveSkillNormalizedTime(requestId, out float time)) return false;
+        if (!TryGetParryTime(out _, out float time) || !TryGetApproachDuration(out _)) return false;
+        if (DefersImpactToHit(WindowIndex))
+            return ctx.SkillManager != null && ctx.AnimDriver != null &&
+                ctx.AnimDriver.CanBeginTargetRushHitImpact(requestId, profile.windows[WindowIndex].impactNormalized);
+        if (DefersImpactToLoop(WindowIndex))
+            return ctx.SkillManager != null && ctx.AnimDriver != null &&
+                ctx.AnimDriver.TryGetSkillAnimationPhase(requestId, out var phase, out _) && phase == SkillAnimationPhase.Start;
         if (!profile.TryGetImpact(WindowIndex, out float impact)) return time + .02f < CurrentWindowEnd;
         // Windup is released immediately before playback takes ownership.
         return time + .001f < impact && ctx.AnimDriver != null &&
-            ctx.AnimDriver.CanBeginSkillImpactApproach(requestId, impact);
+            ctx.AnimDriver.CanBeginSkillImpactApproach(requestId, ApproachTimelineTime(impact));
     }
+
+    bool DefersImpactToLoop(int window) => skill != null && skill.UsesTargetRush &&
+        profile.mode == DefensiveParryMode.TimedApproach && profile.HasMultipleWindowData &&
+        window >= 0 && window < profile.windows.Length && profile.windows[window].DefersImpactToLoop;
+
+    bool DefersImpactToHit(int window) => skill != null && skill.UsesTargetRush &&
+        profile.mode == DefensiveParryMode.TimedApproach && profile.HasMultipleWindowData &&
+        window >= 0 && window < profile.windows.Length && profile.windows[window].DefersImpactToHit;
 
     bool BeginApproachPlayback(float duration)
     {
         ReleaseWindup();
         if (ctx.AnimDriver == null) return false;
         approachUsesImpact = profile.TryGetImpact(acceptedWindow, out float impact);
-        return approachUsesImpact ? ctx.AnimDriver.TryBeginSkillImpactApproach(requestId, impact) :
-            ctx.AnimDriver.TryBeginSkillApproach(requestId, acceptedWindowEnd - .005f, duration);
+        if (DefersImpactToHit(acceptedWindow))
+            return ctx.SkillManager != null && ctx.SkillManager.TryBeginTargetRushParryHit(requestId, impact);
+        bool started = approachUsesImpact ? ctx.AnimDriver.TryBeginSkillImpactApproach(requestId, ApproachTimelineTime(impact)) :
+            ctx.AnimDriver.TryBeginSkillApproach(requestId, ApproachTimelineTime(acceptedWindowEnd - .005f), duration);
+        if (started && skill != null && skill.UsesTargetRush)
+            ctx.SkillManager?.SetTargetRushParrySuspended(requestId, true);
+        return started;
     }
 
     internal bool AdvanceApproachPlayback(float progress, out bool ready)
@@ -58,7 +80,31 @@ public sealed partial class DefensiveParryAttack
     bool StartApproach(float duration, Vector3 guardPosition, Quaternion guardRotation,
         Vector3 destination, CharacterPlacementFootprint footprint)
     {
-        if (!BeginApproachPlayback(duration)) return false;
+        if (DefersImpactToLoop(acceptedWindow))
+        {
+            if (ctx.SkillManager == null || !ctx.SkillManager.TryAwaitTargetRushParryLoop(requestId, OnDeferredLoopReady)) return false;
+            awaitingRushLoop = true;
+            deferredApproachDuration = duration;
+            approachGuardPosition = guardPosition; approachGuardRotation = guardRotation;
+            ctx.AnimBrain.PlaybackEvent += OnApproachPlayback;
+            LastResult = "Parry accepted: waiting for Loop impact";
+            return true;
+        }
+        return StartApproachMotor(duration, guardPosition, guardRotation, destination, footprint);
+    }
+
+    void OnDeferredLoopReady()
+    {
+        if (!awaitingRushLoop) return;
+        deferredPlaybackReady = BeginApproachPlayback(deferredApproachDuration);
+        if (!deferredPlaybackReady) AbortApproach("Loop impact playback unavailable");
+    }
+
+    bool StartApproachMotor(float duration, Vector3 guardPosition, Quaternion guardRotation,
+        Vector3 destination, CharacterPlacementFootprint footprint)
+    {
+        if (!deferredPlaybackReady && !BeginApproachPlayback(duration)) return false;
+        deferredPlaybackReady = false;
         if (ContinueAfterParry) SuppressAcceptedWindow();
         else
         {
@@ -70,6 +116,7 @@ public sealed partial class DefensiveParryAttack
         approach = new DefensiveParryApproachMotor(ctx, footprint, destination, duration, worldLayers);
         approachGuardPosition = guardPosition; approachGuardRotation = guardRotation;
         approachStartFrame = Time.frameCount;
+        ctx.AnimBrain.PlaybackEvent -= OnApproachPlayback;
         ctx.AnimBrain.PlaybackEvent += OnApproachPlayback;
         LastResult = "Timed approach: moving to guard";
         TraceParry($"Timed approach started: destination={destination} duration={duration:F3}");
@@ -88,6 +135,20 @@ public sealed partial class DefensiveParryAttack
         if (defender.HasArrived && (Vector3.Distance(defender.ActorContext.transform.position, approachGuardPosition) > .15f ||
             Quaternion.Angle(defender.ActorContext.transform.rotation, approachGuardRotation) > 10f))
         { AbortApproach("Guard moved away from the reserved impact point"); return; }
+        if (GlobalTimeScaleManager.IsCurrentlyPaused) return;
+        if (awaitingRushLoop)
+        {
+            if (!ctx.AnimDriver.TryGetSkillAnimationPhase(requestId, out var phase, out _))
+            { AbortApproach("Rush playback ended before Loop impact"); return; }
+            if (phase == SkillAnimationPhase.Start) return;
+            if (phase != SkillAnimationPhase.Loop ||
+                !DefensiveParryApproachMotor.TryPlan(ctx, approachGuardPosition, approachGuardRotation,
+                    profile.approachStandOff, worldLayers, out var destination, out var footprint) ||
+                !StartApproachMotor(deferredApproachDuration, approachGuardPosition, approachGuardRotation, destination, footprint))
+            { AbortApproach("No safe Loop impact approach"); return; }
+            awaitingRushLoop = false;
+            return;
+        }
         if (Time.frameCount == approachStartFrame) return;
         float dt = ctx.UsesWorldSlow ? TimeSlowManager.Instance.WorldDeltaTime : Time.deltaTime;
         if (approachUsesImpact && dt <= 0f) return;
@@ -104,7 +165,7 @@ public sealed partial class DefensiveParryAttack
 
     void OnApproachPlayback(CharacterAnimBrain.PlaybackSignal signal)
     {
-        if (approach != null && (signal.Kind == CharacterAnimBrain.PlaybackKind.Skill || signal.Kind == CharacterAnimBrain.PlaybackKind.Melee) && signal.RequestId == requestId &&
+        if (IsTimedApproach && (signal.Kind == CharacterAnimBrain.PlaybackKind.Skill || signal.Kind == CharacterAnimBrain.PlaybackKind.Melee) && signal.RequestId == requestId &&
             (signal.Phase == CharacterAnimBrain.PlaybackPhase.Interrupted || signal.Phase == CharacterAnimBrain.PlaybackPhase.Completed))
             AbortApproach("Skill playback interrupted during approach");
     }
@@ -113,6 +174,9 @@ public sealed partial class DefensiveParryAttack
     {
         if (ctx != null && ctx.AnimBrain != null) ctx.AnimBrain.PlaybackEvent -= OnApproachPlayback;
         var motor = approach; approach = null;
+        awaitingRushLoop = false;
+        deferredApproachDuration = 0f;
+        deferredPlaybackReady = false;
         motor?.Release();
     }
 
@@ -136,7 +200,7 @@ public sealed partial class DefensiveParryAttack
     void CancelApproachPlayback()
     {
         ReleaseApproach();
-        if (ContinueAfterParry) ctx.AnimDriver?.TryEndSkillApproach(requestId);
+        if (ContinueAfterParry) { ctx.AnimDriver?.TryEndSkillApproach(requestId); ResumeRushAfterParry(); }
         else { StopOwnedSkill(); resolved = true; }
     }
 }

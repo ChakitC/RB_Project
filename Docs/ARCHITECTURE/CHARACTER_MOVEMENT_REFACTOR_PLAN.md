@@ -1,5 +1,33 @@
 # Character movement consolidation
 
+## Two-Dash chain (2026-10-28)
+
+Release and press Dash again after at least 60% of its movement duration to
+interrupt the current Dash and restart its movement and animation. Progress uses
+the same actor clock as movement, including slow motion and pause; it resets for
+each accepted Dash. Earlier presses are discarded without spending stamina or
+buffering a replacement.
+`DashSystem` permits at most two accepted dashes per chain. After movement ends
+or is canceled, `DashSetting.dashChainResetDelay` (0.3 seconds by default) must
+elapse without another accepted Dash before the count resets. Recovery uses
+the same actor clock as Dash; pause freezes it. Cancellation, including Slide,
+keeps the spent count; repeated idle cancellation does not extend recovery.
+Disabling the component clears the chain for its next enabled lifetime.
+
+Each accepted Dash pays its own stamina cost, captures the current direction,
+starts a fresh execution/i-frame window, and restarts Dash playback. The previous
+movement and invincibility routines cannot finish the replacement. Replacement
+does not emit DashCompleted or prematurely start Sprint. A rejected follow-up
+preserves the active Dash, stamina and remaining allowance. Third presses are
+discarded, not buffered. Holding the final accepted Dash still enters Sprint on
+natural completion through the existing input path.
+
+`CharacterActionFacts.DashChainBlocked` lets the shared action policy admit the
+second press from 60% progress while retaining global restrictions and blocking
+a new third Dash during movement or recovery. `TryDash` also checks this gate
+before spending stamina or canceling actions. Continuing the accepted Dash
+remains permitted.
+
 ## Shared action policy (2026-10-06)
 
 Sprint/Crouch/Slide use CharacterActionPolicy for gameplay admission. Owners retain ground,
@@ -29,6 +57,13 @@ maximum turn, friction 0.75 times base speed per second, opposing brake 1.0 time
 base speed per second, exit at 0.6 times base speed. Full Sprint slides for about
 1.3 seconds on flat ground without braking.
 
+While sliding, the actor continuously turns toward the camera's planar Aim direction,
+including Free Look without holding right mouse. Facing uses the existing rotation
+smoothing and respects Rotate locks. Gameplay camera yaw is authoritative, with
+the main camera's planar forward as fallback. Looking around changes facing only;
+stored momentum and WASD steering/braking remain independent. Normal facing rules
+resume when Slide ends.
+
 Slide spends stamina continuously: actual planar distance returned by
 `ctx.MovementMotor.Move` each frame multiplied by the current character's
 `CharacterStats.slideStaminaPerUnit` (default 2 stamina/world unit; 0 is free).
@@ -41,6 +76,9 @@ regeneration during Slide and retains its normal delay after each spend. Small
 per-frame costs are retained instead of discarded by the previous value tolerance.
 
 Aim/fire and upper-body Reload keep Slide without walking speed penalties.
+Left-click during Slide fires the equipped gun without requiring held Aim. The
+same held press cannot become melee when Slide ends: fire stops unless Aim is
+held, and a fresh un-aimed click outside Slide uses the normal Light attack.
 Reload requests, including rejected requests, do not clear Slide momentum, and
 starting Slide does not cancel an ongoing upper-body Reload. Full-body Reload
 retains its exclusive locomotion/movement lock. Release blends back to walk
@@ -136,6 +174,13 @@ AI path selection and gravity calculations in their existing modules.
 | `DefensiveParryApproachMotor` | Validated approach displacement and agent suspension | Ground/path checks, duration, control blocks and outcome |
 
 ## Phase 1: shared displacement
+
+Planar knockback accounts for only the horizontal part of the movement motor's
+returned displacement. CharacterController ground depenetration and step handling
+can add Y even to a horizontal request; that correction must not become a downward
+request on the next knockback tick or trip its blocked-by-obstacle check. Actual
+controller/body collision remains authoritative, including stopping at walls.
+Non-flattened knockback retains its existing full-vector accounting.
 
 1. Add `CharacterMovementMotor` in its own C# file. Resolve it through
    `CharacteContext.MovementMotor` and `ResolveReferences()`.

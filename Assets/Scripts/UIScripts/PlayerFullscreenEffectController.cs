@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -162,7 +161,10 @@ public class PlayerFullscreenEffectController : MonoBehaviour, IPlayerFullscreen
 
         if (Application.isPlaying)
         {
-            StartCoroutine(FadeAndDestroyScreenEffectAfterRealtime(instance, lifetime, fadeState));
+            // The legacy HUD can be hidden while camera feedback is still needed.
+            // Keep fade and cleanup on the effect instance, which remains active.
+            instance.AddComponent<PlayerScreenEffectLifetime>().Initialize(lifetime, useUnscaledEffectTime,
+                elapsed => fadeState?.Apply(ResolveScreenEffectVisualAlpha(elapsed, lifetime)));
         }
 #if UNITY_EDITOR
         else
@@ -287,22 +289,6 @@ public class PlayerFullscreenEffectController : MonoBehaviour, IPlayerFullscreen
         }
 
         return lifetime + 0.1f;
-    }
-
-    IEnumerator FadeAndDestroyScreenEffectAfterRealtime(GameObject instance, float delay, ScreenEffectFadeState fadeState)
-    {
-        float elapsed = 0f;
-        while (instance != null && elapsed < delay)
-        {
-            fadeState?.Apply(ResolveScreenEffectVisualAlpha(elapsed, delay));
-            elapsed += useUnscaledEffectTime ? Time.unscaledDeltaTime : Time.deltaTime;
-            yield return null;
-        }
-
-        fadeState?.Apply(0f);
-
-        if (instance != null)
-            Destroy(instance);
     }
 
 #if UNITY_EDITOR

@@ -6,6 +6,15 @@ using UnityEngine;
 
 public sealed partial class SkillAnimationVfxEditorWindow
 {
+    [SerializeField] GameObject runtimeBoneCharacter;
+
+    IEnumerable<SkillHitboxAuthoringSession.PayloadDraft> RuntimeBonePayloads(SkillDefinition skill)
+    {
+        if (hitboxSession != null && hitboxSession.skill == skill) return hitboxSession.payloads;
+        // Rush Start/Loop can be edited before a Hitbox session has been opened.
+        return SkillHitboxAuthoringSession.FindPayloads(skill.payload).Select(payload =>
+            new SkillHitboxAuthoringSession.PayloadDraft { source = payload, hitboxLayout = payload.HitboxLayout });
+    }
     static bool CuesDiffer(IAnimationVfxTimelineSource source, List<AnimationVfxCue> cues)
     {
         if (cues == null) return false;
@@ -20,18 +29,29 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (saved == null || draft == null) return saved == null && draft == null;
         // Reparenting preview objects round-trips through world space. Ignore only
         // transform round-off; compare every other serialized setting exactly.
-        var copy = JsonUtility.FromJson<AnimationVfxCue>(JsonUtility.ToJson(draft));
         const float tolerance = 0.0001f;
-        if ((saved.LocalPosition - copy.localPosition).sqrMagnitude > tolerance * tolerance ||
-            (saved.LocalScale - copy.localScale).sqrMagnitude > tolerance * tolerance ||
-            Mathf.Abs(Mathf.DeltaAngle(saved.LocalEulerAngles.x, copy.localEulerAngles.x)) > tolerance ||
-            Mathf.Abs(Mathf.DeltaAngle(saved.LocalEulerAngles.y, copy.localEulerAngles.y)) > tolerance ||
-            Mathf.Abs(Mathf.DeltaAngle(saved.LocalEulerAngles.z, copy.localEulerAngles.z)) > tolerance)
+        if ((saved.LocalPosition - draft.localPosition).sqrMagnitude > tolerance * tolerance ||
+            (saved.LocalScale - draft.localScale).sqrMagnitude > tolerance * tolerance ||
+            Mathf.Abs(Mathf.DeltaAngle(saved.LocalEulerAngles.x, draft.localEulerAngles.x)) > tolerance ||
+            Mathf.Abs(Mathf.DeltaAngle(saved.LocalEulerAngles.y, draft.localEulerAngles.y)) > tolerance ||
+            Mathf.Abs(Mathf.DeltaAngle(saved.LocalEulerAngles.z, draft.localEulerAngles.z)) > tolerance)
             return false;
-        copy.localPosition = saved.LocalPosition;
-        copy.localScale = saved.LocalScale;
-        copy.localEulerAngles = saved.LocalEulerAngles;
-        return JsonUtility.ToJson(saved) == JsonUtility.ToJson(copy);
+        return saved.CueIndex == draft.cueIndex && saved.Action == draft.action && saved.Prefab == draft.prefab &&
+            saved.Anchor == draft.anchor && saved.AnchorMode == draft.anchorMode &&
+            (saved.CustomAnchorPath ?? "") == (draft.customAnchorPath ?? "") && saved.HumanoidBone == draft.humanoidBone &&
+            (saved.LoopKey ?? "") == (draft.loopKey ?? "") && saved.LifetimeMode == draft.lifetimeMode &&
+            saved.ExplicitLifetime.Equals(draft.explicitLifetime) && saved.SessionEndMode == draft.sessionEndMode &&
+            saved.ExtraLife.Equals(draft.extraLife) && saved.AllowParticlesToFinish == draft.allowParticlesToFinish &&
+            saved.AnimClip == draft.animClip && saved.CameraShakeStrength.Equals(draft.cameraShakeStrength) &&
+            saved.CameraShakeDuration.Equals(draft.cameraShakeDuration) && saved.CameraShakeDisabled == draft.cameraShakeDisabled &&
+            saved.CameraShakeFrequency.Equals(draft.cameraShakeFrequency) && saved.CameraShakeStrengthMode == draft.cameraShakeStrengthMode &&
+            ShakeCurvesMatch(saved.CameraShakeStrengthCurve, draft.cameraShakeStrengthCurve);
+    }
+
+    static bool ShakeCurvesMatch(AnimationCurve a, AnimationCurve b)
+    {
+        if (a == null || a.length == 0) return b == null || b.length == 0;
+        return b != null && a.preWrapMode == b.preWrapMode && a.postWrapMode == b.postWrapMode && a.keys.SequenceEqual(b.keys);
     }
 
     bool HasVfxChanges()
@@ -53,7 +73,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (authoringTarget == null) return;
         using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
         {
-            using (new EditorGUI.DisabledScope(source == null || EditorApplication.isPlayingOrWillChangePlaymode || !HasPendingAuthoringChanges()))
+            using (new EditorGUI.DisabledScope(source == null || EditorApplication.isPlayingOrWillChangePlaymode || !ReadAuthoringStatus().pending))
             {
                 if (GUILayout.Button("Save All", EditorStyles.toolbarButton, GUILayout.Width(80))) SaveAllWithDialog();
                 if (GUILayout.Button("Revert All", EditorStyles.toolbarButton, GUILayout.Width(80)) &&
@@ -62,8 +82,14 @@ public sealed partial class SkillAnimationVfxEditorWindow
             GUILayout.Label(PendingSections(), EditorStyles.miniLabel);
         }
         if (!string.IsNullOrEmpty(timelineSaveError)) EditorGUILayout.HelpBox(timelineSaveError, MessageType.Error);
-        else if (timelineDraft != null && timelineDraft.HasConflict)
+        else if (ReadAuthoringStatus().conflict)
             EditorGUILayout.HelpBox("Source changed outside this Timeline. Drafts are kept. Revert All to load the current source before saving.", MessageType.Warning);
+        if (!string.IsNullOrEmpty(vfxSaveWarnings))
+            EditorGUILayout.HelpBox(vfxSaveWarnings + "\nSelect the VFX marker to choose a Bone/Socket with Keep Event Pose. Warnings do not block Save.", MessageType.Warning);
+        if (source?.SourceAsset is SkillDefinition skill && RuntimeBonePayloads(skill).Any(p => p.hitboxLayout.Groups.Any(SkillHitboxRuntimeAnchorValidation.NeedsCharacter)))
+            runtimeBoneCharacter = (GameObject)EditorGUILayout.ObjectField(new GUIContent("Runtime Character",
+                "Leave empty to validate the active Timeline Character. Assign an actor with CharacteContext to validate runtime owners, including bound loadouts and Test-room characters."),
+                runtimeBoneCharacter, typeof(GameObject), true);
     }
 
     bool SaveAllWithDialog()
@@ -85,21 +111,35 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (saveHitbox)
         {
             if (hitboxSession.skill != source.SourceAsset) issues.Add("Hitbox draft belongs to another Skill / Step.");
-            foreach (var issue in hitboxSession.ValidateSave(AnchorExists)) issues.Add("Hitbox: " + issue);
+            foreach (var issue in hitboxSession.ValidateSave((payload, group) =>
+                SkillHitboxRuntimeAnchorValidation.NeedsCharacter(group) || AnchorExists(payload, group))) issues.Add("Hitbox: " + issue);
         }
         if (saveParry)
         {
             if (parrySession.skill != source.SourceAsset) issues.Add("Parry draft belongs to another Skill / Step.");
             if (!parrySession.ValidateSave(out var parryError)) issues.Add("Parry: " + parryError);
         }
+        // Validate even when only Timing / VFX / Parry changed, using the active
+        // Timeline Character unless runtime-owner validation is explicitly selected.
+        if (source.SourceAsset is SkillDefinition runtimeSkill)
+            SkillHitboxRuntimeAnchorValidation.CollectIssues(runtimeSkill, authoringTarget,
+                runtimeBoneCharacter, RuntimeBonePayloads(runtimeSkill), issues);
         var drafts = new List<(IAnimationVfxTimelineSource source, List<AnimationVfxCue> cues)>();
+        var vfxWarnings = new List<string>();
         foreach (var section in DraftSources())
         {
             if (!authoringTarget.TryGetTimelineVfxDraft(section, out var cues, out var vfxIssues))
                 foreach (var issue in vfxIssues) issues.Add(section.DisplayName + "/VFX: " + issue);
             drafts.Add((section, cues));
+            if (cues != null)
+                foreach (var cue in cues)
+                {
+                    string risk = VfxAnchorRisk(section, cue);
+                    if (!string.IsNullOrEmpty(risk)) vfxWarnings.Add(section.DisplayName + "/VFX " + (cue.cueIndex + 1) + ": " + risk);
+                }
             section.CollectValidationIssues(issues);
         }
+        vfxSaveWarnings = string.Join("\n", vfxWarnings.Distinct());
         if (issues.Count > 0) { error = string.Join("\n", issues); return false; }
         // Apply only to working copies. The complete sequence already contains the
         // hitbox session's owned markers plus every other timeline event/callback.

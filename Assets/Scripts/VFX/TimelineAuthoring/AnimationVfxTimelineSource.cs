@@ -11,6 +11,8 @@ public static class AnimationVfxTimelineSourceFactory
         if (asset is SkillDefinition skill)
         {
             if (skill.IsCombo) return new SkillComboVfxTimelineSource(skill, entryId);
+            if (skill.UsesTargetRush && (entryId == SkillTargetRushSettings.StartEntry || entryId == SkillTargetRushSettings.LoopEntry))
+                return new SkillRushVfxTimelineSource(skill, entryId);
             if (string.Equals(entryId, "cutscene", System.StringComparison.Ordinal) && skill.IsCutsceneSkill)
                 return new CutsceneSkillVfxTimelineSource(skill);
             return skill.IsCutsceneSkill
@@ -39,7 +41,12 @@ public static class AnimationVfxTimelineSourceFactory
         }
         else if (asset is SkillDefinition skill)
         {
-            entries.Add(new AnimationVfxTimelineEntry("main", "Main Skill"));
+            if (skill.UsesTargetRush)
+            {
+                entries.Add(new AnimationVfxTimelineEntry(SkillTargetRushSettings.StartEntry, "Start"));
+                entries.Add(new AnimationVfxTimelineEntry(SkillTargetRushSettings.LoopEntry, "Loop"));
+            }
+            entries.Add(new AnimationVfxTimelineEntry("main", skill.UsesTargetRush ? "Hit" : "Main Skill"));
             if (skill.IsCutsceneSkill)
                 entries.Add(new AnimationVfxTimelineEntry("cutscene", "Cutscene VFX"));
         }
@@ -90,6 +97,12 @@ public static class AnimationVfxTimelineSourceFactory
             extraLife = cue.ExtraLife,
             allowParticlesToFinish = cue.AllowParticlesToFinish,
             animClip = cue.AnimClip,
+            cameraShakeStrength = cue.CameraShakeStrength,
+            cameraShakeDuration = cue.CameraShakeDuration,
+            cameraShakeDisabled = cue.CameraShakeDisabled,
+            cameraShakeFrequency = cue.CameraShakeFrequency,
+            cameraShakeStrengthMode = cue.CameraShakeStrengthMode,
+            cameraShakeStrengthCurve = CameraShakeImpulseSignal.CloneCurve(cue.CameraShakeStrengthCurve),
         };
     }
 

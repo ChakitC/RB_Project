@@ -158,12 +158,35 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
         if (impulseSource == null)
             return;
 
+        CinemachineImpulseManager.Instance.IgnoreTimeScale = true;
+        impulseSource.GenerateImpulseWithVelocity(ResolveImpulseVelocity(strength));
+    }
+
+    public void AddImpulse(float strength, float duration)
+        => AddImpulse(strength, duration, 0f, CameraShakeStrengthMode.Constant, null);
+
+    public void AddImpulse(float strength, float duration, float frequency,
+        CameraShakeStrengthMode strengthMode, AnimationCurve strengthCurve)
+    {
+        if (impulseSource == null || !float.IsFinite(strength) || strength <= 0f)
+            return;
+
+        // Cinemachine signals retain their definition. Give each impulse its own
+        // duration so a later Hit/VFX cannot retime a signal already in flight.
+        CinemachineImpulseManager.Instance.IgnoreTimeScale = true;
+        var definition = CreateImpulseDefinition(float.IsFinite(duration) && duration > 0f ? duration : 0.2f);
+        var impulse = definition.CreateAndReturnEvent(impulseSource.transform.position, ResolveImpulseVelocity(strength));
+        if (impulse != null && ((float.IsFinite(frequency) && frequency > 0f) || strengthMode == CameraShakeStrengthMode.Curve))
+            impulse.SignalSource = new CameraShakeImpulseSignal(impulse.SignalSource, frequency, strengthMode, strengthCurve);
+    }
+
+    Vector3 ResolveImpulseVelocity(float strength)
+    {
         bool aiming = playerContext != null &&
                       playerContext.WeaponSystem != null &&
                       playerContext.WeaponSystem.IsAiming;
         float multiplier = aiming ? aimShakeMultiplier : 1f;
-        impulseSource.GenerateImpulseWithVelocity(
-            new Vector3(0.12f, -0.18f, -0.08f) * strength * multiplier);
+        return new Vector3(0.12f, -0.18f, -0.08f) * strength * multiplier;
     }
 
     public void SetSensitivity(float x, float y)
@@ -324,6 +347,8 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
         brain.UpdateMethod = CinemachineBrain.UpdateMethods.LateUpdate;
         brain.BlendUpdateMethod = CinemachineBrain.BrainUpdateMethods.LateUpdate;
         brain.IgnoreTimeScale = true;
+        // Use the same clock for impulse creation and sampling, including during hit lag.
+        CinemachineImpulseManager.Instance.IgnoreTimeScale = true;
         brain.DefaultBlend = new CinemachineBlendDefinition(
             CinemachineBlendDefinition.Styles.EaseInOut,
             0.18f);
@@ -345,11 +370,15 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
         thirdPersonAim.NoiseCancellation = false;
 
         impulseListener = cameraObject.AddComponent<CinemachineImpulseListener>();
+        impulseListener.ApplyAfter = CinemachineCore.Stage.Noise;
         impulseListener.ChannelMask = 1;
         impulseListener.Gain = 1f;
         impulseListener.UseCameraSpace = true;
 
         impulseSource = cameraObject.AddComponent<CinemachineImpulseSource>();
+        // Runtime AddComponent does not run the Inspector Reset defaults. The
+        // constructor otherwise leaves a Legacy source with no RawSignal.
+        impulseSource.ImpulseDefinition = CreateImpulseDefinition(0.2f);
 
         if (gameplayCamera.GetComponent<ThirdPersonOcclusionFader>() == null)
             gameplayCamera.gameObject.AddComponent<ThirdPersonOcclusionFader>();
@@ -364,6 +393,16 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
         runtimeRigReady = true;
         SetRigEnabled(isActiveAndEnabled);
     }
+
+    static CinemachineImpulseDefinition CreateImpulseDefinition(float duration) =>
+        new CinemachineImpulseDefinition
+        {
+            ImpulseChannel = 1,
+            ImpulseType = CinemachineImpulseDefinition.ImpulseTypes.Uniform,
+            ImpulseShape = CinemachineImpulseDefinition.ImpulseShapes.Bump,
+            ImpulseDuration = duration,
+            DissipationDistance = 100f
+        };
 
     void SetRigEnabled(bool value)
     {

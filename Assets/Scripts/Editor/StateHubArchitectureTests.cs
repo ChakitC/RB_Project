@@ -40,6 +40,23 @@ public sealed class StateHubArchitectureTests
         HasWeapon = true, HasDash = true, HasMelee = true, HasSkill = true
     };
 
+    public void MeleeParryCommandAdmission()
+    {
+        var f = Ready; f.Melee = true;
+        var rejected = CharacterActionPolicy.Evaluate(CharacterAction.Parry, f);
+        Assert.That(rejected.Allowed, Is.False);
+        Assert.That(rejected.Cancellations, Is.EqualTo(ActionCancellation.None));
+        f.MeleeParryWindowOpen = true;
+        var accepted = CharacterActionPolicy.Evaluate(CharacterAction.Parry, f);
+        Assert.That(accepted.Allowed, Is.True);
+        Assert.That(accepted.Cancellations & ActionCancellation.Melee, Is.EqualTo(ActionCancellation.Melee));
+        f.UI = UIStateId.Inventory;
+        Assert.That(CharacterActionPolicy.Evaluate(CharacterAction.Parry, f).Allowed, Is.False);
+        f = Ready;
+        Assert.That(CharacterActionPolicy.Evaluate(CharacterAction.Parry, f).Cancellations & ActionCancellation.Melee,
+            Is.EqualTo(ActionCancellation.None), "Locomotion Parry keeps its existing behavior.");
+    }
+
     public void AdmissionMatrix()
     {
         foreach (CharacterAction action in Enum.GetValues(typeof(CharacterAction)))
@@ -158,6 +175,20 @@ public sealed class StateHubArchitectureTests
         Assert.That(CharacterActionPolicy.Evaluate(CharacterAction.Reload, sliding).Allowed, Is.False);
         Assert.That(CharacterActionPolicy.Evaluate(CharacterAction.Slide, sliding).Cancellations,
             Is.EqualTo(ActionCancellation.Dash | ActionCancellation.Sprint));
+    }
+
+    public void DashChainAdmission()
+    {
+        var f = Ready; f.Dashing = true;
+        Assert.That(CharacterActionPolicy.Evaluate(CharacterAction.Dash, f).Allowed, Is.True);
+        f.DashChainBlocked = true;
+        Assert.That(CharacterActionPolicy.Evaluate(CharacterAction.Dash, f).Reason, Is.EqualTo(ActionBlockReason.Busy));
+        Assert.That(CharacterActionPolicy.Evaluate(CharacterAction.Dash, f, true).Allowed, Is.True);
+        Assert.That(CharacterActionPolicy.Evaluate(CharacterAction.Slide, f).Allowed, Is.True);
+        f.Dashing = false;
+        Assert.That(CharacterActionPolicy.Evaluate(CharacterAction.Dash, f).Allowed, Is.False, "Recovery also blocks after movement ends.");
+        f.DashChainBlocked = false; f.Stunned = true;
+        Assert.That(CharacterActionPolicy.Evaluate(CharacterAction.Dash, f).Allowed, Is.False);
     }
 
     public void TokensBeforeAwakeAndIndependentSources()

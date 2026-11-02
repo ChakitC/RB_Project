@@ -25,20 +25,26 @@ public partial class GameplayCameraController
     float cooperativeApproachFov, cooperativeStruggleFov, cooperativeFramingBlendSeconds, cooperativeFramingWeight;
     Vector3 parryShotOrigin;
     Quaternion parryShotHeading;
+    bool parryShotMirrored;
     float parryShotWeight, parryShotHold;
     readonly RaycastHit[] parryShotObstacleHits = new RaycastHit[16];
     public bool IsDefensiveParryShotActive => parryShotOwner != null || parryShotWeight > 0f;
+    public bool IsCooperativeParryShotMirrored(object owner) => owner != null &&
+        ReferenceEquals(owner, parryShotOwner) && cooperativeShotAlly != null && parryShotMirrored;
+    public bool IsDefensiveParryParticipant(CharacteContext actor) => actor != null && parryShotOwner != null &&
+        (actor.transform == parryShotActor || actor.transform == cooperativeShotAlly || actor.transform == cooperativeShotCaster);
 
     public bool BeginCooperativeParryShot(object owner, PlayerContext player, Transform helper, Transform caster,
         DefensiveParryActorProfile settings)
     {
-        if (!BeginDefensiveParryShot(owner, player, player.transform, settings)) return false;
-        cooperativeShotAlly = helper; cooperativeShotCaster = caster;
+        if (!TryBeginDefensiveParryShot(owner, player, player != null ? player.transform : null,
+            settings, helper, caster)) return false;
         cooperativeShotBasePosition = parryLocalPosition;
         cooperativeApproachEuler = parryLocalEulerAngles;
         cooperativeApproachFov = parryFieldOfView;
         cooperativeStrugglePosition = settings != null ? settings.cooperativeCameraLocalPosition : new Vector3(1.9f, 2.2f, -3.4f);
         cooperativeStruggleEuler = settings != null ? settings.cooperativeCameraLocalEulerAngles : new Vector3(10f, -12f, 8f);
+        if (parryShotMirrored) MirrorDefensiveParryPose(ref cooperativeStrugglePosition, ref cooperativeStruggleEuler);
         cooperativeStruggleFov = Mathf.Clamp(settings != null ? settings.cooperativeCameraFieldOfView : 55f, 20f, 100f);
         cooperativeFramingBlendSeconds = Mathf.Max(.01f, settings != null ? settings.cooperativeCameraBlendSeconds : .2f);
         cooperativeFramingWeight = 0f;
@@ -50,6 +56,10 @@ public partial class GameplayCameraController
         => BeginDefensiveParryShot(owner, player, guard, null);
 
     public bool BeginDefensiveParryShot(object owner, PlayerContext player, Transform guard, DefensiveParryActorProfile settings)
+        => TryBeginDefensiveParryShot(owner, player, guard, settings, null, null);
+
+    bool TryBeginDefensiveParryShot(object owner, PlayerContext player, Transform guard,
+        DefensiveParryActorProfile settings, Transform helper, Transform caster)
     {
         if (settings != null && !settings.cameraEnabled) return false;
         if (owner == null || player == null || guard == null || !GameplayInputEnabled ||
@@ -69,12 +79,54 @@ public partial class GameplayCameraController
         parryShotOwner = owner;
         ResetCooperativeShake();
         ConfigureNormalParryShake(settings);
-        cooperativeShotAlly = cooperativeShotCaster = null;
+        // Set participants before Auto's obstruction queries so their colliders do not
+        // masquerade as walls when selecting the side of a Cooperative shot.
+        cooperativeShotAlly = helper; cooperativeShotCaster = caster;
         parryShotActor = guard;
         parryShotOrigin = player.transform.position;
         parryShotHeading = Quaternion.Euler(0, guard.eulerAngles.y, 0);
+        ConfigureDefensiveParrySide(settings != null ? settings.cameraSide : DefensiveParryCameraSide.Right);
         parryShotHold = 0f;
         return true;
+    }
+
+    void ConfigureDefensiveParrySide(DefensiveParryCameraSide side)
+    {
+        parryShotMirrored = side == DefensiveParryCameraSide.Left ||
+            (side == DefensiveParryCameraSide.Auto && PreferLeftDefensiveParrySide());
+        if (parryShotMirrored) MirrorDefensiveParryPose(ref parryLocalPosition, ref parryLocalEulerAngles);
+    }
+
+    static void MirrorDefensiveParryPose(ref Vector3 position, ref Vector3 euler)
+    {
+        position.x = -position.x;
+        euler.y = -euler.y;
+        euler.z = -euler.z;
+    }
+
+    bool PreferLeftDefensiveParrySide()
+    {
+        Vector3 right = parryShotOrigin + parryShotHeading * parryLocalPosition;
+        Vector3 leftLocal = parryLocalPosition;
+        leftLocal.x = -leftLocal.x;
+        Vector3 left = parryShotOrigin + parryShotHeading * leftLocal;
+        Vector3 origin = parryShotOrigin + Vector3.up * 1.2f;
+        float rightClearance = DefensiveParryCameraClearance(origin, right);
+        float leftClearance = DefensiveParryCameraClearance(origin, left);
+        // Prefer a fully clear shot, then a materially less obstructed one. Tiny
+        // clearance differences retain the shorter transition from the live camera.
+        if ((leftClearance >= 1f) != (rightClearance >= 1f)) return leftClearance >= 1f;
+        if (Mathf.Abs(leftClearance - rightClearance) > .05f) return leftClearance > rightClearance;
+        if (gameplayCamera == null) return false;
+        Vector3 current = gameplayCamera.transform.position;
+        return (current - left).sqrMagnitude + .001f < (current - right).sqrMagnitude;
+    }
+
+    float DefensiveParryCameraClearance(Vector3 origin, Vector3 desired)
+    {
+        Vector3 delta = desired - origin;
+        return TryGetDefensiveParryObstacle(origin, delta, out var hit)
+            ? Mathf.Clamp01(Mathf.Max(0f, hit.distance - .03f) / delta.magnitude) : 1f;
     }
 
     public void EndDefensiveParryShot(object owner, bool hold)
@@ -121,7 +173,7 @@ public partial class GameplayCameraController
 
     void TickCooperativeFraming(float deltaTime)
     {
-        // Begin the closer, left-weighted composition at contact, not during approach.
+        // Begin the closer composition at contact, retaining the side chosen at entry.
         cooperativeFramingWeight = Mathf.MoveTowards(cooperativeFramingWeight, cooperativeShakeStarted ? 1f : 0f,
             deltaTime / Mathf.Max(.01f, cooperativeFramingBlendSeconds));
         float t = Mathf.SmoothStep(0f, 1f, cooperativeFramingWeight);
@@ -200,6 +252,7 @@ public partial class GameplayCameraController
             var collider = hits[i].collider;
             if (collider == null || (playerContext != null && (collider == playerContext.cc ||
                 collider.transform.IsChildOf(playerContext.transform)))) continue;
+            if (parryShotActor != null && collider.transform.IsChildOf(parryShotActor)) continue;
             if ((cooperativeShotAlly != null && collider.transform.IsChildOf(cooperativeShotAlly)) ||
                 (cooperativeShotCaster != null && collider.transform.IsChildOf(cooperativeShotCaster))) continue;
             if (hits[i].distance >= distance) continue;

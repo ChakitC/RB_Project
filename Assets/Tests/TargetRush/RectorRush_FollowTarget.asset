@@ -1,0 +1,309 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2bf1e9671b0aa4244b9b18308a3dc403, type: 3}
+  m_Name: RectorRush_FollowTarget
+  m_EditorClassIdentifier: 
+  comboEnabled: 0
+  comboSteps: []
+  placementTimingSource: 0
+  placementPointNormalized: 0.35
+  parrySettings:
+    enabled: 0
+    mode: 0
+    timedApproachSeconds: 0.22
+    cooperative:
+      duration: 3
+      initialMeter: 0.5
+      gainPerPress: 0.1
+      drainPerSecond: 0.2
+      worldScale: 0.15
+      enemyStruggleClip: {fileID: 0}
+      enemyStruggleFadeSeconds: 0.06
+    commandRange: 8
+    worldLayers:
+      serializedVersion: 2
+      m_Bits: 1
+    windupSeconds: 0
+    windowStartNormalized: 0
+    windowEndNormalized: 0.62
+    hitboxSteps: 0000000001000000
+    windows: []
+    approachStandOff: 1.6
+    threatHalfWidth: 1.5
+    threatForwardReach: 2.3
+    estimatedChargeSpeed: 8
+    knockbackDistance: 2
+    knockbackSeconds: 0.4
+    slideDistance: 1.5
+    slideSeconds: 0.35
+  icon: {fileID: 0}
+  displayName: Rector Rush / FollowTarget
+  skillId: test_rector_rush_followtarget
+  tags: 1
+  description: 'TestSkill scene: Start > Loop > Heavy Hit. Scene test only.'
+  baseDamage: 20
+  damageCoefficient: 0
+  baseStaggerPower: 0
+  baseManaCost: 0
+  baseCastTime: 0
+  baseCooldown: 2
+  baseMaxCharges: 1
+  baseCritChance: 0
+  baseProjectilesCount: 1
+  projectileSpeed: 5
+  AreaofEffec: 0
+  baseRadius: 0
+  partyCommandPlacementMode: 0
+  partyCommandNoTargetPlacement: 0
+  partyCommandTargetDistance: 1.5
+  partyCommandPlayerDistance: 3
+  baseEffectDuration: 0
+  baseHealPower: 0
+  upgradeTree: {fileID: 0}
+  payload: {fileID: 7913738933293246389}
+  castCue: {fileID: 0}
+  skillClip:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes:
+      - 0.6787879
+      - 0.71978754
+      - 0.78781027
+      - NaN
+      _Callbacks: []
+      _Names:
+      - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+      - {fileID: 11400000, guid: b2e8d6c4a1b347c98d0e1f2a34567890, type: 2}
+    _Clip: {fileID: 5145724591987174810, guid: d0dae8f4604301e4ebf5a18e12ee9fb2, type: 3}
+    _NormalizedStartTime: NaN
+  targetRush:
+    enabled: 1
+    mode: 0
+    startClip:
+      _FadeDuration: 0.08
+      _Speed: 1.5
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: -3513017081290216999, guid: 1b7d6975aa559e24ea930841ce4c557d, type: 3}
+      _NormalizedStartTime: NaN
+    loopClip:
+      _FadeDuration: 0.06
+      _Speed: 2
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: -3129449787151212416, guid: 9d075004451ed734792f095847b44f96, type: 3}
+      _NormalizedStartTime: NaN
+    speed: 6
+    stoppingDistance: 3
+    maxDistance: 15
+    maxDuration: 3
+    maxHeightDifference: 0.75
+    startVfx:
+      cues: []
+    loopVfx:
+      cues: []
+    startAudio:
+      cues:
+      - normalizedTime: 0.05
+        action: 0
+        cue: {fileID: 11400000, guid: 42887738ae257fe4a992b41267951f4d, type: 2}
+        loopKey: 
+        followCaster: 1
+        volume: 0.5
+        pitch: 1
+    loopAudio:
+      cues: []
+  skillAudio:
+    cues:
+    - normalizedTime: 0.45
+      action: 0
+      cue: {fileID: 11400000, guid: ed89751e18a43814d98f689c2e8423f5, type: 2}
+      loopKey: 
+      followCaster: 1
+      volume: 0.5
+      pitch: 1
+  ignoreCharacterCollisionDuringRootMotion: 1
+  preserveVerticalRootMotion: 0
+  castPointNormalized: 0.05
+  skillVfxEvents:
+  - cueIndex: 0
+    action: 0
+    prefab: {fileID: 481947888716730270, guid: b4f04d135faa2bc42b6a131603b9e813, type: 3}
+    anchor: 0
+    customAnchorPath: 
+    humanoidBone: 18
+    localPosition: {x: 0.00000014610123, y: 0.1, z: 0.90000236}
+    localEulerAngles: {x: 90, y: -0.000000033058328, z: 0}
+    localScale: {x: 2.4522521, y: 2.4522517, z: 2.4522498}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+  - cueIndex: 0
+    action: 0
+    prefab: {fileID: 5065936571968506168, guid: 47bd8c1439339424690d425f7149144e, type: 3}
+    anchor: 0
+    customAnchorPath: 
+    humanoidBone: 18
+    localPosition: {x: 0.000000038882717, y: 0, z: 1.1600024}
+    localEulerAngles: {x: 270, y: -0.000000033058328, z: 0}
+    localScale: {x: 3.6681707, y: 3.6681683, z: 3.6681664}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+  hitLagDuration: 0.06
+  hitLagTimeScale: 0.05
+  hitLagShape:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  isCutsceneSkill: 0
+  cutsceneDef:
+    characterCutsceneClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    cameraCutsceneClip: {fileID: 0}
+    worldSlowScale: 0.05
+    fadeInDuration: 0.08
+    fadeOutDuration: 0.12
+    barThickness: 0.08
+    cutsceneVfxEvents: []
+  parryablePreCast: 0
+  preCastOpenTimelineEvent: 200
+  preCastCloseTimelineEvent: 201
+  useFallbackPreCastWindow: 1
+  fallbackPreCastOpenNormalized: 0
+  fallbackPreCastCloseNormalized: 0.35
+  preCastIndicatorPrefab: {fileID: 0}
+  cancelPreCastOnStun: 1
+  cancelPreCastOnStagger: 1
+  references:
+    version: 2
+    RefIds: []
+--- !u!114 &7913738933293246389
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f4e6f7ebbd443f8b1550f5c5d6b1e72, type: 3}
+  m_Name: Melee Hitboxes
+  m_EditorClassIdentifier: 
+  helperFacingMode: 0
+  chainContinueMode: 0
+  chainContinueNormalizedTime: 1
+  hitboxLayout:
+    groups:
+    - groupKey: Strike01
+      anchorSpace: 2
+      anchorPath: root/c_traj/root.x
+      shapes:
+      - shapeName: HitBoxHY
+        type: 1
+        localPosition: {x: -0.000000007584746, y: 0.00000023148121, z: -0.00000011891204}
+        localEulerAngles: {x: 0, y: 0, z: 0}
+        localScale: {x: 1, y: 1, z: 1}
+        center: {x: 0, y: 0.56, z: 2.56}
+        size: {x: 0, y: 0, z: 0}
+        radius: 2.19
+        height: 1
+        direction: 1
+  anchorMode: 1
+  anchorChildPath: 
+  followAnchor: 1
+  localPositionOffset: {x: 0, y: 0, z: 0}
+  localEulerOffset: {x: 0, y: 0, z: 0}
+  maxSequenceLifetime: 4
+  hitboxStartEventName: 10
+  hitboxEndEventName: 11
+  targetMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  queryTriggers: 2
+  showDamageNumbers: 1
+  steps:
+  - groupKeys:
+    - Strike01
+    damageMultiplier: 1
+    hitPolicy: 1
+    clearHitCacheOnEnter: 1
+    overrideKnockback: 1
+    knockbackDistance: 1
+    knockbackDuration: 0.2
+    knockbackProgressCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0.0006807344
+        value: 0
+        inSlope: 4.1491528
+        outSlope: 4.1491528
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0.39503118
+      - serializedVersion: 3
+        time: 0.28166384
+        value: 0.74115026
+        inSlope: 1.124866
+        outSlope: 1.124866
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0.033295266
+        outSlope: 0.033295266
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.44064263
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    knockbackReaction: 0
+    knockbackInterruptsActions: 1
+    stepStartVfx:
+      prefab: {fileID: 0}
+      scale: 0
+    impactVfx:
+      prefab: {fileID: 0}
+      scale: 0
+      spawnPolicy: 0

@@ -98,6 +98,8 @@ public sealed class SkillCastContext
         CastOrigin = user != null ? user.CastOrigin : null;
         AimTransform = user != null ? user.AimTransform : null;
         AimDirection = ResolveAimDirection(user);
+        if (skillDef != null && skillDef.UsesTargetRush && facingSnapshot.TryResolveDirection(Vector3.zero, out var rushDirection))
+            AimDirection = rushDirection;
 
         if (user is Component component)
         {

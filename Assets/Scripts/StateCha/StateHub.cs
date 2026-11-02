@@ -72,6 +72,7 @@ public sealed class StateHub : MonoBehaviour
     public bool IsAirborne => ctx != null && ctx.VerticalMotor != null && ctx.VerticalMotor.IsAirborne;
     public float AirTime => ctx != null && ctx.VerticalMotor != null ? ctx.VerticalMotor.AirTime : 0f;
     public ControlBlockFlags ActiveControlBlockFlags => controlLocks.Flags;
+    internal ControlBlockFlags ControlFlagsExcept(int token) => controlLocks.FlagsExcept(token);
     public string DescribeControlHolders() => controlLocks.Describe();
     public string DescribeUiHolders()
     {
@@ -194,8 +195,11 @@ public sealed class StateHub : MonoBehaviour
             Life = ctx != null && ctx.HealthSystem != null ? ctx.HealthSystem.LifeState : LifeStateId.Alive,
             UI = ResolveUiState(), Blocks = controlLocks.Flags, Stunned = controlLocks.Stunned,
             Dashing = ctx != null && ctx.DashSystem != null && ctx.DashSystem.IsDashing,
+            DashChainBlocked = ctx != null && ctx.DashSystem != null && ctx.DashSystem.IsDashChainBlocked,
             Knockback = ctx != null && ctx.KnockbackMotor != null && ctx.KnockbackMotor.IsActive,
             Melee = ctx != null && ctx.MeleeController != null && ctx.MeleeController.IsComboActive,
+            MeleeDashWindowOpen = ctx != null && ctx.MeleeController != null && ctx.MeleeController.IsDashWindowOpen,
+            MeleeParryWindowOpen = ctx != null && ctx.MeleeController != null && ctx.MeleeController.IsPlayerParryWindowOpen,
             Reloading = ws != null && ws.IsReloading, EmptyMagazine = ws != null && ws.IsMagazineEmpty,
             FullBodyReload = ws != null && ws.IsReloading && ctx.baseStats != null && ctx.baseStats.animProfile != null &&
                 ctx.baseStats.animProfile.reloadBodyMode == CharacterAnimProfileSO.ReloadBodyMode.FullBody,
@@ -230,6 +234,7 @@ public sealed class StateHub : MonoBehaviour
             if ((cancel & ActionCancellation.Sprint) != 0) ctx?.CancelSprint();
             if ((cancel & ActionCancellation.Slide) != 0) ctx?.CancelSlide();
             if ((cancel & ActionCancellation.Dash) != 0) ctx?.DashSystem?.CancelDash();
+            if ((cancel & ActionCancellation.Melee) != 0) ctx?.MeleeController?.InterruptMelee();
             if ((cancel & ActionCancellation.Reload) != 0) ctx?.WeaponSystem?.CancelReload();
             if ((cancel & ActionCancellation.Firing) != 0)
             {

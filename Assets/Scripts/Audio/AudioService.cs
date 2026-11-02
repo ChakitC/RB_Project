@@ -121,6 +121,13 @@ public class AudioService : MonoBehaviour
         SyncFollowingSources();
     }
 
+#if UNITY_EDITOR
+    public void TickEditorPreview()
+    {
+        if (!Application.isPlaying) Update();
+    }
+#endif
+
     public void RegisterVolumeProvider(IAudioVolumeProvider provider)
     {
         if (provider == null || _volumeProviders.Contains(provider))

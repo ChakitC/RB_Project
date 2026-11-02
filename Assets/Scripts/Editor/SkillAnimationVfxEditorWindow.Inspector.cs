@@ -38,15 +38,24 @@ public sealed partial class SkillAnimationVfxEditorWindow
             step.executionSkill == skill;
     }
 
-    public static bool HasInspectorDraft(SkillDefinition skill) =>
-        Resources.FindObjectsOfTypeAll<SkillAnimationVfxEditorWindow>()
-            .Any(w => w.UsesInspectorSkill(skill) && w.HasPendingAuthoringChanges());
+    public static bool HasInspectorDraft(SkillDefinition skill)
+    {
+        bool pending = false;
+        foreach (var window in Resources.FindObjectsOfTypeAll<SkillAnimationVfxEditorWindow>())
+        {
+            if (!window.UsesInspectorSkill(skill)) continue;
+            window.RefreshCleanTimelineSource();
+            pending |= window.HasPendingAuthoringChanges();
+        }
+        return pending;
+    }
 
     public static bool PrepareInspectorEdit(SkillDefinition skill)
     {
         foreach (var window in Resources.FindObjectsOfTypeAll<SkillAnimationVfxEditorWindow>())
         {
             if (!window.UsesInspectorSkill(skill)) continue;
+            window.RefreshCleanTimelineSource();
             if (!window.ConfirmHitboxDraft()) return false;
             window.StopPreview(true);
             window.ReleaseHitboxSession();

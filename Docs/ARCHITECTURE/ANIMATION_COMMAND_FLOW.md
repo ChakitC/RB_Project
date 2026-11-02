@@ -1,5 +1,158 @@
 # Animation Command Flow
 
+## Target Rush phase ownership
+
+`SkillCastOrchestrator` preflights the target, clips, actor body, support and direct
+approach before acceptance. It reserves Energy/Charge once and owns a
+`SkillTargetRushRuntime` for the pending cast. Admission acquires the existing
+movement/control and navigation suspension tokens before Start playback. Tick
+uses `ctx.UsesWorldSlow`, respects pause, and cannot move twice in one frame.
+The runtime snapshots `travelDuration` on admission. Loop ticks move the fraction
+`min(dt, remainingTime) / remainingTime` of the current approach distance through
+the existing motor and corridor/support checks. FollowTarget updates the endpoint
+without restarting the clock; LockedPosition retains the endpoint captured at Loop
+entry. Start/Hit and Parry suspension do not consume the travel duration. A final
+partial tick reaches the endpoint, including after a hitch, without bypassing
+collision checks. The legacy serialized `speed` field is retained but unused.
+
+The Driver exposes request-checked Rush start/advance commands. Brain's skill
+state plays Start, optional Loop, and the existing Hit clip within one playback
+request. It holds the completed Start pose until the orchestrator starts travel
+or enters Hit. Phase transitions replace clip callback leases without closing
+the request or emitting intermediate Completed/Interrupted signals.
+
+Optional Rush Hit pre-blending uses a cast snapshot of the enabled lead time,
+clamped to travel duration. After each movement tick the orchestrator sends the
+remaining-time-derived blend progress through a request-checked Driver command.
+The Brain keeps its active state and event leases on Loop and asks presentation
+for an unkeyed Hit pose state with speed zero. Hold First Pose retains time zero;
+Play Hit sets its time from sampled blend progress, effective lead and Hit speed.
+It weights that pose against the captured outgoing locomotion mixture, with no
+independent fade or animation clock. Play Hit samples Hit gameplay automatically,
+plus VFX/Audio through separate request-owned media sessions. A configured Hit
+event sequence and request-scoped fired indices prevent replay at arrival or after
+Parry; Cast Point precedes same-time markers and frame crossings preserve order.
+An early successful release settles the reservation once but retains the pending
+Rush context and animation binding until arrival/interruption, so movement continues.
+Arrival samples the final
+travel fraction, destroys the temporary pose and starts normal Hit playback at
+the sampled normalized time and full weight. Media sessions and consumed cue IDs
+transfer without replay; prefix loops stop, and prefix one-shots remain owned for
+interruption cleanup. Authored end and root motion take over only on arrival;
+remaining gameplay callbacks continue without replaying consumed ones. Preflight
+rejects HitStart before Cast Point and pre-blend consuming the entire Hit clip.
+Same-phase Parry restores Loop's weight and suppresses pre-blending until request
+exit. A request-scoped cancellation signal closes an active blended hitbox without
+discarding its sequential progress or future windows;
+state exit destroys any remaining pose and unregisters its base contribution.
+Ordinary casts, disabled pre-blending and near-target Loop skips use the existing
+transition FadeDuration. The public phase remains Loop until arrival even while
+Play Hit's gameplay/visual/media clock advances. The same actor clock drives all samples.
+
+`TryGetSkillAnimationPhase(requestId, out phase, out normalizedTime)` reads the
+actual phase clock. The legacy active-skill time query returns true with zero
+during Start/Loop; remaining-duration queries return false until Hit. Only Hit
+owns gameplay timeline events and the cast moment, including when its clock is
+sampled during Play Hit pre-blend. The frozen approach direction
+is supplied to payload facing and aim, including after Party Command release.
+When a Hit marker shares the Cast Point, release runs before that marker so a
+new hitbox payload is listening even at normalized time zero. Release remains
+idempotent and the callback checks that the request survived payload execution.
+
+Start/Loop suppress root displacement. Hit restores the authored root-motion
+policy before movement ownership is released. Request exit stops phase loops and
+disposes callback leases; interruption additionally stops tracked VFX/audio
+one-shots. Disable, death, model rebind and replacement use the same existing
+request interruption path. Old request IDs cannot advance or cancel a newer cast.
+
+The phase media sessions use AnimationVfxPresenter and AudioService. VFX sessions
+can opt into tracking one-shots without changing existing callers' completion
+behavior. The request retains outgoing phase sessions until terminal cleanup so
+an interrupted cast can also stop media from a previous phase.
+
+The Editor's Target Rush **All** view composes these entries with
+`TargetRushTimelineSequence`. It maps continuous preview seconds back to an
+entry and local normalized time, without introducing a runtime entry or invoking
+gameplay events. `SkillAnimationVfxEditorWindow.AllEntries` drives the existing
+animation/VFX sampler and an isolated AudioService across these boundaries.
+Loop repetitions are a preview setting; runtime navigation is not simulated.
+`SkillAnimationVfxEditorWindow.AllEditing` keeps marker ownership separate from
+the sampled phase. Combined-time drags resolve the owning entry and reuse stable
+event IDs, VFX cue reordering, AudioCue draft records and Hitbox session commits.
+The shared details panel resolves this selected source, not the playhead source.
+One drag is one Undo group; phase bounds prevent moving cues into another entry
+or a repeated Loop cycle. This changes Editor authoring only.
+
+Rush Parry authoring additionally maps `DefensiveParryWindow.phase` to each
+entry. Hit is enum value zero so existing serialized windows keep their meaning.
+`DefensiveParryAttack` reads the request's actual phase/time, wrapping Loop time
+for eligibility while retaining request-wide consumed window indices. Legacy Hit
+time queries still return zero during prefixes and are not used for this decision.
+Timed approach uses absolute animation cycle times for Loop Impact, while the
+authored markers remain normalized within one cycle. `CharacterSkillManager`
+forwards request-checked suspension to `SkillCastOrchestrator`; the Rush runtime
+releases its navigation/control ownership before the Parry motor acquires it.
+Continue releases the Parry motor before reacquiring Rush ownership and resets
+the movement origin to the current position. Cancellation prevents reacquisition.
+
+`TryGetTargetRushRemainingTravelDuration(requestId, out seconds)` on the skill
+manager/orchestrator reads the pending runtime's snapshotted duration minus elapsed
+movement time. It rejects stale requests, invalid targets, exhausted time and Hit.
+Timed Approach admission and offer timing use this query for Rush Start/Loop;
+missing time rejects before defender ownership, rather than falling back to a
+separate timer. Parry captures that duration before suspending Rush. Start-to-Loop
+deferral preserves the full budget while Start finishes; an accepted Loop window
+uses the unspent budget regardless of animation cycles. Hit and ordinary skills
+retain their existing Parry duration. No asset or clock mutation is needed.
+
+Timed Approach first resolves the accepting window's `timingMode`. Inherit (zero)
+uses the rules above; Custom snapshots that window's finite positive
+`approachDuration` without subtracting earlier Rush travel. Readiness, offer timing
+and accepted movement all use this same resolver. Contact/Cooperative are unchanged.
+`DefensiveParryWindow.Copy` and the Timeline session preserve both fields;
+legacy single-window custom authoring materializes an explicit window on save.
+Timeline baseline upgrades insert only the new defaults, preserving pending edits
+and real conflicts across reload. Entry All edits the selected window, independent
+of the currently sampled phase.
+Contact prefix interception uses the actor body, with no early damage payload.
+Parry windows live in the existing shared Parry draft, with All/phase editing,
+Undo, Save/Discard and conflict checks. Cooperative remains rejected for Rush.
+
+`DefensiveParryWindow.impactPhase` defaults to `SamePhase` (zero). The supported
+cross-phase routes are Start → first Loop and Loop → Hit, with Timed Approach. For Start → Loop,
+`DefensiveParryAttack` holds the defender association across Start Close and asks
+`SkillCastOrchestrator.TryAwaitTargetRushParryLoop` to retain the normal Start
+playback. At Start completion the orchestrator captures the Rush destination,
+forces Loop even at close range, and releases Rush movement ownership. A boundary
+callback binds Impact before the graph advances, preventing a long frame from
+skipping the first Loop cycle. The attack revalidates the guard route, starts the approach motor, and
+clears the handoff flag through request-checked suspension. One playback request
+and the original cost transaction span every phase. Interrupt/disable/rebind or
+lost target lifetime release pending waits as well as running approach motors.
+
+Loop → Hit captures Inherit/Custom duration while still in Loop, then calls the
+request-checked manager/orchestrator `TryBeginTargetRushParryHit`. Rush relinquishes
+movement/navigation and permanently marks this cast as Hit before the Parry motor
+acquires its scope. The Brain adopts the prepared Hit pose through
+`AnimationPlaybackOptions.PreparedState`, preserving its time, media ownership and
+current weight. With no existing pre-blend it creates a zero-weight Hit at time zero.
+The approach clock interpolates the Hit time to Impact and its weight to one while
+retaining the outgoing Loop poses. Hit root motion stays disabled until approach
+ends. Continue restores Hit speed/root motion and suppresses the selected hitbox
+steps; it does not reacquire Rush pursuit. Interrupt follows normal cancellation.
+Hit gameplay events retain their normal timing/cost settlement; the accepted guard
+suppresses its strike through the existing execution interception. Temporary Hit
+states retain their final pose during the next crossfade, then presentation retires
+them and their base contribution. Disable/rebind clean them through the same path.
+Preflight and authoring require the Hit Impact after the maximum Play Hit time and
+before the Hit clip end. Continue requires explicit Hitbox Steps.
+
+All authoring keeps the selected window's owning entry separate from its Impact
+entry. Dragging Start Impact into Loop or Loop Impact into Hit changes phase and local time atomically
+in one Undo group; Open/Close remain in Start. Existing draft snapshot strings
+receive only the missing zero-valued field on reload, preserving unsaved edits
+and real external conflicts.
+
 ## Playback watchdog clock (2026-10-23)
 
 Chain/utility playback and formation warp use `AnimationPlaybackWatchdog` with

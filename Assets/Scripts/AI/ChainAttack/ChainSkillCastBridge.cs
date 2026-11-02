@@ -73,13 +73,14 @@ internal sealed class ChainSkillCastBridge
         {
             if (!TryResolveActorDefaultSkill(out runtimeSkill, out skillDef))
                 return false;
+            if (skillDef.UsesTargetRush) return false;
 
             _lastResolvedAttackSkill = skillDef;
             return true;
         }
 
         skillDef = step.skillDef;
-        if (skillDef == null)
+        if (skillDef == null || skillDef.UsesTargetRush)
             return false;
 
         runtimeSkill = CreateTransientRuntimeSkill(skillDef);

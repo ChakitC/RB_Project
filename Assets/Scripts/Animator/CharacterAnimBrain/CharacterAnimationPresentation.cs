@@ -60,6 +60,31 @@ internal sealed class CharacterAnimationPresentation
 
     internal void PrepareLocomotionTransition(ITransition transition) => LocoLayer.GetOrCreateState(transition);
 
+    internal AnimancerState CreateLocomotionPose(ClipTransition transition)
+    {
+        // A distinct state cannot reuse old Hit callbacks or change the Loop request clock.
+        var state = new ClipState(transition.Clip);
+        state.SetParent(LocoLayer);
+        state.SharedEvents = null;
+        state.Speed = 0f;
+        state.NormalizedTime = 0f;
+        state.IsPlaying = true;
+        RegisterLocomotion(state, transition);
+        return state;
+    }
+
+    internal void DestroyLocomotionPose(AnimancerState state)
+    {
+        if (state == null) return;
+        baseContributions.Forget(state);
+        if (state.Playable.IsValid()) state.Destroy();
+    }
+
+    // The skill immediately supplies the existing blend weights. A nonzero fade keeps
+    // outgoing Loop states alive at their current times while CurrentState changes.
+    internal AnimancerState AdoptLocomotionPose(AnimancerState state, ClipTransition transition)
+        => RegisterLocomotion(LocoLayer.Play(state, .1f), transition);
+
     internal AnimancerState PlayLocomotionTransition(ITransition transition)
         => RegisterLocomotion(PrepareTransitionState(LocoLayer.Play(transition), transition), transition);
 
@@ -166,6 +191,7 @@ internal sealed class CharacterAnimationPresentation
             else if (state.Weight == 0f && state.TargetWeight == 0f)
             {
                 retiredTemporaryStates.RemoveAt(i);
+                baseContributions.Forget(state);
                 state.Destroy();
             }
         }

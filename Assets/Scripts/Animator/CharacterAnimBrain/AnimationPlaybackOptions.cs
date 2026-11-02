@@ -5,6 +5,7 @@ internal struct AnimationPlaybackOptions
 {
     internal enum Layer { Locomotion, UpperAction, FullBodyAction }
     internal ClipTransition Transition;
+    internal AnimancerState PreparedState;
     internal Layer TargetLayer;
     internal PairOffsetUpperAction PairAction;
     internal PlaybackChannel Channel;

@@ -38,6 +38,9 @@ public sealed class DefensiveParryActorProfile : ScriptableObject
     public AnimationCurve hitLagShape;
     [Header("Camera")]
     public bool cameraEnabled = true;
+    [Tooltip("Right uses the authored pose; Left mirrors it. Auto chooses a clear side near the current camera once per shot.")]
+    public DefensiveParryCameraSide cameraSide = DefensiveParryCameraSide.Right;
+    [Tooltip("Right-side camera pose in the accepted guard heading. Left mirrors position X and rotation Y/Z.")]
     public Vector3 cameraLocalPosition = new Vector3(2.65f, 1.55f, -1.91f);
     public Vector3 cameraLocalEulerAngles = new Vector3(-0.35f, -35.39f, 10.49f);
     [Range(20f, 100f)] public float cameraFieldOfView = 60f;
@@ -45,7 +48,7 @@ public sealed class DefensiveParryActorProfile : ScriptableObject
     [Min(0f)] public float cameraHoldSeconds = 0.12f;
     [Min(0.01f)] public float cameraBlendOutSeconds = 0.4f;
     [Header("Cooperative Struggle Camera")]
-    [Tooltip("Relative to the defenders' midpoint and guard heading. Leaves the right side clear for Parry UI.")]
+    [Tooltip("Right-side pose relative to the Player and accepted guard heading. Mirrors with the side selected at shot entry.")]
     public Vector3 cooperativeCameraLocalPosition = new Vector3(1.9f, 2.2f, -3.4f);
     public Vector3 cooperativeCameraLocalEulerAngles = new Vector3(10f, -12f, 8f);
     [Range(20f, 100f)] public float cooperativeCameraFieldOfView = 55f;

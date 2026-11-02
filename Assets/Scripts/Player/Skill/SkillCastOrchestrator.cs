@@ -21,8 +21,13 @@ public sealed class SkillCastOrchestrator
         public int RequestId;
         public bool Released;
         public bool Cancelled;
+        public bool RushParryAwaitingLoop;
+        public Action RushParryLoopReady;
         public float CastPointNormalized;
         public bool RequiresTimelineEvents;
+        public SkillTargetRushRuntime Rush;
+        public bool RushTravelling;
+        public bool RushHit;
         public readonly List<CombatTimelineEventName> TimelineEventNames = new List<CombatTimelineEventName>();
 
         public ActiveSkillCastInfo ToInfo()
@@ -48,6 +53,7 @@ public sealed class SkillCastOrchestrator
     private PendingCastContext pendingCast;
     private int nextCastRequestId = 1;
     private bool startingCast;
+    private PendingCastContext lastRush;
 
     public SkillCastOrchestrator(Component owner) : this(owner, new SkillChargeRegistry())
     {
@@ -80,7 +86,125 @@ public sealed class SkillCastOrchestrator
             return;
 
         if (!CanProceed(pendingCast.Request))
+        {
             CancelPendingCast(SkillCastCancelReason.InvalidState);
+            return;
+        }
+        var context = pendingCast;
+        if (context.Rush == null) return;
+        if (!context.Rush.IsValid) { CancelPendingCast(SkillCastCancelReason.InvalidState); return; }
+        if (context.RushHit) return;
+        if (context.RushParryAwaitingLoop)
+        {
+            if (GlobalTimeScaleManager.IsCurrentlyPaused) return;
+            if (context.AnimationDriver.IsTargetRushStartReady(context.RequestId))
+            {
+                // Capture the original Rush destination at the Loop boundary. Parry validates
+                // its own guard route; an ally guarding that route must not prevent this handoff.
+                if (context.Rush.BeginTravel(checkRoute: false) == SkillTargetRushRuntime.Result.Cancelled)
+                { CancelPendingCast(SkillCastCancelReason.InvalidState); return; }
+                context.RushTravelling = true;
+                context.Rush.SetParrySuspended(true);
+                if (!context.AnimationDriver.TryAdvanceTargetRush(context.RequestId, SkillAnimationPhase.Loop))
+                    CancelPendingCast(SkillCastCancelReason.InvalidState);
+                else
+                {
+                    var ready = context.RushParryLoopReady; context.RushParryLoopReady = null;
+                    ready?.Invoke(); // Bind the first-cycle Impact before the graph can advance Loop.
+                }
+            }
+            return;
+        }
+        if (context.Rush.IsParrySuspended) return;
+        if (GlobalTimeScaleManager.IsCurrentlyPaused) return;
+        SkillTargetRushRuntime.Result result;
+        if (!context.RushTravelling && context.AnimationDriver.IsTargetRushStartReady(context.RequestId))
+        {
+            context.RushTravelling = true;
+            result = context.Rush.BeginTravel();
+            if (result == SkillTargetRushRuntime.Result.Moving &&
+                !context.AnimationDriver.TryAdvanceTargetRush(context.RequestId, SkillAnimationPhase.Loop))
+                result = SkillTargetRushRuntime.Result.Cancelled;
+        }
+        else result = context.Rush.Tick();
+        if (!ReferenceEquals(pendingCast, context)) return;
+        if (result == SkillTargetRushRuntime.Result.Cancelled) CancelPendingCast(SkillCastCancelReason.InvalidState);
+        else if (result == SkillTargetRushRuntime.Result.Arrived)
+        {
+            // Sample the final travel fraction before handing over to the real Hit clock.
+            // This also handles a frame which crossed the entire pre-blend interval.
+            if (context.Rush.HitBlendProgress > 0f &&
+                !context.AnimationDriver.TryUpdateTargetRushHitPreblend(context.RequestId, context.Rush.HitBlendProgress))
+            { CancelPendingCast(SkillCastCancelReason.InvalidState); return; }
+            if (!ReferenceEquals(pendingCast, context)) return;
+            context.RushHit = true;
+            if (!context.AnimationDriver.TryAdvanceTargetRush(context.RequestId, SkillAnimationPhase.Hit))
+                CancelPendingCast(SkillCastCancelReason.InvalidState);
+            context.Rush.ReleaseMovement();
+            FinishReleasedRush(context);
+        }
+        else if (context.RushTravelling && context.Rush.HitBlendProgress > 0f &&
+            !context.AnimationDriver.TryUpdateTargetRushHitPreblend(context.RequestId, context.Rush.HitBlendProgress))
+            CancelPendingCast(SkillCastCancelReason.InvalidState);
+    }
+
+    public void SetTargetRushParrySuspended(int requestId, bool suspended)
+    {
+        if (pendingCast?.RequestId == requestId && !pendingCast.RushHit)
+        {
+            if (suspended) pendingCast.AnimationDriver.CancelTargetRushHitPreblend(requestId);
+            pendingCast.RushParryAwaitingLoop = false;
+            pendingCast.RushParryLoopReady = null;
+            pendingCast.Rush?.SetParrySuspended(suspended);
+        }
+    }
+
+    public bool TryGetTargetRushRemainingTravelDuration(int requestId, out float seconds)
+    {
+        seconds = 0f;
+        var cast = pendingCast;
+        if (cast?.RequestId != requestId || cast.Rush == null || cast.RushHit || !cast.Rush.IsValid ||
+            !cast.AnimationDriver.TryGetSkillAnimationPhase(requestId, out var phase, out _) ||
+            (phase != SkillAnimationPhase.Start && phase != SkillAnimationPhase.Loop)) return false;
+        seconds = cast.Rush.RemainingTravelDuration;
+        return float.IsFinite(seconds) && seconds > 0f;
+    }
+
+    public bool TryAwaitTargetRushParryLoop(int requestId, Action onLoopReady = null)
+    {
+        var cast = pendingCast;
+        if (cast?.RequestId != requestId || cast.Rush == null || cast.RushHit || cast.RushTravelling ||
+            !cast.Rush.IsValid || !cast.AnimationDriver.TryGetSkillAnimationPhase(requestId, out var phase, out _) ||
+            phase != SkillAnimationPhase.Start) return false;
+        cast.RushParryAwaitingLoop = true;
+        cast.RushParryLoopReady = onLoopReady;
+        return true;
+    }
+
+    public bool TryBeginTargetRushParryHit(int requestId, float impact)
+    {
+        var cast = pendingCast;
+        if (cast?.RequestId != requestId || cast.Rush == null || cast.RushHit || !cast.Rush.IsValid ||
+            !cast.AnimationDriver.CanBeginTargetRushHitImpact(requestId, impact)) return false;
+        // Relinquish Rush navigation/movement before the Parry motor acquires it.
+        // This request has entered Hit and must never resume the old pursuit after Continue.
+        cast.Rush.SetParrySuspended(true);
+        cast.RushHit = true;
+        if (cast.AnimationDriver.TryBeginTargetRushHitImpact(requestId, impact))
+        { FinishReleasedRush(cast); return true; }
+        CancelPendingCast(SkillCastCancelReason.InvalidState);
+        return false;
+    }
+
+    public bool TryGetTargetRushAimPoint(out Vector3 point)
+    {
+        point = default;
+        var context = pendingCast?.Rush != null ? pendingCast : lastRush;
+        if (context?.Rush == null || context.Cancelled || context.AnimationDriver == null ||
+            !context.AnimationDriver.TryGetSkillAnimationPhase(context.RequestId, out _, out _))
+        { lastRush = null; return false; }
+        point = context.Rush.AimPoint;
+        return true;
     }
 
     public void CancelPendingCast()
@@ -139,6 +263,14 @@ public sealed class SkillCastOrchestrator
         if (!TryResolveStartState(request, out SkillInstance runtimeSkill, out ISkillUser skillUser, out SkillDefinition skillDef))
             return Rejected();
 
+        SkillTargetRushRuntime rush = null;
+        if (skillDef.UsesTargetRush)
+        {
+            var actor = owner != null ? CharacterContextModuleLookup.ResolveContext(owner.gameObject) : null;
+            if (!request.AllowTargetRush || !request.UseAnimationDriver || request.AnimationDriver == null ||
+                !SkillTargetRushRuntime.TryPrepare(actor, request.PrimaryTarget, skillDef.TargetRush, out rush)) return Rejected();
+        }
+
         int requestId = ResolveRequestId(request.RequestedId);
         CharacterAnimDriver executionAnimDriver = request.AnimationDriver;
         bool hasExternalSkillExecutionContext = animationBinding.HasActiveExecutionContext(executionAnimDriver, requestId);
@@ -174,6 +306,7 @@ public sealed class SkillCastOrchestrator
             if (accepted) return;
             accepted = true;
             onAccepted?.Invoke();
+            rush?.Acquire();
         }
         try
         {
@@ -190,6 +323,7 @@ public sealed class SkillCastOrchestrator
                     RequestId = requestId,
                     CastPointNormalized = skillDef.GetExecutionCastPointNormalized(request.ExecutionKind),
                     RequiresTimelineEvents = requiresTimelineEvents,
+                    Rush = rush,
                 };
 
                 skillDef.CollectTimelineEventNames(context.TimelineEventNames);
@@ -197,7 +331,17 @@ public sealed class SkillCastOrchestrator
                     context.TimelineEventNames,
                     request.RequiredTimelineEvent);
 
-                bool started = animationBinding.TryPlaySkill(executionAnimDriver,
+                // Prefix playback cannot release a payload. Bind before Start so interruption
+                // during admission still returns the reservation and movement ownership.
+                if (rush != null)
+                {
+                    pendingCast = context;
+                    animationBinding.Bind(executionAnimDriver, context.RequestId);
+                }
+                bool started = rush != null
+                    ? executionAnimDriver.TryPlayTargetRush(context.RequestId, context.SkillDef,
+                        context.CastPointNormalized, context.TimelineEventNames, request.UsePlanarRootMotion, Accept)
+                    : animationBinding.TryPlaySkill(executionAnimDriver,
                     context.RequestId,
                     context.SkillDef,
                     context.CastPointNormalized,
@@ -206,8 +350,13 @@ public sealed class SkillCastOrchestrator
 
                 if (started)
                 {
-                    animationBinding.Bind(context.AnimationDriver, context.RequestId);
-                    pendingCast = context;
+                    if (rush != null && !ReferenceEquals(pendingCast, context)) return Rejected();
+                    if (rush == null)
+                    {
+                        animationBinding.Bind(context.AnimationDriver, context.RequestId);
+                        pendingCast = context;
+                    }
+                    else lastRush = context;
 
                     // OnStarted has side effects on the caster (weapon stow, facing snap), so it only
                     // runs once the animation driver has actually accepted the cast.
@@ -224,6 +373,13 @@ public sealed class SkillCastOrchestrator
                         animationBinding.ReleaseBasicMelee(executionAnimDriver, context.RequestId);
                     }
                     return new SkillCastStartResult(SkillCastStartKind.WaitingForAnimation, context.RequestId);
+                }
+                if (rush != null)
+                {
+                    animationBinding.Unbind();
+                    pendingCast = null;
+                    rush.ReleaseMovement();
+                    return Rejected();
                 }
             }
 
@@ -299,6 +455,7 @@ public sealed class SkillCastOrchestrator
                 pendingCast = null;
             }
             reservation.Release();
+            rush?.ReleaseMovement();
             if (request.UseAnimationDriver) StopFailedAnimation(executionAnimDriver, requestId);
             return Rejected();
         }
@@ -340,7 +497,8 @@ public sealed class SkillCastOrchestrator
         SkillInstance runtimeSkill,
         SkillCastReservation reservation,
         ISkillUser skillUser,
-        CharacterAnimDriver executionAnimDriver)
+        CharacterAnimDriver executionAnimDriver,
+        SkillFacingSnapshot? facingOverride = null)
     {
         if (runtimeSkill == null || reservation == null || reservation.IsSettled)
             return false;
@@ -362,7 +520,7 @@ public sealed class SkillCastOrchestrator
                     request.CombatChainId,
                     request.CombatDepth,
                     request.FollowUpProvenance,
-                    request.FacingSnapshot, request.ExecutionKind, request.MeleeType);
+                    facingOverride ?? request.FacingSnapshot, request.ExecutionKind, request.MeleeType);
         }
         catch (Exception exception)
         {
@@ -469,14 +627,18 @@ public sealed class SkillCastOrchestrator
         }
 
         PendingCastContext context = pendingCast;
-        pendingCast = null;
-        animationBinding.Unbind();
+        // Play Hit can reach its cast point while Loop still owns movement. Keep
+        // the request bound until arrival (or interruption), but settle only once.
+        bool travellingRelease = context.Rush != null && !context.RushHit;
+        if (travellingRelease && !context.RushTravelling) return false;
+        if (!travellingRelease) { pendingCast = null; animationBinding.Unbind(); }
+        bool succeeded = false;
 
         try
         {
-            if (!CanProceed(context.Request))
+            if (!CanProceed(context.Request) || (context.Rush != null && !context.Rush.IsValid))
             {
-                CancelPendingCastRequest(context, stopAnimation: false);
+                CancelPendingCastRequest(context, stopAnimation: context.Rush != null);
                 SettleCancelledCast(context, SkillCastCancelReason.InvalidState);
                 context.Request.OnCancelled?.Invoke(context.ToInfo(), SkillCastCancelReason.InvalidState);
                 CastCancelled?.Invoke(context.ToInfo(), SkillCastCancelReason.InvalidState);
@@ -485,13 +647,15 @@ public sealed class SkillCastOrchestrator
 
             context.Released = true;
             CastReleased?.Invoke(context.ToInfo());
-            bool succeeded = ExecuteReservedCast(
+            if (context.Cancelled) return false;
+            succeeded = ExecuteReservedCast(
                 context.Request,
                 context.RequestId,
                 context.RuntimeSkill,
                 context.Reservation,
                 context.SkillUser,
-                context.AnimationDriver);
+                context.AnimationDriver,
+                context.Rush != null ? SkillFacingSnapshot.ForDirection(context.Rush.HitForward) : null);
             if (!succeeded) StopFailedAnimation(context.AnimationDriver, requestId);
             return succeeded;
         }
@@ -504,7 +668,19 @@ public sealed class SkillCastOrchestrator
                 context.AnimationDriver, SkillExecutionResult.Failed(SkillExecutionFailureReason.Rejected, exception.Message));
             return false;
         }
-        finally { context.Reservation.Release(); }
+        finally
+        {
+            if (travellingRelease && !succeeded && ReferenceEquals(pendingCast, context))
+            { pendingCast = null; animationBinding.Unbind(); }
+            if (!travellingRelease || !succeeded || context.Cancelled) context.Rush?.ReleaseMovement();
+            context.Reservation.Release();
+        }
+    }
+
+    void FinishReleasedRush(PendingCastContext context)
+    {
+        if (!context.Released || !ReferenceEquals(pendingCast, context)) return;
+        pendingCast = null; animationBinding.Unbind();
     }
 
     private void CancelPendingCastRequest(PendingCastContext context, bool stopAnimation)
@@ -513,6 +689,9 @@ public sealed class SkillCastOrchestrator
             return;
 
         context.Cancelled = true;
+        context.RushParryAwaitingLoop = false;
+        context.RushParryLoopReady = null;
+        context.Rush?.ReleaseMovement();
         if (stopAnimation)
             animationBinding.Cancel(context.AnimationDriver, context.RequestId);
     }

@@ -11,6 +11,9 @@ public class PlayerInputHandler : MonoBehaviour
 
     bool _chainConsumedInteractPress;
     bool _parryPressed;
+    bool _aimHeld;
+    bool _fireHeld;
+    bool _aimPendingAfterMelee;
     bool _dashNeedsRelease;
     InputAction _dashAction;
     InputAction _crouchAction;
@@ -35,6 +38,11 @@ public class PlayerInputHandler : MonoBehaviour
         _dashNeedsRelease = true;
         _chainConsumedInteractPress = false;
         _parryPressed = false;
+        _aimHeld = false;
+        _fireHeld = false;
+        _aimPendingAfterMelee = false;
+        ctx?.WeaponSystem?.OnAim(false);
+        ctx?.stateHub?.RequestCanceledFire();
     }
 
     void ResolveReferences()
@@ -67,6 +75,37 @@ public class PlayerInputHandler : MonoBehaviour
             _dashNeedsRelease = false;
             ctx?.movement?.SetDashHeld(false);
         }
+        UpdatePendingMeleeAim();
+        // Un-aimed gunfire is valid only while sliding.
+        if (_fireHeld && !_aimHeld && ctx?.stateHub?.DesiredFireHeld == true &&
+            ctx.movement?.IsSliding != true)
+            ctx.stateHub.RequestCanceledFire();
+    }
+
+    void UpdatePendingMeleeAim()
+    {
+        if (!_aimPendingAfterMelee) return;
+        if (!_aimHeld || ctx == null || ctx.stateHub == null || ctx.WeaponSystem == null)
+        {
+            _aimPendingAfterMelee = false;
+            return;
+        }
+
+        var decision = ctx.stateHub.GetAdmission(CharacterAction.Aim);
+        if (!decision.Allowed)
+        {
+            // Only wait for melee; menus, stun and other control loss discard the request.
+            bool meleeActive = ctx.MeleeController != null && ctx.MeleeController.IsComboActive ||
+                ctx.AnimBrain != null && ctx.AnimBrain.IsMeleePlaybackActive;
+            if (decision.Reason != ActionBlockReason.Busy || !meleeActive)
+                _aimPendingAfterMelee = false;
+            return;
+        }
+
+        _aimPendingAfterMelee = false;
+        ctx.WeaponSystem.OnAim(true);
+        if (_fireHeld && ctx.WeaponSystem.IsAiming)
+            ctx.stateHub.RequestOnFire();
     }
    
     public void OnMove(InputAction.CallbackContext c)
@@ -99,8 +138,21 @@ public class PlayerInputHandler : MonoBehaviour
     public void OnAim(InputAction.CallbackContext c)
     {
         ResolveReferences();
-        if (c.performed) ctx?.WeaponSystem?.OnAim(true);
-        if (c.canceled) ctx?.WeaponSystem?.OnAim(false);
+        if (c.performed && isActiveAndEnabled)
+        {
+            _aimHeld = true;
+            ctx?.WeaponSystem?.OnAim(true);
+            _aimPendingAfterMelee = ctx != null && ctx.WeaponSystem != null && !ctx.WeaponSystem.IsAiming &&
+                ctx.MeleeController != null && ctx.MeleeController.IsComboActive && ctx.stateHub != null &&
+                ctx.stateHub.GetAdmission(CharacterAction.Aim).Reason == ActionBlockReason.Busy;
+        }
+        if (c.canceled)
+        {
+            _aimHeld = false;
+            _aimPendingAfterMelee = false;
+            ctx?.WeaponSystem?.OnAim(false);
+            ctx?.stateHub?.RequestCanceledFire();
+        }
         
     }
 
@@ -118,26 +170,53 @@ public class PlayerInputHandler : MonoBehaviour
         if (!c.performed)
             return;
 
+        RequestMeleePress(MeleeType.Heavy);
+    }
+
+    void RequestMeleePress(MeleeType meleeType)
+    {
         if (ctx == null || ctx.stateHub == null || !ctx.stateHub.CanStartMelee()) return;
-        ThirdPersonTargetingUtility.FacePlayerTowardSoftTarget(
-            ctx,
-            actionRange: meleeSearchDistance);
-        ctx?.stateHub?.RequestMeleePress();
+        if (ctx.MeleeController != null && ctx.MeleeController.IsComboActive &&
+            ctx.MeleeController.CurrentMeleeType != meleeType) return;
+        // Buffered presses must not choose a new heading from the orbiting camera.
+        if (ctx.MeleeController == null || !ctx.MeleeController.IsComboActive)
+        {
+            // Shared selection already owns search range/eligibility. Facing its committed
+            // target must not silently fall back to camera yaw beyond the old 4 m assist range.
+            float facingRange = ctx.Targeting != null ? 0f : meleeSearchDistance;
+            if (ctx.movement != null)
+                ctx.movement.PrepareMeleeFacing(facingRange);
+            else
+                ThirdPersonTargetingUtility.FacePlayerTowardSoftTarget(ctx, facingRange);
+        }
+        ctx.stateHub.RequestMeleePress(meleeType);
     }
 
     public void OnFire(InputAction.CallbackContext c)
     {
         ResolveReferences();
 
-        if (c.performed)
+        if (c.performed && isActiveAndEnabled)
         {
-            ctx?.stateHub?.RequestOnFire();
+            _fireHeld = true;
+            // Keep the prefab's Shoot/OnFire binding; Slide permits firing without held Aim.
+            if (_aimHeld)
+            {
+                ctx?.WeaponSystem?.OnAim(true);
+                if (ctx?.WeaponSystem?.IsAiming == true)
+                {
+                    _aimPendingAfterMelee = false;
+                    ctx?.stateHub?.RequestOnFire();
+                }
+            }
+            else if (ctx?.movement?.IsSliding == true) ctx?.stateHub?.RequestOnFire();
+            else RequestMeleePress(MeleeType.Light);
            
         }
 
         if (c.canceled)
         {
-
+            _fireHeld = false;
             ctx?.stateHub?.RequestCanceledFire();
         }
     }
@@ -268,7 +347,9 @@ public class PlayerInputHandler : MonoBehaviour
             return;
 
         ResolveReferences();
-        ctx?.SkillManager?.TryStartCastSlot(slotIndex);
+        CharacteContext target = null;
+        ctx?.Targeting?.TryGetTarget(out target);
+        ctx?.SkillManager?.TryStartCastSlot(slotIndex, SkillTargetHandle.For(target));
     }
 
     public void OnInterruptionCommand(InputAction.CallbackContext c)

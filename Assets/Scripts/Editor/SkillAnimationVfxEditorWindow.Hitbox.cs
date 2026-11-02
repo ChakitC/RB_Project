@@ -24,6 +24,9 @@ public sealed partial class SkillAnimationVfxEditorWindow
     {
         hitboxWorkspace ??= new SkillHitboxWorkspaceState();
         hitboxPanel.Workspace = hitboxWorkspace;
+        hitboxPanel.PreviewHitLag = PreviewSelectedHitLag;
+        hitboxPanel.RuntimeCharacter = () => runtimeBoneCharacter;
+        hitboxPanel.RuntimeCharacterSelected = actor => { runtimeBoneCharacter = actor; Repaint(); };
         if (hitboxSession != null) hitboxPanel.RestoreWorkspace(hitboxSession);
         hitboxValidationDirty = true;
         SceneView.duringSceneGui -= DrawHitboxScene;
@@ -99,6 +102,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         ReleaseTimelineDraft(); EnsureTimelineDraft();
         foreach (var source in DraftSources()) authoringTarget.LoadTimelineVfxData(source);
         selectedEventId = null; selectedEventIndex = -1; timelineSaveError = null;
+        allSelectedEntry = null; selectedAudioCue = -1; selectedLaneIndex = -1;
         base.DiscardChanges(); Repaint();
     }
 
@@ -143,6 +147,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (EditorUtility.IsPersistent(authoringTarget))
         { EditorGUILayout.HelpBox("Open the prefab in Prefab Mode, or select a scene instance to preview.", MessageType.Warning); return; }
         var source = GetSource();
+        if (IsRushPrefix(source))
+        { EditorGUILayout.HelpBox("Hitboxes belong to Hit. Select Hit to edit gameplay markers.", MessageType.Info); return; }
         if (source?.SourceAsset is not SkillDefinition skill)
         { EditorGUILayout.HelpBox("Choose a Skill or a migrated Melee combo step.", MessageType.Info); return; }
         if (hitboxSession == null || hitboxSession.skill != skill)
@@ -152,9 +158,11 @@ public sealed partial class SkillAnimationVfxEditorWindow
             hitboxSourceAsset = authoringTarget.TimelineSourceAsset; hitboxSourceEntry = authoringTarget.TimelineEntryId;
             hitboxValidationDirty = true;
         }
+        EnsureParrySession(source);
+        DrawHitboxTimingGuide(source);
         // Validation may add/remove controls above the workspace. Keep that tree
         // stable between Layout and Repaint, including edits arriving from Scene View.
-        if (hitboxValidationDirty && Event.current.type == EventType.Layout)
+        if (hitboxValidationDirty && !hitboxPanel.IsDragging && Event.current.type == EventType.Layout)
         { hitboxIssues = hitboxSession.Validate(AnchorExists); hitboxValidationDirty = false; }
         if (hitboxIssues.Count > 0)
         {
@@ -168,13 +176,17 @@ public sealed partial class SkillAnimationVfxEditorWindow
         }
         using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
             DrawHitboxWorkspace(source);
-        UpdateAuthoringDirtyState();
-        if (GUI.changed) { hitboxValidationDirty = true; Repaint(); SceneView.RepaintAll(); }
+        if (GUI.changed)
+        { UpdateAuthoringDirtyState(); hitboxValidationDirty = true; Repaint(); SceneView.RepaintAll(); }
+        else RefreshAuthoringDirtyIndicator();
     }
 
     void DrawHitboxScene(SceneView view)
     {
         if (!hitboxMode || hitboxSession == null || authoringTarget == null || Application.isPlaying || EditorUtility.IsPersistent(authoringTarget)) return;
+        using var read = new TimelineReadScope(this, Event.current.type == EventType.Layout ||
+            Event.current.type == EventType.Repaint || Event.current.type == EventType.MouseMove);
+        if (IsRushPrefix(GetSource())) return;
         var animator = GetPreviewAnimator();
         if (hitboxPreviewAnimator != animator)
         {
@@ -184,7 +196,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
         hitboxPanel.PreviewTime = ScrubTo;
         hitboxPanel.DrawScene(hitboxSession, authoringTarget, normalizedTime);
         hitboxPanel.CaptureWorkspace(hitboxSession);
-        UpdateAuthoringDirtyState();
+        if (GUI.changed) UpdateAuthoringDirtyState();
+        else RefreshAuthoringDirtyIndicator();
     }
 }
 #endif

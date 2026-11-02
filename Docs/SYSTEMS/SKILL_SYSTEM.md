@@ -1,5 +1,250 @@
 # Skill System
 
+## Target Rush: Start / Loop / Hit
+
+Enable **Target Rush** under the Skill Inspector's Animation & Timing section.
+Assign Start and Loop transitions; the existing `skillClip` is Hit. Enable Loop
+Time on the Loop animation import settings. Existing skills default to disabled;
+no asset migration or prefab component is required.
+
+**Hit Pre Blend** optionally mixes in Hit before travel finishes.
+Enable it per Skill and set **Hit Blend Lead Time** in actor-clock seconds
+(default 0.1 s, finite and positive when enabled). For Travel Duration = 0.25 s
+and lead = 0.1 s, blending starts after 0.15 s of Loop travel. A lead longer than
+travel is clamped to travel duration. The feature defaults off for existing skills.
+**Hit Preblend Mode** selects **Hold First Pose** (the compatible default) or
+**Play Hit**. Hold First Pose keeps Hit at time zero. Play Hit advances the Hit
+pose using travel elapsed inside the lead interval, multiplied by Hit clip speed;
+Hit gameplay, VFX and AudioCue markers run automatically on this same clock;
+there is no additional per-skill Hitbox option. Loop still owns phase queries,
+Parry offers and movement until arrival, and root displacement stays disabled.
+At arrival Hit continues from its current clip time at full weight without a
+second fade or replaying gameplay/media. Cast Point can release the payload during
+the blend; energy/charge settle once at release while Rush continues moving until
+arrival. HitStart at or after Cast Point opens its authored hitbox immediately,
+including a window entirely within the blend. A shared-time Cast Point runs before
+HitStart. Crossing several markers in one frame executes each once in time order.
+Inspector, Timeline Save All and cast preflight reject HitStart before Cast Point
+and a lead which consumes the whole Hit clip. Hit Parry windows should retain an
+eligible interval after arrival; a window already passed in the clip will not reopen.
+Timeline validates the merged Hitbox/Timing working copy before writing any asset;
+a rejected save retains all drafts. Move HitStart later or Cast Point earlier;
+reduce Hit Blend Lead Time if it consumes the whole clip, then Save All again.
+In the Hitbox workspace, Rush skills show a live **Hit timing** guide. The red
+region precedes Cast Point; HitStart can coincide with it. Yellow marks estimated
+arrival as a visual reference, not a Hitbox limit. Orange marks Cast Point; early hit windows
+turn red with **Too early**. Cast Point (Hit clip seconds) and Blend Lead
+(actor-clock seconds) can be edited here as undoable drafts. Save All also
+rejects HitStart before Cast Point so the payload is armed when its window opens.
+This guide is specific to Rush; it does not impose StandardSkill Cast Point
+rules on shared Basic Melee assets, whose payloads are armed before playback.
+Pause/world slow affect travel, pose time and blending together. A frame crossing
+the blend interval samples its final time before arrival; a near-target Loop skip
+still starts Hit from zero using its existing fade. Same-phase Parry cancels the
+pose/media, closes any active blended hitbox, and suppresses pre-blending for the
+rest of that request. Consumed gameplay markers do not replay, while later authored
+hitbox windows remain available. Loop-to-Hit
+Parry adopts the prepared Hit pose/time/weight and completes the blend during approach.
+Cancellation, disable and model rebind dispose the temporary pose and active hitboxes.
+Cancellation after a successful early release does not refund the committed cost.
+Hold First Pose keeps its gameplay markers waiting until ordinary Hit playback.
+Timeline All remains a phase authoring preview; pre-blend depends on runtime
+travel and is verified by casting in TestSkill.
+
+Choose FollowTarget to pursue the captured `SkillTargetHandle`, or LockedPosition
+to capture the approach endpoint when Start finishes. Neither mode selects a new
+target. LockedPosition still plays Hit if the living target dodges; a whiff does
+not refund a successfully released hitbox skill. Defaults are **Travel Duration =
+1 second**, 1.5 m stop distance, 15 m travel, 2 s maximum travel time and 0.75 m
+height tolerance. Stop distance
+is measured horizontally between actor roots and grows to fit both body colliders.
+
+Travel Duration replaces movement Speed in the Inspector. It counts actor-clock
+seconds in Loop only, excluding Start/Hit, pause and Parry suspension. A stationary
+destination is reached in that duration regardless of starting distance; FollowTarget
+adjusts speed from the remaining distance/time as the target moves. Targets entering
+the stopping distance can finish earlier. Collision, support and maximum distance
+checks still apply; this does not guarantee arrival through obstacles. Travel Duration
+must be finite, positive and no greater than Max Duration. Existing serialized `speed`
+values remain hidden for compatibility but no longer affect movement. Assets without
+`travelDuration` default to 1 second; metres/second are not reinterpreted as seconds.
+Adjust the duration per skill (and raise Max Duration for durations above its limit).
+
+Start prepares facing without displacement. At its end, an already close caster
+enters Hit; otherwise Loop moves through the existing `CharacterMovementMotor`.
+Movement checks a straight collision corridor and ground support, plus NavMesh
+continuity for navigation actors. It does not route around obstacles. A blocked
+route, missing support, lost target lifetime, death, interruption or travel limit
+cancels before release. Start/Loop disable root displacement. Hit restores the
+skill root-motion policy and freezes the rush direction in the payload's facing
+snapshot and aim direction.
+
+Player input forwards the selected Targeting context; AI supplies its normal
+explicit target. Active field Ally Party Commands use that Player target and the
+Ally's current position, without warp placement or fades. Missing/invalid targets
+and blocked approach reject before command acceptance, with no player-relative
+fallback. Accepted commands keep the existing CP and command cooldown rules;
+Energy/Charge remain refundable until Hit's Cast Point. Helper, Chain, Cutscene,
+Basic Melee/Combo and immediate casts are unsupported
+for Rush and reject before their gameplay side effects.
+
+The existing Timeline offers Start (`rush.start`), Loop (`rush.loop`) and Hit
+(`main`). Each has independent normalized time. Only Hit owns Cast Point,
+Placement Point, Hitbox and payload markers. Start/Loop accept VFX, AudioCue and Parry Window
+tracks. Hit keeps its old markers and VFX. All phases share the asset draft,
+Undo/Redo, Save All, Discard and external-change conflict checks.
+
+AudioCue markers support OneShot, StartLoop and StopLoop, with an AudioCue asset,
+loop key and follow-character/world-position choice. Playback uses AudioService
+and AudioHandle. Loop-phase VFX/audio markers execute once per phase entry.
+Changing phases stops the outgoing loops; one-shots may finish naturally.
+Interruption also stops outstanding request-owned one-shots. Audio preview starts
+only with Preview; scrubbing is silent and stopping preview disposes its isolated
+preview scene. Select Loop and enable Loop playback to inspect repeated poses.
+
+For Rush skills, **Entry → All — Start → Loop → Hit** shows the three entries
+on one continuous ruler, including VFX, AudioCue, Cast/Placement Point and Hitbox
+markers. Play, Pause, Stop, Space and scrubbing cross phase boundaries. Timing
+accounts for each transition's speed and authored start/end range. **Loop cycles**
+(1–8, default 2) and **Repeat All** affect preview only; gameplay uses the Skill's
+Travel Duration to approach the target. Prefix animation is sampled in place, so this
+view previews the sequence rather than simulating a target pursuit.
+
+**Expected Hit** in All and the individual Loop entry marks normal travel's end
+using Travel Duration and the Loop transition's speed. The grey area after it is
+outside normal travel; markers remain visible and editable. The full-clip preview
+still shows complete animation cycles, so its Hit block is not the gameplay
+arrival boundary. The summary shows travel seconds, cycle seconds and the arrival
+percentage (which can exceed 100% for multiple cycles). These are actor-clock times:
+pause/world slow affect wall time, nearby targets can skip Loop, and accepted Parry
+can change the phase timing.
+
+Warnings identify Loop Parry windows that cannot open or only partially overlap
+normal travel, plus VFX/AudioCue markers beyond arrival. They are advisory, because
+Parry approaches can alter playback, and do not prevent saving. Cross-phase Impact
+markers are not treated as normal-travel events. In Loop Parry details, including
+Entry All, **Cover Rush Travel** sets Open to zero and Close to the arrival
+percentage, capped at a full repeating cycle. This edits only the selected draft
+range; Undo/Redo, Save All and Discard retain their normal meaning. It preserves
+Impact Phase/time, outcomes and timing overrides. The action is disabled for
+conflicts, multiple Loop windows, a nonzero authored Loop start, or a Close that
+would pass a same-phase Impact; it never merges windows or shifts Impact silently.
+When an authored Loop start is nonzero, All warns and hides its travel overlay
+because gameplay enters Loop at zero while the full-clip preview starts later.
+
+Select a VFX, AudioCue or Hitbox marker in All to edit its details in the same
+window; drag it to retime it. The details panel shows the owning phase and uses
+that phase's local seconds/frames (AudioCue also exposes normalized time).
+Dragging maps the combined ruler back to the original phase and clamps there;
+Loop markers stay in the first cycle. Snap to Frame and Alt bypass are supported.
+VFX cue reordering retains its effects; Hitbox timing updates the existing payload
+draft. Undo/Redo, Save All, Discard and conflict checks use the shared draft.
+Selecting or scrubbing another phase does not redirect the selected marker's edits.
+Double-click a phase block to open its individual Entry. All remains window-local:
+the serialized entries are still `rush.start`, `rush.loop`, `main`. Audio stays
+silent while scrubbing; Loop media markers execute only in their first cycle.
+
+Rush Parry windows can be authored in **Start, Loop and Hit**. In All, use
+**+ Parry at Playhead**, then drag Open/Close/Impact on the Parry row or edit the
+selected window in the details panel. Individual entries use **Add Event / Parry**
+or the Parry row context menu. Times belong to the selected phase; Loop windows
+repeat each cycle until consumed by a successful Parry in that request. Editing a
+repeat in All changes the same authored window. Windows must be ordered and must
+not overlap within a phase. Existing windows default to Hit without migration.
+
+Contact uses actual body interception in Start/Loop and the existing damage
+hitbox interception in Hit; its Open/Close range must include the intended
+hitbox contact. Timed Approach temporarily suspends Rush movement
+and phase advancement, then hands motion back on Continue Skill. Interrupt Skill
+cancels through the existing request/cost policy. Start/Loop windows may have no
+Hitbox Steps; Hit windows retain their step bindings. Optional Impact defaults to
+the same phase and must follow Close and precede its End/next window. For a Start
+window in Timed Approach, enable **Use Impact marker** and choose **Impact Phase →
+Loop** in the details panel. Open/Close remain in Start; Impact time uses the Loop
+clip. In **Entry All**, drag the pink Impact across the Start/Loop boundary to
+change its phase, or drag it within Loop to retime it. A deferred Impact is drawn
+only in the first Loop cycle, even when preview shows multiple cycles. Dragging
+back into Start clamps at Close. Start directly to Hit and backward routes are unsupported.
+
+For a **Loop** window, Timed Approach also offers **Impact Phase → Hit**. Entry All
+can drag Impact across Loop/Hit while retaining Open/Close in Loop. On acceptance
+the cast enters Hit and blends from its current prepared pose/time/weight, then
+advances to the Hit Impact over the captured approach duration. The guard approach
+owns movement; Hit root motion is off until it finishes. The Hit Impact must be
+later than the maximum Play Hit pre-blend time and before the Hit clip End. For
+Continue Skill, assign Hitbox Steps to suppress the parried strike; Hit continues
+afterward without resuming Rush pursuit. Interrupted/continued Hit still processes
+Cast Point once and settles resources normally if that marker was crossed.
+
+After accepting this window, Start finishes in place while the defender prepares.
+Timed Approach in Rush Start/Loop reads the accepted cast's remaining **Travel
+Duration**, overriding Parry's Timed Approach Seconds. Start has the full budget;
+Loop uses only time not yet travelled (0.8 s minus 0.3 s travelled = 0.5 s).
+This is independent of the Loop clip's length or cycle count. The duration is
+captured on Parry acceptance; Impact chooses the animation pose reached at the
+end of that approach, not an additional delay. Deferred Start-to-Loop still waits
+for Start to finish before spending the approach duration. Hit and non-Rush
+Parry retain Timed Approach Seconds; recoil/knockback timings are unchanged.
+The existing suspension/Continue policy remains: Parry owns movement during its
+approach and Continue resumes the paused Rush after same-phase/Start-to-Loop impact.
+Loop-to-Hit Continue stays in Hit instead.
+Each Parry Window also has **Timing Mode** in its Timeline details, including
+Entry All (select that window's Open, Close or Impact). **Inherit** is the default
+and retains the rules above. **Custom** exposes **Approach Duration (s)** for that
+window: a finite positive, full actor-clock duration once approach begins. It is
+not reduced by earlier Loop travel. Start-to-Loop still waits for Start to finish;
+Impact chooses the pose reached when the custom duration ends. Custom also works
+for Timed Approach in Hit/non-Rush windows. Contact and Cooperative retain their
+existing timing; this override applies only to Timed Approach. The per-window
+settings participate in Undo/Redo, Save All, Discard and draft conflict detection.
+Existing assets default to Inherit without asset migration. Old saved draft
+baselines are upgraded to these defaults without discarding pending edits.
+The request enters Loop even when the original target is already within Hit range.
+Parry then owns the guarded approach until the first Loop Impact. Acceptance stays
+valid after Start Close; no additional Parry can be accepted during this wait.
+Continue returns control to Rush; Interrupt cancels it. Losing the request, target
+lifetime or defender cleans up the wait and approach through the existing policy.
+Without an accepted Parry, Rush retains its normal travel and close-range skip.
+No Parry releases a payload while the logical phase is Start/Loop; Loop-to-Hit
+enters Hit before its Cast Point. Use Start for preparation instead of Parry
+Windup Seconds. Cooperative and legacy Pre-Cast Interruption remain unsupported
+for Rush; Cooperative needs the damage snapshot that prefixes have not released.
+Continue still obeys Rush collision checks: a defender remaining in the route can
+block the resumed rush. A prefix window with no Hitbox Steps does not suppress
+the later Hit attack; bind intended steps explicitly when that is desired.
+
+`SkillCastRequest.AllowTargetRush` is an admission capability set by approved
+normal-slot and directed-party paths. It defaults to false for external callers.
+Do not enable it on Helper or Chain paths. `SkillTargetRushRuntime` is a plain
+per-cast object; no new serialized peer references are introduced.
+
+### Playable TestSkill scene
+
+Open `Assets/Tests/DefensiveParry/TestSkill.unity` and press Play. Its existing
+party/arena fixture now also has `TargetRushTestController`. The right-hand panel
+casts Rector through `CharacterSkillManager.TryStartCastSlot`, targeting the
+spawned Player. The original Defensive Parry panel remains available by button.
+
+- **C** casts, **R** recreates the actors, **X** cancels, **B** toggles a real wall.
+- **F1** switches between mouse-operated test controls and normal Player input.
+  **D** or the Dodge button moves the target 5 m right while the test menu is open.
+- Select **Follow Target** or **Locked Position**, then Reset before comparing.
+  Optional toggles trigger a dodge or wall after Loop starts. Phase history,
+  payload releases, commits and actual Player damage are shown in the panel.
+- The two independent Skill assets live in `Assets/Tests/TargetRush/`. Each owns
+  its copied heavy-attack hitbox payload. They use Rector's actual
+  `Attack_Start` / looping `Move` / `HavyAttack` clips, with AudioCue markers on
+  Start and Hit. Open either asset in the existing Timeline to edit its phases.
+- Test tuning uses 6 m/s, 3 s travel and 3 m heavy-hit stand-off so the approach
+  is easy to observe with Rector's large body; core Skill defaults are unchanged.
+  Damage is 20 before defense, cooldown 2 s and Energy cost zero. This fixture
+  does not exercise Party Command CP accounting. Unity's TimeScale toolbar still
+  controls simulation speed; the panel displays the current multiplier.
+
+Only the spawned enemy's runtime slot is replaced. Production Skill assets,
+character definitions and prefabs are not edited by the test controls. Reset
+releases cast listeners and removes the obstruction before recreating actors.
+
 ## Skill animation ownership
 
 Animation-driven execution resolves only `SkillDefinition.skillClip`. A missing or
@@ -104,6 +349,29 @@ that point. External playback retains its existing owner. BasicMelee still arms
 the payload synchronously before the first animation frame.
 
 ## Shared Basic Melee Execution
+
+Combo steps store `playerParryEnabled` and `playerParryWindowsN` separately from
+Dash and I-frame ranges. `MeleeController.IsPlayerParryWindowOpen` samples the
+current request's animation clock, so cancellation, completion and disabled
+playback close the window immediately. StateHub projects `MeleeParryWindowOpen`
+into action facts. Parry admission rejects melee outside that window and requests
+Melee cancellation on acceptance inside it. Input always calls the existing
+`InterruptionCommandController.TryExecuteParryInput`; no damage interception or
+latched input is stored in MeleeController/HealthSystem.
+
+Existing enemy offers, defender selection, placement, animation and reservation
+checks still determine whether a command can start. Self-guard readiness can
+inspect a cancellable melee without changing it. After preflight and reservation,
+`DefensiveParryController.TryBeginSelf` clears that combo before entering the
+normal Parry animation. Other accepted command paths use the existing admission
+cancellations; direct accepted DefensiveParryAttack requests also clear melee.
+Rejected requests preserve playback and queued input. The next melee press after
+recovery starts at step 1.
+
+The enemy's request owns Approach, Impact, affected hitbox steps and On Success.
+Interrupt ends its skill/root motion and remaining hits; Continue retains later
+strikes. Both use shared Parry animation, audio/VFX, camera, Hit Lag, recoil and
+cleanup. An open player window without an accepted command grants no protection.
 
 `SkillCastRequest.ExecutionKind` defaults to `StandardSkill`; `BasicMelee` is
 used only by the combo controller's dedicated manager entry point. It is passed
@@ -928,7 +1196,9 @@ preview update hook without selecting the effect in the Inspector.
 The Skill Animation VFX Timeline window owns the only editor update subscription
 used by authoring previews. It subscribes while animation playback or VFX work is
 active, ticks the shared preview coordinator at 75 FPS, then performs one player
-loop request and Scene view repaint. Authoring entries cache their ParticleSystems
+loop request and Scene view repaint. The Timeline window itself redraws at up to
+30 FPS during preview; animation/event sampling keeps the 75 FPS scheduler.
+Authoring entries cache their ParticleSystems
 and only simulate the latest delta time. The window reports active previews,
 ParticleSystems, CFXR callbacks, and measured preview update FPS. Completed preview clones are deactivated and reused by
 their authoring entry so repeated timeline crossings do not instantiate the same
@@ -949,16 +1219,22 @@ marker in either direction.
 
 ## Camera Shake Markers
 
+For damage-confirmed shake, set **Camera Shake Strength** on an individual
+HitStart/Hit in Animation Event VFX Timeline. `HitboxStep.cameraShakeStrength`
+defaults to 0 (off); a positive value invokes the existing Cinemachine impulse
+once on the first applied damage of that Hit activation, independently of Impact
+VFX. See [Per-Hit Camera Shake](../ARCHITECTURE/ANIMATION_VFX.md#per-hit-camera-shake-2026-10-31)
+for authoring, save and multi-target behavior. Timed markers below are independent.
+
 Place one or more `ShakeCamera` Animancer events in the main skill clip to
 trigger camera shake at those points. `SkillDefinition` scans the clip for
 `ShakeCamera` markers and arms the timeline binding automatically — skills
 without the marker do not produce missing-marker warnings.
 
-`GameplayCameraController` handles the shake internally using trauma-based Perlin noise on the
-Camera child's local pose. Multiple markers in the same clip stack trauma
-additively. Shake intensity and decay are configured on `GameplayCameraController`'s Inspector
-(see `CAMERA.md`). Decay uses unscaled time so shake speed is stable during
-world slow.
+`GameplayCameraController` handles the shake with Cinemachine impulses through
+`AddImpulse(shakeImpulsePerMarker)`. Each marker generates an impulse; the
+controller's aiming multiplier also applies. The impulse source defines the
+shake envelope and duration (see `CAMERA.md`).
 
 `ShakeCamera` markers in the cutscene character clip are not bound. Only the
 main skill clip fires `ShakeCamera`. Camera shake fires for player, field ally,
@@ -972,13 +1248,13 @@ the clip for `HitLag` markers and arms the timeline binding automatically —
 skills without the marker produce no freeze. Per-skill tuning fields on
 `SkillDefinition` control the freeze: `HitLag Duration` (default `0.06s`,
 unscaled), `HitLag Time Scale` (default `0.05`), and the optional
-`HitLag Shape` curve. No marker = off.
+`HitLag Shape` curve. No marker = off for this interruption-marker path.
 
 `HitLag Shape` is an `AnimationCurve` envelope whose X axis is normalized
 progress (0 = start, 1 = end) and Y axis is a blend factor (0 = normal speed,
 1 = full depth at `HitLag Time Scale`). The effective scale per request is
 `Lerp(1, hitLagTimeScale, Clamp01(curve.Evaluate(progress)))`. When the curve
-is empty/null the manager falls back to its serialized `_defaultHitLagShape`,
+is null the manager falls back to its serialized `_defaultHitLagShape`,
 which defaults to `Constant(1.0)` (step behavior identical to pre-curve).
 
 `GlobalTimeScaleManager` owns `Time.timeScale` and composes pause, HitLag,
@@ -990,11 +1266,24 @@ It uses the same curve-driven envelope formula for finite-duration world slows
 (e.g. perfect-dodge slow in `DashSystem`). Infinite-duration slows (cutscene)
 hold at full depth until manually reset.
 
-Currently, HitLag runtime triggering is wired only through the Guaranteed
-Interruption flow in `AllyInterruptionController`. The HitLag fires exactly
+The marker-driven path is wired through Guaranteed Interruption in
+`AllyInterruptionController` and `PlayerInterruptionController`. The HitLag fires exactly
 once per interruption execution, only after the block is confirmed
 successfully. If the `HitLag` marker arrives before `HitStart`, it is pended
 and fires on block-confirm.
+
+Per-Hit damage feedback is a separate opt-in path on
+`PrefabHitboxSkillPayloadDef.HitboxStep`: `hitLagEnabled`, `hitLagDuration`,
+`hitLagTimeScale`, `hitLagUseCurve` and `hitLagCurve`. It needs no HitLag marker
+and also works for normal melee combos. `SkillHitboxSequenceRuntime` requests
+lag after successful damage, once per Hit activation across all targets and
+colliders. Its latch resets when the Hit closes/reopens or its pooled runtime is
+reused. Disabled/zero-duration settings, misses and prevented damage do not
+request lag. Constant mode and empty curves pass the manager's default envelope;
+Curve mode uses the same normalized-time/slowdown-blend axes as the marker path.
+Overlaps with Parry/other Hits use the manager's strongest-request composition,
+not a sum of durations or multiplied scales. Existing Parry settings are retained.
+Author this feedback in the Timeline's **Hit Lag** category under Camera Shake.
 
 ---
 
@@ -1075,8 +1364,22 @@ direct references in saved prefabs/scenes. Batch validation and Skill Tree autho
 use this index. A skill used in both modes is checked in both, with mode labels on
 the diagnostics. Unreferenced skills default to StandardSkill. Dynamic bindings
 created only at runtime must supply their execution kind to the common collector.
-The index is rebuilt by batch validation and invalidated on project, saved-scene,
-and Undo changes; tools that change bindings programmatically can call `Invalidate`.
+The index is rebuilt synchronously by batch validation. The Skill Inspector uses
+`TryHasKnownUsage` to queue an incremental rebuild on Editor updates (a 4 ms work
+budget between assets). Prefab/scene dependencies are queried one container at a
+time, rather than blocking an Inspector draw on the entire project. A single asset
+query can exceed that budget. The Inspector shows `Checking skill usage...` until
+the complete snapshot is published; it does not report Ready or validate against
+partial usage data. Repeated draws share the pending build. A blocking validation
+request completes a fresh snapshot and cancels pending Inspector work.
+
+Project changes, saved scenes, Undo/Redo and explicit `Invalidate` cancel pending
+work and invalidate the snapshot. Undo property edits invalidate only possible
+execution bindings (Combo steps/mode, melee profile bindings, character skill slots,
+helper/chain owners, and direct Skill references or component-array size changes).
+Ordinary damage, animation timing and Transform edits retain the usage snapshot;
+skill diagnostics still update on Inspector draws. Tools that change bindings
+programmatically can call `Invalidate`.
 
 The Inspector follows a single known usage automatically and shows all known
 usage errors in Execution Authoring. **Preview As** / **Preview Status** describe

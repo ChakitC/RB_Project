@@ -276,7 +276,7 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
                 ? GetOrCreateExternalEntry(explicitSkill) : Loadout.HelperCommandSkillEntry;
             return TryBeginEntryCast(entry, "player-directed-command",
                 usePlanarRootMotion: false, primaryTarget: target,
-                additionalCanProceed: canContinue);
+                additionalCanProceed: canContinue, allowTargetRush: true);
         }
 
         if (!TryResolveCastSlotIndex(slotIndex, out slotIndex) ||
@@ -562,7 +562,7 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
             debugSource: BuildSlotDebugSource(slot),
             primaryTarget: primaryTarget,
             usePlanarRootMotion: false,
-            facingSnapshot: CapturePlayerFacingSnapshot(runtimeSkill)));
+            facingSnapshot: CapturePlayerFacingSnapshot(runtimeSkill), allowTargetRush: true));
 
         pendingSlot = result.Kind == SkillCastStartKind.WaitingForAnimation
             ? slot
@@ -574,7 +574,7 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
     private void OnCommandSkillCastStarted(SkillInstance runtimeSkill)
     {
         SkillDefinition skill = runtimeSkill?.def;
-        if (skill == null ||
+        if (skill == null || skill.UsesTargetRush ||
             skill.HelperFacingMode != SkillHelperFacingMode.FaceDetectedTargetOnCast ||
             skillUser == null)
         {
@@ -634,7 +634,7 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
         ulong combatChainId = 0,
         int combatDepth = 0,
         FollowUpExecutionProvenance followUpProvenance = default,
-        Func<bool> additionalCanProceed = null)
+        Func<bool> additionalCanProceed = null, bool allowTargetRush = false)
     {
         CacheReferences();
         EnsureRuntimeSkill(entry);
@@ -675,7 +675,28 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
             combatChainId: combatChainId,
             combatDepth: combatDepth,
             followUpProvenance: followUpProvenance,
-            facingSnapshot: CapturePlayerFacingSnapshot(runtimeSkill, primaryTarget)));
+            facingSnapshot: CapturePlayerFacingSnapshot(runtimeSkill, primaryTarget), allowTargetRush: allowTargetRush));
+    }
+
+    public void SetTargetRushParrySuspended(int requestId, bool suspended) =>
+        castOrchestrator?.SetTargetRushParrySuspended(requestId, suspended);
+
+    public bool TryGetTargetRushRemainingTravelDuration(int requestId, out float seconds)
+    {
+        seconds = 0f;
+        return castOrchestrator != null && castOrchestrator.TryGetTargetRushRemainingTravelDuration(requestId, out seconds);
+    }
+
+    public bool TryAwaitTargetRushParryLoop(int requestId, Action onLoopReady = null) =>
+        castOrchestrator != null && castOrchestrator.TryAwaitTargetRushParryLoop(requestId, onLoopReady);
+
+    public bool TryBeginTargetRushParryHit(int requestId, float impact) =>
+        castOrchestrator != null && castOrchestrator.TryBeginTargetRushParryHit(requestId, impact);
+
+    public bool TryGetTargetRushAimPoint(out Vector3 point)
+    {
+        point = default;
+        return castOrchestrator != null && castOrchestrator.TryGetTargetRushAimPoint(out point);
     }
 
     SkillFacingSnapshot CapturePlayerFacingSnapshot(

@@ -21,7 +21,11 @@ public class DashSystem : MonoBehaviour
     CharacteContext ctx;
     Vector3 lastMoveDir = Vector3.forward;
     bool isDashing;
-    float _perfectDodgeWindowRemaining;
+    const int MaxConsecutiveDashes = 2;
+    const float DashChainUnlockProgress = 0.6f;
+    float dashProgress;
+    int consecutiveDashes;
+    float dashChainResetRemaining;
     int _dashInvincibilityToken;
     int _perfectDodgeSlowHandle;
     bool _perfectDodgeTriggeredThisDash;
@@ -39,6 +43,9 @@ public class DashSystem : MonoBehaviour
     int _nextExternalCollisionIgnoreToken = 1;
 
     public bool IsDashing => isDashing;
+    public bool IsDashChainBlocked =>
+        (isDashing && dashProgress < DashChainUnlockProgress) ||
+        (consecutiveDashes >= MaxConsecutiveDashes && (isDashing || dashChainResetRemaining > 0f));
     public bool TryGetPlanarVelocity(out Vector3 velocity)
     {
         velocity = _planarVelocity;
@@ -52,11 +59,10 @@ public class DashSystem : MonoBehaviour
     {
         if (isDashing == value) return;
         isDashing = value;
-        if (!value) { _planarVelocity = Vector3.zero; _velocityFrame = -10; }
+        if (!value) { dashProgress = 0f; _planarVelocity = Vector3.zero; _velocityFrame = -10; }
         ActivityChanged?.Invoke();
     }
-    public bool IsPerfectDodgeWindowActive =>
-        isDashing && _dashInvincibilityToken != 0 && _perfectDodgeWindowRemaining > 0f;
+    public bool IsPerfectDodgeWindowActive => _dashInvincibilityToken != 0;
     public Func<Vector3, float, float, bool> PerfectDodgeHandler;
     Transform ActorRoot => actorRoot ? actorRoot : transform;
 
@@ -102,6 +108,18 @@ public class DashSystem : MonoBehaviour
             return;
     }
 
+    void Update()
+    {
+        if (isDashing || consecutiveDashes == 0) return;
+        dashChainResetRemaining = Mathf.Max(0f, dashChainResetRemaining - ActorDeltaTime);
+        if (dashChainResetRemaining <= 0f) consecutiveDashes = 0;
+    }
+
+    void BeginDashChainRecovery()
+    {
+        dashChainResetRemaining = Mathf.Max(0.01f, dashSetting != null ? dashSetting.dashChainResetDelay : 0.3f);
+    }
+
     void OnDisable()
     {
         DashCanceled?.Invoke();
@@ -124,6 +142,8 @@ public class DashSystem : MonoBehaviour
 
         ReleaseDashInvincibility();
 
+        consecutiveDashes = 0;
+        dashChainResetRemaining = 0f;
         SetDashing(false);
     }
 
@@ -185,6 +205,9 @@ public class DashSystem : MonoBehaviour
         ResetPerfectDodgeWindow();
         ReleaseDashInvincibility();
 
+        // An interruption is not a fresh two-Dash budget. Repeated cancellation
+        // while idle must not keep extending recovery either.
+        if (isDashing) BeginDashChainRecovery();
         SetDashing(false);
     }
 
@@ -199,7 +222,8 @@ public class DashSystem : MonoBehaviour
 
     bool TryDashCore()
     {
-        if (ctx == null || ctx.stateHub == null || ctx.cc == null || ctx.StaminaSystem == null || isDashing)
+        if (!isActiveAndEnabled || ctx == null || ctx.stateHub == null || ctx.cc == null ||
+            ctx.StaminaSystem == null || IsDashChainBlocked)
             return false;
 
         var admission = ctx.stateHub.GetAdmission(CharacterAction.Dash);
@@ -238,12 +262,7 @@ public class DashSystem : MonoBehaviour
         if (dashDir.sqrMagnitude < 0.001f)
             dashDir = root.forward;
         dashDir.Normalize();
-        _lastDashDirection = dashDir;
-
         Vector3 dashDirLocalBeforeTurn = root.InverseTransformDirection(dashDir);
-
-        if (inputDirWorld.sqrMagnitude > 0.001f)
-            lastMoveDir = dashDir;
 
         float radius = ctx.cc.radius;
         float height = ctx.cc.height;
@@ -266,14 +285,28 @@ public class DashSystem : MonoBehaviour
         ctx.stateHub.ApplyAcceptedAction(admission);
         ctx.PrepareForAcceptedDash();
 
+        // Commit the follow-up only after admission, clearance and stamina pass.
+        // Keep collision ownership continuous and do not emit DashCompleted:
+        // held Dash may enter Sprint only after the replacement actually ends.
+        if (_dashRoutine != null)
+        {
+            StopCoroutine(_dashRoutine);
+            _dashRoutine = null;
+        }
+        if (!isDashing && dashChainResetRemaining <= 0f) consecutiveDashes = 0;
+        consecutiveDashes++;
+        dashChainResetRemaining = 0f;
+        _lastDashDirection = dashDir;
+        if (inputDirWorld.sqrMagnitude > 0.001f) lastMoveDir = dashDir;
+
         if (!ShouldUseBackwardDashAnimation(dashDirLocalBeforeTurn))
             FaceDashDirection(dashDir);
         StartDashIframe();
         _consumedPerfectDodgeAttackIds.Clear();
         _perfectDodgeTriggeredThisDash = false;
         ExecutionId = CombatEventBus.NextAttackExecutionId();
-        _perfectDodgeWindowRemaining = ResolvePerfectDodgeWindow();
 
+        dashProgress = 0f;
         isDashing = true;
         _planarVelocity = Vector3.zero;
         _velocityFrame = -10;
@@ -323,28 +356,31 @@ public class DashSystem : MonoBehaviour
     {
         float dashDuration = Mathf.Max(0.01f, dashSetting.dashDuration);
         float speed = dist <= 0f ? 0f : dist / dashDuration;
+        // A previous dash's i-frames can outlast its movement. Replace their timer
+        // so it cannot release the new dash's invincibility early.
+        if (_invincibleRoutine != null)
+            StopCoroutine(_invincibleRoutine);
+        ReleaseDashInvincibility();
         _invincibleRoutine = StartCoroutine(InvincibleTimer(dashSetting.dashInvincibleTime));
 
         float t = 0f;
         while (t < dashDuration)
         {
-            TryDetectPerfectDodgeThreat();
-
             float dt = ActorDeltaTime;
-            if (_perfectDodgeWindowRemaining > 0f)
-                _perfectDodgeWindowRemaining = Mathf.Max(0f, _perfectDodgeWindowRemaining - dt);
 
             Vector3 applied = ctx.MovementMotor.Move(dir * speed * dt, CharacterMovementSettings.Default);
             _planarVelocity = dt > 0f ? Vector3.ProjectOnPlane(applied, Vector3.up) / dt : Vector3.zero;
             _velocityFrame = Time.frameCount;
             _velocityPosition = ActorRoot.position;
             t += dt;
+            // Follow the movement's actor clock, including slow motion and pause.
+            dashProgress = Mathf.Clamp01(t / dashDuration);
             yield return null;
         }
 
         EndDashIframe();
-        ResetPerfectDodgeWindow();
         _dashRoutine = null;
+        BeginDashChainRecovery();
         SetDashing(false);
         PublishDashEvent(PassiveEventType.DashEnded, 0f);
         DashCompleted?.Invoke(dir);
@@ -357,6 +393,7 @@ public class DashSystem : MonoBehaviour
         float remaining = time;
         while (remaining > 0f)
         {
+            TryDetectPerfectDodgeThreat();
             yield return null;
             remaining -= ActorDeltaTime;
         }
@@ -462,6 +499,10 @@ public class DashSystem : MonoBehaviour
         if (dashSetting.perfectDashCue != null)
             AudioService.Instance.PlayAtPosition(dashSetting.perfectDashCue, ActorRoot.position);
 
+        if (dashSetting.perfectDodgeBurstPrefab != null)
+            VfxSpawner.Instance.SpawnVfx(dashSetting.perfectDodgeBurstPrefab,
+                ActorRoot.position, Quaternion.identity, parent: ActorRoot, useWorldTimeScale: false);
+
         float slowScale = dashSetting.perfectDashSlowScale;
         float slowDuration = dashSetting.perfectDashSlowDuration;
 
@@ -471,6 +512,9 @@ public class DashSystem : MonoBehaviour
             _perfectDodgeSlowHandle = TimeSlowManager.Instance.StartSlow(
                 slowScale, slowDuration, dashSetting.perfectDashSlowShape, dashSetting.worldSlowVisual);
         }
+
+        if (!dashSetting.playsPerfectDodgeFullscreenEffect)
+            return;
 
         bool handled = PerfectDodgeHandler != null &&
             PerfectDodgeHandler(_lastDashDirection, slowDuration, slowScale);
@@ -584,20 +628,9 @@ public class DashSystem : MonoBehaviour
 
     void ResetPerfectDodgeWindow()
     {
-        _perfectDodgeWindowRemaining = 0f;
         _perfectDodgeSlowHandle = 0;
         _perfectDodgeTriggeredThisDash = false;
         _consumedPerfectDodgeAttackIds.Clear();
-    }
-
-    float ResolvePerfectDodgeWindow()
-    {
-        if (dashSetting == null)
-            return 0f;
-
-        float iframe = dashSetting.dashInvincibleTime;
-        float window = dashSetting.perfectDodgeWindow > 0f ? dashSetting.perfectDodgeWindow : iframe;
-        return Mathf.Min(window, iframe);
     }
 
     float ActorDeltaTime =>

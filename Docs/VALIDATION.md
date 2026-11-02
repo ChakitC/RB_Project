@@ -1,5 +1,2873 @@
 # Validation
 
+## Knockback faces the attack source during melee (2026-11-01)
+
+- `KnockbackData` now retains an optional attack origin, supplied by the factory
+  and `FromOrigin`. The motor faces that position when accepting a hit, with
+  opposite-planar-push fallback for missing/invalid/coincident origins. Contact
+  points, displacement, duration and interruption behavior remain independent.
+- Compilation: required `CheckAssemblyBuild.ps1` passed with **0 errors / 110
+  existing warnings** (45.99 s). Log:
+  `P:/Game_RB_Project/BuildArtifacts/KnockbackFacing-build.log`.
+  Native Unity runtime, Editor and PlayMode test compilation also passed.
+- Automated EditMode: `CharacterMovementIntegrationTests` **29/29 passed**.
+  Eight new cases cover root/nested motors, normal/force-replace entry points,
+  side/rear/center contacts, explicit push direction independent of source,
+  missing/invalid/coincident origins and a valid source at world zero.
+- Automated PlayMode: `RectorHeavyKnockbackDuringRomaHitOne` **2/2 passed**
+  (front and lateral offset). The production Player loads Roma; Rector.Test uses
+  its existing Rector profile and Heavy combo. Actual animated hitbox contact
+  damages Roma during Action 1 and triggers the authored 7 m / 1 s knockback.
+  Tests assert immediate source-facing within 0.1 degrees, no rotation overwrite
+  during displacement, melee/playback interruption, queued hit 2 cancellation,
+  completed displacement and a fresh restart at hit 1. No attack asset was tuned.
+- Initial fixture positions let the attack overshoot or miss; the final spacing
+  permits real contact without injecting damage or forcing the hit callback.
+  This is automated runtime coverage, not a manual full-encounter playthrough.
+  Updated SYSTEMS/MELEE_COMBO.md; no prefab/scene reference changes were needed.
+
+## Planar character blocking and GRS02 actor-root body (2026-11-01)
+
+This supersedes collision ignore as the Roma Action 3 lift fix. Player.prefab and
+GRS02_Skill1_Test.prefab opt into CharacterMovementMotor's planar character
+contacts. Roma's three Light execution Skills and GRS02 Skill 2 disable Ignore
+Character Collision During Root Motion. GRS02 binds its new actor-root
+LocomotionBody outside the model; animated hit-zone references are retained.
+The root-motion driver's Player push mask now feeds the shared motor, which clips
+the source's advance to the recipient's actual world-constrained travel.
+
+- Compilation: CheckAssemblyBuild.ps1 passed with 0 errors / 110 existing warnings;
+  log: `P:/Game_RB_Project/BuildArtifacts/PlanarCharacterCollision-build.log`.
+  Native Unity compilation passed for runtime, Editor and PlayMode sources.
+- Automated EditMode: 65/65 executions passed: PlanarCharacterCollisionTests
+  12/12, RootMotionCollisionTests 32/32 (16 direct plus 16 runner-bridge cases),
+  CharacterMovementIntegrationTests 21/21. New coverage includes root/nested
+  controllers, body sweeps, character blocking without lift, push-mask filtering,
+  recipient wall blocking, a wall before the recipient, vertical separation,
+  starting overlap, preserved authored Y motion and stable model-body binding.
+- Automated PlayMode: 21/21 passed: MeleeCollision 3/3, RomaAirborne 3/3 and
+  PlayerParryWindow 15/15. The real-player fixture checks Action 3 with GRS02
+  Skill 2, both with and without a wall behind Roma, retaining the airborne pose,
+  horizontal body blocking and no extra root height. The optional collision-ignore
+  path remains covered on cloned data. The old manual-separation fixture was
+  updated to overlap the actual movement controller rather than the animated body.
+- Live runtime inspection in TestSkill: Player and GRS02 both enable planar
+  collision. GRS02 resolves CharacterPositionCollider to actor-root LocomotionBody;
+  the old model CharacterPosition collider is disabled. Head and torso hit-zone
+  triggers remain enabled. Console reported no errors. TestSkill remained clean;
+  Play Mode was stopped after inspection. No full manual encounter playthrough.
+- Updated SYSTEMS/MELEE_COMBO.md, PREFABS_AND_AUTHORING.md and
+  ARCHITECTURE/CHARACTER_CONTEXT.md. The feature is opt-in on the movement motor;
+  other prefab movement modes and unrelated asset tuning are retained.
+
+## Melee collision policy and Roma airborne overlap (2026-11-01)
+
+Basic Melee now applies the execution Skill's root-motion policy, including
+`IgnoreCharacterCollisionDuringRootMotion`. PlayerMovementCC's manual separation
+query honours CharacterController.excludeLayers, preventing it from adding a push
+while the same character body is excluded from controller movement. World
+collision, the animation's vertical motion and melee target-facing remain intact.
+
+- Compilation: CheckAssemblyBuild.ps1 passed with 0 errors / 110 existing warnings.
+  Unity compilation also passed, including the new Editor fixture and PlayMode
+  bridge; Console reported no errors before the tests.
+- Automated PlayMode: 19/19 passed. Three MeleeCollision cases verify enabled and
+  disabled settings with real controller movement, enemy blocking, wall/floor
+  blocking, manual separation, preserved pre-existing masks, completion,
+  interruption and a later Action with the opposite setting. The real-prefab
+  RomaAirborneMeleeIgnoresGrs02Body case checks GRS02 Skill 2 overlaps Roma's
+  controller during Action 3, without Parry input or extra root height, while the
+  airborne pose is retained. Existing PlayerParryWindow regressions passed 15/15.
+- Automated EditMode: RootMotionCollisionTests passed 32/32 executions (16 direct
+  cases plus the same 16 through AnimationTransitionRegressionRunnerTests).
+- Runtime scope: the new PlayMode fixture uses the production Player/Roma and
+  GRS02 test prefabs and the existing Skill 2 clip. It enables player movement and
+  gravity, clones only the combo/profile/execution data, and isolates Action 3.
+  This is an automated overlap reproduction, not a full manual encounter replay.
+- Updated SYSTEMS/MELEE_COMBO.md. No production asset tuning or prefab edits were
+  required. TestSkill was clean before the test runs; no scene save was needed.
+
+## Player melee window uses the shared Defensive Parry command (2026-11-01)
+
+- Replaced the separate damage-triggered melee guard with Parry admission through
+  StateHub and the existing command/offer/defender path. Successful acceptance
+  clears melee before normal guard playback; rejection preserves it. The enemy's
+  Approach, Impact and On Success remain authoritative. GRS02 Skill_2's three
+  windows now use Interrupt Skill, retaining their timing and Impact markers.
+- Compilation: required CheckAssemblyBuild passed, **0 errors / 110 existing
+  warnings** (46.96 s). Native Unity runtime/Editor/test compilation passed.
+- Automated PlayMode: **15/15 PlayerParryWindow tests passed** (5.93 s), using
+  the production Player input/prefab and the GRS02 test prefab plus Skill_2 asset.
+  Verified acceptance stops melee before Impact; the guard belongs to the enemy
+  request; first/third Impact markers confirm once; Interrupt shuts off enemy
+  playback/hitboxes and root motion does not resume after recoil. A cloned Continue
+  setting retains the enemy request. Covers no press, tap, early held input,
+  closed/disabled player and enemy windows, no threat, menu, obstruction, missing
+  guard clips, cancellation, movement/reservation restoration and combo restart.
+  Existing DefensiveParryRangeRuntimeTests also passed **2/2** (0.15 s).
+- Automated EditMode: StateHubControlTests **11/11** (0.24 s), including the new
+  melee Parry admission/cancellation rule, and DefensiveParryRangeRunnerTests
+  **14/14** (0.62 s) covering existing offers, recovery, locks and target lifetime.
+  The final Console contains the two intentional fault-injection exceptions from
+  FaultingPresentationDoesNotAbortDeath; no script compilation error remains.
+- The initial production-prefab fixture lacked NavMesh ground at its isolated
+  position; adding its own navigation surface and spawning on that surface fixed
+  the test setup. No production placement rule was relaxed. No manual visual
+  combat tuning was performed. TestSkill remained clean; no scene save was needed.
+  Updated ANIMATION_VFX.md, SKILL_SYSTEM.md and DEFENSIVE_PARRY_TEST.md. The earlier
+  manual/damage-triggered implementations below are superseded by this entry.
+
+## Manual input for Player Parry Window (2026-11-01)
+
+- Corrected melee guard to require a fresh press of the existing Parry action
+  inside the player's authored window. A tap arms the remaining window only;
+  no input, an early held press, a later range/action or a restarted combo cannot
+  automatically guard. Pressing without contact preserves melee; successful
+  contact still clears the combo/hitboxes and restarts the next attack at step 1.
+- Compilation: CheckAssemblyBuild passed with **0 errors / 110 existing warnings**
+  (62.91 s); native Unity runtime, Editor and test compilation passed.
+- Automated PlayMode: **16/16 PlayerParryWindow tests passed** (8.32 s), using the
+  production Player prefab, its actual Parry binding and persistent input events.
+  Added no-input, tap/release, early-held input, cross-window/step/combo held input,
+  fresh second-window press and input-handler disable coverage. Existing frontal,
+  rear, DoT, menu, configuration, cancellation and recovery checks also pass.
+  Existing DefensiveParryRangeRuntimeTests passed **2/2** (0.39 s).
+- Editor changes only update the explanatory text; the previously passing
+  authoring/layout tests below were not rerun. No new serialized fields or prefab
+  bindings were needed. Live visual combat tuning was not performed; runtime
+  behavior was checked through the production-prefab PlayMode fixtures.
+- Saved the dirty TestSkill scene before tests under the user's standing save
+  instruction. Updated ANIMATION_VFX.md, SKILL_SYSTEM.md and DEFENSIVE_PARRY_TEST.md.
+
+## Player Parry Window during melee (2026-11-01)
+
+- Added an opt-in per-Combo Action range lane with Enable, multiple windows,
+  Open/Close resizing, whole-range dragging, timing highlight and draft Save/Undo.
+  Confirmed frontal incoming damage transitions the player to Parry Impact,
+  cancels melee/hitboxes and clears the queued combo; the next press starts at 1.
+- Compilation: CheckAssemblyBuild passed with 0 errors and 110 existing warnings;
+  native Unity compilation passed for runtime, Editor and test sources.
+- EditMode: **2/2 passed** (3.94 s), PlayerParryWindowAuthoring/Layout. Covers
+  opt-in defaults, Open-inclusive/Close-exclusive bounds, multiple ranges,
+  disable-with-retention, Save/Undo/Redo, snapshot compatibility, draft isolation,
+  real window layout and actual mouse dragging preserving range length.
+- PlayMode: **8/8 passed** (3.21 s) using the production Player prefab, Roma
+  configuration and input actions with isolated cloned settings. Covers success,
+  cancellation, disabled/outside windows, rear attacks, DoT, menu, missing clips,
+  immediate Hitbox shutdown, buffered-combo clearing, first-step restart,
+  reservation release and restoration of both enabled/disabled movement states.
+- Initial tests identified the actor's own melee IsBusy check rejecting guards
+  and the Editor draft-source wrapper hiding new controls. Both were corrected;
+  no general Parry priority/admission rule was relaxed. The final Console had
+  a Pipeline test-status file sharing warning/error, not a script compile error;
+  the Test Runner returned complete passing results.
+- Live scene remained clean; no source Save All or scene save was needed. Manual
+  visual combat tuning was not performed. Updated ANIMATION_VFX.md,
+  SKILL_SYSTEM.md and DEFENSIVE_PARRY_TEST.md.
+
+## Per-Hit Hit Lag and unscaled camera impulses (2026-11-01)
+
+- Added opt-in Hit Lag per HitboxStep, successful-damage activation latching,
+  a Hit Lag details foldout, delayed numeric fields, mixed multi-Hit editing,
+  yellow trigger indicators, and local Timeline preview with independent
+  animation and impulse clocks. Gameplay Cinemachine impulses use real time.
+- Compilation: required CheckAssemblyBuild passed, **0 errors / 110 existing
+  warnings**. Native Unity Editor/test compilation passed after the final edits.
+- Automated EditMode: **11/11 passed** across focused suites. HitLag **3/3**
+  (final 6.71 s) covers field edits, one-step Undo/Redo, curve copies, Save/Reload,
+  default initialization, VFX exclusion, old draft migration, significant versus
+  float-format-only conflicts, independent preview clocks, loop reset, layout,
+  transport cleanup and selected Hit preview in Rush All. Existing
+  CameraShakeTimeline **4/4** (6.09 s) and HitCameraShakeAuthoring **4/4** (1.58 s)
+  cover transport, phase clocks, ownership, persistence and prior migrations.
+- Automated PlayMode: **2/2 passed** (1.25 s),
+  `PlayerNormalAttackTests.HitLagRequiresSuccessfulDamageOncePerActivation` and
+  `HitLagKeepsCameraShakeRealTime`. Actual combat damage verifies misses,
+  invincibility, duplicate colliders, multiple targets, disabled settings,
+  per-Hit curves/scales, cancellation and pooled reuse. Cinemachine impulse
+  sampling across real frames verifies movement and expiration while global
+  time remains at 0.01, followed by real-time Hit Lag expiry.
+- Live authoring: original Roma Timeline/Hitbox snapshots remain identical when
+  newly introduced Hit Lag fields are excluded; source conflict checks are
+  clear. TestSkill stayed clean; user source Save All was not invoked. No manual
+  combat playthrough or subjective visual tuning was performed. Updated
+  ANIMATION_VFX.md, SKILL_SYSTEM.md and CAMERA.md.
+- Initial authoring checks exposed float JSON formatting in migrated baselines;
+  the fix compares the actual single-precision Hit Lag fields without rewriting
+  open drafts. An attempted blanket live-baseline rewrite was rejected by
+  automatic approval review and was not executed. Tests use isolated fixtures.
+
+## Middle-button Timeline viewport panning (2026-11-01)
+
+- Middle-button drag pans Animation / VFX, Hitbox and Rush All viewports with
+  captured screen-space movement and clip bounds. Overflowing rows in Main and
+  Hitbox can scroll vertically. The gesture does not seek or retime anything;
+  release, Escape, focus loss, Stop and disable clean up capture.
+- Compilation: native Unity Editor/test compilation passed; Editor-only sources
+  changed, so CheckAssemblyBuild does not apply.
+- Automated EditMode: **1/1 passed** (6.63 s), expanded
+  `TimelineAuthoringRunnerTests.TimelineWheelZoomUsesMouseAnchor`. Actual middle
+  mouse events cover all three views, direction, return-to-origin, both horizontal
+  clamps, release outside the Timeline, Escape/focus cleanup, details exclusion,
+  unchanged playheads and authored Timeline/Hitbox snapshots. Existing wheel
+  zoom and cursor anchoring also pass with Select enabled. Vertical overflow
+  dragging is implemented but not explicitly exercised by this fixture.
+- No PlayMode/combat checks apply to viewport-only behavior. TestSkill remained
+  clean; no scene or source save was needed. Updated ANIMATION_VFX.md.
+
+## Mouse-wheel Timeline zoom without Ctrl (2026-11-01)
+
+- Wheel input over Animation / VFX, Hitbox and Rush All timelines now zooms
+  around the cursor without requiring Ctrl. Existing viewport math preserves
+  cursor time and clamps to each slider's range. Details/browser scrolling is
+  unaffected, and row labels can still be used for vertical timeline scrolling.
+- Compilation: native Unity Editor/test compilation passed. Editor-only change;
+  CheckAssemblyBuild is not applicable.
+- Automated EditMode: **1/1 passed** (6.19 s),
+  `TimelineAuthoringRunnerTests.TimelineWheelZoomUsesMouseAnchor`. Actual wheel
+  events exercise all three workspaces: zoom in/out without modifiers, cursor
+  anchoring, min/max limits, details-panel isolation, and unchanged playhead,
+  selection and Timeline/Hitbox draft JSON with Select enabled.
+- TestSkill was clean before the run; no user scene or source save was needed.
+  No PlayMode/combat check applies to viewport-only behavior. Updated
+  ANIMATION_VFX.md with wheel controls and zoom limits.
+
+## Multi-event Camera Shake editing (2026-11-01)
+
+- Multiple selected markers now show Edit Selected / Camera Shake with mixed
+  Enable, Strength, Duration, Frequency, Strength Mode and Curve values. Writes
+  affect only the changed field, preserve disabled settings and other curves,
+  and use one Undo group across Hit drafts and VFX components. Hit endpoints
+  deduplicate by step; all spawn effects are included, while Stop Loop effects
+  and unrelated events are excluded. An action returns to individual details.
+- Compilation: native Unity Editor/test compilation passed. Editor-only sources
+  changed, so no default-assembly CheckAssemblyBuild run is applicable.
+- Automated EditMode: **8/8 passed**. BatchCameraShake **3/3** (9.51 s) verifies
+  all six fields, untouched-field preservation, mixed numeric typing through the
+  real UI, per-target Undo/Redo, zero-strength Enable initialization, curve copies
+  and wrap modes, Hit/VFX persistence, excluded/unselected effects, and phase
+  isolation in Cutscene and Rush All. The first fixture lacked a matching Start
+  Loop for its excluded Stop Loop and was corrected. Phase checks exposed and
+  fixed restoration of the active authoring entry after resolving SelectedSource.
+  TimelineMultiEvent **3/3** (6.85 s) and TimelineBoxSelection **2/2** (3.78 s)
+  pass with the shared panel replacing individual details for groups.
+- No PlayMode/combat checks: runtime shake behavior is unchanged. TestSkill was
+  clean before each run; no scene save or Save All of user sources was needed.
+  Updated ANIMATION_VFX.md with the shared fields, scope and confirmation rules.
+- Live Editor: Roma's Timeline/Hitbox JSON and all VFX cue snapshots match the
+  pre-change snapshot; Console has no errors. Selected two existing VFX events
+  to show the shared panel, without changing their values.
+
+## Toolbar box-selection tool (2026-11-01)
+
+- Added the Select toggle to Animation / VFX and Rush All toolbars. Off preserves
+  background scrubbing; on captures empty event-lane drags for a blue selection
+  rectangle. Ctrl/Command/Shift boxes add, blank clicks clear, and the ruler and
+  animation strip still seek. Existing selected-marker dragging takes priority.
+  The box stays within its initial clip/phase and never writes authored data.
+- Compilation: native Unity Editor/test compilation passed; final Console has
+  no errors. No default-assembly sources changed, so CheckAssemblyBuild does
+  not apply.
+- Automated EditMode: **7/7 passed**. TimelineBoxSelection **2/2** (3.09 s)
+  exercises actual toolbar clicks, rectangle geometry and mixed Hit/VFX selection,
+  reverse-direction Ctrl addition, unchanged playhead/drafts, blank-click clear,
+  Escape and mouse release, off-mode scrubbing, and Rush ruler seeking at 850 px.
+  TimelineMultiEvent **3/3** (4.51 s) now verifies marker group dragging with
+  Select enabled. RealWindowLayoutAndKeyboard **1/1** (1.79 s) and
+  RushAllWindowDragAndDetails **1/1** (1.89 s) pass. The initial new fixture used
+  VFX marker count as total event count; correcting its event enumeration resolved
+  the test-only index error.
+- Live Editor: Roma's Timeline/Hitbox JSON and all VFX cue snapshots match the
+  pre-change snapshot. Restored its selected event and enabled Select for use.
+  TestSkill stayed clean; no scene or user source Save All was needed this turn.
+  No PlayMode/combat test applies to this Editor-only change. Updated
+  ANIMATION_VFX.md with tool behavior and scope.
+
+## Multiple Timeline event selection and group dragging (2026-11-01)
+
+- Ctrl/Command/Shift-click toggles editable event selection in Animation / VFX
+  and within a Rush All phase. Dragging preserves spacing, clamps the group at
+  boundaries and keeps VFX slot identity. Hit endpoints move atomically before
+  step reconciliation. Escape clears selection; details still edit one event.
+- Compilation: native Unity Editor/test compilation passed. All changes are
+  Editor/test sources; no default-assembly CheckAssemblyBuild run is applicable.
+- Automated EditMode: **5/5 passed**. TimelineMultiEvent filter **3/3** (4.63 s)
+  covers actual Ctrl/Shift clicks and drag input, VFX reordering and persistence,
+  one-operation Undo/Redo, off-frame spacing with snap, both boundary clamps,
+  mixed Hit/VFX movement, Hit settings after moving past another Hit, phase
+  ownership, and Rush All clock/bounds. Existing RealWindowLayoutAndKeyboard
+  **1/1** (1.77 s) and RushAllWindowDragAndDetails **1/1** (2.67 s) pass.
+  The first new UI test reached Save but its dummy prefab lacked lifetime;
+  adding explicit lifetime to the fixture resolved that validation failure.
+- Saved dirty TestSkill under prior authorization before testing; no source
+  Save All was applied to user assets. Gameplay is unchanged; no PlayMode or
+  combat replay was run. ANIMATION_VFX.md documents controls and scope.
+
+## Timeline foldout continuity and delayed shake strength (2026-11-01)
+
+- VFX header/categories now share window preferences across VFX events; Hit
+  categories share a separate set across Hits and both workspaces. Legacy
+  per-event preferences seed the shared state when first accessed. Strength
+  uses a serialized delayed float field, committing on Enter or focus loss.
+- Compilation: native Unity Editor/test compilation passed; Console has no
+  errors. Changes are Editor-only; no default-assembly build is required.
+- Automated EditMode: **3/3 passed**. CameraShakeCheckboxesHideMarkersAndKeepSettings
+  (3.44 s) types `0.6` character by character in actual Hit and VFX fields,
+  verifies unchanged strength/markers until Enter, focus-loss commit, confirmed
+  zero, Undo/Redo, checkbox behavior and persistence. VfxDetailsFillPanelAndScrollToLastEffect
+  (2.32 s) and HitboxWorkspaceLayoutAndInput (11.59 s) verify category continuity
+  when switching events and existing responsive layout/input behavior.
+- Live Editor: Roma rebound after tests; Timeline/Hitbox JSON and all VFX cue
+  snapshots match the pre-change snapshots, with `Unsaved: VFX` retained.
+  Saved dirty TestSkill before tests under the user's existing authorization;
+  no source Save All was performed. No PlayMode/combat checks: gameplay code
+  is unchanged. Updated ANIMATION_VFX.md with lane preferences and confirmation.
+
+## Timeline Play drives Camera Shake Preview (2026-11-01)
+
+- Added the default-on Camera transport toggle to Animation / VFX, Hitbox and
+  Rush All. Play opens the character's companion camera and samples an immutable
+  per-play Hit/VFX shake schedule against the Timeline clock. Pause freezes;
+  Stop/completion/scrub/source changes clear it. Overlap, speed, looping,
+  cutscene-to-main offsets and Rush phase/cycle timing are supported. Preview
+  assumes a successful Hit at HitStart and never publishes gameplay impulses.
+- Compilation: native Unity Editor/test compilation passed; final Console had
+  no errors. All changed code is Editor/test-only, so CheckAssemblyBuild does
+  not apply.
+- Automated EditMode: **15/15 passed**: CameraShake filter **13/13** (20.72 s),
+  HitboxWorkspaceLayoutAndInput **1/1** (9.98 s), and
+  VfxDetailsFillPanelAndScrollToLastEffect **1/1** (1.79 s). New coverage clicks
+  the actual Play/Pause button and checks focus retention; tests also cover
+  unsaved Hit/VFX overlap in both workspaces, playback speed, draft re-read on
+  replay, loop wrap, scrubbing, toggle off, Rush single-spawn media, cutscene
+  offsets, camera ownership between windows, and cleanup. Existing curve,
+  shoulder, rendering, marker, Undo/save and layout regressions pass.
+  The initial failure was closing a never-shown test window; the lifecycle test
+  now creates a native window host before testing Close.
+- Evidence: `../BuildArtifacts/CameraShakePreview/Timeline-EditMode.xml` is the
+  official Test Runner report for the 13-test filter (the connector omitted one
+  incremental result, while the XML/root summary contains all 13 passing cases).
+- Live Editor: clicked Play on Roma's real Timeline. Its schedule contains seven
+  enabled shake events; at 0.1250413 s the temporary shoulder camera moved
+  0.0501431 units from its base pose. Pause retained the sampled signal, and Stop
+  removed the link and rewound. Capture:
+  `../BuildArtifacts/CameraShakePreview/TimelinePlaying.png`. TestSkill stayed
+  clean, and Hitbox/Timeline JSON plus all ten VFX cue snapshots are preserved.
+- No new PlayMode suite or encounter replay; gameplay code is unchanged. The
+  preview simulates successful Hits and baseline camera shake, not combat damage
+  admission or aim attenuation. Updated ANIMATION_VFX.md with the workflow.
+
+## Camera Shake Preview over-shoulder follow (2026-11-01)
+
+- Preview Shake now opens behind the explicitly bound Timeline character using
+  its third-person profile. Over Shoulder follows actor position/yaw; Match
+  Scene View remains a fixed alternative, and Reset restores the opening mode.
+  Standalone models resolve a unique CharacterPrefab reference; context-bound
+  actors use their baseStats, and ambiguous prefab matches require a preview
+  profile selection rather than guessing. Settings are read without asset writes.
+- Compilation: Unity native Editor/test compilation passed, with no final
+  Console errors. No default-assembly source changed; CheckAssemblyBuild does
+  not apply.
+- Automated EditMode: **10/10 passed**: CameraShake filter **9/9** (12.93 s) plus
+  HitboxWorkspaceLayoutAndInput **1/1** (8.48 s). Two new cases compare preview
+  pose to actual CinemachineThirdPersonFollow at three camera sides and three
+  actor yaws, moving follow targets, game FOV, shake/Stop, mode reset, both Hit/VFX
+  bindings, nested/root actor layouts, unique/ambiguous standalone prefab profiles
+  and context precedence. Existing signal, render, lifecycle, marker, Undo/save,
+  Rush All and real IMGUI regressions pass.
+- Live Editor: Roma resolves `ChaDef.Roma`, uses the current gameplay FOV (90),
+  and renders from behind its right shoulder. Capture:
+  `../BuildArtifacts/CameraShakePreview/Shoulder.png`. TestSkill remains clean;
+  Hitbox/Timeline JSON and all ten VFX cue snapshots match the pre-test snapshot.
+  The preview window is left open in Over Shoulder mode without saving sources.
+- No new PlayMode suite or combat replay: this changes only Editor preview.
+  Pose parity covers the unobstructed rig, not runtime obstacle avoidance,
+  damping, aim zoom or cinematic overrides. Updated ANIMATION_VFX.md.
+
+## Camera Shake Preview camera (2026-11-01)
+
+- Added a draft-driven companion preview window for both Hit and VFX Camera
+  Shake categories, with Preview Once, Loop Preview, Stop, Match Scene View and
+  Reset Camera. Camera/texture/private scene resources are transient.
+- Compilation: Unity native Editor/test compilation passed; final Console had
+  no errors. No default-assembly sources changed, so CheckAssemblyBuild is not
+  applicable. Initial test-field access errors were corrected before validation.
+- Automated EditMode: **7/7 passed** in **11.00 s**, filter
+  `TimelineAuthoringRunnerTests.CameraShake`. Three new cases check native
+  runtime waveform parity across duration/frequency/curve combinations, immutable
+  curves, Hit identity/deletion, draft preservation, real Preview Once input,
+  loop re-reading edits, rendered scene pixels, Stop/Reset, and resource cleanup
+  on close and the Play Mode transition callback. Four existing checkbox,
+  duration handle, Undo/save, independent VFX and Rush All regressions pass.
+  The first UI run exposed test input coordinates before proper window focus;
+  input now uses painted control bounds in window coordinates.
+- Live Editor: the current Roma Hit (strength 0.8) renders Roma in TestSkill
+  through the temporary camera at exactly the Scene View base position. Sampling
+  at 0.025 s moved the camera 0.0500877 units; Stop restored the base pose.
+  Captures: `../BuildArtifacts/CameraShakePreview/Base.png` and `Shake.png`.
+  The scene remained clean. Hitbox and Timeline draft JSON and all ten VFX cue
+  snapshots match the immediate pre-test snapshot; Timeline status is Saved.
+- Saved dirty TestSkill under the user's existing authorization before tests.
+  No Save All was applied to source assets. No new PlayMode suite or encounter
+  replay was run because only Editor/test code changed. Preview shows baseline
+  shake; gameplay aim attenuation and simultaneous combat impulses are excluded.
+  Updated `ARCHITECTURE/ANIMATION_VFX.md` with the authoring workflow.
+
+## Collapsible Hit detail categories (2026-10-31)
+
+- Hitbox details now group Timing, Assigned Groups, Damage / Hit Policy,
+  Knockback, Impact VFX and Camera Shake. Timing starts open; other categories
+  start closed. Knockback and shake headers show On/Off. HitStart's Animation /
+  VFX details share the Impact VFX/shake foldouts. Expansion is stored per
+  payload/Hit in window preferences, separate from authored data.
+- Compilation: native Unity Editor/test compilation passed; final Console had
+  no errors. No default-assembly sources changed, so no standalone build was
+  required.
+- Automated EditMode: **5/5 passed**, job
+  `5f201c5216644862ab165c1d5b74917d` (20.18 s). Real IMGUI clicks cover every
+  category, independent Hit expansion, switching workspaces, unchanged authoring
+  snapshots and five responsive layouts. Clipboard/Paste Group, shake enable,
+  duration dragging, Undo/save and Rush All regressions also pass. Collapsing
+  shake settings leaves the enabled Timeline endpoint visible.
+- Saved TestSkill under prior authorization before tests; rebound Roma afterward.
+  The user's unsaved Hitbox draft and all ten VFX cue snapshots match the immediate
+  pre-test state exactly, and source-conflict checks are clear. No Save All was
+  invoked on the user's assets.
+- Runtime code is unchanged; no new PlayMode run was needed for this Editor
+  layout change. Layout and input were checked via the live IMGUI tests.
+
+## Collapsible VFX detail categories (2026-10-31)
+
+- Each effect can collapse independently. Prefab/Action remain the basic expanded
+  view; Attachment / Anchor, Camera Shake, Playback / Lifetime and Transform
+  start closed and remember their expansion per effect in window state. The
+  shake header reports On/Off. Folding does not alter authored data or markers.
+- Compilation: native Unity Editor/test compilation passed, with no errors in
+  the final Console. No default-assembly source changed, so the standalone
+  default-assembly build was not needed.
+- Automated EditMode: **4/4 passed**, job
+  `c2d416a5078943cf9ba2dbdbb86ae0b2` (8.30 s). Actual IMGUI clicks open/close every
+  category and the whole effect, preserve data and remembered expansion, and
+  retain enabled shake markers. Scrolling/Add controls work at five sizes from
+  850 to 1920 pixels wide. Shake toggle, duration-drag and Undo/save regressions
+  pass with the new layout.
+- Saved TestSkill before testing under prior user authorization. After rebinding
+  Roma, all ten VFX cue snapshots and the Hitbox draft exactly match the immediate
+  pre-test snapshots, with no source conflicts. No Save All was invoked.
+- Runtime is unchanged; no new PlayMode run was needed. Direct window screenshot
+  inspection was unavailable because Computer Use was not approved for Unity;
+  layout/input verification used the real IMGUI tests above.
+
+## Per-Hit / VFX shake frequency and strength curves (2026-10-31)
+
+- Added Frequency (Hz), Constant/Curve strength mode and a normalized strength
+  curve to Hit and VFX authoring. Dirty checks, cue conversion, duplication,
+  Undo/Redo and save/reload preserve these settings, including curve copies.
+  Old data keeps frequency 0 / Constant mode. Snapshot upgrades insert missing
+  fields individually and use the same empty-curve defaults as serialized data.
+- Compilation: `CheckAssemblyBuild.ps1` passed with **0 errors / 110 warnings**;
+  log `../BuildArtifacts/CameraShakeFrequencyCurveBuild.log`. Unity compiled the
+  runtime, Editor and test assemblies. Reload briefly emitted the existing
+  PrefabPalette path errors; final Console inspection returned no errors.
+- Automated EditMode: **17/17 passed**, job
+  `042435846fcf4f4dafa8960d9a2837e6` (18.64 s). Coverage includes six independent
+  VFX shake-only save cases, exhaustive cue comparison, old-draft migration,
+  Hit duplication/save, curve copy independence and real IMGUI checkbox/drag
+  interaction with Curve mode active. The first run exposed an empty-curve
+  migration mismatch; it was corrected before this passing run.
+- Automated PlayMode: **9/9 passed**, job
+  `6ed8a25eb94a4c5781c63a80eb8d5ce1` (5.85 s). Actual output-camera checks cover
+  default shakes, duration, overlapping signals, 10/20 Hz sample timing,
+  curve modulation, a zero curve suppressing movement, immutable in-flight
+  curves, and return to rest. Existing damage-confirmed Hit and VFX lifecycle
+  fixtures now exercise the new settings through their production call sites.
+- Saved TestSkill under the user's prior authorization before testing; rebound
+  the Roma Timeline afterward. Hitbox and Timeline drafts are clean, conflict
+  checks are clear, and status is Saved. No frequency or curve was assigned to
+  the user's skill assets. No manual encounter/feel tuning was performed;
+  runtime motion was verified through the production camera in PlayMode tests.
+
+## Saving shake-only VFX changes (2026-10-31)
+
+- Fixed `SkillAnimationVfxEditorWindow.CuesMatch`: it omitted strength, duration
+  and the disabled flag, so changing only camera shake on an existing saved VFX
+  did not enable Save All and could skip cue replacement. All three fields now
+  participate in the exact non-transform comparison.
+- Compilation: native Unity Editor/test compilation passed; final Console had
+  no errors. Only Editor code changed, so no default-assembly build was required.
+- Automated EditMode: **8/8 passed**. Job `24eca6ab37b04d3c89c60867f88aed34`
+  covers five existing comparison/cache/checkbox/save/schema cases; job
+  `e0ae8cf7c4744d44b688f4c71a2b1831` covers three new saved-effect regressions.
+  Each starts from an already saved VFX and changes only strength, duration or
+  disabled state, checks dirty status, Undo/Redo, Save All and values after import.
+  The exhaustive serialized-field comparison test also passes.
+- Saved the user's pending **Roma Action 2 / VFX 1** settings using Save All:
+  strength **1**, duration **0.08240282 s**, enabled. Verified the real asset's
+  in-memory data and YAML file, and Timeline status is **Saved**. The remaining
+  five cues retain their shake values. The dirty TestSkill scene was saved under
+  prior authorization before tests to preserve the VFX authoring hierarchy.
+- Runtime code is unchanged. No new PlayMode or encounter replay was performed
+  for this Editor save-path correction; the preceding runtime checkbox tests
+  remain the gameplay evidence.
+
+## Camera shake enable checkboxes (2026-10-31)
+
+- Hit and VFX details now expose **Enable Camera Shake**. Unchecked entries
+  hide their marker/settings and emit no impulse, while preserving strength and
+  duration. First enabling zero/unconfigured strength sets it to 1; existing
+  positive-strength data remains enabled. Disabled Hits still damage and disabled
+  VFX still spawns. The negative serialized flag defaults to false for compatibility.
+- Compilation: `CheckAssemblyBuild.ps1` passed with **0 errors / 110 warnings**,
+  log `../BuildArtifacts/CameraShakeToggleBuild.log`. Unity compiled runtime,
+  Editor and tests successfully; final Console inspection had no errors.
+- Automated EditMode: **13/13 passed**, job
+  `f84d1e24ba39409bbeaba54b3b90ec0a` (13.23 s). Real checkbox clicks verify hidden
+  default markers, enabled markers, stored values on disable/re-enable,
+  Undo/Redo, Save All and Hit/VFX cue conversion. Existing endpoint drag tests,
+  per-Hit damage/shake cases, duplicate/save tests and old-draft schema checks pass.
+- Automated PlayMode: **7/7 passed**, job
+  `55a0598ac2c14a388f3427a0d3396791` (4.11 s). Per-Hit tests damage targets with
+  shake disabled, then re-enable on subsequent casts. The VFX lifecycle test
+  suppresses a positive-strength disabled cue, then re-enables its stored duration.
+  Four actual camera-motion tests and saved-draft runtime presentation also pass.
+- Saved the dirty TestSkill scene under prior user authorization before tests.
+  The pending Roma Action 1 Hit strengths (0.8 each) and durations (~0.1366784 and
+  ~0.1144405 s) remain unsaved. After scene rebinding, the whole Hitbox draft matches
+  the pre-change snapshot after normalizing only the new default-false flag;
+  no source conflict remains. No Save All was applied to the user's source data.
+- Live Timeline input/geometry checks verify existing enabled Hit markers remain
+  visible and unchecked VFX has no shake markers. No new desktop screenshot was
+  accepted: the capture surface did not show the Unity window. Layout was checked
+  through actual IMGUI controls and marker bounds in the automated Editor tests.
+
+## Camera shake endpoints above Hit and VFX (2026-10-31)
+
+- Replaced the separate duration rows with compact 10-pixel endpoints on the
+  upper strip of each owning Hitbox/VFX lane, matching Parry Impact. All authored
+  endpoints are visible together; labels include their event/effect and duration.
+  Hitbox workspace endpoints sit above their individual Hit rows; Rush All keeps
+  each endpoint in its phase. Coincident endpoints support choosing an effect,
+  then dragging it independently (right-click to choose another).
+- Compilation: native Unity Editor/test assembly compile passed
+  (`scriptCompilationFailed=false`), with no errors in the final Console.
+  No default-assembly sources changed, so CheckAssemblyBuild was not required.
+- Automated EditMode: **13/13 passed**, job
+  `688be6b1d53d4db7b3dc22db8c265269` (19.45 s). Live IMGUI checks assert the endpoints
+  are directly above their own event markers and that no Camera Shake lane is
+  appended. Coverage also includes all Hit endpoints without selection,
+  independent overlapping VFX endpoints, zoom, snap/Alt, click/default values,
+  whole-drag Undo/Redo and Save All. Parry, Hitbox workspace and Rush All input
+  regressions passed alongside the existing Hit/VFX data checks.
+- Runtime: unchanged. No new PlayMode run for this layout/input change; runtime
+  duration behavior remains covered by the preceding seven PlayMode tests.
+- Saved the dirty TestSkill scene under the user's existing authorization before
+  testing. Rebound the user's current **GRS_02 / Skill_2 / main** afterward;
+  its Hitbox draft JSON matches the pre-test snapshot exactly, with no conflict.
+- Visual check: compact Hit shake markers sit above the Hitbox ranges beside the
+  existing Parry Impact examples in the user's GRS_02 timeline. Captured at
+  `../BuildArtifacts/ShakeInlineBeforeTests.png`. VFX layout was also checked in
+  a temporary Roma Timeline window (`../BuildArtifacts/ShakeInlineHitAndVfx.png`),
+  then closed without saving source assets.
+
+## Camera shake duration handles (2026-10-31)
+
+- Selecting HitStart or VFX exposes Camera Shake duration rows. The pink end
+  handle resizes seconds without moving event timing or changing strength.
+  Hitbox and Rush All views share the same control, including frame snap/Alt,
+  zoom and relative editing of durations extending beyond the visible timeline.
+- Compilation: Unity compiled the Editor and test assemblies successfully
+  (`scriptCompilationFailed=false`); final Console inspection had no errors.
+  No default-assembly source changed, so CheckAssemblyBuild was not required.
+- Automated EditMode: **11/11 passed**, job
+  `fe802ef06be444d499d846aec9f41632` (13.60 s). Three live IMGUI tests cover
+  Hit handles in both workspaces, zoom, click/default preservation, multi-event
+  drag Undo/Redo, Save All, independent effects at one VFX marker, long clipped
+  durations, Alt bypass and selected-phase editing in Rush All. Existing Parry
+  handle/layout tests and six Hit/VFX data/save/schema cases also passed.
+- Runtime: no runtime behavior changed; no new PlayMode run was needed for
+  this Editor-only interaction. The preceding duration implementation's seven
+  PlayMode checks remain the runtime evidence; this check does not replay an encounter.
+- The TestSkill scene was clean before testing. Rebound Roma after Test Runner
+  restored the scene; the user's pending Hit strengths **0.8, 0.8** remain unsaved,
+  with effective durations **0.2, 0.2**. No user source asset was saved.
+- Visual verification in the actual Roma Timeline: selected Hit and VFX duration
+  handles and their details fields are visible. Captures:
+  `../BuildArtifacts/ShakeDurationDragHit.png` and
+  `../BuildArtifacts/ShakeDurationDragVfx.png`.
+
+## Per-Hit duration and VFX camera shake (2026-10-31)
+
+- Hits now expose `Shake Duration (s)` alongside strength; 0 retains the default
+  0.2 seconds. VFX effects expose strength/duration under `On Spawn → Camera Shake`.
+  One Shot and Start Loop shake once after successful spawning; Stop Loop, missing
+  prefabs, disabled strength and ended sessions do not. Editor preview stays silent.
+- `AddImpulse(strength, duration)` creates independent signal definitions so later
+  short shakes cannot change a long signal already playing. Existing one-argument
+  calls retain their behavior. Cue conversion and authoring save paths preserve both fields.
+- Compilation: `CheckAssemblyBuild.ps1` passed with **0 errors / 110 warnings**;
+  `../BuildArtifacts/HitVfxShakeDurationBuild.log`. Unity compiled runtime, Editor
+  and test assemblies (`scriptCompilationFailed=false`). Reload emitted the known
+  unrelated PrefabPalette missing Editor-folder/empty assetPath errors.
+- Automated EditMode: **9/9 passed**. Job `cbbfb7f1c16f429980cecb95f4892a6c`
+  covers 7 Hit/draft cases; job `61950221514e43bdaac06c8a98716abb` covers the 2
+  VFX Undo/save/conversion and schema-equivalence cases. Tests include different
+  durations on separate Hits, duplicate/save/reload and old open-draft upgrades.
+- Automated PlayMode: **7/7 passed** in 4.19 s, job
+  `7ecc044097414e7785b44f2c0575ebfa`: four `GameplayCameraImpulseRuntimeTests`,
+  `PlayerNormalAttackTests.PerHitCameraShake`,
+  `VfxLifecyclePlayModeTests.CameraShakeFollowsSuccessfulSpawnsAndSessionLifetime`,
+  and `TimelineDraftRuntimeTests.SavedDraftRunsThroughRuntimeBinderAndPresenter`.
+- Runtime checks verify actual output-camera motion through a 0.6-second impulse,
+  return to rest, independent overlapping 0.6/0.1-second signals, different VFX
+  strengths/durations at one marker, Start/Stop Loop and ended-session behavior.
+- TestSkill was clean before both test modes. The user's pending Roma Action 1
+  Hit strengths of 0.8 were preserved as an unsaved draft and rebound after testing.
+- Editor visual checks confirmed both Hit duration and VFX strength/duration fields
+  are visible in the actual Timeline details panel. Captures:
+  `../BuildArtifacts/HitShakeDurationTimeline.png` and
+  `../BuildArtifacts/VfxShakeDurationTimeline.png`.
+
+## Runtime camera impulse initialization fix (2026-10-31)
+
+- Follow-up to the per-Hit feature: the real PlayMode rig had a Legacy impulse
+  definition with null RawSignal. `AddImpulse(1)` produced **0 events**. Cinemachine's
+  Inspector Reset configures a usable source, but runtime `AddComponent` does not
+  invoke it. The earlier damage-path fixture configured its own source and therefore
+  did not cover production rig initialization.
+- `GameplayCameraController.EnsureRuntimeRig` now explicitly creates a channel-1
+  Uniform/Bump definition (0.2 s) and applies its listener at the Noise stage.
+  Existing authored Hit strengths and the aiming multiplier are preserved.
+- Compilation: `CheckAssemblyBuild.ps1` passed with **0 errors / 110 warnings**;
+  `../BuildArtifacts/HitCameraShakeRuntimeFixBuild.log`. Unity also compiled the
+  new Editor fixture and test assembly; final Console had no errors.
+- Automated PlayMode: **7/7 passed** in 14.18 s, job
+  `d57b3cd7fe9547dc92d82f5553fc9597`. New
+  `GameplayCameraImpulseRuntimeTests` exercises actual controller Awake/rig creation
+  at strengths 0.5 and 1, observes the Cinemachine camera-updated callback, and
+  verifies output-camera movement plus return to rest. It never configures the
+  source/listener. The existing five melee/held-fire regressions also pass.
+- Live TestSkill runtime check after a fresh PlayMode entry: natural Roma light
+  melee hit a temporary trigger target **twice**, applying **27.71875 damage**.
+  Across 202 camera frames after damage, output camera displacement from its raw
+  pose peaked at **0.2281036 units**, using the authored strength 1 and production
+  rig settings. No direct AddImpulse call was used for this final hit check.
+  Evidence: `../BuildArtifacts/HitCameraShakeActualHitProbe.txt`. Temporary target,
+  stats and probe callbacks were removed; no production skill strength was changed.
+- TestSkill was saved before tests under the user's existing authorization. The
+  editor was returned to PlayMode for the live check. Gameplay feel still depends
+  on authored strengths, but actual rendered-camera motion is now verified.
+
+## Damage-confirmed per-Hit Camera Shake (2026-10-31)
+
+- `HitboxStep.cameraShakeStrength` defaults to 0/off. Positive values generate an
+  existing gameplay-camera impulse after applied damage, once across all shapes
+  and targets per Hit activation, independently of Impact VFX. HitStart details,
+  Hitbox HIT details and the payload Inspector expose the same serialized value.
+- Compilation: `CheckAssemblyBuild.ps1` passed, **0 errors / 110 warnings**;
+  `../BuildArtifacts/HitCameraShakeBuild.log`. Unity compiled runtime, Editor and
+  test assemblies with `scriptCompilationFailed=false`; final Console had no errors.
+- Automated EditMode: **7/7 passed**, job `d20dc37a70d244cba15cf31cbac5ee43`.
+  `StateHubIntegrationTests.PerHitCameraShake` covers disabled/0.5/2 strengths,
+  misses, prevented damage, multiple colliders/targets, separate Hit strengths,
+  interrupted hits and reused casts. `TimelineAuthoringRunnerTests.HitCameraShakeAuthoring`
+  covers default/invalid values, Undo/Redo, duplication, disk save/reload and
+  old-schema upgrades preserving clean/dirty drafts and real external conflicts.
+- Automated PlayMode: **5/5 passed** in 11.30 s, job
+  `fc100c3329bc4e8abb2f6c49bf5c63e1`: `PlayerNormalAttackTests.PerHitCameraShake`,
+  `RomaThreeActionCombo`, `ClicksAdvanceCombo`, `HoldingDoesNotQueueAnotherStep`
+  and `HeldAimAndFireStartAfterLightCombo`.
+- Runtime shake assertions inspect actual Cinemachine impulse events/signals from
+  the damage path in PlayMode. This is not a manual visual assessment of camera
+  feel; strengths still need tuning during gameplay. Existing prefab references
+  are unchanged, and old payloads remain off until a positive strength is authored.
+- Loaded TestSkill was clean before both suites. The Timeline target and selected
+  Roma Action 2 HitStart were restored after Test Runner scene reloads.
+- Editor visual check: the new strength field is visible directly below Impact
+  VFX, with default 0 and explanatory text, without clipping. Capture:
+  `../BuildArtifacts/HitCameraShakeTimeline.png`. The open draft remains clean.
+
+## Held fire after melee and mouse fire during Slide (2026-10-31)
+
+- `PlayerInputHandler` tracks the held Shoot button. When pending melee Aim is
+  accepted after the full combo, a still-held Shoot button requests normal fire
+  automatically. Aim alone does not fire. Released Shoot taps are discarded;
+  Aim release, disabled input, menus and stun cancel the pending handoff.
+- Slide also routes un-aimed left-click through normal weapon fire. Its momentum
+  and slide clip continue. On Slide exit, held fire stops unless Aim remains held;
+  the same held button never synthesizes a melee press.
+- Compilation: `CheckAssemblyBuild.ps1` passed with 0 errors and 110 warnings;
+  `../BuildArtifacts/MeleeAndSlideFireBuild.log`. Unity compilation also passed.
+- Automated PlayMode: **83/83 passed** in 79.61 s: PlayerNormalAttackTests **42/42**
+  and PlayerSlideTests **41/41**, job `3638d1559c5b4b8d9ab4b68199c407d9`.
+  Production-prefab tests use Input System mouse events to verify actual ammo
+  consumption after Light/Heavy combos, Shoot held before Aim, no early shots,
+  release/cancellation, and shooting during Slide. Ctrl events cover Slide exit
+  with/without Aim; animation, momentum and normal melee routing are asserted.
+- Runtime behavior was exercised through these PlayMode tests; no separate
+  manual visual review was performed. No prefab bindings changed. TestSkill was
+  saved before tests under the user's existing authorization.
+
+## Slide facing follows Aim (2026-10-31)
+
+- `PlayerMovementCC.HandleFacing` follows gameplay camera yaw throughout Slide,
+  including Free Look, with main-camera planar forward as fallback. Existing
+  smoothing and Rotate locks apply; momentum and steering are unchanged.
+- Compilation: `CheckAssemblyBuild.ps1` passed with 0 errors and 110 warnings.
+  Log: `../BuildArtifacts/SlideAimBuild.log`. Unity also compiled the runtime,
+  Editor fixture and test bridge successfully.
+- Automated PlayMode: **78/78 passed** in 70.95 s: PlayerSlideTests **41/41** and
+  PlayerNormalAttackTests **37/37**, job `61c54e1f8f534f1383b6a0182c50ca5b`.
+  Facing coverage includes root/nested peers, changing camera yaw/pitch, the
+  production Roma prefab with Aim on/off, Rotate locks, retained slide momentum
+  and the active Roma_Slide clip. Existing collision/stamina/reload tests pass.
+- The initial run exposed five fixture setup failures: replacing temporary
+  InputSettings makes InputManager destroy the old settings. The slide fixture
+  now saves/restores its two changed options on the original settings, matching
+  the normal-attack fixture, instead of replacing/destroying the shared object.
+  The complete passing rerun above includes all five previously failing cases.
+- Runtime checks use actual PlayMode movement and the production prefab; no
+  separate manual visual check was performed. No scene/prefab bindings changed.
+
+## Held Aim after melee (2026-10-31)
+
+- `PlayerInputHandler` retains Aim pressed during an active melee combo and
+  retries admission until melee finishes. Releasing Aim, disabling input,
+  menu/pause and control blocks discard the pending request. This does not queue fire.
+- Compilation: `CheckAssemblyBuild.ps1` passed with 0 errors and 110 warnings;
+  Unity compilation also completed with `scriptCompilationFailed=false`, and
+  both the runtime change and new Editor fixture methods were loaded.
+- Automated PlayMode: `PlayerNormalAttackTests` passed **37/37** in 43.61 s,
+  job `7665bd5b11c3489c9c0e87771aba580d`. Production-prefab Input System tests cover
+  Light with a queued action, Heavy, release, disabled input, menus, stun, and
+  held left mouse resuming Aim without firing. Existing attack/target tests pass.
+- Runtime: the automated checks exercise real input bindings and melee playback;
+  no separate manual camera/animation visual check was performed. No prefab
+  bindings changed. TestSkill's existing unsaved edits were saved with explicit
+  user approval before Test Runner started.
+- Console: PrefabPalette path-initialization/asset-path errors appeared after
+  compilation; these were separate from compilation and did not fail the tests.
+
+## TestSkill damage-number prefab binding (2026-10-31)
+
+- The current scene VfxSpawner had numberPrefab=null with SpawnVfx enabled.
+  Assigned the existing Damage Number (Mesh) prefab and saved TestSkill via Unity.
+- Runtime presentation probe: after entering Play Mode, SpawnDamageNumber at the
+  enemy position with test value 123 created one active DamageNumber clone (0 -> 1).
+  No gameplay damage was applied by this probe. Editor was left in Play Mode.
+- Existing Console errors before this change show a missing status-locomotion
+  ClipTransition during Stagger/ChainReady; this can interrupt the real hit path
+  before number spawning. This setup check does not validate that separate path.
+- No C# changed, so no compilation/build or automated test run was required.
+  Updated PREFABS_AND_AUTHORING.md with the scene binding and presentation flags.
+
+## Hitbox resize stalls from marker-name asset searches (2026-10-31)
+
+The previous preview-only benchmark did not include changed-marker merging.
+Live capture during the user's drag found ten source-resolution samples costing
+205–239 ms. A separate benchmark using cloned Hitbox/Timeline sessions reproduced
+226.53 ms per changed MergeHitbox; one StringAsset.Find cost 19.52 ms. The six-hit
+sequence resolved all twelve marker names through AssetDatabase.FindAssets on
+every merge. Moving the marker itself, including Undo recording, cost 0.029 ms;
+Snap was off. This explains the bar lag rather than frame quantization.
+
+MergeHitbox now retains existing event-name references before removing markers,
+prefers each marker's original matching reference, and reuses current sequence
+references for new markers. Missing kinds still use StringAsset.Find, at most
+once per distinct kind per merge. Callback, ID, sorting and save behavior remain
+in the existing merge path; no package or runtime source was edited.
+
+- Compilation: Unity Editor compilation completed with failed=false and no errors.
+- Added HitboxMergeReusesBoundNameAssetsForMovedAndNewMarkers to cover retaining
+  exact bound references across timing edits and insertion, without source writes.
+- Validation pending: the post-change benchmark eval timed out before producing
+  merge-after.json. The requested TimelineAuthoringRunnerTests batch reports running
+  but has no results yet; a blocking Editor dialog has not been ruled out. Do not
+  infer a post-change speedup or test pass from the earlier measurements. The user
+  was asked to Cancel any Save/Discard/Cancel dialog to retain the unsaved draft.
+- No default-assembly build or PlayMode run applies to these Editor-only changes.
+
+Evidence: `../BuildArtifacts/HitboxDragAudit20261031/` at repository-parent level,
+including live-profile.json, before-summary.json and pre-fix.json. The latter
+captures the user's latest unsaved draft after the live drag capture.
+
+## Timeline performance: preview, reads, Details and Scene (2026-10-31)
+
+- Forward Hitbox drag samples advance unchanged VFX; reverse seeks, changed
+  inputs and release perform canonical full samples. Invalidating cached inputs
+  retains the pending release sample; Stop explicitly cancels it.
+- Read-only GUI/Scene/preview passes share source resolution within the pass.
+  Details shares one SerializedObject, refreshing before each property section.
+  Scene geometry is drawn once per shape in gray/yellow/green priority order;
+  interactive controls retain their original traversal order.
+- Compilation: Unity Editor compilation passed after the final change. Only
+  Editor/test sources changed; the default-assembly build does not apply.
+- Automated EditMode: full TimelineAuthoringRunnerTests passed **190/190** in
+  207.26 s, covering Save/Undo, copying, actual IMGUI input and preview behavior.
+  After strengthening cache-invalidation/release handling, HitboxForwardScrub
+  passed **2/2** in 1.92 s. No new PlayMode run; no runtime code changed.
+- Live Roma Action 3 measurement: 12 consecutive scheduled preview samples,
+  normalized 0.481 through 0.492, averaged **32.16 ms full vs 4.88 ms incremental**.
+  All 12 incremental samples reused VFX, with the cadence gate disabled so this
+  does not measure the pose-only deferred path. Ten source reads per scope,
+  averaged over 40 scopes, measured 3.82 ms uncached vs 0.14 ms shared. These are
+  local method timings, not whole-Editor frame times or allocation measurements.
+- Before the final visual probe, Timeline/Hitbox sessions and all three original/
+  working owner pairs matched the pre-change snapshots exactly; no Save was issued.
+- A temporary MCP diagnostic attempted JSON serialization of Scene outline
+  matrices and recursed inside Json.NET, terminating the Editor after tests and
+  measurements. That diagnostic is not project code. The user reopened Unity;
+  the recovered Editor reports ready with no Console errors. Restored Roma
+  Action 3 and playhead 0. All three source assets and working copies match the
+  original JSON exactly. Recreated session marker IDs and baseline instance IDs
+  differ as expected after restart; authoring values are unchanged. This verifies
+  Timeline data, not every previously unsaved Scene edit or the lost Undo history.
+- Live Scene draw queue at normalized 0.28 contains six shapes exactly once:
+  four inactive, one selected inactive, one active, ordered gray/yellow/green.
+  Final foreground screenshot verification was unavailable because another app
+  held the screen; no final visual-parity claim is made.
+
+Evidence is in `../BuildArtifacts/TimelineFourOptimizations20261031/` at repository
+parent level: before.json, benchmark.json, source-benchmark.json and tests-summary.json.
+
+## Animation/VFX HitStart–HitEnd connectors (2026-10-31)
+
+Paired Hit markers now have a translucent connector behind the existing green
+start and red end markers. Drawing uses the same viewport and preview-drag
+coordinates as the endpoints, pairs Main/Cutscene independently, and adds no
+controls or input handling.
+
+- Compilation: Unity Editor compilation passed. Hot Reload briefly reported the
+  helper missing between the two file edits; the completed Unity compilation and
+  live rendered connectors confirm the final code loaded successfully.
+- Visual Editor check: the open Roma Action 3 timeline shows all six connectors
+  with unchanged green/red caps. Evidence:
+  `../BuildArtifacts/HitboxLinks20261031/timeline.png`.
+- Automated/PlayMode: not rerun for this drawing-only addition. Marker editing,
+  Save/Undo, runtime data and hitbox timing are unchanged. Existing dirty work
+  remains unsaved.
+
+## Hitbox edge precision and grab offset (2026-10-31)
+
+The user clarified that edge movement felt stepped, rather than delayed. Live
+Snap was already off. Resize formerly used absolute pointer time despite a
+20-pixel-wide grab area and a four-pixel drag threshold, allowing an initial
+jump. Edges now accumulate mouse displacement from their original time and
+begin after more than one horizontal pixel. Shift applies 0.1 sensitivity and
+temporarily bypasses frame snap, without changing the Snap preference.
+
+- Compilation: Unity Editor/test compilation passed; no default assembly changes.
+- Automated EditMode: `HitboxWorkspaceLayoutAndInput` passed **1/1** (19.27 s).
+  Actual mouse events grab four pixels off-center, move two pixels with Snap off,
+  switch to Shift while Snap is on, and assert exact sub-frame time plus single
+  Undo/Redo. Normal click selection and the existing layout/input checks pass.
+- Preservation: the open Hitbox and Timeline drafts match the pre-test snapshot,
+  remain dirty, and only the user's original window remains open. Restored the
+  normalized playhead to 0.6330609. No production assets were saved.
+- Runtime: no PlayMode test was run for this Editor input change.
+
+## Hitbox timeline resize responsiveness (2026-10-31)
+
+The live Roma draft measured about 33 ms per full scrub sample, versus 0.22 ms
+for resolving all six group bases and 0.012 ms for their activity checks. The
+dominant cost was full animation/VFX resampling, not Hitbox window lookup.
+Hitbox drags now keep pose sampling responsive while coalescing VFX restarts to
+at most 15 Hz, with a final exact sample after release. Full validation waits
+until drag completion, unchanged marker moves skip redundant Undo snapshots,
+and read-only Hitbox GUI/Scene passes use the existing display-status cache.
+
+- Compilation: Unity Editor/test compilation passed. No default assembly sources
+  changed, so CheckAssemblyBuild.ps1 does not apply.
+- Automated EditMode: **7/7 passed** across HitboxDragPreview (2),
+  HitboxWorkspaceLayoutAndInput (1), HitboxGroupClipboardMenuUndoRedoAndSaveAll
+  (2), and PreviewStillSamplesPoseAndCrossedVfxWhenWindowRepaintIsThrottled (2).
+  The workspace test now sends actual end-handle MouseDown/Drag/Up events,
+  including repeated unchanged input, then verifies single-operation Undo/Redo.
+  New preview coverage checks latest pose, forward/backward VFX release flush,
+  release with no active particles, source isolation and Stop cleanup.
+- Live measurement: full resampling 34.38 ms versus 3.34 ms for a pose-only sample
+  while VFX waits. This is an eight-iteration local timing comparison, not an FPS
+  measurement; full VFX work still occurs at the coalesced cadence.
+- Preservation: Hitbox draft, Timeline draft and all three source/working owner
+  pairs matched their pre-test snapshots. Existing dirty work remains unsaved.
+- Runtime: no PlayMode tests were run; this changes Editor preview scheduling.
+
+Evidence: `../BuildArtifacts/HitboxDrag20261031/benchmark.json`, `before.json`
+and `owners-before.json`.
+
+## Active Hitbox green has highest priority (2026-10-31)
+
+Scene outline priority is now inactive gray, selected inactive yellow, then
+active green. Selected active shapes and their Resize Collider handles remain
+green; the SELECTED label and manipulation handles still identify the selection.
+Timeline selection borders are unchanged.
+
+- Compilation: Unity Editor compilation passed (Editor-only sources; no default
+  assembly build needed).
+- Automated: `HitboxWorkspaceLayoutAndInput` passed 1/1 (18.5 s).
+- Live preview: actual Editor screenshots in
+  `../BuildArtifacts/HitboxColors20261031/selected-active-priority.png` and
+  `overlapping-selected-priority.png` verify green both when the active group is
+  selected and when an identical inactive copy is selected. Restored the prior
+  inspected selection and normalized playhead 0.2733258 after verification.
+- Runtime: no PlayMode tests; changes affect Editor drawing only.
+
+## Overlapping Hitbox copy outlines (2026-10-31)
+
+Live Roma Action 3 had Group01 active with four inactive copies at identical
+transforms and dimensions. Drawing those copies later covered the active and
+selected wireframes. Repaint now redraws active outlines, then the selected
+outline, without reordering or repeating interactive controls.
+
+- Compilation: Unity Editor compilation passed. Default-assembly validation is
+  not applicable to these Editor-only source changes.
+- Automated: `HitboxWorkspaceLayoutAndInput` passed 1/1 (17.44 s).
+- Live preview: captured the actual Editor pixels through Unity's Editor API.
+  `../BuildArtifacts/HitboxColors20261031/active.png` shows the active box green
+  over its inactive copies; `selected.png` shows the selected box yellow with
+  the Hit 2 ACTIVE label. Both use the same production geometry and playhead.
+  Restored Group01 selection and normalized time 0.2851953; the window is clean.
+- Runtime: no PlayMode test was run; this changes only Scene wireframe drawing.
+
+## Hitbox selection and active colors (2026-10-31)
+
+Selected Hit bars now have a yellow border on all four sides, independent of
+their active green fill. Selected Scene shapes and resize handles use the same
+yellow; ACTIVE/INACTIVE remains explicit in the Scene label.
+
+- Compilation: Unity Editor compilation passed; only Editor sources changed,
+  so the default-assembly build check does not apply.
+- EditMode: `HitboxWorkspaceLayoutAndInput` passed 1/1;
+  `CachedStatusFollowsTimingUndoRedoAndSave` passed 2/2;
+  `PreviewStillSamplesPoseAndCrossedVfxWhenWindowRepaintIsThrottled` passed 2/2.
+  The latter two each run directly and through the test-assembly bridge.
+- Live Editor: rebound the existing Roma window after the test scene reload and
+  restored its normalized playhead to 0.299727529; it remains clean. No test
+  windows remain. Scene-camera capture does not verify the Editor's GUI overlays,
+  so final visual appearance is not independently screenshot-verified.
+- Runtime: no PlayMode test was run for this drawing-only change. Console also
+  reported Unity Connect token-exchange network errors, unrelated to Timeline.
+
+## Hitbox Group Copy/Paste (2026-10-31)
+
+The Hitbox Group clipboard copies Follow/Bone and all shape settings into an
+independent group assigned to the destination Hit. Coverage checks same-Skill
+and cross-Skill copies, separate payloads sharing Hit timing, repeated paste
+isolation, unique keys, clicked-Hit menu identity, missing/stale targets,
+Undo/Redo, Save All/reload and real Copy/Paste button input.
+
+- Compilation: Unity Editor and test assemblies compiled successfully. Only
+  Editor/test sources changed; the default-assembly build check is not required.
+- Automated EditMode: **11/11 passed** for `HitboxGroupClipboard` (18.21 s).
+  This includes five data cases exposed directly and through the test-assembly
+  bridge, plus one GUI case. The existing `HitboxWorkspaceLayoutAndInput` also
+  passed **1/1** (17.67 s), covering wide/narrow layout, selection and editing.
+- Cleanup: the first run reached successful feature assertions but failed in
+  teardown for hidden EditorWindows. Cleanup now calls `Close()` only when a
+  host exists; shown test windows still close normally. Temporary assets and
+  hidden windows left by that failed run were removed.
+- Runtime: no PlayMode or standalone player build was run for this Editor-only
+  change. Save validation and the runtime data format are unchanged.
+
+Authoring instructions are in `ARCHITECTURE/ANIMATION_VFX.md`. Evidence is under
+`../BuildArtifacts/HitboxGroupClipboard20261030/`: `clipboard-tests-final.json`
+and `layout-test-final.json`. `live-final.json` confirms the open Roma Timing
+and Hitbox drafts and their source/working assets match the pre-task snapshot,
+remain unsaved without a conflict, and retain the prior playhead position.
+No test window hosts remain open.
+
+## Timeline display cache and preview scheduling (2026-10-30)
+
+`AnimationTimelineAuthoringTests.Performance.cs`, exposed through
+`TimelineAuthoringRunnerTests`, covers cached dirty status across Undo/Redo/Save,
+external source conflicts and unnotified edits, VFX placement edits without an
+active preview, detached slot rejection despite a warm cache, every serialized
+cue field, independent Main/Cutscene adapters, and pose/VFX sampling while window
+repaint is throttled. Save and source-switch guards must bypass display caches.
+
+The runtime-Bone fixtures explicitly select Runtime Character for runtime-owner
+validation and select runtime mode in the picker when testing absent/ambiguous
+owners. Timeline Character has been the default authoring scope since the prior
+Bone Picker update; the old fixture assumptions no longer matched that contract.
+Production Bone Picker and runtime-owner resolution are unchanged by this work.
+
+Compilation: Unity Editor compilation passed. Required `CheckAssemblyBuild.ps1`
+passed with 0 errors and 111 warnings, including existing dependency-version and
+unused-field warnings. Artifacts are outside Assets at
+`../BuildArtifacts/TimelineOptimization20261030/`.
+
+Automated EditMode: `TimelineAuthoringRunnerTests` passed **182/182** (206.5 s),
+including the eight new cache/comparison/preview cases. This covers Save All,
+Undo/Redo, external conflicts, source switching, marker dragging, Main/Cutscene
+isolation, VFX placement and preview cleanup. The first run exposed stale
+runtime-Bone fixture assumptions and a missing VFX test lifetime; those fixtures
+were corrected. Main-thread MCP requests during that first run also timed out
+and logged errors into two tests. The clean rerun used background test-status
+polling and passed without Console errors.
+
+Automated PlayMode: `TimelineDraftRuntimeTests` passed **2/2** (4.04 s): a saved
+draft runs through the runtime binder/presenter, and the Aires party-command
+jump retains its authored height. No separate manual playthrough or standalone
+player build was performed.
+
+Local measurement on the same open Roma Action 3 draft with ten VFX entries:
+fresh `HasVfxChanges` averaged **1.518 ms before / 0.384 ms after** over 12 warm
+calls. After the change, refreshing the entire display status averaged 0.950 ms;
+reusing it averaged 0.000050 ms over 2,000 reads. These are Stopwatch method
+microbenchmarks, not whole-window frame-time/FPS measurements or allocation
+measurements. See `performance-final.json` for the measured scope.
+
+The user's open Roma draft was preserved across Test Runner scene reloads and
+rebound to the restored authoring target. Source assets, working Timing/Hitbox
+data, all ten VFX entries and slots, and their transforms match the pre-test
+snapshot (working Action 3 differs only in equivalent null callback padding).
+The clean Parry session was recreated with identical data. The draft remains
+unsaved with no conflict, and the playhead was restored to 0.6081795.
+Evidence: `editmode-final.json`, `playmode-final.json`, `live-after-check.json`
+and `performance-final.json` in the artifact directory above.
+
+Follow-up: UI test cleanup now calls `EditorWindow.Close()` after releasing its
+drafts. Destroying the window object alone left six native hosts displaying
+"Failed to load"; those orphaned test hosts were closed. Unity compilation
+passed, and `StandardSkillParryDetailsLayoutAndInput` passed **1/1** after the
+cleanup change. Live inspection confirmed zero remaining test hosts and the
+original Roma window/draft intact (`window-cleanup-check.json`). No gameplay
+sources changed in this follow-up; the default-assembly build and PlayMode
+tests were not repeated.
+
+## Restore original FBX animation references (2026-10-29)
+
+- Rebound all three Roma Auto Attack execution Skills directly to the matching
+  Action subassets in Roma_AutoAttack_Test.fbx. Only clip references were changed.
+- Kept the current importer ranges found in the Editor: 0–16, 17–56 and 57–130.
+  Existing normalized timeline markers, combo behavior and hitbox data were retained.
+  The previous corrected `.anim` assets remain available but are no longer assigned.
+- No tests, Play Mode run or build were performed, per the user's instruction.
+  No C# sources changed. MELEE_COMBO.md documents the active FBX bindings.
+
+## Complete each melee Action before consuming a single buffered press (2026-10-29)
+
+- MeleeComboSession caps its pending input at one action. QueuePress and opening
+  the chain window only record input; NotifyStepCompleted is now the only path
+  that advances/repeats a step. Authored input-window expiry and final-step repeat
+  eligibility remain in force. Interrupt/restart clears the pending action.
+- A burst during Action 1 produces Actions 1 and 2, then stops. Another press
+  during Action 2 is needed for Action 3. Continuous rapid input plays 1/2/3 at
+  their full clip durations without interrupted playback signals.
+- **Compilation:** required CheckAssemblyBuild.ps1 passed with 0 errors and
+  110 existing warnings (38.58 s). Unity gameplay/Editor/test compilation passed.
+- **Automated EditMode:** all 27 distinct MeleeSkillIntegrationTests passed
+  across the batch and focused rerun (the runner also exposes duplicate bridge
+  cases). Existing early-chain assertions were updated to require completion.
+  The host-reuse test now warms the graph before crossing the end time instead
+  of manually emitting completion without actually exiting the animation state.
+  Buffer saturation, expiry, repeat, interruption, parry and hitbox reuse pass.
+- **Automated PlayMode:** all 31 distinct PlayerNormalAttackTests passed across
+  the batch (30/31) and focused rerun (1/1). New production-input cases burst 20
+  clicks and spam every frame, assert exact step order, no interruptions, and
+  playback duration at least clip length minus a 40 ms frame-dispatch tolerance.
+  The existing arm-animation smoke test now samples at 0.25 s: trimmed Action 3
+  intentionally holds that arm still for its first 0.12 s, previously obscured
+  by the early transition blend. Target retention and all three ground returns pass.
+- **Runtime scope:** these PlayMode tests use the production Player/Roma prefab,
+  input events, Animancer and melee execution. No additional manual playthrough
+  or standalone build was performed. No prefab, clip or timing-asset edits.
+- MELEE_COMBO.md documents completion-only advancement and the one-action buffer.
+  Evidence: `../BuildArtifacts/MeleeCompleteBeforeChain/` (batch and rerun JSON).
+
+## Roma Action 3 trimmed to frames 60–130 (2026-10-29)
+
+- Changed only Action 3's FBX importer start frame from 14 to 60, keeping its
+  end at 130. Regenerated its corrected `.anim` in place with the existing GUID.
+  Native duration is now 2.3333335 seconds; Actions 1/2 remain 0–17 and 14–60.
+- Remapped Action 3's HitStart/HitEnd from source frames 62/100 to normalized
+  2/70 and 40/70. No VFX/audio cues were present to retime. Combo chain windows,
+  hitbox shapes and other Skill settings remain unchanged.
+- Compilation: Unity Editor/test assemblies compiled successfully. No default
+  Assembly-CSharp source changed; no default-only build or standalone build run.
+- EditMode: RomaAutoAttackGroundingTests **6/6 passed**, including the new start
+  frame and marker assertions, source-pose preservation and return blends.
+- PlayMode: PlayerNormalAttackTests.Roma **4/4 passed**: production three-click
+  combo plus return-to-Idle after each Action with actual mesh-floor assertions.
+  No separate manual playthrough was performed for this trim.
+- The open Timeline retained a stale, unedited draft with no live authoring
+  target. Backed it up, confirmed no timing/Hitbox/VFX edits, and refreshed its
+  working source to the new clip/timing instead of committing stale data.
+- MELEE_COMBO.md now documents the new range/duration and source-frame hit timing.
+  Evidence: `../BuildArtifacts/RomaAction3Trim/` (test results and before snapshots).
+
+## Roma Auto Attack returns to Idle without sinking (2026-10-29)
+
+- Reproduced a roughly 1.5 m visual dip when Action 1 faded to Battle Idle while
+  the player root stayed at Y=0.065. Isolated mixing reproduced it with root
+  motion both enabled and disabled. The attack's root/trajectory bases differ
+  from Idle; both levels require rebasing with child-transform compensation.
+- Three derived `.anim` clips now drive the existing execution Skills and their
+  Timeline entries. Source importer ranges remain 0–17, 14–60 and 14–130 at 30 fps.
+  Durations remain 0.5666667, 1.5333333 and 3.8666668 seconds. JSON comparison of
+  each Skill before/after confirms that only its clip reference changed.
+- Imported compressed quaternion playback needs sampling before conversion to
+  editable clips. Direct curve copies failed pose-preservation checks. The final
+  builder samples rotation at 240 Hz, collapses only constant quaternion groups,
+  preserves position keys/tangents and copies Animator root-motion curves. More
+  aggressive key reduction was rejected by the pose tests and is not included.
+- **Compilation:** Unity compiled the Editor builder, fixtures and test bridge
+  without errors. No default Assembly-CSharp source changed, so the default-only
+  CheckAssemblyBuild.ps1 was not required. No standalone player build was run.
+- **Automated EditMode:** RomaAutoAttackGroundingTests passed **6/6**. Checks all
+  source ranges, duration/settings/events, root-motion curves, Skill bindings,
+  181 full-rig pose samples per clip (bone positions within 5 mm), and 41 return
+  blend weights per Action with root motion on/off (mesh above capsule floor).
+- **Automated PlayMode:** PlayerNormalAttackTests passed **29/29** on final clips.
+  Includes production player/input returns after Actions 1, 2 and 3, full combo,
+  nearest target selection, target retention, camera-facing and gun input.
+- **Runtime:** TestSkill separately reached each requested final Action and
+  returned to Idle. Minimum world-space Roma_Body vertex Y during return was
+  **0.03328 / 0.04041 / 0.02777 m** for Actions 1/2/3, above the floor at Y=0.
+  Reviewed the three return-blend captures. Reset the trial and left Play Mode
+  ready with test controls closed. Final Console error query returned zero.
+- Updated MELEE_COMBO.md with source/derived clip ownership and the Edit Mode
+  rebuild menu. The original FBX and its importer settings were not modified.
+
+Evidence: `../BuildArtifacts/RomaAutoAttackGroundFix/` contains `edit-tests.json`,
+`play-tests.json`, `skill-preservation.json`, `live.csv`, `live-summary.txt` and
+`action1-return.png` through `action3-return.png`. The live probe is
+`AgentScripts/RomaGroundFixLiveProbe.cs` (outside Assets).
+
+## Melee facing follows the selected target beyond 4 m (2026-10-29)
+
+- Found a mismatch: shared nearest selection allowed targets within 30 m, while
+  PlayerInputHandler still passed the legacy 4 m assist cutoff to initial facing.
+  Beyond 4 m it chose camera-forward and captured no melee-facing target.
+  Shared selection now owns the range; the input path passes no additional range
+  cutoff when a selector exists. LOS and target validity still apply. Damage
+  hitboxes and movement remain unchanged; the serialized fallback field is retained.
+- Compilation: CheckAssemblyBuild.ps1 passed with 0 errors / 110 existing warnings;
+  Unity compiled the updated Editor fixture and gameplay source successfully.
+- Automated PlayMode: PlayerNormalAttackTests passed 26/26. The 6 m regression
+  explicitly verifies rejection by the former 4 m check, turns the camera 180 degrees
+  away, and confirms real left-click input faces the selected target anyway.
+- Runtime: at the user's sampled 3.23 m position the existing path faced correctly.
+  After the fix, a separate TestSkill probe placed Player 6.000 m from GRS02 and
+  facing away; the production melee request changed target-angle error from 180
+  to 0 degrees, started the combo, and captured the same target handle.
+- Reset the trial/camera after verification and left Play Mode ready. No prefab,
+  scene, clip, hitbox edits or standalone build. MELEE_COMBO.md documents the change.
+
+Evidence: `../BuildArtifacts/melee-facing-range-build.log`,
+`melee-facing-range-tests.json`, `melee-facing-range-live.json`.
+
+## Nearest player target outside Aim (2026-10-29)
+
+- Without accepted right-mouse Aim, shared player targeting picks the closest
+  eligible hostile by context-position distance in all directions, including
+  off-screen/behind-camera actors. It preserves the existing 30 m search range,
+  life/faction/targetability checks, and uses player-origin LOS. With Aim active,
+  existing reticle scoring, camera LOS and screen-space hysteresis apply. Action
+  LOS uses the same origin as selection. Active melee retains its original target.
+- Compilation: required `CheckAssemblyBuild.ps1` and Unity compilation passed;
+  0 errors / 110 existing assembly warnings. Editor fixture and test bridge compiled.
+- Automated PlayMode: `PlayerNormalAttackTests` passed 26/26. New cases exercise
+  nearest versus centre-screen priority, enemies behind the camera, camera orbit,
+  real Aim input/release, distance changes/stable ties, dead/occluded/out-of-range
+  candidates. Existing three-Action retention now includes a closer competing
+  enemy. Input, shooting, target loss and movement-facing regressions also pass.
+- Runtime: TestSkill selected GRS02 at 2.50 m while un-aimed, including after a
+  180-degree camera orbit. Accepted Aim and camera alignment selected Rector at
+  12.68 m; releasing Aim restored GRS02. The complete check reported PASS.
+- Cleanup: restored camera/input settings, removed the synthetic input device,
+  reset the trial and left TestSkill in Play Mode with controls closed. Console
+  retains one probe-setup exception from initially assuming the harness's Rector
+  property always identifies the farther actor; the probe now discovers it from
+  the active enemies. No gameplay errors occurred during the passing run.
+- No prefab/scene/animation changes or standalone execution. The current behavior
+  is documented in MELEE_COMBO.md, CAMERA.md, and AI_AND_TARGETING.md.
+
+Evidence: `../BuildArtifacts/nearest-target-build.log`, `nearest-target-tests.json`,
+and `nearest-target-live.txt`. Live reproduction uses
+`AgentScripts/MeleeFacingTrial.cs`, entry `MeleeFacingTrial.RunSelectionModes`.
+
+## Shared target retained for the whole melee combo (2026-10-29)
+
+- `PlayerTargetingController` now keeps its committed target while the owning
+  MeleeController combo is active. Camera rescoring cannot change the shared
+  target/arrow between Actions. Target loss leaves the combo without a target;
+  selection resumes after completion/interruption. Temporary camera unavailability
+  hides the target presentation without discarding the locked actor.
+- Compilation: required `CheckAssemblyBuild.ps1` passed, 0 errors / 110 existing
+  warnings. Unity compilation passed for the Editor fixture and test bridge.
+- Automated PlayMode: `PlayerNormalAttackTests` passed 20/20. Covers all three
+  Actions retaining the original target while a competitor occupies the reticle,
+  release and fresh acquisition after combo end, interruption, Light/Heavy,
+  targetless combos, dead/disabled/destroyed targets, recycled actors, off-screen
+  indicator suppression, camera loss/recovery, and previous input/weapon cases.
+  Facing recovery assertions now allow elapsed smoothing time rather than a
+  frame count, avoiding frame-rate-dependent failures.
+- Additional EditMode: `PlayerTargetingLifecycleTests` passed 2/3. Its unchanged
+  disable/enable case expects normal MonoBehaviour lifecycle callbacks during
+  EditMode object creation, so it sees an empty registry. It does not instantiate
+  the changed targeting controller. Invoking that exact case in Play Mode passed;
+  the registry/context production code and old fixture were not changed.
+- Runtime: the TestSkill probe orbited the camera 49.30 degrees, queued all three
+  real Actions, and observed the same GRS02 target every sampled active frame.
+  Initial orbit facing error peaked at 0.817 degrees. Action 3 and natural combo
+  completion were confirmed. Console had no errors afterward.
+- Restored devices/input settings/camera, reset TestSkill, and left Play Mode
+  ready with controls closed. No scene/prefab/animation assets changed; standalone
+  execution was not checked. MELEE_COMBO.md and CAMERA.md describe the behavior.
+
+Evidence: `../BuildArtifacts/melee-target-lock-build.log`,
+`melee-target-lock-tests.json`, and `melee-target-lock-live.csv`.
+The updated live probe is `AgentScripts/MeleeFacingTrial.cs`.
+
+## Player melee facing ownership (2026-10-29)
+
+- Compilation: required `CheckAssemblyBuild.ps1` passed with 0 errors and 110
+  existing warnings. Unity also compiled the Editor fixture/test bridge.
+- Automated PlayMode: `PlayerNormalAttackTests` passed 17/17. Added coverage for
+  Light/Heavy following the original moving target after camera orbit, buffered
+  clicks retaining that target, no-target/dead/disabled-target heading retention,
+  recycled-target rejection, and normal facing after completion/interruption.
+  Existing input, shooting, three-action clip, and target-validation cases pass.
+  Target fixtures sync physics before selection and use `HealthSystem.Die()` to
+  exercise the actual life-state contract, rather than only setting HP to zero.
+- Runtime: in TestSkill, real `PlayerInputHandler.OnFire` callbacks and camera
+  look input turned the camera 49.30 degrees while the reticle switched to another
+  enemy. Player stayed facing the original GRS02 target (maximum sampled planar
+  error 0.699 degrees), advanced to Action 2, and completed normally.
+- Restored input settings/devices, reset the trial, and restored camera yaw/pitch.
+  TestSkill remains in Play Mode with test controls closed. No prefab or animation
+  assets changed. No standalone build or physical-mouse trial was run.
+- Console retains two diagnostic-probe exceptions from initial attempts with no
+  reticle target. After aligning the test camera, the complete live check passed;
+  no gameplay/compilation errors occurred during that successful run.
+
+Evidence: `../BuildArtifacts/melee-facing-build.log`, `melee-facing-tests.json`,
+and `melee-facing-live.csv`. The live check is reproducible through the
+outside-Assets `AgentScripts/MeleeFacingTrial.cs`. Behavior is documented in
+SYSTEMS/MELEE_COMBO.md and SYSTEMS/CAMERA.md.
+
+## Roma combo Timeline authoring (2026-10-29)
+
+- Added an EditorOnly authoring wrapper at
+  `Assets/Tests/RomaAutoAttack/Roma_AutoAttack_Timeline.prefab`, containing the
+  existing Roma model and `SetAnimationVfxData` bound to the runtime combo.
+  Opened it in Prefab Mode and the project's Animation Event VFX Timeline.
+- Inspected/scrubbed all three actual Timeline entries: each resolves Roma's
+  Animator, its corresponding FBX Action, authored HitStart/HitEnd and Chain
+  Window with zero validation issues or pending edits. The Hitbox picker also
+  lists all three under Light. Visually inspected the live Timeline window.
+- Automated EditMode: `ComboDraftKeepsOwnerAndExecutionSkillIsolated` passed
+  2/2 through its fixture and existing runner bridge, checking draft isolation
+  and commits to combo timing versus child execution data.
+- Compilation: no runtime/Editor assembly source changed; the outside-Assets
+  authoring helper compiled in memory through Unity MCP. No assembly rebuild
+  was required. No PlayMode/standalone rerun was needed for this preview setup;
+  gameplay assets and runtime behavior were not changed in this pass.
+- Left Edit Mode with the authoring prefab and Action 1 open, no pending
+  Timeline draft. The main TestSkill scene remains unchanged. Console reported
+  no errors. Instructions are in SYSTEMS/MELEE_COMBO.md.
+
+Evidence: `../BuildArtifacts/RomaAutoAttack/timeline-window.png`,
+`timeline-entries.json`, and `timeline-tests.json`.
+
+## Roma AutoAttack three-action trial (2026-10-29)
+
+- Assets: Roma Light now references a dedicated three-step combo, each with its
+  own execution Skill/payload and the existing Action_1/2/3 FBX subasset.
+  The authored 0–17, 14–60 and 14–130 frame ranges were retained as requested.
+  Only the Light reference changed in Roma's profile; Milano and Heavy retain
+  their previous assets. The new combo passes `ValidateMelee`.
+- Compilation: Unity compiled the updated Editor fixture and test bridge with
+  no errors. No default Assembly-CSharp source changed in this asset-authoring
+  pass, so `CheckAssemblyBuild.ps1` was not required again.
+- Automated PlayMode: `PlayerNormalAttackTests` passed 12/12. The added case
+  drives all three real clips through input, verifies changing Roma bone poses,
+  rejects final-step repeat, checks unchanged ammo and Milano's original combo.
+- Live TestSkill: synthetic input through `PlayerInputHandler.OnFire` played
+  Action 1, 2, 3 in order, then ended. Each step damaged the test enemy once:
+  50000 -> 49986.14 -> 49972.27 -> 49958.41; ammo stayed 30. Real camera captures
+  of the first kick and third flip were visually inspected. Native root motion
+  moved the player to approximately (-0.74, 0.06, -4.59) in this camera/facing
+  setup; no target-pull or displacement tuning was added. Hit windows and the
+  inherited front Box remain trial values, not final combat balance.
+- Cleanup: temporary input devices/settings were restored and actors reset to
+  the configured spawn positions. TestSkill was left in Play Mode with controls
+  closed and Player input active; F1 opens the test controls. Final Console had
+  no gameplay errors. No standalone build or manual physical-mouse trial ran.
+
+Evidence: `../BuildArtifacts/RomaAutoAttack/` contains `playmode-tests.json`,
+`live-trial.txt`, action screenshots, the sampled pose sheet, and the previous
+Roma profile. Reproduction/authoring helper: `AgentScripts/RomaAutoAttackAuthoring.cs`.
+
+## Left-click basic attack (2026-10-29)
+
+- Compilation: `CheckAssemblyBuild.ps1` passed with 0 errors and 110 warnings;
+  Unity also compiled the Editor fixture and dedicated PlayMode test bridge.
+- Automated PlayMode: `PlayerNormalAttackTests` passed 11/11 using the production
+  Player prefab, Roma definition, real Input System mouse/keyboard events and
+  persistent UnityEvent bindings. Coverage includes buffered Light steps, no
+  hold-to-repeat, Heavy on E, aimed gunfire, release/disable cleanup, rejected Aim,
+  menu/stun gates, and soft targeting with root/nested health, range and walls.
+- Automated EditMode: `MeleeSkillIntegrationTests` filter passed 52/52 (26 cases
+  through both the fixture and its existing runner bridge), including actual
+  hitbox damage, contact filtering, animation lifecycle and combo buffering.
+- Runtime: the PlayMode checks evaluated the actual Roma model and existing
+  Light combo. No manual TestSkill mouse trial or standalone build was run;
+  animation/art and combo data were not changed. Profiles lacking both Light
+  and fallback basic-attack skills still cannot perform a Light attack.
+- The first combined PlayMode run exposed temporary InputSettings cleanup in
+  the reused fixture. The new fixture now restores settings in place and the
+  complete rerun passed. Console contains one Pipeline test-status-file sharing
+  violation; the connector returned complete passing test results afterward.
+  No gameplay or C# compilation errors were reported in the final check.
+
+Evidence: `../BuildArtifacts/normal-attack-build.log`,
+`normal-attack-playmode.json`, and `normal-attack-melee-regression.json`.
+Controls are documented in SYSTEMS/MELEE_COMBO.md and SYSTEMS/WEAPON_SYSTEM.md.
+
+## Close Ally Parry visibility recovery (2026-10-28)
+
+- Reproduction: in TestSkill/GRS02 Skill_2, start Ally 1 about 0.30 m from
+  Player so ordinary camera occlusion is already 1. After guard placement and
+  recoil, Ally reaches 0.80 m from Player. Before the fix, Left/Right trials had
+  57/53 frames with camera occlusion while the guard had arrived and gameplay
+  alpha was zero. Residual fade survived shot entry, then camera ownership
+  released at 80% Impact and companion occlusion resumed during Impact/Exit,
+  reaching 1. This was camera fade, not the warp animation.
+- Fix: companion guards are excluded for `ctx.DefensiveParry.IsExecuting`,
+  independently of camera-shot ownership. Existing camera alpha releases
+  immediately on acceptance; warp alpha and other owners remain independent.
+- Compilation: required `CheckAssemblyBuild.ps1` passed with 0 errors and
+  110 warnings. Unity compilation, including the Editor fixture/runner, passed.
+- Automated PlayMode: `CameraOcclusionFadeRuntimeTests` passed 8/8, including
+  root/nested guards beginning while fully occluded, absent camera shots,
+  recovery after camera release, unaffected bystanders, preserved warp alpha,
+  and normal occlusion resuming after guard execution ends.
+- Live rerun: same Left/Right close-ally trials produced 304/310 arrived-guard
+  frames with maximum camera occlusion 0 and no incorrectly faded guard frames.
+  Both completed the parry combo. The left late-Impact screenshot was visually
+  checked. Enemy/skill, profiles, distance, autoParry, controls and yaw were
+  restored; temporary actor placement/movement changes were discarded by reset.
+- Console: no errors. No standalone build or new EditMode camera batch was
+  needed for this fader-only change; runtime checks used Unity Play Mode.
+
+Evidence: `../BuildArtifacts/CameraFadeZLZ/close-before.csv`, `close-after.csv`,
+their summary text/screenshots, `close-ally-tests.json` and `close-ally-build.log`.
+CAMERA.md and DEFENSIVE_PARRY_TEST.md describe the updated visibility lifetime.
+
+## Camera occlusion on ZLZ characters (2026-10-28)
+
+- Compilation: required `CheckAssemblyBuild.ps1` and Unity compilation passed.
+  The check produced 0 errors; Unity also compiled the new Editor fixture and
+  PlayMode Test Runner bridge.
+- Automated PlayMode: `CameraOcclusionFadeRuntimeTests` passed 6/6. Coverage
+  includes root/nested context visibility bindings, concurrent occlusion owners,
+  teleport conceal/reveal, legacy ZLZ manager coexistence, unchanged shared
+  materials and lighting property blocks, model/weapon refresh, disabled Dither,
+  pooling, parry bystander/participant filtering, corridor exit, camera disable,
+  and replaced/destroyed visibility bindings.
+- Automated EditMode: `DefensiveParryCameraRunnerTests` passed 40/40.
+- Live TestSkill: Left and Right Cooperative trials passed with no Player HP
+  loss and successful camera return. At the left lens, parked Ally 2 reached
+  `_DitherOcclusionAlpha=1`; Player and Ally 1 stayed at 0. After recovery,
+  every party actor returned to 0. Both screenshots were visually checked: the
+  oversized parked hat no longer blocks the left pair, and the participating
+  defenders remain visible on both sides.
+- The earlier camera-side validation below records the former shader mismatch;
+  this change resolves that limitation without changing the side-selection rules.
+- Final Console check reported no errors. No standalone player build was run;
+  rendering and runtime validation used the Editor. Profiles, enemy/skill,
+  autoParry, input controls and yaw were restored; TestSkill remains ready in
+  Play Mode at normal time scale with a clean scene.
+
+Evidence: `../BuildArtifacts/CameraFadeZLZ/` contains assembly logs, automated
+test results, `live-results.txt`, and the Left/Right Cooperative screenshots.
+Behavior/API/authoring documentation was updated in CAMERA.md,
+DEFENSIVE_PARRY_TEST.md, CHARACTER_CONTEXT.md and PREFABS_AND_AUTHORING.md.
+
+## Parry camera sides (2026-10-28)
+
+- Compilation: required CheckAssemblyBuild.ps1 and Unity compilation passed for
+  the camera, actor profile, Cooperative HUD and Editor/Test Runner sources.
+- Automated EditMode: DefensiveParryCameraRunnerTests passed 40/40, covering
+  forced Left/Right, Auto nearest-side and wall clearance selection, participant
+  filtering, stable ties, fixed heading/side during movement and profile edits,
+  repeated shots, Cooperative framing, HUD ownership/layout restoration, and the
+  existing camera/shake/obstruction regressions.
+- Live TestSkill: six trials passed: GRS02 Skill_2 with Left, Right, Auto from left,
+  Auto from right, and Rector Cooperative with Left/Right. Each retained its side,
+  lost no Player HP and returned camera ownership. The normal trial probe waits
+  for the complete multi-window animation; an earlier probe ended in the gap
+  between hits and incorrectly reported the following shot as failed recovery.
+- Visual checks: the left pose reflects position X and Euler Y/Z; the Cooperative
+  Spacebar banner moves to the upper left without reversing text. A parked third
+  companion can still block the left Cooperative camera in TestSkill. Its ZLZ
+  shader uses different fade controls from the legacy ThirdPersonOcclusionFader;
+  automatic bystander visibility and shader integration remain outside this change.
+  Mathematical framing tests cover both defenders, not arbitrary bystanders.
+- Final Console check reported no errors. No standalone player build or separate
+  PlayMode Test Runner suite was run; live probes used the running Editor.
+- The production GuardSetting asset changes only cameraSide to Auto relative to
+  the pre-task snapshot. Test profiles, selected enemy/skill, input mode and camera
+  yaw were restored, and TestSkill was left ready in Play Mode.
+
+Evidence: `../BuildArtifacts/ParryCameraSides/` contains the assembly build log,
+Test Runner results, `live-final-results.txt`, recovery diagnostics and screenshots.
+Authoring and behavior are documented in PREFABS_AND_AUTHORING.md and
+SYSTEMS/DEFENSIVE_PARRY_TEST.md.
+
+## Two-Dash chain (2026-10-28)
+
+- Compilation: CheckAssemblyBuild.ps1 passed with 0 errors and 111 warnings
+  (dependency-version conflicts and existing source warnings). Unity compilation
+  also passed for runtime, Editor fixture and test-assembly sources.
+- Automated EditMode: StateHubControlTests passed 10/10, including second-Dash
+  admission, third-Dash/recovery denial, continuation and stun precedence.
+- Automated PlayMode: 42/42 passed: DashChainTests 6, PlayerSprintTests 18,
+  PerfectDodgeTests 12, PlayerSlideTests.DashEntry 5, and
+  StateHubRuntimeTests.UiAndDashOwnership 1. New cases cover root/nested peers,
+  real Player/Roma animation restart, fresh i-frame duration, movement ownership,
+  rejected follow-ups, cancellation, pause, recovery and disable/re-enable.
+- Live TestSkill: production Player/Roma accepted the second input 0.159 s after
+  the first, restarted Roma_RolL_Forward at normalized time 0, and spent 20
+  stamina total. A third input during movement and another immediately after
+  completion were rejected without cost. A new Dash succeeded after recovery.
+  The probe used SetDashHeld, then restored input, pose and stamina. The scene
+  remains in Play Mode. No manual keyboard or standalone-player trial was run.
+- Console: only the two deliberately faulting listeners from the passing
+  FaultingPresentationDoesNotAbortDeath test were recorded as exceptions;
+  the live Dash probe produced no new errors.
+- Project-wide metadata scan: 34,196 files checked, 64 errors and 13 warnings.
+  Its default report truncates at 50 issues; those reported issues are missing
+  script references in untouched assets (including third-party demo scenes,
+  Bullet.prefab and DefaultVolumeProfile). These broader reference issues were
+  not repaired by this change; a clean project-wide asset scan is not claimed.
+  Unity imported the new DashChainTests source and generated its .meta normally.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/DashChainBuild/` contains tests.json,
+assembly-build-summary.txt, testskill-probe.txt and meta-check.json.
+Chain behavior and tuning are documented in
+ARCHITECTURE/CHARACTER_MOVEMENT_REFACTOR_PLAN.md and PREFABS_AND_AUTHORING.md.
+
+## Timeline Save All dependency discovery performance (2026-10-28)
+
+Save preflight previously called GetDependencies for all 3,909 project prefabs
+on every click. A measured discovery pass took 1,461 ms; a separate breakdown
+spent 1,486 ms reading dependencies, with stats/search/closure each under 15 ms.
+The new reverse dependency cache warms in short Editor-update slices and
+invalidates affected entries on asset imports, moves and deletes. Every Save
+still reads current character bindings and validates actual model Bone paths.
+
+- Compilation: Unity recompile passed, with no C# compilation errors. All
+  changed sources are Editor-only; CheckAssemblyBuild was not required.
+- Automated EditMode: RuntimeBone filter passed 26/26, including four runs of
+  the two new cache regressions (direct fixture and test-assembly bridge).
+  Coverage includes immediate imports, warm lookups without dependency rereads,
+  nested prefabs, variants, changed stats/base-prefab bindings, moves, deletes,
+  and a warmed Save rejecting a subsequently removed runtime Bone while keeping
+  the pending draft. Existing Save preflight and Bone Picker cases also pass.
+- Live Editor measurement: GRS02 Skill_2 discovery returned the same owner and
+  took 8.9–13.2 ms with the cache ready. An isolated successful Save All fixture
+  with runtime Bone validation took 1,679 ms before and 169 ms after. A query
+  immediately after domain reload still took 1,271 ms while completing the cold
+  index; the cache does not skip pending validation to hide this startup cost.
+- The first test request waited until the user finished saving in Unity; its
+  connector call timed out. Test status subsequently reported all four new runs
+  passed, and the complete 26-test regression run completed normally. The Console
+  retained that Pipeline timeout, with no source errors from this change.
+- Play Mode was not rerun: only Editor asset discovery changed. Benchmarks save
+  isolated temporary fixture assets, not the user's Skill_2 authoring values.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/TimelineSavePerformance/`.
+Cache behavior is documented in `ARCHITECTURE/ANIMATION_VFX.md`.
+
+## Parry controls in the Hitbox workspace (2026-10-28)
+
+- Compilation: Unity recompile passed with no Console errors. Changes are in
+  Editor sources and the Editor test bridge; default Assembly-CSharp sources
+  did not change, so CheckAssemblyBuild was not required.
+- Automated EditMode: HitboxParry passed 5/5 (three distinct scenarios; two also
+  run through the test-assembly bridge). Coverage includes add/binding, Undo,
+  Save All, shared drafts, multi-Hit selection, Rush Loop-to-Hit Impact, and real
+  IMGUI drag/seconds/frame input with zoom at 1920 px and 850 px widths. The
+  initial coordinate assertion was adjusted for sub-pixel display-DPI rounding;
+  the complete suite passed on rerun.
+- Regression EditMode: HitboxWorkspaceLayoutAndInput 1/1,
+  StandardSkillParryDetailsLayoutAndInput 1/1, DefensiveParryTimelineTests 18/18.
+- Live Editor: inspected GRS02 Skill_2 in TestSkill. P2 highlights with Hit 2,
+  P1/P3 retain separate Impact markers, and P2 correctly reports its Impact
+  marker as off. Pending Timing and Hitbox drafts were compared with their
+  pre-change snapshots; no production authoring values were saved by validation.
+- Play Mode was not rerun: this change adds authoring controls and does not
+  change runtime Parry, damage, animation, or effect behavior.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/HitboxParry/` (Editor screenshot and
+draft comparison). Authoring instructions are in PREFABS_AND_AUTHORING.md.
+
+## Parry HitLag at ten percent (2026-10-28)
+
+`GuardSetting.asset` changes only `hitLagTimeScale` from 0.175 to 0.1; its 0.5 s
+duration and constant blend curve remain unchanged. No C# sources changed, so
+the assembly build was not rerun. A live TestSkill GRS02 Skill_2 auto-parry trial
+completed three successful parries, sampled global time scale 0.1, measured the
+first HitLag at approximately 0.498 real seconds, and returned to scale 1.
+Actors were reset to reload the profile and the scene was left ready in Play Mode.
+
+DefensiveParryProductionTests passed 9/10. The dependency check failed because
+`Assets/Prefab/GameEnemy/Enemy_B_GR_01 Variant.prefab` references a DefensiveParry
+test asset; this numeric tuning does not change asset references. That separate
+prefab dependency remains unresolved. Runtime evidence:
+`P:/Game_RB_Project/BuildArtifacts/PerfectDodgeScene/parry-ten-percent.txt`.
+
+## Perfect Dodge one-second recovery (2026-10-28)
+
+The player's slow now lasts 1 s and smoothly recovers from scale 0.18 to 1 from
+the start, rather than holding its minimum. Post-processing follows the slow
+blend. The existing blue/violet streak lasts 0.65 s, core 0.2 s, and glints
+0.85-1 s; particle alpha fades throughout. Audio remains a short confirmation.
+
+- Compilation: Unity compiled the changed Editor fixture with no errors. No
+  default-assembly C# changed, so CheckAssemblyBuild.ps1 was not rerun.
+- Automated PlayMode: PerfectDodgeTests passed 12/12. The feedback case now
+  also checks that world speed increases before the effect ends, that the visual
+  Volume fades at that point, and that particles remain through mid-recovery.
+  The cleanup wait accommodates the longer authored particle lifetime.
+- Live scene outcomes: backward/sideways at animation frames 24/27 passed 4/4;
+  the early frame-17 negative case produced no PerfectDodge. All casts completed
+  with no lingering pooled effects.
+- Runtime presentation: actual TestSkill GRS02 Skill_2 recorded speed near 0.19
+  at 0.05 s, 0.31-0.32 at 0.25 s, 0.60 at 0.5 s, 0.88 at 0.75 s and 1 by 1.06 s.
+  Midpoint screenshots confirmed visible fading glints; particles and Volume
+  weight were zero by 1.06 s, with the pool root inactive by 1.4 s. Each success
+  still played one burst and one voice. No Console errors were captured.
+- Limits: Editor only; capture I/O affects sample times. The 1 s duration is
+  project tuning, not a measured ZZZ value. Dash i-frames remain 0.4 s.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/PerfectDodgeScene/one-second-final.txt`
+and `one-second-final-side24-2.png` (approximately 0.5 s into feedback).
+
+## Perfect Dodge visual-reference refinement (2026-10-28)
+
+The user-supplied still guided a softer blue/violet flash, denser glints, and
+retained environment color. Dedicated assets now use saturation -25, dimming 32%,
+vignette 32%, and 32 world-space glints plus the actor-following streak/core.
+The particle/material brightness no longer multiplies into the former white
+flash. The spark shader adds a soft core for readability at small sizes.
+
+- Compilation: asset/shader tuning only; no C# sources changed in this pass, so
+  the default-assembly build was not rerun. Unity imported the shader successfully
+  with no shader diagnostics. Console runtime errors: none.
+- Automated PlayMode: existing PerfectDodgeTests passed 12/12, including pooled
+  cleanup, once-per-dash feedback, disabled feedback and legacy compatibility.
+- Runtime: actual GRS02 Skill_2 in TestSkill, using movement input, passed all
+  four backward/sideways trials at animation frames 24/27. Each produced one
+  PerfectDodge and one prevented hit; later hits outside i-frames dealt damage.
+  The early frame-17 dodge produced no PerfectDodge.
+- Presentation: peak samples recorded one burst with 34 particles, one playing
+  voice, world scale 0.18, Volume weight 1 and saturation -25. At approximately
+  0.48 s particles/voice were finished, world scale was 1 and Volume weight 0;
+  no active pooled burst remained by cast completion. Screenshots confirmed
+  retained scene color, a thin blue/violet line and denser colored glints.
+- Limits: Editor validation, not a standalone build. A still image does not
+  establish reference timing/audio; existing 0.32 s slow and sound remain.
+  Screenshot I/O affects sample timing; it is not a frame-accurate benchmark.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/PerfectDodgeScene/reference-refined.txt`,
+`reference-refined-backward24-0.png`, `reference-refined-side24-0.png`.
+
+## Compact Perfect Dodge presentation in TestSkill (2026-10-28)
+
+Player feedback now uses a 0.32 s slow/confirmation cue, a thin actor-following
+flash with glints, and a dedicated desaturation/dimming profile. The numbers are
+project tuning inspired by ZZZ, not claimed measurements of ZZZ. The old shared
+wind/heal/parry APIs, original sound asset, i-frame duration and free-ammo duration
+remain intact. TestSkill's Main Camera now enables post-processing and a World
+Slow Feedback object supplies its runtime Volume.
+
+- Compilation: required CheckAssemblyBuild.ps1 passed with 0 errors / 110
+  warnings. Unity compiled gameplay, Editor and test sources successfully;
+  the new local additive shader is supported and reports no shader errors.
+- Automated PlayMode: PerfectDodgeTests passed 12/12. Three new cases cover the
+  production burst/audio/slow, no success feedback on ordinary dash, once-per-dash
+  feedback across repeated/distinct hits, pooled cleanup, the feedback-disabled
+  case, and compatibility with the legacy fullscreen handler.
+- Test timing: two earlier suite runs exposed frame-stall overshoot in the old
+  0.25 s delayed-hit tests. The fixture now temporarily caps maximumDeltaTime at
+  1/30 s, asserts the hit's actual game-time age is inside the intended late
+  interval, and restores the previous setting in teardown. Production clocks
+  were not changed.
+- Live scene: real GRS02 Skill_2 at 2.5 m, auto-parry off, follow-target 720 deg/s,
+  through PlayerMovementCC.SetDashHeld. Backward/sideways at animation frames
+  24/27 passed 4/4, one prevented hit and PerfectDodge each, at 0.178-0.290 s after
+  starting the dash. Later strikes still dealt damage. The early frame-17 dodge
+  took its later hit outside i-frames and produced no PerfectDodge.
+- Live presentation: one burst with 12 particles and one playing confirmation
+  AudioSource, world scale 0.18, Volume weight 1 and saturation -85 at peak.
+  By approximately 0.48 s, scale/saturation were 1/0, particles and audio had
+  finished; the pooled burst was inactive by cast completion. Screen captures
+  verified the thin flash and removal of the fullscreen wind. Console had no
+  runtime errors. Screenshot I/O adds frame stalls, so capture sample times are
+  evidence of observed states, not a frame-accurate duration measurement.
+- Limits: tested in the Editor, not a standalone player. Audio playback/clip
+  duration are verified programmatically; no physical speaker listening check.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/PerfectDodgeScene/zzz-final.txt`,
+`zzz-build.log`, `zzz-final-backward24-0.png`, and `zzz-final-side24-0.png`.
+
+## TestSkill Perfect Dodge screen feedback with hidden HUD (2026-10-28)
+
+Live GRS02 Skill_2 backward/sideways trials already published PerfectDodge after
+the old 0.15-second window, but Console reported a coroutine startup error on
+inactive PlayerHUD. The camera effect's initial opacity stayed zero. The fix
+moves autonomous fade/cleanup to PlayerScreenEffectLifetime on each spawned
+effect; it does not change dash timing, damage geometry, settings or scene data.
+
+- Compilation: CheckAssemblyBuild.ps1 passed, 0 errors / 110 warnings. Unity
+  compilation passed, including the new Editor fixture and PlayMode bridge.
+- Automated regression: all three PlayerFullscreenEffectTests failed before the
+  fix and passed afterward. Covers inactive HUD at Perfect Dodge/Heal playback,
+  hiding HUD during playback, visible opacity and cleanup while timeScale is 0.
+- Automated existing coverage: PerfectDodgeTests passed 9/9 (PlayMode) and
+  PlayerScreenEffectHandleTests passed 4/4 (Editor). Total after fix: 16/16.
+- Live TestSkill: actual GRS02 Skill_2 at 2.5 m, auto-parry off, target following
+  720 deg/s. Used movement's SetDashHeld input route. Backward and sideways
+  dashes at frames 24/27 each prevented the first strike and published one
+  PerfectDodge (4/4), 0.181-0.308 s after dash start. Subsequent strikes after
+  invincibility expired dealt damage normally.
+- Live feedback: world scale about 0.21 during the sampled slow curve, free
+  ammo active, screen opacity 0.8 despite inactive PlayerHUD, and zero lingering
+  effects at cast completion. Captures confirm visible wind and Roma's
+  PERFECT DASH reward. Console reported zero errors after these trials.
+- Scope: automated/live Editor validation only; no standalone build or audio
+  listening check. No scene, prefab or skill asset changes are required.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/PerfectDodgeScene/verified.txt`,
+`backward24.png`, `side24.png`, `backward27.png`, and `side27.png`.
+
+## GRS02 three-window Parry during recovery (2026-10-28)
+
+- Confirmed Continue Skill guards can hand off their recovery to the next open
+  window of the same cast. Readiness does not cancel recovery; input performs
+  cleanup before binding the next guard. Other owners' control locks remain
+  effective. Skill_2 window-to-hit bindings were corrected to [0], [1], [2].
+- Compilation: CheckAssemblyBuild.ps1 passed with 0 errors and 110 warnings.
+  Unity compiled the Editor and test sources successfully. Final Console still
+  reports three existing PrefabPalette path/setup errors, unrelated to Parry.
+- Automated: DefensiveParryRangeRunnerTests EditMode 14/14 passed (job
+  8cdb68bb26ac45b48b7247161bc6645d); DefensiveParryRangeRuntimeTests PlayMode
+  2/2 passed (job b146b23977fc4795b340dedc01f73251). Coverage includes chaining,
+  read-only readiness, duplicate/unconfirmed guard rejection and external locks.
+  The PlayMode fixture now supplies SkillUserSystem required by its skill manager.
+- Live MCP Play Mode: actual GRS02 Skill_2 in TestSkill, automatic Parry disabled.
+  Invoked the real interruption command when each visible ready cue appeared.
+  At 2.5 m Player self-guard succeeded 3/3, including Window 2 during recovery.
+  At 6 m Ally guard succeeded 3/3, including Windows 2 and 3 during recovery.
+  All three cues appeared in each run; repeated same-window commands were rejected.
+  Player HP remained 900 and Ally HP 1250 in both runs. Evidence:
+  ../BuildArtifacts/ParryWindows/chain-probe.txt (relative to the Unity project).
+  This checks command admission and gameplay; it does not simulate keyboard hardware.
+
+## Timeline runtime Bone Picker (2026-10-28)
+
+- Compilation: native Unity compilation passed; Console contained no errors after
+  Editor and live checks. Editor-only source changes, so the Assembly-CSharp
+  validation script was not applicable.
+- Automated Editor: BonePicker 14/14, BoneDrop 2/2, runtime Bone Save preflight
+  14/14 (30/30 total). Coverage includes actual model assets, confirmation-only
+  changes/Undo, preview and foreign-bone rejection, ambiguous actors, changed
+  models/stale drafts, and existing diagram/picking behavior. No PlayMode Test
+  Runner suite was run for this Editor change.
+- Live Editor: GRS02 Skill_2's picker automatically selected GRS02_Skill1_Test,
+  enumerated 125 transforms from the persistent GRS02_TestModel prefab, and
+  confirmed c_traj as AnimatorRoot/root/c_traj. Screenshot and JSON record saved.
+- Live Play Mode: Skill_2 hit the player three times, released/committed once,
+  had zero execution failures and cleaned up all active steps/colliders; Player
+  HP 900 -> 749.0566 in this run. Reverse-direction check: Roma Light melee
+  started/committed at both distances; 2.5 m missed, 1 m hit once for 13.86328
+  damage (GRS02 HP 50000 -> 49986.14). A visible active Hitbox alone does not prove
+  contact; the dummy's large HP pool also makes its bar change very little.
+- Original saved Skill_2 and TestSkill scene bytes were retained. Restored Edit
+  Mode and opened the runtime Bone Picker for continued authoring. Runtime form
+  reassignment beyond configured models remains outside static validation.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/RuntimeBonePicker/` contains the
+before snapshots, `picker.png`, `live-picker.json`, `probe-AnimatorRoot.txt`,
+and `receive-damage.txt`.
+
+## Timeline Save runtime Bone preflight (2026-10-28)
+
+Save All now checks Hitbox bone paths against actual character/model bindings,
+including Test-room overrides and prefab loadouts. See
+`ARCHITECTURE/ANIMATION_VFX.md` for discovery and the optional Runtime Character field.
+
+- Compilation: native Unity compilation passed with no errors; Console error
+  count was zero after the live checks. Changes are Editor-only, so the
+  default Assembly-CSharp build script was not applicable.
+- Automated Editor: 14/14 runtime Bone cases passed (fixture plus test-assembly
+  bridge): preview-only CasterRoot paths, both dirty and clean Hitbox drafts with
+  pending Timing, correction and Save retry, source/draft preservation, root and
+  nested Visual bindings, dynamic/preplaced models, missing runtime binding,
+  prefab/Test-room discovery, and Rush Start without a Hitbox session. Existing
+  callback-compaction Save regression passed 2/2; workspace layout/input passed
+  1/1. Total: 17/17. No PlayMode Test Runner suite was run for this Editor change.
+- Live Editor: the actual Skill_2 window rejected BladeL CasterRoot/root/c_traj,
+  named GRS02_Skill1_Test.prefab and suggested AnimatorRoot. Restoring AnimatorRoot
+  passed Save. Skill asset bytes stayed identical; drafts and scene finished clean.
+- Live Play Mode: Skill_2 released/committed once, zero execution failures, steps
+  0/1/2, three hits (HP 900 -> 843.3962), and clean cast/animation/collider cleanup.
+  Trial reset and test controls reopened, retaining Play Mode.
+- Scope: configured/discovered models were checked. Arbitrary runtime model/form
+  or skill reassignment is not statically proven by this preflight.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/RuntimeBonePreflight/` contains
+before snapshots, `live-save.json`, and `probe-AnimatorRoot.txt`.
+
+## GRS02 Skill_2 model-bone anchor (2026-10-27)
+
+The saved skill passed definition validation and began its animation, but its
+payload failed with `MissingAuthoringData`: BladeL could not resolve CasterRoot
+path `root/c_traj` on the spawned character context. Its standalone authoring
+model had allowed the preview path to resolve. Changed only BladeL's anchor space
+to AnimatorRoot; the path and every geometry/timing setting remain unchanged.
+
+- Compilation: no C# changes, so no build was required. Unity loaded the changed
+  asset successfully; the live check produced no Console errors.
+- Automated Editor: BoneLayoutRoundTripsThroughTheSceneAuthoringTool passed both
+  fixture and bridge invocations (2/2).
+- Live Play Mode: before the fix, animation started and released once but failed
+  execution, committed zero times and dealt no damage. After the fix, all three
+  group anchors resolved, the skill released/committed once with zero execution
+  failures, activated steps 0/1/2 and dealt three hits (Player HP 900 -> 843.3962).
+  Completion cleared the cast, animation request and active colliders. Reset the
+  trial and reopened its menu while remaining in Play Mode.
+- Preservation: the asset delta is only BladeL `anchorSpace: 1 -> 2`; the saved
+  TestSkill scene is unchanged.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/Skill2CastFailure/`.
+
+## Perfect Dodge throughout dash i-frames (2026-10-27)
+
+Eligibility now follows the DashSystem-owned invincibility token instead of a
+separate early window. Existing player settings therefore accept hits throughout
+0.4 seconds, within the 0.5-second movement. The legacy perfectDodgeWindow field
+is retained but hidden/ignored; no scene, prefab or data migration is required.
+
+- Compilation: CheckAssemblyBuild.ps1 passed with 0 errors / 110 warnings;
+  native Unity compilation also passed, including the new Editor fixture and
+  PlayMode test bridge. Console reported no errors after testing.
+- Automated PlayMode: PerfectDodgeTests passed 9/9. Covers first damage after the
+  old 0.15-second window, expiry, root/nested peers, AttackId deduplication,
+  DashExecutionId attribution, zero duration, cancellation, disable, unrelated
+  invincibility, late physics threat detection, remaining i-frames after movement,
+  and a new dash replacing an older outstanding invincibility timer.
+- Existing runtime regressions: PlayerSlideTests.DashEntry passed 5/5 (including
+  production Player/Roma, nested peers, airborne and wall cases),
+  PlayerSprintTests.RomaPrefab passed 1/1, and
+  StateHubRuntimeTests.UiAndDashOwnership passed 1/1. Total: 16/16.
+- Live Editor: confirmed DashSetting_Player remains 0.5-second movement /
+  0.4-second invincibility and the original TestSkill scene is restored clean.
+  No manual combat/VFX/audio review or standalone-player run was performed;
+  damage and physics behavior were exercised by PlayMode tests.
+
+## Timeline false conflict after callback compaction (2026-10-27)
+
+Skill_2 Save All was blocked by the whole-asset Timeline baseline even though
+Hitbox validation passed. The only external snapshot differences were six null
+callback entries becoming an empty array and removal of Unity's empty rid -2
+reference record. Timeline dirty, conflict, validation and commit checks now share
+the same narrow comparison with Hitbox, covering nested ClipTransitions too.
+
+- Compilation: native Unity compile passed; Console has no errors. Editor-only
+  changes do not require the default Assembly-CSharp build check.
+- Automated Editor: improved the existing Save All test so both Timeline and
+  Hitbox capture their baselines before compaction. It and the new clean-draft
+  test failed before the fix in both fixture/bridge invocations. Final callback
+  compaction filter passed 12/12, including Rush Start/Loop, Cutscene, actual
+  callback edits/moves, timing, clip/speed and payload conflicts, no-op saves and
+  preservation of pending Timing/Hitbox/Parry edits.
+- Live Editor: verified pending Timing and Hitbox snapshots unchanged, then invoked
+  the actual Save All handler on the user's Skill_2. Save succeeded; source geometry,
+  timings, Cast Point and Parry match the pending edits. All drafts are clean;
+  Hit 1/2/3 retain BladeL/Group01/Group02 respectively.
+- Runtime: not run; only Editor serialization comparison changed.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/HitboxSaveFollowup/`.
+
+## Removing a shared Hitbox Group from one Hit (2026-10-27)
+
+The Hit browser's former Delete Group removed the geometry and every step's
+reference to it. Its menu now captures the clicked Hit ID and group key and offers
+Remove Group from This Hit. Geometry remains reusable; permanent deletion is
+available only under Unused Groups and rechecks that no step references it.
+
+- Compilation: native Unity compilation passed; Console has no errors. Only
+  Editor code changed, so the default Assembly-CSharp build check is not applicable.
+- Automated Editor: four regression cases passed both fixture and test-assembly
+  bridge invocations (8/8), covering three shared Hits, changed selection, key
+  casing, repeated callbacks, Undo/Redo, last-use retention, stale unused menus,
+  Save/Reload and reassignment. Existing HitboxWorkspaceLayoutAndInput passed 1/1.
+- Live Editor: invoked the actual new menu callback against a copy of the user's
+  pending GRS02 Skill_2 draft. Removing BladeL from Hit 2 left Hit 1 and Hit 3
+  assigned and retained the geometry. Original Timing/Hitbox draft snapshots are
+  unchanged, remain unsaved, and have no source conflict. Skill_2 and TestSkill
+  scene bytes match pre-fix snapshots; restored the authoring target and preview.
+- Runtime: not run; this change affects Editor authoring only. Existing validation
+  still requires each retained Hit to have a group before saving.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/HitboxGroupRemoval/`.
+
+## TestSkill target facing controls (2026-10-27)
+
+The room exposes Follow Target During Skill and Turn Speed (degrees/second).
+`AITargetFacing` supplies the shared step used by AiFaceTarget, AiRotateToTarget
+and the test harness; the harness follows the animation request through completion.
+
+- Compilation: `CheckAssemblyBuild.ps1` passed with 0 errors / 110 existing
+  warnings. Native Unity compilation passed, including Editor and test assemblies.
+- Automated Play Mode: `AITargetFacingRuntimeTests` passed 8/8. Coverage includes
+  AI/test parity, speed changes, yaw-only aiming, toggles, automatic-AI handoff,
+  overlapping navigation ownership, Rotate blocks, world slow/pause, tracking after
+  release, natural completion, manager/animation cancellation, despawn, disable and
+  reset. Initial failures were fixture teardown destroying animation assets before
+  ending playback; fixture cleanup now ends playback first.
+- Live TestSkill: GRS02 Skill_2 turned 0 degrees with Follow off; 90 degrees/second
+  turned 36.47 degrees in 0.405 seconds; 720 degrees/second reached the moving target
+  within 0.095 degrees. The complete clip activated all three hitbox steps, tracked
+  a target move after release, and cleared tracking on completion. Cancel and actual
+  Reset cleared tracking; Reset preserved the menu choices. No live Console errors.
+- Preservation: Skill_2 source hash is unchanged. The scene adds only the two facing
+  settings (enabled / 720); incidental preview Euler-hint serialization was restored.
+  The test menu is reopened in Play Mode after the trial is reset.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/TestSkillFacing/`. These checks cover
+the shared turn step and room integration; they do not run every production AI tree.
+
+## Hitbox false conflict after empty callback compaction (2026-10-27)
+
+GRS02 Skill_2 Save All rejected a pending Hitbox draft after script reload even
+though the only source snapshot difference was trailing null Animancer callbacks
+and their empty `rid: -2` reference record. Hitbox conflict comparison now
+normalizes only those empty records, preserving checks for real external edits.
+
+- Compilation: native Unity compile passed; Editor/test sources only, so the
+  default-assembly build is not applicable.
+- Automated: the save regression failed before the fix in both fixture/bridge
+  invocations. The two new cases passed 4/4 invocations after the fix, covering
+  Save All with pending Timing/Hitbox/Parry and detection of real callback, timing,
+  speed, clip and payload edits. SkillHitboxAuthoringTests passed 32/33; the
+  existing `TimelineHidesEmptyOptionalRowsAndKeepsUnmatchedEvents` expects five
+  rows but the current timeline also includes AudioCue. Row construction was not
+  changed by this fix.
+- Live Editor: the original drafts and source bytes matched their pre-test
+  snapshots before saving. Invoked the actual Save All handler successfully on
+  Skill_2; status is Saved, all three drafts are clean, and Parry values, Hitbox
+  timings and the embedded payload reference were retained.
+- Runtime: no Play Mode check; this change only affects Editor conflict checks.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/ParrySaveRecovery/`.
+
+## Knockback after blended Hitbox damage (2026-10-27)
+
+Reproduced GRS02 Skill_1 damaging the Player but moving it only 0.01855 m despite
+an authored 5 m / 0.8 s knockback. The CharacterController corrected its height by
+0.065 m on the first move. Knockback counted that vertical correction as delivered
+displacement, requested it back downward next tick, then treated ground collision
+as an obstacle and stopped. For flattened knockback, its progress and obstruction
+accounting now use only horizontal displacement. Controller motion itself and
+actual wall collision remain unchanged; no asset or prefab changes are required.
+
+- Compilation: `CheckAssemblyBuild.ps1` passed, 0 errors / 110 existing warnings;
+  native Unity compilation passed after final test changes.
+- Automated Editor: all four new ground-correction cases failed before the fix
+  at the second-tick active assertion, then passed. CharacterMovementIntegrationTests
+  passed 21/21, including production Player/Ally/Enemy references. The Knockback
+  filter passed 17/17, including dedicated StateHub bridge cases and existing
+  nested motor/animation checks. These filters overlap.
+- Automated Play Mode: BlendHitbox passed 16/16, including a new damage-plus-5-m-
+  knockback case during Blend, plus existing pause, Parry, cancellation and handoff
+  cases. Detailed player capsule geometry is covered by the four focused Editor
+  cases; the Blend fixture uses its existing combat rig geometry.
+- Live Game: repeated the exact TestSkill Cast Skill handler on the user's
+  existing GRS02 skill. HP changed 900 -> 881.1321 once; knockback now moved the
+  Player 4.99313 m and remained active over 45 frames instead of stopping next frame.
+  The final sub-centimetre difference is the existing completion tolerance.
+- Preservation: source Skill_1 and the restored editing-scene snapshot match their
+  pre-test bytes. Restored the Timeline window and selection; returned to Play Mode
+  with the trial reset, matching the mode in which the issue was reported.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/BlendKnockback/` includes before/after
+frame traces, regression results and build output. Movement accounting is documented
+in `ARCHITECTURE/CHARACTER_MOVEMENT_REFACTOR_PLAN.md`.
+
+## Automatic Hitbox gameplay during Play Hit blend (2026-10-27)
+
+Play Hit now samples Cast Point and Hit gameplay markers during Rush travel, with
+no new per-skill option. Successful early release commits once and retains movement
+until arrival; consumed markers do not replay on handoff. HitStart may coincide
+with Cast Point but cannot precede it. Arrival in the Hitbox guide is informational;
+the red region now covers only time before Cast Point. These rules supersede the
+arrival restrictions recorded in the older entries below.
+
+- Compilation: `CheckAssemblyBuild.ps1` passed, 0 errors / 110 existing warnings.
+  Native Unity compilation passed after the final source changes; final
+  `scriptCompilationFailed=false`, with no new Console errors during live checks.
+- Automated Editor: TargetRushRunnerTests passed 52/52 and
+  TimelineAuthoringRunnerTests passed 145/145, including invalid timing rejection,
+  merged drafts, save/Undo, Cast Point equality and GUI layout checks.
+- Automated Play Mode: TargetRushRuntimeTests passed 55/55. Fifteen new cases
+  cover damage before arrival, windows across arrival, multiple windows,
+  coincident Cast Point, a frame crossing the whole window, nested ownership,
+  pause, cancellation, disable/reactivation, model rebind, same/cross-phase Parry,
+  future windows after Parry, single settlement and post-release cancellation cost.
+  The first run was 54/55 because an older test required exactly 0.3 seconds at
+  arrival even when the actor had entered the stop radius early. The assertion
+  now verifies continuity against actual sampled travel progress, retaining its
+  tight tolerance. A new disable test was corrected to allow the existing inactive
+  pooled runtime while asserting that all colliders/listeners stay inactive.
+- Live Game: invoked the same Cast Skill handler as the TestSkill Game button on
+  GRS_02, using a transient Skill_1 copy with Lead=0.5 s and Travel=0.25 s. Both
+  HitStart (0.1 s) and HitEnd (0.233 s) fired in Loop; damage also occurred in Loop.
+  Target HP changed 900 -> 881.1321 with one release, one commit and one damage hit.
+  The actor continued travel and completed Start/Loop/Hit.
+- Live Editor: captured the Hitbox page with a temporary 0.5 s lead draft; its
+  window before arrival is valid and the automatic-blend explanation is visible.
+  The draft was restored and the temporary window closed. Play Mode is stopped.
+  Original Skill_1 bytes and scene snapshot hashes match before/after; the user's
+  unsaved TestSkill scene and GRS_02 selection were preserved.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/AutomaticBlendHitbox/` contains build
+output, full test results, live-cast JSON, screenshots and preservation snapshots.
+
+## Hitbox timing guide and early authoring feedback (2026-10-27)
+
+Rush Hitbox authoring now displays arrival/Cast Point boundaries, a red region
+before the earliest valid HitStart, red invalid windows, and an always-visible
+timing error notice. The guide reads merged working copies during Layout;
+Cast Point and Blend Lead edits remain undoable drafts. Save All additionally
+rejects Rush HitStart at/before Cast Point before writing any asset. Non-Rush
+and Basic Melee authoring retain their existing timing rules.
+
+- Compilation: native Unity compilation passed; no new Console errors.
+  Changes are Editor/test sources only, so the default-assembly build is not
+  applicable.
+- Automated Editor tests: focused guide tests passed 9/9 invocations; the full
+  TimelineAuthoringRunnerTests suite passed 145/145 in 161.37 seconds. Coverage
+  includes speed/travel clamping, Hold/disabled pre-blend, strict boundaries,
+  merged unsaved markers, atomic rejection, repair/save, Undo/Redo, source
+  immutability and GUI layouts at 850x700, 1280x720 and 1920x983.
+- Live Editor: captured the valid GRS02 Hitbox page and a temporary invalid
+  working-copy example. Error notice, red window and both boundary lines are
+  visible. The temporary edit was restored, the source asset is unchanged,
+  and the window remains Saved on GRS02 / Skill_1 — Hit.
+- Runtime: no new gameplay run; this change adds Editor feedback and save
+  preflight only. The prior live cast/damage check is recorded below.
+
+Evidence and screenshots: `P:/Game_RB_Project/BuildArtifacts/HitboxTimingGuide/`.
+
+## TestSkill cast after Hitbox editing (2026-10-27)
+
+Reproduced the Game panel's Cast Skill rejection using GRS02 Skill_1: HitStart
+and HitEnd were before Play Hit pre-blend arrival. The old handler displayed only
+Rejected/request 0 and closed test controls. It now reports Skill validation
+errors and closes controls only when a cast starts. Timeline Commit checks the
+merged working copy's pre-blend timing before saving any source or payload.
+
+- Compilation: CheckAssemblyBuild.ps1 passed, 0 errors / 110 existing warnings;
+  native Unity compilation passed and Console contained no new errors.
+- Editor tests: TargetRushRunnerTests 53/53, new RushHitboxSaveRejectsMarkersBeforeArrival
+  cases 6/6 invocations (three phases through fixture and bridge), and existing
+  RushPhasesSaveTogetherAndKeepHitboxMarkersInHit 2/2. Tests cover preserved drafts,
+  atomic rejection, correction followed by save, and Game rejection diagnostics.
+- PlayMode test: PlayHitPreblendContinuesTime passed on rerun. The first run failed
+  its pre-existing exact arrival-time assertion (0.299126267 versus 0.3 seconds,
+  tolerance 0.000001). No runtime animation code or test tolerance was changed;
+  frame-dependent arrival precision remains a separate test concern.
+- Live Game: invoked the exact Cast Skill handler in TestSkill. The request was
+  accepted, traversed Start/Loop/Hit, spawned its hitbox and reduced target HP
+  from 900 to 881.1321. An invalid transient copy reported the timing errors and
+  retained open controls. No new Console errors during the probe.
+- Preservation: source asset differs only in Lead Time (0.5 -> 0.05 seconds) and
+  Cast Point (0.22857143 -> 0.057142857). Scene snapshot hashes match before/after;
+  the original unsaved scene state and clean Timeline window were restored.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/SkillCastAfterHitbox/`.
+
+## Direct Target Rush Hitbox phase picker (2026-10-27)
+
+The direct-source fallback previously added only the currently bound entry.
+GRS_02 opened on rush.start therefore offered only Start, while Hitbox mode
+required main/Hit. The picker now includes all three phases of the bound Rush
+skill and explicitly labels main as Hit, including when Character Stats already
+provides that skill. Refresh does not switch phases or duplicate entries.
+
+- Compilation: native Unity Editor compilation passed; Editor-only change, so
+  the default-assembly build was not required.
+- Automated: the HitboxPicker filter passed 10/10 invocations (five distinct
+  cases through the fixture and Test Runner bridge), including new with/without
+  Character Stats cases. HitboxWorkspaceLayoutAndInput passed 1/1 across its
+  supported sizes. Draft retention and source immutability are asserted.
+- Live Editor: restored GRS_02 and selected Skill_1 — Hit. The picker offers
+  Start, Loop and Hit; the Hit session contains one payload, two markers and
+  one hitbox group. Pending Parry and Hitbox snapshots and source data match
+  their pre-test state; no source asset was saved.
+- Runtime: no new gameplay PlayMode run; only Editor picker entries changed.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/TimelineHitboxPhasePicker/` contains
+test results and preserved/restored authoring state.
+
+## Use Selection reconnects a missing Timeline target (2026-10-27)
+
+Live inspection resolved the selected GRS_02 correctly, but the Timeline had a
+missing authoring reference and an unsaved Parry draft. SetAuthoringTarget asked
+for Save/Discard before binding, while Save required that missing target. A
+matching source asset and entry now reconnects without releasing sessions or
+requiring a save. Existing VFX objects are retained. Different sources/entries,
+execution skills or changes away from a live target keep the normal guard.
+
+- Compilation: native Unity Editor compilation passed; no default-assembly
+  sources changed. Final `scriptCompilationFailed=false`.
+- Automated: TimelineAuthoringRunnerTests **135/135 passed** in 173.09 seconds.
+  Five new cases cover a lost reference, deleted character, retained Timing/
+  Hitbox/Parry drafts and VFX slots, explicit Save after recovery, plus guards
+  for a different source, entry or still-live target.
+- Live Editor check: invoked the same handler as Use Selection on the unique
+  GRS_02 in TestSkill. It bound Skill_1 / rush.start and resolved Animator GRS_02
+  and clip GRS02_Skill01_Start. Timeline, Hitbox, Parry and source snapshots match;
+  Parry remains unsaved without a source conflict. Selection is now GRS_02.
+- Runtime: no gameplay PlayMode run; this is Editor selection/session recovery.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/TimelineSelectionRecovery/` contains
+test results, live binding details and preserved/restored state snapshots.
+
+## Timeline deleted-target cleanup and audio Pause/Resume (2026-10-27)
+
+StopPreview now checks Unity's destroyed-object state before accessing the
+authoring component. Editor updates and hierarchy changes release the owned
+animation preview and isolated audio scene when the target disappears, including
+while paused. Timeline/Hitbox/Parry drafts are retained. Pause keeps the audio
+session's fired-cue history and pauses only its active AudioSources; Resume uses
+the same voices and playback positions in single-entry and Entry All views.
+Seeking, stopping or changing the audio track discards that paused session.
+
+- Compilation: native Unity compilation passed; final
+  `scriptCompilationFailed=false`. Only Editor sources changed, so the default
+  Assembly-CSharp check was not required. No new Console errors appeared during
+  compilation, the test run or restoration.
+- Automated Editor checks: TimelineAuthoringRunnerTests **130/130 passed** in
+  166.70 seconds, including eight new cases. They cover deleting either the
+  component or entire actor while playing/paused, explicit Stop after deletion,
+  retaining drafts, preserving another tool's Animation Mode, repeated audio
+  Pause/Resume, voice identity/playback position, future one-shots/StopLoop,
+  silent seeking and restarting after audio edits. Silent generated clips drive
+  the real preview AudioService and AudioSources.
+- User-state checks: restored TestSkill, its clean state and GRS_02 selection.
+  Timeline, Hitbox and pending Parry snapshots match exactly; Parry remains
+  unsaved with no source conflict. The authoring target was already missing at
+  capture and remains unassigned. Scene snapshot SHA-256 and original Skill_1
+  asset bytes match the pre-task copies. Animation Mode is off.
+- Runtime limits: no new gameplay PlayMode run or subjective listening check;
+  the change is confined to Editor preview lifecycle and transport.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/TimelinePreviewLifecycle/` contains
+test results, preserved user state and the restoration report.
+
+## Clean Timeline refresh after Inspector edits (2026-10-27)
+
+The Timeline now refreshes a clean working copy when its source changes in the
+Inspector or through Undo/Redo. A source difference alone no longer locks the
+Inspector. Pending Timing/Audio, Hitbox, Parry or scene VFX edits still require
+explicit conflict resolution. Loaded VFX whose data, marker count or source
+binding no longer matches also retains that protection. Refresh preserves scene
+VFX objects and the Undo history; it does not save source assets.
+
+- Compilation: native Unity Editor compilation passed; final
+  `scriptCompilationFailed` was false. Only Editor sources changed, so the
+  default-assembly build was not required. No new Console errors during the
+  final Inspector suite and scene restoration. Earlier logs retain the corrected
+  test compilation typo and MCP timeout while a scene-save dialog was pending.
+- Automated: TimelineAuthoringRunnerTests 122/122 passed in 106.22 seconds,
+  including nine new regression cases; SkillInspectorTests 22/22 passed in
+  62.94 seconds. Coverage includes repeated Inspector edits, Save/Undo/Redo,
+  combo child ownership, pending drafts in all five sections and incompatible
+  external VFX changes. An initial Inspector run was cancelled after its
+  temporary scene-save dialog blocked the runner; the clean-scene rerun passed.
+- Editor check: seven SerializedObject edits on an isolated copy of GRS02
+  Skill_1, with the real GRS_02 model, stayed unlocked and conflict-free.
+  Fields covered damage, cooldown, clip speed, travel duration, Parry and payload
+  knockback. Refresh took 3.83–5.60 ms; VFX slot identity, All view and selected
+  Rush entry were preserved.
+- Restoration: TestSkill's original path, unsaved state, GRS_02 binding,
+  active entry and Skill_1 selection were restored. Before/restored scene
+  snapshots have identical SHA-256 hashes, and the original Skill_1 asset bytes
+  also match. The restored Inspector is unlocked and AnimationMode is off.
+- Runtime: no new PlayMode combat run; this correction changes Editor draft
+  synchronization only.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/TimelineInspectorRefresh/` contains
+the test results, live probe, restoration report and scene/asset snapshots.
+
+## Skill Inspector usage-scan latency (2026-10-26)
+
+`SkillDefinitionEditor` now requests an incremental usage snapshot, displaying
+Checking skill usage until it completes. `SkillExecutionUsageIndex` scans saved
+prefab/scene dependencies individually on Editor updates and publishes only a
+complete result. Relevant binding changes cancel pending work; ordinary damage,
+timing and Transform property edits retain the cache. Full/batch validation keeps
+its synchronous API and execution-kind semantics.
+
+- Compilation: Unity compiled the Editor and dedicated test assembly successfully;
+  no new Console errors during the checks. No default Assembly-CSharp sources
+  changed, so CheckAssemblyBuild.ps1 was not required.
+- Automated: SkillUsageIndexTests 17/17, SkillInspectorTests 22/22 and
+  SkillCastArchitectureTests.AuthoringValidationUsesActualBindings 4/4 passed.
+  Coverage includes queued/partial/cancelled builds, synchronous handoff, melee,
+  dual and saved-prefab usage, reference removal, unrelated edits, Inspector
+  repaint/Show All, asset immutability and existing authoring Undo/Redo behavior.
+- Editor measurement: the old invalid-cache lookup blocked for 1,792–1,976 ms;
+  the new Inspector request returned in 0.0102 ms. A real GRS02 Skill_1 Inspector
+  Layout/Repaint probe measured first draw 11.07 ms, first repaint 15.35 ms and
+  median draw 5.55 ms across 748 draws, with a pending snapshot on the first draw
+  and a complete known-usage result at the end. All 46 existing skills retained
+  their baseline usage classifications. Skill_1 stayed clean and its bytes matched.
+- Limits: this removes the synchronous whole-project scan from Inspector drawing;
+  it does not remove that work. The measured sliced scan used about 1.95 s of
+  total work, with median slice 4.56 ms. The 4 ms budget is checked between assets,
+  so a single synchronous asset operation can overrun it (maximum measured slice
+  163.97 ms). First opening after a fresh Editor process was not measured.
+- Runtime: no new Play Mode combat run; only Editor validation/scheduling changed.
+  Restored the original TestSkill path, unsaved state and Timeline target after
+  Test Runner. Before/restored scene snapshots have identical SHA-256 hashes.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/SkillInspectorLatency/` contains
+test results, usage baseline, timing probes and preserved asset/scene snapshots.
+
+## Rush Timeline travel visibility (2026-10-26)
+
+Entry All and Loop now show an advisory Expected Hit boundary and shade playback
+outside normal Travel Duration. The summary accounts for Loop clip speed and
+reports unreachable/partial Parry ranges and unreachable first-cycle VFX/AudioCue
+markers. Cover Rush Travel edits only the selected Loop Parry draft, retaining
+Impact and other settings, with guards for overlap, conflicts and same-phase Impact.
+The full-clip preview still plays the selected number of cycles; this feature does
+not simulate travel, shorten clips, or change runtime marker semantics.
+
+- Compilation: Unity compiled the final Editor/test sources successfully; no new
+  Console errors during the final GRS02 editor check. No default Assembly-CSharp
+  sources changed, so CheckAssemblyBuild.ps1 was not required for this change.
+- Automated: TimelineAuthoringRunnerTests passed 113/113 (99.21 s), including
+  speed/multiple-cycle estimates, boundary conditions, draft-aware warnings,
+  Cover/Undo/Redo/Save/Discard/conflicts and existing All input/layout regressions.
+  After tightening the invalid-clip guard and nonzero-start display handling,
+  the focused RushCoverTravel run passed 4/4 (fixture and bridge cases).
+- Editor checks: an isolated preview-scene host opened the actual GRS02 asset in
+  All and Loop. Its 0.525–0.975 window reported Open 0.7 s versus Expected Hit
+  0.25 s. Cover set the draft to 0–0.1875 and cleared the warning, retaining
+  Impact Phase Hit and normalized Impact 0.285714. Discard restored 0.525–0.975.
+  All timeline/details layout heights were 332/558 px at 1280×850, with no GUI
+  errors. Source JSON and asset SHA-256 remained unchanged. Native screenshot
+  inspection was unavailable because Computer Use was not approved for Unity;
+  Editor layout/input checks used Unity MCP and Test Runner.
+- Runtime checks: no new Play Mode combat run; only Editor authoring changed.
+  Near-target skips, interruption and accepted Parry can change actual phase timing,
+  so these annotations are advisory rather than save-blocking validation.
+- Preservation: TestSkill was restored with its original path/dirty state and
+  matching before/restored SHA-256. Temporary scenes/preview host were removed.
+  The first test attempt waited on a modal and was cancelled; the completed run
+  used a clean temporary scene after preserving the user's unsaved scene.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/RushTimelineTravel/` contains test
+results, the GRS02 editor check, asset hash baseline and scene snapshots.
+
+## Loop Parry to Hit Impact (2026-10-26)
+
+Timed Approach now supports Loop → Hit in addition to Start → first Loop.
+The request enters Hit on acceptance, adopting any prepared Hit time/weight/media,
+and the guard approach drives both blending and playback to Impact. Inherit uses
+remaining Rush time captured in Loop; Custom uses the full window duration.
+Root motion is off during approach. Continue suppresses explicit Hitbox Steps and
+continues Hit rather than reacquiring Rush. The temporary main state is retired
+after its outgoing fade, preserving the Hit-to-Idle pose and avoiding state leaks.
+Impact Phase selection and cross-boundary dragging work in Timeline All.
+
+- Compilation: `CheckAssemblyBuild.ps1` passed, 0 errors / 110 warnings (44.92 s).
+  Unity compiled runtime, Editor and test sources; final Console checks captured
+  no new errors.
+- Automated: `TargetRushRunnerTests` 52/52, `TargetRushRuntimeTests` 40/40,
+  `TimelineAuthoringRunnerTests` 109/109 and
+  `AnimationTransitionRegressionRunnerTests` 141/141 passed. New cases cover
+  target Hit clip bounds, Play Hit timing limits, Continue step validation,
+  stale requests, time/weight preservation, preventing old motor resumption,
+  cancellation/refund, disable/rebind and Loop-to-Hit drag/Undo/Redo/Save/Discard.
+- Live GRS02/TestSkill: 9/9 passed: no Parry, early/late Loop Inherit, Custom,
+  slow/pause, Continue, cancellation, Hold First Pose and legacy Start-to-Loop.
+  Inherit captured 0.19872 s early and 0.09759 s late; Custom captured 0.35 s.
+  Late acceptance retained Hit time 0.15241 s and weight 0.60962 exactly across
+  handoff. Impact reached normalized 0.285714 (Hit 0.33333 s), with no damage
+  passing the accepted guard. Captured movement durations are exact; observed
+  completion includes the existing final graph/event flush frames. Continue ended
+  normally with no return to Loop. All cases cleared guard/control/temporary state
+  ownership. Normal no-Parry still released and hit once; early cancellation and
+  Start-to-Loop released zero times. Loop-to-Hit crosses Cast Point in Hit and
+  releases/commits once even when its hitbox is suppressed, matching existing costs.
+- GRS02 configuration: converted the second window from Hit to Loop (normalized
+  0–0.175), Impact Phase Hit, existing Impact 0.285714 and Hitbox Step 0, Inherit.
+  The first Start-to-Loop window and attack markers remain unchanged. Preserved the
+  latest user lead of 0.5 s (effective 0.25 s), Play Hit and Travel Duration 0.25 s.
+- Preservation/limits: live trials used temporary runtime copies; the configured
+  source asset remained unchanged during tests. Restored TestSkill's original path
+  and dirty state. Final `TestSkill.restored.unity` matches the original snapshot's
+  SHA-256; this also restores Inspector Euler hints changed by preview cleanup.
+  Temporary scenes were removed.
+  Full-project/all-character playthroughs were not run. New cross-phase routes
+  still require Timed Approach; Contact/Cooperative and Start directly to Hit are
+  unsupported. GRS02 uses a hitbox payload; other payload types were not live-tested.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/LoopHitParry/` contains build/test logs,
+live measurements, source asset backup and scene snapshots. Updated setup and
+ownership docs: `SYSTEMS/SKILL_SYSTEM.md`, `SYSTEMS/DEFENSIVE_PARRY_TEST.md`,
+`ARCHITECTURE/ANIMATION_COMMAND_FLOW.md`.
+
+## Target Rush Play Hit pre-blend mode (2026-10-26)
+
+`SkillHitPreblendMode` adds Hold First Pose (zero, compatible default) and Play Hit.
+Play Hit samples pose time from the same remaining travel clock as blend weight;
+arrival continues from that time without a reset or second fade. Hit VFX/Audio can
+run during the blend and keep consumed cue IDs/loop handles across arrival. Cast
+Point and other timeline events must be strictly after the maximum arrival time
+inside Hit; preflight/Inspector also reject a lead which consumes the clip. The
+logical phase stays Loop and motor owns movement until arrival. Parry abandons
+the prepared pose/media and retains the existing request suppression behavior.
+
+- Compilation: `CheckAssemblyBuild.ps1` passed, 0 errors / 110 warnings (97.13 s).
+  Unity compiled runtime, Editor and test sources. An incorrect Animancer overload
+  in a new test was fixed before the successful Editor compilation/test runs.
+  No new runtime errors were captured in the final live checks. Existing destroyed
+  Timeline-target errors were present before this task.
+- Automated: `TargetRushRunnerTests` 51/51, `TimelineAuthoringRunnerTests` 108/108,
+  and `TargetRushRuntimeTests` 35/35 passed. Coverage includes legacy defaults,
+  old draft upgrades, invalid modes/early Cast Point/early gameplay markers/clip
+  exhaustion refusing before acceptance, continued Hit time, prefix media state,
+  pause, Parry suppression, cancellation, disable/rebind and the prior regressions.
+- Live GRS02/TestSkill: 9/9 passed using runtime copies of the configured asset:
+  normal Play Hit, Hold First Pose comparison, slow/pause, Parry during pre-blend,
+  Start-to-Loop Parry, Hit Parry, cancellation, early looping AudioCue and a
+  near-target skip. Hit reached approximately 0.25 s at arrival and continued;
+  normal attacks released/committed once and dealt 18.86792 damage once in Hit.
+  Prefix Parry/cancellation caused no release or damage. Early audio remained a
+  single loop through arrival and had zero remaining loops after completion,
+  accepted Parry or cancellation. Root motion remained off during travel and on
+  in Hit; remaining displacement was about 0.12 m versus 0.415 m in Hold mode,
+  because the first 0.25 s of Hit was consumed while the travel motor owned motion.
+  The live suite was repeated with actual early-loop cancellation assertions and
+  pre-blend/arrival screenshots, again 9/9. Temporary copies left the source unchanged.
+- Authored GRS02 setup: user-requested lead 0.8 s retained (effective 0.25 s),
+  Play Hit enabled, Cast Point at Hit 0.26667 s, HitStart/VFX/Audio/Hit Parry Impact
+  at 0.33333 s, Hit Parry window 0.25–0.3 s. HitEnd is unchanged at 0.53333 s.
+  Start Parry, its Loop Impact and Custom Approach Duration are unchanged.
+- Preservation: restored the original dirty TestSkill scene under its original
+  path; before/after SHA-256 hashes match. Removed the temporary scene asset.
+  No animation import, prefab, or other Skill asset changes were made in this task.
+- Limits: full-project/all-character runtime regression was not run. Timeline
+  All remains phase-local authoring/preview rather than a movement simulation.
+  Live early-media checks exercised AudioCue loops; no new VFX effect asset was authored.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/TargetRushPlayHit/` includes build,
+automated reports, live measurements, asset/scene snapshots and captured frames.
+Setup/ownership docs updated in `SYSTEMS/SKILL_SYSTEM.md`,
+`SYSTEMS/DEFENSIVE_PARRY_TEST.md` and `ARCHITECTURE/ANIMATION_COMMAND_FLOW.md`.
+
+## Target Rush Hit pre-blend (2026-10-26)
+
+Skills can opt into `hitPreBlend` with positive `hitBlendLeadTime` (default 0.1 s).
+The remaining travel clock controls a frozen, event-free Hit pose; real Hit time,
+payload and root motion begin only at arrival. Parry suppresses the prepared pose
+for the rest of its request. Existing skills default off. The GRS02 test Skill_1
+is explicitly enabled with lead 0.1 s; its existing travel duration remains 0.25 s.
+
+- Compilation: `CheckAssemblyBuild.ps1` passed with 0 errors / 110 warnings
+  (41.28 s). Unity compiled runtime, Editor and test sources. No new Console errors
+  were captured during the feature checks; earlier destroyed Timeline-target
+  exceptions predate this work.
+- Automated: `TargetRushRunnerTests` 47/47 and `TimelineAuthoringRunnerTests`
+  108/108 passed. Initial `TargetRushRuntimeTests` passed 27/27. Final targeted
+  pre-blend Play Mode tests passed 6/6, adding disable and model-rebind cleanup
+  coverage (29 distinct runtime tests across the runs). Final targeted Edit Mode
+  filter passed 4/4. Tests cover defaults/validation, draft baseline upgrade and
+  conflicts, request checks, frozen pose, arrival without another fade, pause,
+  cancellation, Parry suppression, disable and rebind. The rebind test was corrected
+  to wait for the Brain update which consumes binding invalidation before asserting
+  cleanup; no production change was needed for that test failure.
+- Live GRS02/TestSkill: 6/6 trials passed: normal Hit, world slow plus pause,
+  accepted Parry during the blend, cancellation during the blend, oversized lead
+  clamping, and a near-target Loop skip. With travel 0.25 s and lead 0.1 s, the first
+  sampled blend began with 0.09236 s remaining. Hit pose time stayed zero, weight
+  rose to 0.97189 before arrival and was 1 on arrival, despite the existing Hit fade
+  of 0.46667 s. Damage was 18.86792 once, only in Hit; Hit root displacement was
+  about 0.415 m. Parry/cancellation released no payload and left no pose/control
+  ownership behind. Near target retained the existing transition fade.
+- Preservation: live trials used runtime copies. Afterwards only the two new
+  fields were saved on `Assets/Tests/TargetRush/GRS02/Skill_1.asset` to make the
+  tested setup available. Its other serialized content is unchanged. TestSkill
+  was restored under its original path with its original unsaved state; before
+  and after scene snapshots match. Temporary scene assets were removed.
+- Limits: Timeline All still previews separate phase clips rather than simulating
+  movement-dependent pre-blend. Full-project and all-character playthroughs were
+  not run.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/TargetRushPreblend/` contains build,
+automated test reports, six live trial records, asset and scene snapshots.
+Setup/ownership documentation updated in `SYSTEMS/SKILL_SYSTEM.md`,
+`SYSTEMS/DEFENSIVE_PARRY_TEST.md` and `ARCHITECTURE/ANIMATION_COMMAND_FLOW.md`.
+
+## Per-window Parry timing in Timeline (2026-10-26)
+
+`DefensiveParryWindow.timingMode` defaults to Inherit (zero). Timed Approach
+Custom uses the window's finite positive `approachDuration` as a full duration
+when approach starts, without subtracting earlier Rush travel. Start-to-Loop
+still waits for Start. Other modes and Inherit retain their existing rules.
+Entry All and the approach popup edit the same selected-window draft. Copy/save
+preserve the fields; old JSON draft baselines are upgraded without losing edits.
+
+- Compilation: final `CheckAssemblyBuild.ps1` passed with 0 errors / 110 warnings
+  (34.53 s). Unity compiled runtime, Editor and test sources. The final edit after
+  behavioral tests only clarified the inherited-duration Inspector tooltip.
+- Automated: `TargetRushRunnerTests` 45/45, `TimelineAuthoringRunnerTests` 108/108,
+  and `TargetRushRuntimeTests` 23/23 passed. This covers per-phase and ordinary-skill
+  Custom resolution, legacy defaults/copies, invalid duration rejection, selection
+  in All, independent window values, Undo/Redo, Save All, Discard, source conflicts
+  and old draft baseline upgrades, plus the existing Rush runtime regressions.
+- Live GRS02/TestSkill: 6/6 passed using temporary runtime copies. With the source
+  Skill's Travel Duration at 0.4 s, Inherit Start captured 0.4 s; Inherit mid-Loop
+  captured 0.19924 s after 0.20076 s travel. Custom Start captured the full 0.6 s
+  and Custom mid-Loop captured the full 0.3 s after 0.20609 s travel. Observed
+  approach durations were approximately 0.618/0.324 s, including frame-boundary
+  sampling. Custom slow/pause and cancellation passed, with no prefix damage or
+  remaining control ownership. The source Skill JSON remained unchanged.
+- UI: inspected a GUIView capture of a temporary GRS02 authoring copy. Entry All
+  shows Timing Mode = Custom and Approach Duration = 0.6 in the selected Start
+  window's details while its Impact is in Loop. No clipping at 1400 x 860 logical
+  window size. The temporary preview/asset was removed afterward.
+- Preservation: restored TestSkill under its original path; its serialized scene
+  contents match the pre-task backup. An initial blocking Editor dialog delayed
+  MCP requests; tests completed after the Editor resumed. No full-project or
+  all-character runtime regression was run.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/ParryWindowTiming/` contains build and
+test reports, `runtime-results.json`, `entry-all-custom.png` and scene snapshots.
+Updated setup/architecture docs: `SYSTEMS/SKILL_SYSTEM.md`,
+`SYSTEMS/DEFENSIVE_PARRY_TEST.md`, `ARCHITECTURE/ANIMATION_COMMAND_FLOW.md`.
+
+## Target Rush Parry shares travel duration (2026-10-26)
+
+Timed Approach Parry in Rush Start/Loop now reads the accepted cast's remaining
+travel time through a request-checked manager/orchestrator query. Start returns
+the full duration; Loop returns duration minus actual movement elapsed, independent
+of animation cycles. The duration is captured before Parry suspends Rush. Start
+waiting, the existing Continue suspension policy, Hit/non-Rush timers and recoil
+remain unchanged. Invalid/stale requests do not fall back to the Parry timer.
+
+- Compilation: `CheckAssemblyBuild.ps1` passed, 0 errors / 110 warnings (28.55 s).
+  Unity compiled runtime, Editor and test sources; no new Console errors were
+  captured. Older Timeline destroyed-target exceptions were already present
+  before these checks and were not introduced by this change.
+- Automated tests: `TargetRushRunnerTests` 36/36, `TargetRushRuntimeTests` 23/23,
+  and `DefensiveParryRangeRunnerTests` 11/11 passed. Coverage includes duration
+  snapshots, Hit/non-Rush fallback, stale/cancelled IDs, remaining time across Loop
+  cycles, suspension, replacement casts, geometry, damage and legacy admission.
+  The new clock fixture initially double-drove the manager through Update and
+  manual Tick; disabling its automatic Update fixed the test ownership issue.
+- Runtime: four GRS02 trials in a copy of the current unsaved TestSkill scene
+  passed. The user's Skill_1 has Travel Duration 0.4 s and Parry Duration 0.45 s.
+  Start-to-Loop captured 0.4 s (observed 0.423 s after entering the approach);
+  mid-Loop spent 0.20894 s and captured the remaining 0.19106 s (observed 0.220 s).
+  Measurements include frame-boundary sampling. Slow/pause preserved progress
+  during pause and used the same actor clock. Cancelling the approach produced no
+  impact. All cases had zero payload releases/commits/damage and clean control
+  ownership afterward. Source Skill JSON was unchanged; mid-Loop cases used a
+  temporary runtime clone with a Loop window, preserving the authored Start/Hit
+  windows and all user settings.
+- Evidence: `P:/Game_RB_Project/BuildArtifacts/TargetRushParryDuration/` contains
+  build/test reports, the live-scene timing report and unsaved-scene backup.
+  Full-project regression and all production characters were not exercised.
+
+Authoring/ownership docs updated: `SYSTEMS/SKILL_SYSTEM.md`,
+`SYSTEMS/DEFENSIVE_PARRY_TEST.md` and `ARCHITECTURE/ANIMATION_COMMAND_FLOW.md`.
+
+## Target Rush travel duration (2026-10-26)
+
+Movement authoring now uses `TargetRush.travelDuration` (default 1 second) instead
+of metres/second. The clock starts in Loop, respects pause/world slow/Parry
+suspension, and adapts FollowTarget movement to the remaining time. The old
+serialized `speed` field is retained, hidden and ignored. Existing enabled test
+assets deserialize with 1 second; their speed values are not converted to seconds.
+
+- Compilation: `CheckAssemblyBuild.ps1` passed with 0 errors and 110 warnings.
+  Unity compiled runtime, Editor and test assemblies; `scriptCompilationFailed`
+  was false and no new Console errors were captured.
+- Automated tests: `TargetRushRunnerTests` passed 32/32 (1.44 s), including invalid
+  duration rejection before acceptance/resources, legacy serialization, phase
+  behavior, Party admission and draft conflict/Undo. `TargetRushRuntimeTests`
+  passed 22/22: equal 0.6 s travel from 4 m and 10 m, 1.5 s pursuit of a moving
+  target, locked-point timing, repeated-tick protection, body/NavMesh movement,
+  pause/slow/clamped frames, cancellation, Parry suspension and real hitboxes.
+- Runtime scene checks: a preserved copy of the current unsaved TestSkill scene
+  passed four GRS02 Skill_1 trials: normal Hit (one release/commit/hit,
+  18.86792 damage, Hit root motion active), Start Parry to Loop, near self Parry,
+  and cancellation during Loop. No prefix damage or remaining control lock;
+  the Skill asset remained unchanged during the trials.
+- Evidence: `P:/Game_RB_Project/BuildArtifacts/TargetRushDuration/` contains the
+  build log, Play Mode results, runtime report and a backup of the unsaved scene.
+  Broad full-project regression and a manual field-Ally combat session were not
+  rerun; the targeted Party admission regression passed.
+
+The scene's original path and unsaved state are restored after testing. No
+animation importer, prefab, existing Skill asset or serialized GUID changes are
+needed for the duration setting. Authoring details are in `SYSTEMS/SKILL_SYSTEM.md`
+and clock ownership in `ARCHITECTURE/ANIMATION_COMMAND_FLOW.md`.
+
+## GRS02 Skill_1 TestSkill setup (2026-10-25)
+
+### Idle body-origin correction
+
+The previous Hit XZ correction was only partial: pelvis motion was incorrectly
+treated as normal pose recovery. After removing Hit's initial root offset, the
+body still translated `(-0.08340, 0, +0.08120)` world metres during the blend.
+Hit's end pelvis XZ is zero, whereas Idle has a constant `(0.07477, -0.09845)`
+local pelvis offset plus its own skeleton-root offset. The paired clips have
+matching end/start orientation, so this translation is not necessary recovery.
+
+Normalized `GRS02_Idle.fbx`'s horizontal body origin using Generic Rig Root Node
+`root.x`, no Animation Motion Node override, and XZ Root Node Position without
+baking XZ. Rotation/Y are baked into the pose and Original orientation/Y retained.
+Original orientation is essential: the trial with computed orientation turned
+the model by the pelvis heading. The final settings retain its facing and height,
+looping breathing animation, and zero extracted translation/angular motion.
+Only the four importer fields changed; the FBX bytes, GUID, profiles, Skill and
+runtime C# were not edited. This is the shared GRS02 Idle, not a test-only clone.
+
+- Compilation: no C# build required; Unity reports no script compilation failure.
+- Automated tests: `TargetRushRunnerTests` passed 26/26 in 1.25 seconds.
+- Runtime recovery: end-of-frame capture through the entire 0.25-second blend
+  and onward to fully Idle measured zero actor/pelvis horizontal translation,
+  zero skeleton yaw change, and maximum planted-foot movement below 0.2 mm.
+  Assertions require actor/pelvis drift below 1 mm and both feet below 2 mm.
+  The skeleton root counter-translates internally while pelvis/feet stay fixed;
+  skeleton-root position alone is not a valid visible-slide assertion.
+- Runtime regression: all four GRS02 trials passed again (normal Hit, far/near
+  deferred Parry, Loop cancellation), with one normal release/commit/hit for
+  18.86792 damage and no prefix damage or stuck control. Skill JSON was unchanged.
+  These checks cover this GRS02 Skill_1 → Idle pair, not every other GRS02 skill.
+
+Evidence is in `P:/Game_RB_Project/BuildArtifacts/GRS02Skill1/HipRecovery/`:
+`Idle.before.meta`, `recovery.eval.cs`, `recovery.json`, `comparison.json` and
+`runtime-results.txt`. The post-test recovery capture also saved `hit-end.png`
+and `idle-after.png`; both were visually inspected for body/foot continuity.
+The earlier measurements are preserved under
+`RootMotionRecovery/after.json`. TestSkill was returned to the original Play Mode.
+
+### Initial Hit recovery correction (partial)
+
+The earlier actor-displacement check missed a visual recovery defect. During
+Hit the actor moved correctly, but `keepOriginalPositionXZ=true` retained the
+clip's initial `(0.00594, 0, 0.19919)` offset inside the skeleton. Returning to
+Idle's `(0.00863, 0, 0.01725)` root pose slid the model backward by 0.18194 m,
+while the actor itself stayed at its final world position. This reproduced the
+reported "moves back after finishing" symptom.
+
+Changed only `GRS02_Skill01_Hit.fbx`'s **Root Transform Position (XZ) > Based Upon**
+to **Root Node Position** (`keepOriginalPositionXZ=false`). The final importer
+metadata comparison shows that single field change; clip GUID, Skill, prefab,
+scene and animation curves were not edited. Start/Loop retain their prior setup.
+
+- Compilation: no C# changes; default-assembly build not required. Native Unity
+  reports `scriptCompilationFailed=false`; the final Console interval had no errors.
+- Automated tests: `TargetRushRunnerTests` passed 26/26 in 1.19 seconds.
+- Runtime: captured end-of-frame actor, model, skeleton-root, pelvis, Animator
+  delta, root-motion policy and Hit state weight across Hit → Idle. After the fix,
+  end-Hit root offset was `(0, 0, 0.00015)`, actor recovery movement was under
+  0.2 mm, and the root moved 0.01725 m forward into Idle instead of 0.18194 m
+  backward. Assertions for actor stability, normalized Hit root and no backward
+  root slide passed. This did not validate visible pelvis/foot stability, and the
+  residual body translation required the Idle-origin correction above.
+- Repeated the four GRS02 live-scene regression trials: normal Hit, far and near
+  Start-to-Loop Parry, and Loop cancellation all passed. Hit traveled about 0.40 m,
+  released/committed once and dealt one hit for 18.86792 damage. Other trials
+  produced no damage and released control. Skill JSON stayed unchanged. Unity
+  was returned to the user's original Play Mode in TestSkill with actors ready.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/GRS02Skill1/RootMotionRecovery/`
+contains `before.json`, `after.json`, `comparison.json`, original metadata and
+the four-trial runtime report. The measurement probe is
+`GRS02Skill1/RootMotion/hit-recovery.eval.cs`. This validation covers this Enemy
+sample's Hit recovery and existing Rush/Parry cases, not other characters' clips.
+
+### Initial Root Motion setup
+
+Root-motion follow-up: all three `GRS02_Skill01_*` FBXs now use Generic Rig Root
+Node `root`, no Animation Motion Node override, and no rotation/Y/XZ Bake Into
+Pose. Initially preserved original Y/XZ; the Hit XZ setting is superseded by the
+recovery correction above. Rotation uses the standard computed orientation.
+Forcing the raw `root` as the Animation override was rejected during validation:
+its -90-degree FBX orientation diverted forward displacement onto Y. The final
+Rig-root extraction keeps it horizontal; Loop remains looping and in place.
+
+- Compilation: importer/settings-only changes; no C# build required. Unity reports
+  `scriptCompilationFailed=false` after reimport.
+- Automated tests: final `TargetRushRunnerTests` run passed 26/26 in 1.53 seconds.
+- Runtime: repeated all four GRS02 scene trials with final importer settings;
+  all passed. Start had zero actor travel, prefix root-motion policy was inactive,
+  and Hit root-motion policy was active. Hit displaced the actor by
+  `(-0.0775, 0, -0.4089)` world metres toward the Player, with one release/commit,
+  one hit for 18.86792 damage and no prefix damage. Far/near deferred Parry and
+  Loop cancellation still released control without damage. Skill asset JSON was
+  unchanged. A gameplay screenshot was inspected; Play Mode ended and the clean
+  Timeline was rebound to GRS02 Entry All. The existing stale Timeline target
+  exception occurred during Test Runner/play scene replacement; unrelated tooling
+  was not changed in this importer task.
+
+Follow-up artifacts: `P:/Game_RB_Project/BuildArtifacts/GRS02Skill1/RootMotion/`
+contains the original importer metadata, runtime probe/results and Hit screenshot.
+These checks cover the GRS02 Enemy sample; no additional Player/Ally or full
+obstruction/pause matrix was run for this importer-only change.
+
+Created `Assets/Tests/TargetRush/GRS02/Skill_1.asset`, its independent embedded
+hitbox payload, test stats/model/Enemy_Base prefab, and the GRS02 choice in
+`Assets/Tests/DefensiveParry/TestSkill.unity`. Enabled Loop Time on
+`GRS02_Skill01_Loop.fbx`. The existing scene GRS_02 model is the Timeline authoring
+target. Production GRS02 stats/model are unchanged. See
+[Defensive Parry test setup](SYSTEMS/DEFENSIVE_PARRY_TEST.md#grs02-skill_1-test-2026-10-25).
+
+- **Compilation:** `CheckAssemblyBuild.ps1` passed with 0 errors and 110 warnings
+  in 33.10 seconds after changing the generic harness's Rush cast routing. Native
+  Unity compilation also completed with `scriptCompilationFailed=false`.
+- **Automated tests:** Unity Test Runner `TargetRushRunnerTests` passed 26/26
+  after that edit (6.69 seconds), including deferred Start-to-Loop Impact,
+  validation, cancellation, resource settlement and ordinary Rush regression.
+- **Runtime checks:** MCP coroutine invoked the same `DefensiveParryTestHarness.StartCharge`
+  entry used by C in the actual TestSkill scene with the new saved GRS02 assets.
+  All four trials passed: normal Start → Loop → Hit (one release, one commit,
+  one player hit for 18.86792 damage); Start Parry → Loop Impact at 8 m;
+  close self Parry at 2 m; and cancellation during Loop. Parry/cancel trials had
+  no payload release, commit or damage. All trials released movement/approach
+  ownership. No damage occurred in Start/Loop; the Skill JSON stayed unchanged.
+  Verified the spawned GRS02 model, stats, movement motor and bound body capsule,
+  and visually inspected the Hit screenshot.
+- **Authoring:** full Skill validation has no errors; its intentionally early
+  Hit Cast Point (frame 1/35, before the frame-7 hitbox) emits the existing
+  extreme-Cast-Point warning. Asset copying briefly reported the template's
+  duplicate ID before the new unique `test_grs02_skill_1` ID was assigned.
+  Existing Inspector exceptions and a stale Timeline target after Test Runner
+  scene recreation were observed; the Timeline was rebound to the scene GRS_02
+  model with Entry All and Loop Impact selected, with no unsaved draft. The final
+  runtime/cleanup Console interval had no new errors. Existing helper/aim/weapon
+  setup warnings remain; this test does not validate those unrelated systems.
+
+Artifacts: `P:/Game_RB_Project/BuildArtifacts/GRS02Skill1/build.log`,
+`runtime.eval.cs`, `runtime-results.txt`, and `GRS02_Hit.png`. Initial diagnostic
+trials found the external-cast route rejected Rush; the harness now uses its
+standard runtime slot path, as the dedicated Rush panel already does. The probe
+also waits four spawn frames to respect the harness's input-admission delay.
+This run covers the new Enemy sample, not another full Player/Ally Party Command,
+pooling, obstruction or pause/slow-motion matrix. Play Mode was stopped afterward;
+the saved scene keeps GRS02 selected and the user's prior model placements.
+
+## Rush Start acceptance with Loop Impact (2026-10-25)
+
+`DefensiveParryWindow.impactPhase` preserves SamePhase by default and supports
+Timed Approach Start → first Loop. Entry All edits the owning Start window and
+the separate Loop Impact, including cross-boundary dragging and Undo/Save/Discard.
+The handoff binds Impact at the phase boundary before the graph can advance.
+
+- Compilation: required `CheckAssemblyBuild.ps1` passed with 0 errors and 110
+  existing warnings. Unity compiled runtime and Editor sources. Console also
+  recorded Hot Reload's stale new-file diagnostics during import, Inspector
+  reload exceptions and Pipeline timeouts; these are distinct from source
+  compilation. Build log: `../BuildArtifacts/TargetRushCrossPhase/build.log`.
+- Automated tests: Target Rush Edit Mode **26/26**, Target Rush Play Mode
+  **18/18**, Parry Range/Readiness **11/11**. The full Timeline run passed
+  **105/107** initially: the new test expected an unsnapped quarter-frame time,
+  and the existing keyboard-input fixture missed an edit during window focus
+  changes. The frame-aligned assertion was corrected; final targeted Rush Parry
+  tests passed **9/9**, and the existing All drag/details fixture passed **1/1**
+  on isolated rerun. The real-window Parry test drags Start Impact into Loop,
+  reselects it there, and retimes it at 1280 and 850 px widths. Legacy
+  Window/Timeline/Impact NUnit fixtures passed **31/31** via the Editor reflection
+  harness. Tests cover close/far forced Loop, waiting past Close, stale request
+  IDs, cancellation/refund/restart, first-cycle preservation across a simulated
+  long frame, phase validation, shared draft conflicts and snapshot upgrades.
+- Runtime checks: live TestSkill passed **9 scenarios** using unsaved skill
+  clones: Ally interruption, self-guard Continue with LockedPosition, a close
+  target that must enter Loop, cancellation during Start and Loop, pause, world
+  slow, a wall added during Start, and target death. Every accepted window stayed
+  valid after Start Close; Start remained stationary. Successful interruptions
+  confirmed one Parry without payload release; Continue released/committed once.
+  Cancellation and lost targets confirmed no Impact/payload and no remaining
+  movement/guard lock. The initial harness inherited the Editor's 0.1 time scale
+  and timed out; replay temporarily uses 1 and restores the prior scale. The
+  death trial was corrected to call `HealthSystem.Die()` instead of only changing
+  HP, and passed separately. See `../BuildArtifacts/TargetRushCrossPhase/live-results.txt`
+  (8 passed cases plus the superseded HP-only trial) and `target-death-results.txt`
+  in that directory. Source assets remained unchanged. No new Console errors
+  occurred during the scene checks.
+- Draft preservation: after exiting Play Mode, the original Timeline was rebound
+  to `Rector.Test` without Save/Discard. Its source JSON and authored Parry
+  window values matched the pre-change capture (apart from the added default
+  field). It still reports **Unsaved: Parry**, with no Parry or timeline conflict.
+  Evidence: `../BuildArtifacts/TargetRushCrossPhase/editor-after.json`.
+- Scope: no standalone player build or exhaustive device/frame-rate matrix was
+  run. Existing Play Mode fixtures cover root/nested peers, body collider/NavMesh,
+  pool reuse and model rebind; the new deferred route was also checked live with
+  Rector and Player/Ally guards. These checks do not claim a full project regression.
+
+
+## Layered item icons, category colors and Legendary (2026-10-25)
+
+- **Compilation:** required `CheckAssemblyBuild.ps1` passed with **0 errors /
+  110 warnings**, 42.93 s. Unity Editor compilation also reports
+  `scriptCompilationFailed=false`, including the Editor fixtures and new test
+  asmdefs. Evidence: `../BuildArtifacts/ItemIcons/assembly-build.log`.
+- **Edit Mode:** `ItemIcons.Tests` passed **12/12**, job
+  `83f8733963244041b2ccad700edeadc7`. Covers production prefab bindings, all 16
+  background mappings, definition/instance rarity, empty/rebind/reuse behavior,
+  host tint restoration, legacy saves, Legendary affixes/caps/prices and fallbacks.
+  Evidence: `../BuildArtifacts/ItemIcons/editmode-results.json`.
+- **Play Mode:** **10/11 passed** in the combined Accessory, GunMenu, Supply and
+  ItemIcon run (`29c5bddada484f3fb18975c908053a3b`). The actual GraphicRaycaster
+  test passes with the transparent host; decorative layers do not intercept hits.
+  All four GunMenu and all five Supply cases pass. Accessory's equip/unequip and
+  layered image assertions pass, but its later character return-fade assertion
+  fails. A focused rerun with real cutout artwork reproduces that failure at
+  `BasementAccessoryTestFixture`'s `sawCharacterReturn` assertion (job
+  `51da311c2d0543bb8b1831833c417003`). This screen suite is **not fully passing**;
+  return-fade gameplay code was not changed in this task. Evidence:
+  `playmode-first-results.json` and `accessory-retest-results.json` in the same
+  artifact folder. An intermediate run timed out during domain reload before
+  initialization and is not counted as a test result.
+- **Rendering/assets:** rendered the actual shared prefab in disposable preview
+  scenes: `rarity-category-preview.png` shows 16 combinations;
+  `all-item-preview.png` shows all 24 cutouts. All PNG cutouts have real alpha.
+  Imported 40 sprites, remapped 25 definitions (18 accessories / 7 weapons), and
+  verified accessories retain 8 Offensive / 5 Defensive / 5 Utility, all Common.
+  The shop row's nested view explicitly inherits its host's Default layer;
+  other production views use UI. Final prefab assertions pass across **69**
+  production icon views, with zero host/child layer mismatches. Migration is repeatable through
+  `AgentScripts/LayeredItemIconAuthoring.cs` without saving unrelated scenes.
+- **Limits:** no full manual drag/drop sweep or standalone player build was run.
+  Console retains unrelated SkillAnimationVfxEditorWindow missing-target and
+  Inspector serialized-object/cast exceptions. These are not reported as a clean
+  Console. The original TestSkill scene remains active after test cleanup.
+
+## Rush Parry windows in every phase (2026-10-25)
+
+Start, Loop and Hit now own phase-local Parry windows. All supports adding,
+selecting, dragging and editing Open/Close/Impact through the shared Parry draft.
+Runtime supports Contact and Timed Approach; Cooperative remains rejected.
+
+- **Compilation:** `CheckAssemblyBuild.ps1` passed with 0 errors / 110 existing
+  warnings (55.21 s). Unity Editor compile passed; `scriptCompilationFailed=false`.
+  Evidence: `../BuildArtifacts/TargetRush/parry-assembly-build.log`.
+- **Automated tests:** Unity Test Runner passed Timeline Authoring **105/105**,
+  Target Rush Edit Mode **20/20**, Parry Range/Readiness **11/11**, and Target Rush
+  Play Mode **18/18**. After the final Editor fix, targeted Rush Parry cases passed
+  **5/5**, including re-enabling from another phase and retaining the shared draft.
+  The existing Window/Timeline/Impact NUnit fixtures also passed **31/31** through
+  their reflection harness. Results are in `parry-validation-summary.json` and
+  `parry-legacy-regression.txt` under `../BuildArtifacts/TargetRush/`.
+  A broader whole-assembly attempt stalled after domain reload and was cancelled;
+  it is not counted as a passing run. The focused suites above completed.
+- **Runtime checks:** actual TestSkill actors passed **10/10** trials through the
+  Player interruption command: Contact and Timed Approach in all three phases,
+  Continue from Start/Loop using self guard with a clear route, and Continue from
+  Start/Loop with an Ally blocking the route. Clear-route Continue reached Hit,
+  released/committed once and applied the normal later hitbox damage. Blocked
+  routes cancelled before Payload with no lingering motion or guard locks.
+  Interrupt in Start/Loop released/committed zero times; Hit retained its normal
+  committed cost. Evidence: `parry-live-results.txt`, `parry-contact-results.txt`.
+  An initial Contact Hit probe closed at 0.6 before the fixture's Hitbox opened at
+  about 0.68; extending the test window to include contact passed normally.
+- **Movement coverage:** Play Mode tests use real CharacterController movement
+  and NavMesh support during Parry handoff, including explicit Impact at Loop
+  normalized time 2.9, resume, cancellation/refund and immediate restart. The
+  existing Rush body/NavMesh, wall, ground, target life, pause/slow, damage and
+  model-rebind cases also passed. The live Rector trials exercise the body/NavMesh
+  path with actual guard selection, recoil and hitboxes.
+- **Authoring checks:** actual IMGUI drag/details tests passed at widths 1280 and
+  850. Legacy windows still default to Hit; prefix windows do not create payload
+  events. Save/Discard/Undo/Redo and cross-phase isolation passed. No production
+  Skill, prefab or scene was changed to enable Parry. Live checks used disposable
+  Skill copies and confirmed the source JSON was unchanged.
+  Combined-window capture: `../BuildArtifacts/TargetRush/rush-parry-timeline.png`
+  (temporary authoring fixture, not a modified production Skill).
+  Removed the temporary fixture and rebound the real Rector.Test window to
+  `RectorRush_LockedPosition`, All view, retaining serialized Entry `rush.loop`.
+  The user cancelled an unsaved-draft dialog during recovery; source and working
+  Skill JSON matched before/after rebinding, with no conflict. The existing
+  `Unsaved: Timing / VFX` state was retained; no Save All or Discard was issued.
+  Console contains MCP timeout diagnostics from this recovery; compilation
+  remained successful. The scene's unsaved Editor state was not saved.
+- **Limits:** the complete pause/death/rebind matrix during an active Parry was
+  not replayed for every actor and phase combination. Cooperative Rush is rejected
+  intentionally. Continue still respects collisions, including a guard remaining
+  in the route; a prefix window with no step bindings does not suppress later Hit.
+
+## Direct marker editing in All (2026-10-25)
+
+All now edits VFX, AudioCue and Hitbox markers through the existing details panel
+and draft sessions. Selection ownership is independent of preview phase; dragging
+clamps to the owning phase and the first Loop cycle. No runtime sources changed.
+
+- **Compilation:** Unity Editor recompile passed without compiler errors.
+  Changes are in Editor sources and the test asmdef bridge; the default-assembly
+  `CheckAssemblyBuild.ps1` check is not applicable to this change.
+- **Automated tests:** targeted All coverage **7/7 passed** (17.31 s), job
+  `ec4924e2cf3d46d4a03f7dd437da222b`. Covers VFX reorder/identity/Undo/Redo,
+  AudioCue phase clamping/Undo/Discard, Hitbox save and prefix isolation, plus
+  existing sequence/preview tests. Real-window tests drag all three marker types
+  and edit their visible time fields at widths 1280 and 850 without leaving All.
+- **Regression tests:** Timeline Authoring **102/102 passed** (115.68 s), job
+  `0e3884e141874bf19fffd6f4f3b83dbc`, including existing layout, input, draft,
+  Save/Discard, conflict and authoring coverage. Evidence:
+  `../BuildArtifacts/TargetRush/all-entry-editing-editmode.json`.
+- **Live Editor check:** rebound the window to the current Rector.Test target
+  in TestSkill after Test Runner recreated scene objects. Its current source is
+  `RectorRush_LockedPosition`, with serialized Entry `rush.loop` preserved.
+  All displays the selected HitStart's local timing in the details panel while
+  retaining the combined timeline. Source JSON is unchanged, draft status Saved,
+  preview stopped. Screenshot: `../BuildArtifacts/TargetRush/all-entry-editing.png`.
+  Console still contains the three pre-existing Inspector serialized-object/cast
+  exceptions; no compiler errors were reported.
+- **Runtime scope:** this change is Editor authoring only. Gameplay movement,
+  damage and cast execution were not changed or rerun in Play Mode.
+
+## Target Rush combined All Entry preview (2026-10-25)
+
+Editor-only overview joins Start, configurable Loop cycles and Hit. It keeps
+normalized marker data and existing entry IDs intact. Double-click opens the
+original Entry using the same draft. No runtime Skill/prefab migration is involved.
+
+- **Compilation:** Unity recompile passed; `scriptCompilationFailed=false`.
+  Only default Editor sources changed, so `CheckAssemblyBuild.ps1` was not
+  required. Console retains the existing Inspector serialized-object/cast
+  exceptions; no compiler errors were reported.
+- **Automated tests:** Timeline Authoring **98/98 passed** in 99.65 seconds,
+  job `596f094114594b09bc58459c9ebc97df`. New coverage checks speed/cycle/boundary
+  mapping, invalid clips, preservation of the original source/draft/entry,
+  Hitbox isolation, phase playback, silent scrubbing and audio/animation cleanup.
+  Existing real-window input, layout, Undo/Save/Discard and authoring tests passed.
+- **Live Editor checks:** the actual Rector.Test authoring target previewed
+  `rush.start > rush.loop > main`, completed once and stopped cleanly. Source
+  Skill JSON matched the pre-change snapshot; status remained Saved. Restored
+  the target after Test Runner recreated scene objects and left the window on
+  All at time zero. GUIView capture confirms the joined tracks and markers.
+  No gameplay Play Mode test was run for this Editor-only feature; runtime Rush
+  movement is intentionally not simulated by All preview.
+
+Evidence: `../BuildArtifacts/TargetRush/all-entry-editmode.json` and
+`all-entry.png`. Authoring instructions are in `SYSTEMS/SKILL_SYSTEM.md`.
+
+## Playable Target Rush fixture in TestSkill (2026-10-25)
+
+`Assets/Tests/DefensiveParry/TestSkill.unity` retains the existing party, arena,
+camera and Defensive Parry controls. Added `TargetRushTestController` and a
+toggleable BoxCollider wall, plus two dedicated test Skills under
+`Assets/Tests/TargetRush/`. These use the real Rector model, animation clips and
+owned heavy-attack hitbox payloads. Production Skill/prefab assets are unchanged.
+See `SYSTEMS/SKILL_SYSTEM.md` for controls and test tuning.
+
+- **Compilation:** `CheckAssemblyBuild.ps1` passed with 0 errors / 110 warnings
+  (55.15 s; `../BuildArtifacts/target-rush-scene-build.log`). Unity recompile passed.
+- **Automated tests:** Unity Edit Mode `TargetRushRunnerTests` passed **16/16**,
+  job `ffe464adc1944c7ba4fcdbf2cd80b6fe`. No new Test Runner Play Mode batch was
+  needed for the scene-local controls; the live-scene checks below exercised them.
+- **Runtime checks:** Unity MCP drove ten trials in the actual saved TestSkill
+  scene, **10/10 passed**: stationary Follow, Follow after a 5 m dodge, Locked
+  dodge/whiff, wall appearing during Loop, cancel in Start/Loop/Hit, blocked
+  admission, cancel then immediate restart, and close-target Start > Hit.
+  Follow trials released/committed once and dealt **18.86792** damage after
+  defense. Locked dodge released/committed once with zero damage. Blocked and
+  pre-Hit cancelled trials released zero payloads. The cancel button now requests
+  interruption through CharacterAnimDriver, which also stops the animation.
+  The final runtime Console query returned zero errors. Captured Game View
+  confirms the right-hand test panel does not overlap the existing debug panel.
+
+Both test assets passed full authoring validation with no issues and own their
+copied payload subassets. Trials temporarily used 1x game speed, then restored
+the user's 0.1x Unity toolbar setting. Editor returned to Edit Mode. Evidence:
+`../BuildArtifacts/TargetRush/testskill-{editmode,runtime}.json` and
+`testskill-final.png`. Physical keyboard/mouse operation and subjective audio
+quality were not manually checked; MCP invoked the same button handlers.
+This is an Enemy-to-Player fixture; live Ally Party Command CP/HUD remains outside
+this scene check.
+
+## Target Rush (2026-10-25)
+
+Target Rush is opt-in per Skill. No production Skill or prefab is enabled by the
+implementation. Authoring/setup and supported routes are described in
+`SYSTEMS/SKILL_SYSTEM.md`; request ownership is in
+`ARCHITECTURE/ANIMATION_COMMAND_FLOW.md`.
+
+Dedicated fixtures:
+
+- `TargetRushRunnerTests` runs the typed `SkillTargetRushTests` Edit Mode cases:
+  default-disabled compatibility, validation, admission before acceptance/cost,
+  unsupported routes, close-target skip, cancellation/refund/restart, dead/recycled
+  targets, current-position Party planning, phase drafts/Undo/conflicts and audio
+  handle ownership.
+- `TargetRushRuntimeTests` uses real Play Mode frames for FollowTarget and
+  LockedPosition with root/nested modules, body collider/NavMesh, dynamic walls,
+  missing ground, death/pooling, disable/rebind, pause/world slow/clamped frames,
+  and real hitbox damage versus a locked-point whiff. Fixture teardown restores
+  time settings and releases pause/slow tokens even after assertion failures.
+- `AnimationTimelineAuthoringTests.RushPhasesSaveTogetherAndKeepHitboxMarkersInHit`
+  exercises the actual Timeline window's phase switch, Save All/Discard, audio,
+  and rejection of a gameplay marker added to Start.
+
+Compilation: `CheckAssemblyBuild.ps1` passed with **0 errors / 110 warnings**
+(`../BuildArtifacts/target-rush-build.log`). Unity recompile also passed for
+Editor/test sources; the final Editor query reported `scriptCompilationFailed=false`.
+Console inspection retained existing Transform/Animancer Inspector exceptions
+and intentional animation-observer/root-policy exception probes. The Console as
+a whole is not claimed error-free.
+
+Automated checks:
+
+- Broad Edit Mode run: **328/338 passed** before fixes. This included Skill Cast
+  Architecture, Skill Cast Transaction, Party Commands, Animation Transition,
+  Target Rush and Timeline Authoring runners. The ten failures were resolved:
+  approach-only tests need a null-safe Rush guard, VFX anchor edits must retain
+  playback while actual scrubbing pauses audio, and two stale Party fixtures
+  needed an explicit Skill clip under the existing clip-ownership contract.
+- Final affected Edit Mode rerun: **198/198 passed**, covering Target Rush,
+  Party Commands, Animation Transition and the four VFX anchor-edit cases.
+  Counts overlap the broad run; do not add them as unique-test totals. The new
+  three-phase Save All/Discard/Hitbox-isolation case passed in the broad run.
+- Final Play Mode `TargetRushRuntimeTests`: **14/14 passed**. This includes
+  exactly one real damage application after Hit, zero damage for a locked-point
+  dodge while still committing the cast, both movement modes, nested peers,
+  body/NavMesh movement, dynamic obstruction and lifecycle cleanup. The clock
+  case holds pause, applies 0.5 world slow and injects 80 ms frame stalls while
+  clamping game delta to 20 ms. Early runs exposed the CharacterController's
+  normal skin lift being mistaken for blocked movement, and coincident
+  frame-zero HitStart preceding payload subscription; both have regression
+  coverage in the final passing suite.
+
+Runtime/asset checks through Unity MCP: read-only inspection confirmed
+`Player/Player.prefab` and `Player/Ally_Stryker.prefab` use CharacterController
+with nested HealthSystem peers, `AI Ally/Ally.prefab` has its health at the root,
+and `GameEnemy/Enemy_B_GR_01 Variant.prefab` uses a CapsuleCollider with nested
+health. Before adding the TestSkill fixture above, all **43 SkillDefinition assets had Rush disabled**. Synthetic clips
+and temporary objects/assets are test fixtures, not production Skill assets.
+
+Production encounter tuning, physical input, listening/viewing authored media,
+and live Party CP/HUD behavior have not been manually exercised with a production
+Rush asset. Party admission/current-position behavior and existing command
+regressions are automated; CP spending code retains its existing accepted-command
+path. No production Skill was created or enabled for these checks. Editor was
+returned to Edit Mode, and unrelated scene/material edits were preserved.
+
+Evidence: `../BuildArtifacts/TargetRush/` contains before/final test summaries
+and the final prefab/disabled-skill audit.
+
 ## Targeted Defensive Parry offers (2026-10-23)
 
 Enemy casts capture `SkillTargetHandle` once and send offers only to that Player.

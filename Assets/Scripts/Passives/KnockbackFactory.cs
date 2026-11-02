@@ -53,7 +53,8 @@ public static class KnockbackFactory
             settings.reaction,
             settings.interruptActions,
             settings.progressCurve,
-            context.flattenToGround);
+            context.flattenToGround,
+            attackOrigin: context.origin);
 
         return knockback.IsValid;
     }

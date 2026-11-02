@@ -43,15 +43,20 @@ public sealed class SkillDefinitionEditor : OdinEditor
         bool locked = SkillAnimationVfxEditorWindow.HasInspectorDraft(skill);
         if (locked)
         {
-            EditorGUILayout.HelpBox("This skill has unsaved Timeline changes. Resolve the draft before editing here.", MessageType.Warning);
+            EditorGUILayout.HelpBox("This skill has pending Timeline edits or a source conflict. Resolve the Timeline state before editing here.", MessageType.Warning);
             if (GUILayout.Button("Resolve Timeline Changes") && SkillAnimationVfxEditorWindow.PrepareInspectorEdit(skill))
             { serializedObject.Update(); locked = false; }
         }
         diagnostics.Clear();
-        if (SkillExecutionUsageIndex.HasKnownUsage(skill)) SkillExecutionUsageIndex.CollectIssues(skill, diagnostics);
-        else skill.CollectValidationIssues(diagnostics, skill.ValidationExecutionKind, includeAuthoring: true);
+        bool usageReady = SkillExecutionUsageIndex.TryHasKnownUsage(skill, out bool knownUsage);
+        if (usageReady)
+        {
+            if (knownUsage) SkillExecutionUsageIndex.CollectIssues(skill, diagnostics);
+            else skill.CollectValidationIssues(diagnostics, skill.ValidationExecutionKind, includeAuthoring: true);
+        }
+        else Repaint();
         int errors = diagnostics.Count(d => d.Severity == SkillValidationSeverity.Error);
-        EditorGUILayout.LabelField("Skill Setup", errors == 0 && diagnostics.Count == 0 ? "Ready" :
+        EditorGUILayout.LabelField("Skill Setup", !usageReady ? "Checking skill usage..." : errors == 0 && diagnostics.Count == 0 ? "Ready" :
             $"{errors} errors / {diagnostics.Count - errors} warnings", EditorStyles.boldLabel);
         showAll = EditorGUILayout.ToggleLeft("Show All Settings", showAll);
         using (new EditorGUI.DisabledScope(locked || EditorApplication.isPlayingOrWillChangePlaymode))
@@ -163,7 +168,7 @@ public sealed class SkillDefinitionEditor : OdinEditor
         EditorGUILayout.LabelField("Cast Time controls the skill's cast duration. Cast Point is the release position in the animation; Placement Point controls target alignment.", EditorStyles.wordWrappedMiniLabel);
         if (!skill.IsCombo || showAll)
         {
-            Fields("skillClip", "castCue", "ignoreCharacterCollisionDuringRootMotion");
+            Fields("skillClip", "targetRush", "castCue", "ignoreCharacterCollisionDuringRootMotion");
             Percent("castPointNormalized", "Cast Point");
             Field("placementTimingSource", "Placement Timing");
             if (showAll || serializedObject.FindProperty("placementTimingSource").enumValueIndex != (int)SkillPlacementTimingSource.Legacy)

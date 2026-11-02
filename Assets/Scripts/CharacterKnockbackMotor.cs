@@ -407,7 +407,11 @@ public sealed class CharacterKnockbackMotor : MonoBehaviour
     void FaceTowardKnockbackPoint(KnockbackData knockback)
     {
         Transform facingTransform = ResolveFacingTransform();
-        Vector3 lookDirection = knockback.HitPoint - facingTransform.position;
+        // A contact point can lie beside or behind the actor during a melee pose.
+        // Face the attack source; legacy payloads without a source face against the push.
+        Vector3 lookDirection = knockback.AttackOrigin.HasValue
+            ? knockback.AttackOrigin.Value - facingTransform.position
+            : -knockback.Direction;
         lookDirection = Vector3.ProjectOnPlane(lookDirection, Vector3.up);
 
         if (lookDirection.sqrMagnitude <= 0.0001f)
@@ -454,6 +458,11 @@ public sealed class CharacterKnockbackMotor : MonoBehaviour
         Vector3 desiredDisplacement = _targetDisplacement * _curveProgress;
         Vector3 desiredDelta = desiredDisplacement - _appliedDisplacement;
         Vector3 appliedDelta = ApplyDelta(desiredDelta);
+
+        // Controller ground depenetration/steps may also move Y. Planar knockback
+        // must not repay that correction on the next tick or treat it as a wall.
+        if (_activeKnockback.FlattenToGround)
+            appliedDelta = Vector3.ProjectOnPlane(appliedDelta, Vector3.up);
 
         _appliedDisplacement += appliedDelta;
 

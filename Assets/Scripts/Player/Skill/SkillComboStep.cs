@@ -7,14 +7,53 @@ public struct SkillComboStep
     public SkillDefinition executionSkill;
     [SerializeField, HideInInspector] string entryId;
     public Vector2 chainWindowN;
+    [Tooltip("Normalized time range in which an accepted Dash cancels this action and its buffered combo. Equal endpoints disable it.")]
+    public Vector2 dashWindowN;
+    public Vector2[] additionalDashWindowsN;
+    [Tooltip("Normalized invincibility range during this action. Equal endpoints disable it. Independent of Dash Window.")]
+    public Vector2 iFrameWindowN;
+    public Vector2[] additionalIFrameWindowsN;
     public bool dropBufferOnWindowExpire;
+    public bool playerParryEnabled;
+    public Vector2[] playerParryWindowsN;
     public string EntryId => entryId;
 
-    public SkillComboStep(SkillDefinition skill, string id, Vector2 chainWindow, bool dropBuffer)
+    public SkillComboStep(SkillDefinition skill, string id, Vector2 chainWindow, bool dropBuffer, Vector2 dashWindow = default, Vector2 iFrameWindow = default)
     {
         executionSkill = skill;
         entryId = id;
         chainWindowN = chainWindow;
+        dashWindowN = dashWindow;
+        additionalDashWindowsN = Array.Empty<Vector2>();
+        iFrameWindowN = iFrameWindow;
+        additionalIFrameWindowsN = Array.Empty<Vector2>();
         dropBufferOnWindowExpire = dropBuffer;
+        playerParryEnabled = false;
+        playerParryWindowsN = Array.Empty<Vector2>();
+    }
+
+    public bool IsPlayerParryWindowOpen(float time)
+    {
+        if (!playerParryEnabled || playerParryWindowsN == null || !float.IsFinite(time)) return false;
+        foreach (var range in playerParryWindowsN)
+            if (range.x >= 0 && range.y <= 1 && range.y > range.x && time >= range.x && time < range.y) return true;
+        return false;
+    }
+
+    // Keep the original serialized ranges as window 1 for existing assets/APIs.
+    public int ActionWindowCount(bool iFrame) => 1 + ((iFrame ? additionalIFrameWindowsN : additionalDashWindowsN)?.Length ?? 0);
+    public Vector2 GetActionWindow(bool iFrame, int index) => index == 0
+        ? (iFrame ? iFrameWindowN : dashWindowN)
+        : (iFrame ? additionalIFrameWindowsN : additionalDashWindowsN)[index - 1];
+
+    public bool IsActionWindowOpen(bool iFrame, float time)
+    {
+        for (int i = 0; i < ActionWindowCount(iFrame); i++)
+        {
+            Vector2 window = GetActionWindow(iFrame, i);
+            if (window.x >= 0f && window.y <= 1f && window.y > window.x && time >= window.x && time < window.y)
+                return true;
+        }
+        return false;
     }
 }

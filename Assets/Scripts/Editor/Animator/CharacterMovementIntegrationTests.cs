@@ -35,6 +35,50 @@ public sealed class CharacterMovementIntegrationTests
         Assert.That(module.transform.localPosition, Is.EqualTo(Vector3.zero));
     }
 
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(true, true)]
+    public void KnockbackFacesSourceInsteadOfContact(bool nested, bool forceReplace)
+    {
+        var context = Actor(false);
+        var module = (nested ? Child(context.transform, "Knockback") : context.gameObject).AddComponent<CharacterKnockbackMotor>();
+        Set(module, "ctx", context);
+        var settings = new KnockbackSettings(7f, 1f, null, ImpactReactionKind.None, true);
+        foreach (var offset in new[] { Vector3.right * .3f, Vector3.forward * .3f, Vector3.zero })
+        {
+            module.StopKnockback(clearReactionState: true);
+            var source = context.transform.position + Vector3.back * 2;
+            var contact = context.transform.position + offset;
+            // Explicit push direction need not point away from the source (e.g. a pull).
+            var build = new KnockbackBuildContext(source, contact, Vector3.forward, Vector3.right);
+            Assert.That(KnockbackFactory.TryBuild(in settings, in build, out var data), Is.True);
+            Assert.That(data.HitPoint, Is.EqualTo(contact));
+            Assert.That(data.AttackOrigin, Is.EqualTo(source));
+            Assert.That(module.ApplyKnockback(data, forceReplace), Is.True);
+            Assert.That(Vector3.Angle(context.transform.forward, Vector3.back), Is.LessThan(.01f));
+            Assert.That(module.ActiveKnockback.Direction, Is.EqualTo(Vector3.right), "Facing must not change travel.");
+        }
+    }
+
+    [TestCase("missing")]
+    [TestCase("coincident")]
+    [TestCase("invalid")]
+    [TestCase("zero")]
+    public void KnockbackSourceFallback(string scenario)
+    {
+        var root = Create("Facing actor", Vector3.forward * 2);
+        var module = root.AddComponent<CharacterKnockbackMotor>();
+        Vector3? source = scenario == "missing" ? null : scenario == "coincident" ? root.transform.position :
+            scenario == "invalid" ? new Vector3(float.NaN, 0, 0) : Vector3.zero;
+        var data = new KnockbackData(Vector3.right, 1, 1, root.transform.position + Vector3.forward,
+            attackOrigin: source);
+        Assert.That(module.ApplyKnockback(data), Is.True);
+        Assert.That(Vector3.Angle(root.transform.forward, scenario == "zero" ? Vector3.back : Vector3.left), Is.LessThan(.01f));
+        var fromOrigin = KnockbackData.FromOrigin(Vector3.zero, root.transform.position, 1, 1);
+        Assert.That(fromOrigin.AttackOrigin, Is.EqualTo(Vector3.zero), "World zero is a valid source.");
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void GravityStopsAtGroundAndPreservesChildOffset(bool controller)
@@ -61,6 +105,38 @@ public sealed class CharacterMovementIntegrationTests
         Wall();
         Physics.SyncTransforms();
         Assert.That((Vector3)Call(module, "ApplyDelta", Vector3.forward * 8f), Is.EqualTo(Vector3.forward * 8f));
+    }
+
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(true, true)]
+    public void PlanarKnockbackSurvivesControllerGroundCorrection(bool nested, bool wall)
+    {
+        var root = Create("Grounded knockback actor", origin);
+        var context = root.AddComponent<EnemyContext>();
+        var cc = AddController(nested ? Child(root.transform, "Body") : root);
+        cc.center = Vector3.up * 1.28f; cc.height = 2.53f; cc.radius = .45f;
+        cc.skinWidth = .08f; cc.minMoveDistance = .001f;
+        context.cc = cc; context.EnsureMovementMotor();
+        var module = (nested ? Child(root.transform, "Knockback") : root).AddComponent<CharacterKnockbackMotor>();
+        Set(module, "ctx", context);
+        var floor = Create("Knockback floor", origin + Vector3.down * .5f).AddComponent<BoxCollider>();
+        floor.size = new Vector3(20f, 1f, 20f);
+        if (wall) Wall();
+        Physics.SyncTransforms();
+        var data = new KnockbackData(Vector3.forward, 5f, .8f, origin,
+            progressCurve: AnimationCurve.EaseInOut(0f, 0f, 1f, 1f));
+        Assert.That(module.ApplyKnockback(data), Is.True);
+        Call(module, "Tick", .015f);
+        Assert.That(root.transform.position.y - origin.y, Is.GreaterThan(.03f), "Reproduce the controller's upward ground correction.");
+        Call(module, "Tick", .015f);
+        Assert.That(module.IsActive, Is.True, "Ground correction must not look like blocked knockback.");
+        for (int i = 0; i < 90 && module.IsActive; i++) Call(module, "Tick", .01f);
+        Assert.That(module.IsActive, Is.False);
+        float distance = root.transform.position.z - origin.z;
+        Assert.That(distance, wall ? Is.InRange(1.3f, 1.7f) : Is.EqualTo(5f).Within(.03f));
+        if (nested) Assert.That(cc.transform.localPosition, Is.EqualTo(Vector3.zero));
     }
 
     [Test]

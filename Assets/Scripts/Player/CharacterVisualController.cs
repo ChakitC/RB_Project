@@ -354,7 +354,10 @@ public class CharacterVisualController : MonoBehaviour, IGameSaveAble, ISaveOrde
 
         CharacterColliderRefs colliderRefs = _currentModel.GetComponentInChildren<CharacterColliderRefs>(true);
         if (colliderRefs != null)
+        {
             _ctx.ColliderRefs = colliderRefs;
+            _ctx.MovementMotor?.BindModelColliders(colliderRefs);
+        }
 
         BindVisibilityToCurrentModel();
     }

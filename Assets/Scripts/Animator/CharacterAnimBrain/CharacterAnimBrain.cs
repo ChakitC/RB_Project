@@ -1041,6 +1041,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
 
     public void PlaySkill(SkillDefinition skillDef)
     {
+        if (skillDef != null && skillDef.UsesTargetRush) return;
         using var commandScope = signals.Begin();
         if (!TryInitialize() || !HasValidSkillClip(skillDef))
             return;
@@ -1083,8 +1084,20 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         SkillExecutionKind executionKind = SkillExecutionKind.StandardSkill,
         Vector2 meleeChainWindow = default,
         Action onAccepted = null)
+        => TryPlaySkillCore(requestId, skillDef, castPointNormalized, timelineEventNames,
+            usePlanarRootMotion, executionKind, meleeChainWindow, onAccepted, false);
+
+    internal bool TryPlayTargetRush(int requestId, SkillDefinition skillDef, float castPointNormalized,
+        IReadOnlyList<CombatTimelineEventName> timelineEventNames, bool usePlanarRootMotion, Action onAccepted)
+        => TryPlaySkillCore(requestId, skillDef, castPointNormalized, timelineEventNames,
+            usePlanarRootMotion, SkillExecutionKind.StandardSkill, default, onAccepted, true);
+
+    private bool TryPlaySkillCore(int requestId, SkillDefinition skillDef, float castPointNormalized,
+        IReadOnlyList<CombatTimelineEventName> timelineEventNames, bool usePlanarRootMotion,
+        SkillExecutionKind executionKind, Vector2 meleeChainWindow, Action onAccepted, bool targetRush)
     {
         using var commandScope = signals.Begin();
+        if (skillDef == null || skillDef.UsesTargetRush != targetRush) return false;
         if (requestId <= 0)
             return false;
 
@@ -1096,7 +1109,15 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
 
         if (IsDowned || (locomotionSM.CurrentState != fullBodyReloadState &&
             locomotionSM.CurrentState != skill && !locomotionSM.CurrentState.CanExitState)) return false;
-        try { presentation.PrepareLocomotionTransition(ResolveSkillClip(skillDef)); }
+        try
+        {
+            presentation.PrepareLocomotionTransition(ResolveSkillClip(skillDef));
+            if (targetRush)
+            {
+                presentation.PrepareLocomotionTransition(skillDef.TargetRush.startClip);
+                presentation.PrepareLocomotionTransition(skillDef.TargetRush.loopClip);
+            }
+        }
         catch (ArgumentException) { return false; }
         onAccepted?.Invoke();
         StopReloadAction();
@@ -1109,6 +1130,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
             usePlanarRootMotion);
 
         _skillChannel.Request.ExecutionKind = executionKind;
+        _skillChannel.Request.TargetRushPrepared = targetRush;
         _skillChannel.Request.MeleeChainWindow = meleeChainWindow;
         _skillChannel.Kind = ActiveSkillPlaybackKind;
         try
@@ -1594,7 +1616,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
             Timeline.Guard<CombatTimelineEventName>(_skillChannel, RaiseSkillTimelineEvent),
             warnMissing: true);
 
-        BindVfxTimelineEventCallbacks(
+        if (!_skillChannel.Request.TargetRushPrepared) BindVfxTimelineEventCallbacks(
             runtimeEvents,
             _skillChannel.Request.Definition,
             clip,

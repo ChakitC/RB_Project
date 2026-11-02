@@ -29,6 +29,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
     void EnsureTimelineDraft()
     {
         if (authoringTarget == null || authoringTarget.TimelineSourceAsset == null) return;
+        RefreshCleanTimelineSource();
         if (timelineDraft != null && (timelineDraft.root != authoringTarget.TimelineSourceAsset || timelineDraft.entry != authoringTarget.TimelineEntryId))
             ReleaseTimelineDraft();
         if (timelineDraft == null)
@@ -55,6 +56,18 @@ public sealed partial class SkillAnimationVfxEditorWindow
     }
     bool TrySwitchTimelineMode(ScriptableObject asset, string entry)
     {
+        if (timelineDraft != null && asset == timelineDraft.root && asset is SkillDefinition rush && rush.UsesTargetRush &&
+            AnimationVfxTimelineSourceFactory.GetEntries(asset).Exists(e => e.Id == entry))
+        {
+            StopPreview(true);
+            timelineDraft.entry = entry;
+            if (hitboxSourceAsset == asset) hitboxSourceEntry = entry;
+            if (parrySourceAsset == asset) parrySourceEntry = entry;
+            authoringTarget.RestoreTimelineSelectionWithoutRebuild(asset, entry);
+            selectedEventId = null; selectedLaneIndex = -1; selectedAudioCue = -1;
+            loopPlayback = entry == SkillTargetRushSettings.LoopEntry;
+            Repaint(); return true;
+        }
         if (timelineDraft == null || asset != timelineDraft.root || asset is not SkillDefinition skill || !skill.IsCutsceneSkill ||
             (entry != "main" && entry != "cutscene") || (timelineDraft.entry != "main" && timelineDraft.entry != "cutscene")) return false;
         StopPreview(true);
@@ -68,6 +81,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
 
     IAnimationVfxTimelineSource ResolveAuthoringDraft(ScriptableObject asset, string entry)
     {
+        if (timelineDraft != null && timelineDraft.root == asset && asset is SkillDefinition rush && rush.UsesTargetRush)
+            return timelineDraft.Source(entry);
         if (timelineDraft == null || timelineDraft.root != asset || timelineDraft.entry != entry) return null;
         var source = timelineDraft.Source();
         if (source is IAnimationVfxTimelineMultiMode mode)
@@ -76,6 +91,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
     }
     void ReleaseTimelineDraft()
     {
+        InvalidateAuthoringStatus();
         if (authoringTarget != null)
         {
             authoringTarget.TimelineDraftResolver = null;
@@ -88,6 +104,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
     }
     void EnsureTimelineHitboxSession(IAnimationVfxTimelineSource source)
     {
+        if (IsRushPrefix(source)) return;
         if (source?.SourceAsset is not SkillDefinition skill || hitboxSession != null ||
             SkillHitboxAuthoringSession.FindPayloads(skill.payload).Count == 0) return;
         hitboxSession = SkillHitboxAuthoringSession.Create(skill);
@@ -97,6 +114,11 @@ public sealed partial class SkillAnimationVfxEditorWindow
     IEnumerable<IAnimationVfxTimelineSource> DraftSources()
     {
         if (timelineDraft == null) yield break;
+        if (timelineDraft.Working(timelineDraft.root) is SkillDefinition rush && rush.UsesTargetRush)
+        {
+            foreach (var entry in AnimationVfxTimelineSourceFactory.GetEntries(rush)) yield return timelineDraft.Source(entry.Id);
+            yield break;
+        }
         var main = timelineDraft.Source();
         if (main == null) yield break;
         yield return main;
@@ -107,16 +129,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
             yield return secondary;
         }
     }
-    string PendingSections()
-    {
-        var sections = new List<string>();
-        if (timelineDraft != null && timelineDraft.HasConflict) sections.Add("Source conflict");
-        if (timelineDraft != null && timelineDraft.IsDirty) sections.Add("Timing");
-        if (HasVfxChanges()) sections.Add("VFX");
-        if (hitboxSession != null && hitboxSession.IsDirty) sections.Add("Hitbox");
-        if (parrySession != null && parrySession.IsDirty) sections.Add("Parry");
-        return sections.Count == 0 ? "Saved" : "Unsaved: " + string.Join(" · ", sections);
-    }
+    string PendingSections() => ReadAuthoringStatus().label;
     void RevertCurrentVfx()
     {
         var source = SelectedSource();
@@ -130,6 +143,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
     }
     IAnimationVfxTimelineSource SelectedSource()
     {
+        if (ShowingAllEntries) return AllSelectedSegment()?.Source;
         var source = GetSource();
         if (selectedEventCutscene && source is IAnimationVfxTimelineMultiMode mode) mode.SetMode(true);
         return source;
@@ -139,6 +153,12 @@ public sealed partial class SkillAnimationVfxEditorWindow
         var e = Event.current;
         if (e.type != EventType.KeyDown || focusedWindow != this || EditorGUIUtility.editingTextField ||
             EditorApplication.isPlayingOrWillChangePlaymode || GUIUtility.hotControl != 0) return;
+        if (ShowingAllEntries)
+        {
+            if (e.keyCode == KeyCode.LeftArrow || e.keyCode == KeyCode.RightArrow)
+            { StepAllPreview(e.keyCode == KeyCode.LeftArrow ? -1 : 1); e.Use(); }
+            if (e.keyCode != KeyCode.Delete) return;
+        }
         if (e.keyCode == KeyCode.Delete && !hitboxMode && !string.IsNullOrEmpty(selectedEventId))
         {
             var source = SelectedSource();

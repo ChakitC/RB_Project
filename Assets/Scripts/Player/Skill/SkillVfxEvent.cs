@@ -47,6 +47,13 @@ public sealed class SkillVfxEvent : IAnimationVfxCue
     public VfxSessionEndMode sessionEndMode;
     public bool allowParticlesToFinish = true;
     public AnimationClip animClip;
+    [Min(0f)] public float cameraShakeStrength;
+    [Min(0f), Tooltip("Seconds. 0 uses the default 0.2 seconds.")] public float cameraShakeDuration;
+    [HideInInspector] public bool cameraShakeDisabled;
+    [Min(0f), Tooltip("Shake cycles per second. 0 keeps the original single pulse.")] public float cameraShakeFrequency;
+    public CameraShakeStrengthMode cameraShakeStrengthMode;
+    [Tooltip("X: normalized shake time (0–1). Y: strength multiplier. Empty uses a 1-to-0 fade.")]
+    public AnimationCurve cameraShakeStrengthCurve = new AnimationCurve();
 
     public bool RequiresPrefab => action != SkillVfxAction.StopLoop;
 
@@ -69,6 +76,12 @@ public sealed class SkillVfxEvent : IAnimationVfxCue
     float IAnimationVfxCue.ExtraLife => extraLife;
     bool IAnimationVfxCue.AllowParticlesToFinish => allowParticlesToFinish;
     AnimationClip IAnimationVfxCue.AnimClip => animClip;
+    float IAnimationVfxCue.CameraShakeStrength => cameraShakeStrength;
+    float IAnimationVfxCue.CameraShakeDuration => cameraShakeDuration;
+    bool IAnimationVfxCue.CameraShakeDisabled => cameraShakeDisabled;
+    float IAnimationVfxCue.CameraShakeFrequency => cameraShakeFrequency;
+    CameraShakeStrengthMode IAnimationVfxCue.CameraShakeStrengthMode => cameraShakeStrengthMode;
+    AnimationCurve IAnimationVfxCue.CameraShakeStrengthCurve => cameraShakeStrengthCurve;
 
     public void CollectValidationIssues(List<string> issues, int index)
     {
@@ -82,7 +95,14 @@ public static class SkillVfxAnchorResolver
     {
         Transform root = ResolveCharacterRoot(source);
         ISkillUser skillUser = ResolveSkillUser(root);
-        Animator animator = root != null ? root.GetComponentInChildren<Animator>(true) : null;
+        var context = root != null ? root.GetComponent<CharacteContext>() : null;
+        Animator animator = context != null ? context.AnimBrain?.BoundAnimator : null;
+        if (animator == null && context != null) animator = context.Visual?.ModelAnimator;
+        if (animator == null && root != null)
+        {
+            var candidates = root.GetComponentsInChildren<Animator>(true);
+            if (candidates.Length == 1) animator = candidates[0];
+        }
         return new AnimationVfxAnchorContext(
             root,
             skillUser?.CastOrigin,
@@ -105,6 +125,7 @@ public static class SkillVfxAnchorResolver
 
     static Transform ResolveCharacterRoot(Transform source)
     {
+        if (source == null) return null;
         CharacteContext context = source.GetComponentInParent<CharacteContext>();
         if (context == null)
             context = source.GetComponentInChildren<CharacteContext>(true);

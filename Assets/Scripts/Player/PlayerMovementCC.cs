@@ -33,6 +33,48 @@ public partial class PlayerMovementCC : MonoBehaviour
     CharacterController _characterController;
 
     float currentSpeed;
+    SkillTargetHandle meleeFacingTarget = SkillTargetHandle.None;
+
+    public void PrepareMeleeFacing(float actionRange)
+    {
+        meleeFacingTarget = SkillTargetHandle.None;
+        if (_characteContext == null) return;
+
+        var targeting = _characteContext.Targeting;
+        if (targeting != null && targeting.TryGetTarget(out CharacteContext target) &&
+            targeting.TryValidateForAction(target, actionRange))
+            meleeFacingTarget = SkillTargetHandle.For(target);
+
+        ThirdPersonTargetingUtility.FacePlayerTowardSoftTarget(_characteContext, actionRange);
+    }
+
+    bool HasMeleeFacing =>
+        (_characteContext != null && _characteContext.MeleeController != null &&
+         _characteContext.MeleeController.IsComboActive) ||
+        (_brain != null && _brain.IsMeleePlaybackActive);
+
+    void UpdateMeleeFacing()
+    {
+        if (!HasMeleeFacing)
+        {
+            meleeFacingTarget = SkillTargetHandle.None;
+            return;
+        }
+        if (stateHub == null || !stateHub.CanRotate()) return;
+
+        if (!meleeFacingTarget.TryResolveEffectTarget(out CharacteContext target) ||
+            !CharacterFactionUtility.AreHostile(_characteContext, target) ||
+            (target.TargetInfo != null && (!target.TargetInfo.IsAlive || !target.TargetInfo.IsTargetable)))
+        {
+            // Losing the original target never hands an active attack back to camera yaw.
+            meleeFacingTarget = SkillTargetHandle.None;
+            return;
+        }
+        Transform rotateRoot = actorRoot ? actorRoot : transform;
+        Vector3 facing = Vector3.ProjectOnPlane(target.transform.position - rotateRoot.position, Vector3.up);
+        if (facing.sqrMagnitude > 0.0001f)
+            rotateRoot.rotation = Quaternion.LookRotation(facing.normalized, Vector3.up);
+    }
 
     void ApplyMovement(Vector3 delta)
     {
@@ -125,14 +167,24 @@ public partial class PlayerMovementCC : MonoBehaviour
 
     void ResolveCharacterOverlaps()
     {
+        if (_characteContext != null && _characteContext.MovementMotor != null &&
+            _characteContext.MovementMotor.UsesPlanarCharacterCollision)
+        {
+            _characteContext.MovementMotor.SeparateCharacters(characterSeparationLayers);
+            return;
+        }
         if (_characteContext == null || _characteContext.ColliderRefs == null) return;
         if (_characterController == null || characterSeparationLayers == 0) return;
+
+        // Manual separation must honour the same exclusions as controller movement.
+        int separationMask = characterSeparationLayers.value & ~_characterController.excludeLayers.value;
+        if (separationMask == 0) return;
 
         Collider playerCol = _characteContext.ColliderRefs.CharacterPositionCollider;
         if (playerCol == null) return;
 
         Bounds b = playerCol.bounds;
-        Collider[] hits = Physics.OverlapSphere(b.center, b.extents.magnitude, characterSeparationLayers, QueryTriggerInteraction.Ignore);
+        Collider[] hits = Physics.OverlapSphere(b.center, b.extents.magnitude, separationMask, QueryTriggerInteraction.Ignore);
 
         foreach (Collider hit in hits)
         {
@@ -172,6 +224,8 @@ public partial class PlayerMovementCC : MonoBehaviour
 
     void HandleFacing(Vector3 movementDirection)
     {
+        if (HasMeleeFacing)
+            return;
         if (stateHub != null && !stateHub.CanRotate())
             return;
 
@@ -186,8 +240,11 @@ public partial class PlayerMovementCC : MonoBehaviour
         GameplayCameraController gameplayCamera = GameplayCameraController.Instance;
         bool combatAligned = gameplayCamera != null && gameplayCamera.HasCombatAlignment;
 
-        if (combatAligned)
+        // Slide facing follows Aim independently of its stored travel momentum.
+        if (gameplayCamera != null && (IsSliding || combatAligned))
             facingDirection = gameplayCamera.PlanarForward;
+        else if (IsSliding && Camera.main != null)
+            facingDirection = Camera.main.transform.forward;
 
         facingDirection = Vector3.ProjectOnPlane(facingDirection, Vector3.up);
         if (facingDirection.sqrMagnitude <= 0.0001f)
@@ -205,6 +262,8 @@ public partial class PlayerMovementCC : MonoBehaviour
         if (_characteContext == null || stateHub == null || _characterController == null)
             return;
 
+        // Melee owns facing even while ordinary locomotion is blocked.
+        UpdateMeleeFacing();
         if (!stateHub.CanMove())
         {
             CancelSlide();

@@ -16,6 +16,7 @@ MonoBehaviour:
   dashDuration: 0.5
   dashInvincibleTime: 0.4
   dashCost: 10
+  dashChainResetDelay: 0.3
   obstacleMask:
     serializedVersion: 2
     m_Bits: 1023
@@ -23,7 +24,7 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 34814
   perfectDodgeWindow: 0.15
-  perfectDashSlowScale: 0.2
+  perfectDashSlowScale: 0.18
   perfectDashSlowDuration: 1
   perfectDashSlowShape:
     serializedVersion: 2
@@ -35,17 +36,8 @@ MonoBehaviour:
       outSlope: 0
       tangentMode: 0
       weightedMode: 0
-      inWeight: 0.33333334
-      outWeight: 0.33333334
-    - serializedVersion: 3
-      time: 0.49583206
-      value: 0.80599505
-      inSlope: -1.167402
-      outSlope: -1.167402
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0.33333334
-      outWeight: 0.10007238
+      inWeight: 0
+      outWeight: 0
     - serializedVersion: 3
       time: 1
       value: 0
@@ -53,15 +45,17 @@ MonoBehaviour:
       outSlope: 0
       tangentMode: 0
       weightedMode: 0
-      inWeight: 0.33333334
-      outWeight: 0.33333334
+      inWeight: 0
+      outWeight: 0
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
   perfectDashFreeAmmoDuration: 2
   playsPerfectDodgeFeedback: 1
-  perfectDashCue: {fileID: 11400000, guid: 3e29d3c780603a44cbff937ad0e5fcb3, type: 2}
-  worldSlowVisual: {fileID: 11400000, guid: da550000000000000000000000000005, type: 2}
+  perfectDashCue: {fileID: 11400000, guid: 8b606906de75c83469eda8c3ac6cfd54, type: 2}
+  perfectDodgeBurstPrefab: {fileID: 1565083616256189945, guid: 22b2d40a6a2d37449a987454add2d970, type: 3}
+  playsPerfectDodgeFullscreenEffect: 0
+  worldSlowVisual: {fileID: 11400000, guid: a8c4dd237258aa34e831e5b9c4ad12f5, type: 2}
   perfectDodgeThreatLayers:
     serializedVersion: 2
     m_Bits: 0

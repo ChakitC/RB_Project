@@ -1,5 +1,262 @@
 # Defensive Parry — production and regression scene
 
+## Perfect Dodge feedback in TestSkill
+
+The current player presentation uses a 1 s world slow (initial scale 0.18,
+smoothly returning to normal throughout that second),
+brief color-preserving dimming, a thin blue/violet flash with glints and a short 2D
+confirmation sound. Main Camera now enables URP post-processing and the scene
+includes `World Slow Feedback`; the production CameraHolder already had this
+wiring. The default player disables the older fullscreen wind route through
+`playsPerfectDodgeFullscreenEffect`, while Heal and Parry wind remain available.
+The settings and authored assets are documented under Perfect Dodge presentation
+in `Docs/PREFABS_AND_AUTHORING.md`.
+
+GRS02 Skill_2 can trigger Perfect Dodge on backward and sideways dashes whenever
+its actual hit contacts the player during the dash's 0.4-second invincibility.
+Movement lasts 0.5 seconds; movement alone does not imply invincibility. The
+default threat scan is disabled, so a hitbox that never reaches the player does
+not award a dodge.
+
+The live scene may have the legacy `PlayerHUD` inactive. Previously the Perfect
+Dodge event/reward still occurred, but its screen effect stayed transparent:
+`PlayerFullscreenEffectController` tried to start its fade coroutine on the
+inactive HUD. Autonomous screen effects now run fade/cleanup on their spawned
+camera instance, including when the HUD is hidden during playback. No scene or
+prefab toggle is needed.
+
+On 2026-10-28, actual Skill_2 trials through `PlayerMovementCC.SetDashHeld` at
+animation frames 24 and 27 confirmed backward/sideways success, prevented first
+hits, free ammo, world slow, visible screen wind and no lingering effects. See
+`Docs/VALIDATION.md` and `P:/Game_RB_Project/BuildArtifacts/PerfectDodgeScene/`.
+The subsequent compact-presentation trial repeated all four cases, confirming
+one burst/voice per success, saturation -85 at peak, return to normal by the
+0.48 s feedback sample, and pool cleanup. Dodging early at frame 17 produced no
+Perfect Dodge when the later hit arrived outside i-frames. The `zzz-final-*`
+captures and `zzz-final.txt` record that first presentation pass.
+
+The subsequent user-reference refinement reduces desaturation to -25, raises
+dimming/vignette to 32%, removes the overbright white streak, and increases glints
+from 10 to 32. The streak/core follow the actor while world-space glints remain
+briefly along the dodge path. All four backward/sideways cases and the early-dodge
+negative case passed again. Peak samples showed one burst with 34 particles,
+one voice, world scale 0.18 and saturation -25; by 0.48 s the particles/audio and
+post-processing had finished. `reference-refined.txt` and
+`reference-refined-side24-0.png` in the same artifact folder show this revision.
+
+The latest timing revision extends the overall feedback to approximately 1 s.
+World speed now recovers continuously from 0.18 to 1 with an eased curve, and the
+visual Volume follows that recovery. The streak lasts 0.65 s, the core 0.2 s, and
+glints 0.85-1 s with fading alpha. In live trials, speed was approximately 0.31-0.32
+at 0.25 s, 0.60 at 0.5 s and 0.88 at 0.75 s, then normal with no particles by
+1.06 s. Pool recycling was complete at the 1.4 s sample. Evidence is in
+`one-second-final.txt` and `one-second-final-*` captures in the same folder.
+
+## Following the target during a test skill
+
+The TestSkill room panel exposes **Follow Target During Skill** and **Turn Speed
+(deg/s)**. Press **F1** to interact with the menu. The saved TestSkill scene enables
+following at **720 degrees/second**. These trial settings survive Reset and skill
+selection within the session; changing them in Play Mode does not edit AI tasks or
+skill assets. A speed of zero pauses turning. Invalid/negative input is ignored.
+
+While **Pause enemy / party AI** is enabled, the trial tracks the cast's primary
+target on the horizontal plane until its animation request ends, including strikes
+after Cast Point. Turning uses `AITargetFacing`, shared with `AiRotateToTarget` and
+`AiFaceTarget`, and the actor's normal/world-slow clock. Root motion can still move
+the character. Rotate control blocks (including Rush travel and Parry approach)
+temporarily take priority; following resumes when they release control.
+
+Disabling the option or enabling automatic combat gives up the trial's rotation
+control. Cast cancellation, animation completion, target despawn/death, actor
+lifetime changes, Reset and disabling the harness clear tracking. Rotation-only
+NavMesh suspension uses the movement motor's ownership tokens, preserving other
+movement/animation owners. Normal AI keeps using its own task speeds.
+
+## Target Rush phase windows
+
+Target Rush supports Contact and Timed Approach windows on Start, Loop and Hit.
+Author them in the Animation/VFX Timeline, including All's **+ Parry at Playhead**
+button and Parry row. Open/Close/Impact use phase-local time. Loop eligibility
+repeats, but successful windows remain consumed for the entire request. Prefix
+Contact uses the caster body; Hit keeps its hitbox-step rules. Timed Approach
+suspends Rush's motor until Continue Skill returns control, or Interrupt Skill
+ends the request. Energy/Charge before Hit's Cast Point follow cancellation rules.
+No prefix Payload is released to create Parry offers. Cooperative requires a
+released damage snapshot and is not supported on Rush. Existing ordinary skills
+retain their Hit-only windows, approach behavior and Cooperative support.
+
+For **accept in Start, Impact in Loop**, select a Start window in Timeline, choose
+Timed Approach, enable Use Impact marker, then set **Impact Phase = Loop**.
+Open/Close determine when the command is accepted in Start. Impact uses the first
+Loop cycle's local time; it can be earlier numerically than Start Close. Start
+finishes without travel, then the existing guarded approach plays in Loop. Even
+a close target enters Loop for an accepted deferred Parry. Entry All lets you drag
+the pink Impact between Start and Loop and edit both phases without switching
+entries. Same Phase preserves existing skills. No accepted command means normal
+Rush playback, including the close-range skip. This route does not support Contact
+or Cooperative. Start directly to Hit is unsupported.
+
+For **accept in Loop, Impact in Hit**, select a Loop window, choose Timed Approach,
+enable Use Impact marker and set **Impact Phase = Hit**. Dragging the pink Impact
+from Loop into Hit in Entry All performs the same edit. Acceptance starts blending
+into Hit immediately; its pose time and existing blend weight are preserved when
+Play Hit is already running. Inherit snapshots remaining Rush travel time; Custom
+uses the full per-window Approach Duration. That clock brings the attacker to the
+guard and advances Hit to Impact together. Root motion is off during approach.
+Impact must be after the maximum Play Hit pre-blend time. Continue Skill needs
+Hitbox Steps, suppresses those strikes and continues Hit without restarting Rush.
+Cast Point releases/settles once when crossed, including during Play Hit pre-blend,
+even when the guarded hitbox is suppressed. A previous blend release is not repeated;
+cancellation before Cast Point follows the usual refund rule.
+
+Rush Timed Approach duration comes from the current cast's **Travel Duration**:
+Start uses the full duration (after waiting for Start when Impact is in Loop),
+and a command during Loop uses only the remaining travel time. Impact is the pose
+reached at the end of that approach. The popup's Duration setting applies to
+non-Rush skills and Rush Hit, not Rush prefixes. Pause/world slow use the actor's
+clock, and the existing Continue/Interrupt outcomes remain unchanged. A temporary
+runtime copy with a Loop window can test mid-travel Parry without editing the
+GRS02 asset's authored windows.
+
+For separate timing per window, choose its Open/Close/Impact in **Entry All**,
+then set **Timing Mode = Custom** and **Approach Duration (s)** in the details
+panel. Inherit preserves the timing rules above. Custom uses its full duration
+after approach begins, even when accepted mid-Loop; deferred Start-to-Loop still
+waits for Start first. Impact remains the animation pose, not a second delay.
+This applies only to Timed Approach. Each window saves independently through the
+shared draft, with Undo/Redo, Save All, Discard and external-change conflict checks.
+
+## GRS02 Skill_2 dual-blade test (2026-10-27)
+
+Damage check (2026-10-28): Skill_2 still connects three hits against the player at
+the saved 2.5 m start distance. Roma's Light melee in the reverse direction misses
+at 2.5 m, but connects at 1 m (13.86328 damage in the checked run). The GRS02 dummy
+has 50000 HP, so a single hit changes its health bar only slightly. Confirm actual
+contact and numeric HP before treating a visible active Hitbox as a damage fault.
+
+For model-bone hitboxes, use **Follow = Animator Root**. The current BladeL
+path `root/c_traj` is relative to the GRS02 Animator, as are Group01 and Group02's
+paths. Caster Root starts at the runtime character context; that prefab wraps the
+model, so `Caster Root / root/c_traj` cannot resolve there. A standalone model can
+preview that path while the spawned actor cannot. BladeL's anchor was corrected
+without changing its geometry, Hit timing or the other groups. Live verification
+after the correction released/committed once and landed all three strikes.
+
+`Assets/Tests/TargetRush/GRS02/Skill_2.asset` uses the complete non-looping
+`Assets/Animation/Ch_GRS02/GRS02_Skill02.fbx` clip (140 frames at 30 fps,
+4.6667 seconds). It is a standard Single skill with animation root motion,
+not a Target Rush sequence. The existing importer extracts about 3.21 m of
+forward travel; the rising/spinning jump remains in the skeletal pose. The
+skill preserves vertical root motion and ignores character-body collision
+during root motion using the existing skill policies.
+
+The embedded `GRS02 Skill_2 Hitboxes` payload contains two bone-following boxes:
+`AnimatorRoot / root/c_traj/Weapon.L` and `Weapon.R`. Their local centers are
+`(-0.0676, 0.3055, 0)` and `(0.0676, 0.3055, 0)`, respectively; both are sized
+`(0.6, 1.0, 0.34)` m. These enclose the sampled blade meshes with a small contact
+margin. Both blades share each step's hit cache, so touching both blades does
+not double damage within that step.
+
+Cast Point is frame 32. Hit windows are frames **38–49** (advancing slash),
+**57–73** (rising spin), and **87–95** (descending strike). Each window deals
+base damage 20 once per target, before target mitigation; all three can connect.
+The initial test tuning has zero Energy cost, one-second cooldown, one charge,
+zero additional stagger and no knockback. Parry, VFX and audio are unassigned.
+The payload lifetime is six seconds, longer than the complete clip.
+
+The existing GRS02 test stats now have a second `skill_2` slot. In `TestSkill`,
+choose **GRS02 — Skill_1 Rush / Skill_2 Dual Blades**, then **GRS02 / Skill_2**.
+The saved scene starts with Skill_2 selected at 2.5 m. Press **C** or **Cast Skill**
+to cast, **R** to reset, and **F1** to release the mouse for the test panel.
+The existing scene model `GRS_02` is bound to Skill_2 for Timeline/Hitbox editing.
+Skill_1 remains available in the selector. Production character loadouts are
+unchanged; this asset can be assigned explicitly when its tuning is accepted.
+
+Validation: existing `SkillDefinitionTests` passed 40/40. Live TestSkill casts
+at 2.5 m and 3.5 m each activated all three windows, dealt three hits
+(Player HP 900 -> 843.3962), released/committed once and returned control with
+no active hitbox colliders. A 10 m whiff completed with zero damage; cancellation
+during windup produced no release, commit or damage and also restored control.
+Unity reported no script compilation failure and no new Console errors during
+these checks. See `BuildArtifacts/GRS02Skill2/` at the repository
+parent for pose sampling and runtime check scripts/results. No runtime or Editor
+assembly sources were changed; the default-assembly build check is not applicable.
+
+## GRS02 Skill_1 test (2026-10-25)
+
+For early Loop-to-Hit blending, enable **Target Rush / Hit Pre Blend** and choose
+**Hit Preblend Mode**. Hold First Pose retains the old frozen-pose behavior;
+Play Hit advances the Hit pose, gameplay and media during travel and continues from
+that time on arrival. Hitboxes placed in the blend run automatically, provided
+HitStart is at or after Cast Point; arrival is no longer a gameplay marker limit. The Hit
+clip's ordinary Fade Duration is used only when no pre-blend occurred (for example
+a close-range skip). A successful
+same-phase Parry during the blend removes the prepared Hit pose and closes its
+active hitbox immediately, without replaying its consumed markers on resume.
+Loop-to-Hit instead adopts that pose and blends it forward to the selected Impact.
+Pre-blend does not change
+Inherit/Custom Approach Duration, Hit root motion or Energy/Charge settlement.
+The GRS02 test `Skill_1.asset` uses Play Hit. After the Hitbox timing edit on
+2026-10-27, HitStart is at 0.1 s and HitEnd at 0.23333 s of the Hit clip.
+Hit Blend Lead Time is now 0.05 s, below HitStart, and Cast Point is at 0.06667 s
+(normalized 0.057142857), arming the payload before the hit window. The former
+0.5 s lead, clamped to Travel Duration 0.25 s, caused runtime validation to reject
+both edited markers. Only Lead Time and Cast Point were adjusted; authored
+hitbox shapes, hit markers, audio and Parry windows were retained.
+Other existing Skill assets retain their prior behavior.
+
+`Assets/Tests/DefensiveParry/TestSkill.unity` now includes **GRS02 — Skill_1 Rush /
+Start Parry → Loop Impact** in the enemy selector and selects it by default.
+Play, press **C** to cast, **Space** during the Start offer to Parry, and **R** to
+reset. **F1** switches between test controls and Player control. The generic
+test controls panel is anchored to the top-right of the Game View with a 15-pixel
+margin; it keeps its 460-pixel maximum width and shrinks on narrower views. The generic
+Parry test panel routes Rush through the standard skill-slot cast API; it only
+assigns the spawned actor's runtime slot. Other skills keep their external-cast
+path. The dedicated Rector Rush panel and its samples remain available.
+
+The test assets are in `Assets/Tests/TargetRush/GRS02/`:
+
+- `Skill_1.asset`: independent Skill and embedded hitbox payload, using
+  `GRS02_Skill01_Start`, `GRS02_Skill01_Loop`, and `GRS02_Skill01_Hit` from
+  `Assets/Animation/Ch_GRS02`. Loop Time is enabled on the supplied Loop clip.
+  All three FBX importers use Generic Rig Root Node `root`, with rotation, Y and
+  XZ not baked into the pose. Keep Animation's Motion Node override unset: forcing
+  the raw `root` bone there uses its FBX -90-degree orientation and turns forward
+  motion into vertical motion. Only Loop repeats; that supplied clip has no net
+  root translation. Rush holds Start in place and uses its motor during Loop;
+  Hit consumes the imported root motion through the existing animation driver.
+  Hit's **Root Transform Position (XZ) > Based Upon** is **Root Node Position**
+  (`keepOriginalPositionXZ=false`). Original retains its authored starting offset
+  of about 0.20 m inside the model: the actor moves correctly, but that visual
+  offset blends back on return to Idle. Root Node Position removes that offset
+  while preserving the clip's travel. Check the skeleton root and the actor
+  separately across Hit → Idle; measuring only actor travel misses this issue.
+  The paired `GRS02_Idle.fbx` also needs a consistent body origin: use Generic
+  Rig Root Node **root.x** (pelvis), leave Motion Node unset, use XZ **Root Node
+  Position** without Bake Into Pose, and bake Rotation/Y into the pose while
+  preserving Original orientation/Y. Its constant pelvis XZ offset is normalized
+  by import, so Hit → Idle no longer translates the body or feet. Preserving
+  Original orientation prevents the pelvis heading from turning the whole model.
+  Idle remains looping, has zero extracted travel and retains its breathing pose.
+  This is the shared GRS02 Idle clip, so its normalized origin applies to other
+  users of that same clip. Verify pelvis and planted feet through the full blend;
+  the internal skeleton root may move to compensate without moving the body.
+- `GRS02_TestModel.prefab`: copy of the visual GRS02 prefab, with a non-trigger
+  CharacterPosition capsule bound through CharacterColliderRefs for Rush movement.
+- `GRS02_TestStats.asset` and `GRS02_Skill1_Test.prefab`: test loadout and Enemy_Base
+  actor shell; production GRS02 stats and model are unchanged.
+
+The scene's existing **GRS_02** model is bound to this Skill for Timeline editing.
+Use **Entry All** for the complete Start/Loop/Hit sequence. Start accepts Parry
+from frames 2–18 of 23; **Impact Phase = Loop**, at frame 24 of 40 (normalized
+0.6). The accepted command interrupts the Skill before Hit. Without Parry, Rush
+follows the Player at 8 m/s and starts Hit at 1.6 m. Hit's Cast Point is frame 1
+of 35, with the slam hitbox active on frames 7–16. Its root-relative box is centered
+at `(0, 0.7, 1.5)`, sized `(1.5, 1.4, 1.8)`; VFX and impact AudioCue align with
+HitStart. The test Skill costs no Energy and has a one-second cooldown.
+
 ## Animation ownership after cleanup
 
 Test actors and production actors use `CharacterStats.animProfile.parry`. Fixtures
@@ -41,6 +298,23 @@ contact prediction and Timed/Cooperative by approach duration in the caster's
 clock; equal times use inbox arrival order. Input revalidates before acceptance.
 Accepted guards retain their original execution, interruption and impact rules.
 Each consumed window stays consumed while later combo windows remain available.
+
+After a confirmed `Continue Skill` impact, the same defender can accept the next
+open window of that cast while still playing Parry impact/recovery. Readiness and
+the ready cue are read-only: they retain the old guard, recoil and reservation
+until a new input has a valid placement/approach. Acceptance then cancels the old
+guard through its normal cleanup before binding the next window. Only the old
+self-guard's own control token is excluded when checking movement/skill locks;
+other owners' locks, stun, damage knockback, life, target, obstruction and consumed
+window checks still apply. Unconfirmed guards and Cooperative sessions cannot
+use this recovery handoff. Recovery remains unchanged when no new input arrives.
+
+GRS02 `Skill_2` binds its three windows to Hitbox Steps `[0]`, `[1]`, `[2]`
+respectively. All three now use **Interrupt Skill**: a confirmed Parry stops the
+whole skill, its animation root motion and remaining hits, then applies enemy
+knockback. Its existing Impact markers/timing are retained. Other skills configured
+with **Continue Skill** still suppress only that strike and require another input
+for later windows.
 
 The cue displays only the selected ready offer. No dim/unavailable warning is
 shown before a window or while placement is blocked; legacy unavailable fields
@@ -220,7 +494,9 @@ timestamp advances. The handle needs no HUD coroutine, so an inactive PlayerHUD 
 its existing prefab reference. The requested duration is exact, without a prefab/minimum-lifetime
 extension. Success/failure disposes the wind immediately; cancellation and cleanup also dispose
 it idempotently. Each handle owns only its instance, leaving other screen effects untouched.
-The existing autonomous Heal/Perfect Dodge/`PlayScreenWind` APIs retain their previous behavior.
+The autonomous Heal/Perfect Dodge/`PlayScreenWind` APIs retain their settings and
+minimum/prefab lifetime behavior; their fade/cleanup now belongs to the spawned
+effect so it remains independent of HUD activation.
 Owned-wind validation on 2026-09-22 passed the required build (0 errors, 93 existing warnings),
 four Editor lifecycle tests and all 11 Play Mode impact trials. The fixture kept PlayerHUD
 inactive; checks confirmed manual particle advance, pause, exact short duration, independent
@@ -394,6 +670,15 @@ InputAction press/cancel callbacks, including the held initiating button. No new
 were needed. Full run logs are in the workspace's `BuildArtifacts` directory.
 
 ## Editing Parry timing in Animation/VFX Timeline
+
+**Player Parry Window** is a Combo Action input gate for the existing Defensive
+Parry command. Press Parry (currently Space) inside it while the enemy has a valid
+open offer. A successful admission/reservation ends melee and clears the buffered
+follow-up before the shared guard begins. Rejection leaves melee intact. The
+enemy's Approach, Impact and On Success settings govern the rest of the action;
+there is no separate damage-triggered Parry. `defensiveParryEnabled`, normal
+defender selection, recovery and control locks all apply. A held rejected input
+does not automatically retry when the window opens.
 
 In **Animation / VFX**, select Rector's `Rector_Skill_1` and its **Main Skill** entry.
 The **Parry Window** timeline row sits below VFX. Drag **Parry Open / Parry Close**
@@ -853,8 +1138,10 @@ the character to reload edits to the same asset during Play Mode.
 
 The SO groups Animation, Placement, Guard, Recoil, Warp presentation, Impact
 presentation and Global HitLag. Guard center height defaults to 1.2 m and impact
-VFX lifetime to 2 scaled seconds. HitLag retains 0.06 real seconds at time scale
-0.1 for the whole world. Set duration to zero to disable it. An optional curve
+VFX lifetime to 2 scaled seconds. The current `GuardSetting.asset` uses HitLag
+for 0.5 real seconds at time scale 0.1 (10% speed) for the whole world. The
+code default duration is 0.06 s; the authored asset overrides it. Set duration
+to zero to disable it. An optional curve
 maps normalized duration to blend strength (1 = configured slow scale, 0 = normal);
 an empty curve uses the global default. It fires once on confirmed impact.
 
@@ -882,6 +1169,37 @@ and 18 Editor camera cases, including live Player translation, fixed heading, re
 Cooperative framing and wall filtering. Obstacle tests passed after removing leaked test
 fixtures and rerunning with per-test teardown. Reports: workspace
 `BuildArtifacts/block-camera-follow-build.log` and `block-camera-follow-tests.txt`.
+
+**Camera Side** supports Right, Left and Auto. The production `GuardSetting.asset`
+uses Auto; profiles without the new field retain Right. Right uses the authored
+pose, while Left mirrors position X and Euler Y/Z (including the camera roll).
+Author the pose on the right, with positive X. For the default pose, Left is
+position (-2.65, 1.55, -1.91), Euler (-0.35, 35.39, -10.49).
+Auto checks both candidate camera sweeps at shot entry: a clear side wins over
+a blocked side; when both are blocked, a clearance-fraction difference above
+0.05 prefers the less obstructed side. Otherwise the candidate nearest the live
+output camera wins, with Right as the stable tie/fallback. Queries ignore the
+Player, current guard and Cooperative participants, retaining world obstacles.
+The selected side stays fixed through movement, impact, hold and return. Later
+obstructions shorten the existing shot instead of switching sides mid-action.
+Cooperative approach and struggle both use that selection and retain the existing
+dolly framing for both defenders. Changes to the profile affect the next shot;
+the shared profile is never mirrored in place. During a mirrored Cooperative
+struggle, the authored Spacebar HUD moves to the upper left to clear the pair and
+the lower-left vitals; text/artwork are not flipped. Its original layout returns
+on exit, unbind or disable. The HUD queries its own camera owner through
+`IsCooperativeParryShotMirrored`; an unrelated shot cannot move it.
+Auto's clearance checks cover the existing camera obstacle mask. They do not
+score bystander renderer bounds. During parry shots, `ThirdPersonOcclusionFader`
+checks companion renderer bounds as well as colliders, so oversized hats at
+either camera side fade through `ctx.Visibility` and ZLZ's
+`_DitherOcclusionAlpha`. Executing companion guards remain excluded from this
+fade through Impact/Exit, even after camera ownership releases. Guard acceptance
+clears an existing camera fade immediately, including an ally previously hidden
+beside Player; the guard's warp fade remains independent. Current Cooperative
+camera participants are also excluded; parked bystanders are not. The camera releases only its own
+contribution, preserving gameplay visibility and other occlusion owners.
+The legacy prototype free-camera component retains its existing single pose.
 
 `DefensiveParryController` supplies its loaded actor profile on arrival. The camera
 copies all settings at shot entry and keeps them through hold/return, so changes
@@ -969,13 +1287,15 @@ self guard still uses its CharacterController to stay in sync with vertical move
 
 ### Interactive controls
 
-Open `Assets/Tests/DefensiveParry/RectorDefensiveParry.unity` and enter Play Mode.
+Open `Assets/Tests/DefensiveParry/TestSkill.unity` and enter Play Mode.
 The scene starts with a visible, unlocked mouse so the panel is immediately usable.
 Press **F1** to switch between test controls and character control. While test
 controls are open, the fixture suspends the Player action map and clears movement,
 look, fire and aim input; clicking the panel cannot also fire or rotate the camera.
 Simulation and the panel's Parry/Auto Parry controls remain active. **Cast Skill / C**
-returns to character control automatically. Reset/Enemy changes reapply the chosen
+returns to character control only after the cast is accepted. Invalid Skill data
+shows its validation reason in the panel and keeps test controls open; a rejected
+cast no longer captures the mouse. Reset/Enemy changes reapply the chosen
 input mode to the new Player; disabling the fixture restores the input it suspended
 and returns cursor ownership to the gameplay camera.
 In the Game View test panel, click **Enemy**, select a prefab, then click **Skill**
@@ -1024,14 +1344,16 @@ both contact inside this margin and a genuine remaining gap outside it.
 ## Optional Parry Impact marker
 
 Each `DefensiveParryWindow` can opt into `useImpactMarker` and an `impactNormalized`
-main-clip time. The default is off, including for existing assets. Open/Close still
+phase-local clip time (the main clip for ordinary skills). The default is off, including for existing assets. Open/Close still
 control command eligibility. Impact controls the attacker's animation pose when the
 approach reaches its destination; it does not move the command window.
 
-Impact is supported by Timed Approach and Cooperative. It must be at or after
+Impact is supported by Timed Approach and Cooperative. Same-phase Impact must be at or after
 Close, before normalized time 1, before the next Parry window, and before the
 clip's authored animation end. An unreachable/past marker rejects readiness.
 Contact uses physical contact and does not accept an enabled Impact marker.
+Rush Timed Approach also supports Start → first Loop via `impactPhase`; that
+Impact uses Loop time and does not compare its local value with Start Close.
 
 With a marker, the approach motor drives animation time from the accepted pose to
 Impact using Animancer `MoveTime`, preserving intervening release/timeline events.
@@ -1078,6 +1400,12 @@ CharacterController. This only selects a Parry candidate; command windows,
 defender readiness, approach validation and actual hit interception still apply.
 
 `InterruptionCommandController.allyParryMinimumDistance` defaults to 1.5 m.
+The production `Assets/Prefab/Player/Player.prefab` currently overrides this to
+**3 m**. TestSkill spawns that prefab through `DefaultPartySpawnConfig`; editing
+the legacy `Assets/Tests/DefensiveParry/Player.Test.prefab` does not configure the
+spawned Player. During Play, inspect the active Player's context-resolved
+`interruptionCommand` (under Party_System); changing a prefab does not update
+an already spawned instance until it is reset or explicitly updated.
 Distance is the horizontal gap between the Player and attacker's body colliders,
 resolved through their contexts (CharacterController first, then CharacterPositionCollider).
 Missing/disabled bodies fall back to the corresponding actor position. Overlapping

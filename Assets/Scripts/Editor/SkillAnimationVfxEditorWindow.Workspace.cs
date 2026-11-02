@@ -20,6 +20,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
     Rect eventTimeFieldRect;
     Rect eventPrefabFieldRect;
     Rect eventAddEmptyEffectRect;
+    readonly System.Collections.Generic.Dictionary<int, Rect> cameraShakeVfxToggleRects = new();
     GameObject prefabToAdd;
     static readonly int[] anchorPointValues = { 0, 1, 2, 3, 4, 5 };
     static readonly GUIContent[] anchorPointLabels =
@@ -39,9 +40,64 @@ public sealed partial class SkillAnimationVfxEditorWindow
     Vector2 markerMouseDown;
     bool markerDidDrag;
     int markerUndoGroup = -1;
+    bool draggingPlayerParryBody;
+    Vector2 playerParryDragRange;
+    internal Rect PlayerParryRangeBodyRect { get; private set; }
+    int timelinePanControl;
+    Vector2 timelinePanMouse;
+    float timelinePanStart, timelinePanSpan, timelinePanWidth, timelinePanScroll;
 
     float SnapTime(IAnimationVfxTimelineSource source, float time, float maximum = 1) =>
         AnimationTimelineViewport.Snap(time, GetClip(source), viewport.snap && !(Event.current?.alt ?? false), maximum);
+
+    void HandleTimelineWheelZoom(Rect area, AnimationTimelineViewport view, float maximumZoom = 64)
+    {
+        HandleTimelinePan(area, view);
+        var e = Event.current;
+        if (e.type != EventType.ScrollWheel || e.delta.y == 0 || !area.Contains(e.mousePosition)) return;
+        float anchor = view.ToTime(area, e.mousePosition.x);
+        view.SetZoom(Mathf.Clamp(view.zoom * Mathf.Pow(1.15f, -e.delta.y), 1, maximumZoom), anchor);
+        e.Use(); Repaint();
+    }
+
+    void HandleTimelinePan(Rect area, AnimationTimelineViewport view)
+    {
+        int control = GUIUtility.GetControlID("TimelineViewportPan".GetHashCode(), FocusType.Passive);
+        var e = Event.current;
+        if (e.type == EventType.MouseDown && e.button == 2 && area.Contains(e.mousePosition) && GUIUtility.hotControl == 0)
+        {
+            timelinePanControl = control; GUIUtility.hotControl = control;
+            timelinePanMouse = GUIUtility.GUIToScreenPoint(e.mousePosition);
+            timelinePanStart = view.start; timelinePanSpan = view.Span; timelinePanWidth = Mathf.Max(1, area.width);
+            timelinePanScroll = hitboxMode ? hitboxWorkspace.timelineScroll.y : timelineScroll.y;
+            e.Use(); Repaint();
+        }
+        if (timelinePanControl == 0) return;
+        if (GUIUtility.hotControl != timelinePanControl) { EndTimelinePan(); return; }
+        EditorGUIUtility.AddCursorRect(area, MouseCursor.Pan);
+        if (e.type == EventType.MouseDrag)
+        {
+            Vector2 delta = GUIUtility.GUIToScreenPoint(e.mousePosition) - timelinePanMouse;
+            view.start = Mathf.Clamp(timelinePanStart - delta.x / timelinePanWidth * timelinePanSpan, 0, 1 - view.Span);
+            if (view != allViewport)
+            {
+                float scroll = Mathf.Max(0, timelinePanScroll - delta.y);
+                if (hitboxMode) hitboxWorkspace.timelineScroll.y = scroll;
+                else timelineScroll.y = scroll;
+            }
+            e.Use(); Repaint();
+        }
+        else if (e.rawType == EventType.MouseUp && e.button == 2)
+        { EndTimelinePan(); e.Use(); Repaint(); }
+        else if (e.type == EventType.ScrollWheel || e.type == EventType.MouseDown || e.type == EventType.MouseUp)
+            e.Use(); // Other gestures cannot seek/edit while the middle button owns capture.
+    }
+
+    void EndTimelinePan()
+    {
+        if (timelinePanControl != 0 && GUIUtility.hotControl == timelinePanControl) GUIUtility.hotControl = 0;
+        timelinePanControl = 0;
+    }
     AnimationClip PlayheadClip()
     {
         var source = GetSource();
@@ -76,6 +132,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
                 viewport.snap = GUILayout.Toggle(viewport.snap, new GUIContent("Snap to Frame", "Hold Alt to temporarily bypass frame snapping."), EditorStyles.toolbarButton, GUILayout.Width(100));
             }
             viewport.frames = GUILayout.Toggle(viewport.frames, "Frames", EditorStyles.toolbarButton, GUILayout.Width(55));
+            DrawBoxSelectionToggle();
             GUILayout.FlexibleSpace(); GUILayout.Label("Zoom", GUILayout.Width(35));
             float zoom = GUILayout.HorizontalSlider(viewport.zoom, 1, 64, GUILayout.Width(90));
             if (!Mathf.Approximately(zoom, viewport.zoom)) viewport.SetZoom(zoom, CombinedPreviewTime());
@@ -85,6 +142,9 @@ public sealed partial class SkillAnimationVfxEditorWindow
             EditorGUILayout.HelpBox("Frame controls require an animation with positive duration and frame rate.", MessageType.Info);
     }
     void DrawTimelineWorkspace(IAnimationVfxTimelineSource source, AnimationClip clip)
+        => DrawWorkspace(rect => DrawTimelineViewport(rect, source, clip), DrawEventDetails);
+
+    void DrawWorkspace(Action<Rect> drawTimeline, Action drawDetails, float minimumTimelineHeight = 110)
     {
         bool side = position.width >= 1000;
         int resizeControl = GUIUtility.GetControlID("TimelineEventPanelResize".GetHashCode(), FocusType.Passive);
@@ -106,8 +166,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
         // Keep the details in the same layout tree as the timeline instead.
         if (side) EditorGUILayout.BeginHorizontal(GUILayout.ExpandHeight(true));
         else EditorGUILayout.BeginVertical(GUILayout.ExpandHeight(true));
-        Rect timeline = GUILayoutUtility.GetRect(300, 10000, 110, 10000, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
-        DrawTimelineViewport(timeline, source, clip);
+        Rect timeline = GUILayoutUtility.GetRect(300, 10000, minimumTimelineHeight, 10000, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+        drawTimeline(timeline);
         if (side)
         {
             Rect splitter = GUILayoutUtility.GetRect(6, 6, 0, 10000, GUILayout.ExpandHeight(true));
@@ -128,7 +188,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
             // the viewport room to fill the panel, not just its outer help box.
             eventPanelScroll = EditorGUILayout.BeginScrollView(eventPanelScroll,
                 GUILayout.MinHeight(110), GUILayout.MaxHeight(10000), GUILayout.ExpandHeight(true));
-            DrawEventDetails();
+            drawDetails();
             EditorGUILayout.EndScrollView();
             if (Event.current.type == EventType.Repaint) eventPanelViewportRect = LastControlWindowRect();
         }
@@ -159,7 +219,9 @@ public sealed partial class SkillAnimationVfxEditorWindow
         }
         int index = timelineDraft.IndexOf(source, selectedEventId);
         GUILayout.Label("EVENT DETAILS", EditorStyles.boldLabel);
-        if (index < 0) { EditorGUILayout.HelpBox("Select an event marker, or use + Add Event at the playhead.", MessageType.Info); return; }
+        if (index < 0) { EditorGUILayout.HelpBox("Select an event marker, or use + Add Event at the playhead. Ctrl/Shift-click selects multiple events to drag together.", MessageType.Info); return; }
+        if (IsGroupMarkerSelected(source, selectedEventId) && selectedMarkerIds.Count > 1)
+        { DrawBatchCameraShake(source); return; }
         var events = source.Transition.SerializedEvents;
         string name = events.Names != null && index < events.Names.Length ? events.Names[index]?.name : "Event";
         Enum.TryParse(name, true, out CombatTimelineEventName kind);
@@ -178,6 +240,12 @@ public sealed partial class SkillAnimationVfxEditorWindow
             }
         }
         if (readOnly) EditorGUILayout.HelpBox("This track is read only, or Unity is in Play Mode.", MessageType.Info);
+        if (kind == CombatTimelineEventName.HitStart && selectedEventId?.StartsWith("hit:", StringComparison.Ordinal) == true &&
+            hitboxSession != null && hitboxSession.skill == source.SourceAsset)
+        {
+            using (new EditorGUI.DisabledScope(readOnly))
+                hitboxPanel.DrawImpactVfxForStart(hitboxSession, selectedEventId.Substring(4), authoringTarget);
+        }
         if (kind != CombatTimelineEventName.Vfx) return;
         int cue = 0;
         for (int i = 0; i < index; i++) if (events.Names != null && i < events.Names.Length && events.Names[i]?.name == "Vfx") cue++;
@@ -186,12 +254,16 @@ public sealed partial class SkillAnimationVfxEditorWindow
         {
             authoringTarget.SetActiveAuthoringEntry(source.EntryId);
             var slot = authoringTarget.FindSlot(cue);
+            var entries = slot != null ? slot.GetComponentsInChildren<SkillVfxAuthoringEntry>(true) : Array.Empty<SkillVfxAuthoringEntry>();
             using (new EditorGUI.DisabledScope(slot == null))
-                if (GUILayout.Button("Select in Hierarchy")) Selection.activeGameObject = slot.gameObject;
+                if (GUILayout.Button(entries.Length == 1 ? "Select VFX Pivot" : "Select Slot (whole group)"))
+                {
+                    if (entries.Length == 1) SelectVfxPlacement(entries[0]);
+                    else Selection.activeGameObject = slot.gameObject;
+                }
             using (new EditorGUI.DisabledScope(readOnly))
             {
                 GUILayout.Space(5); GUILayout.Label("VFX EFFECTS", EditorStyles.boldLabel);
-                var entries = slot != null ? slot.GetComponentsInChildren<SkillVfxAuthoringEntry>(true) : Array.Empty<SkillVfxAuthoringEntry>();
                 foreach (var entry in entries) DrawVfxEntry(entry);
                 if (entries.Length == 0) EditorGUILayout.HelpBox("This event has no effects yet. An empty VFX event is allowed.", MessageType.Info);
                 prefabToAdd = (GameObject)EditorGUILayout.ObjectField("Prefab to add", prefabToAdd, typeof(GameObject), false);
@@ -238,6 +310,9 @@ public sealed partial class SkillAnimationVfxEditorWindow
     }
     void DrawLaneDetails(IAnimationVfxTimelineSource source, Track track)
     {
+        if (track.Kind == TrackKind.Parry)
+        { DrawParryWindowDetails(source); return; }
+        if (track.Kind == TrackKind.Audio) { DrawAudioDetails(source); return; }
         GUILayout.Label(track.Label, EditorStyles.boldLabel);
         if (track.Lane == null) return;
         if (track.Lane.ReadOnly) EditorGUILayout.HelpBox("This track is read only.", MessageType.Info);
@@ -250,92 +325,218 @@ public sealed partial class SkillAnimationVfxEditorWindow
             }
             else if (track.Kind == TrackKind.Range)
             {
-                var value = source.RangeValue;
+                if (track.Label == "Player Parry Window" && source is IPlayerParryTimelineSource combo)
+                {
+                    EditorGUI.BeginChangeCheck();
+                    bool enabled = EditorGUILayout.Toggle("Enable Player Parry", combo.PlayerParryEnabled);
+                    if (EditorGUI.EndChangeCheck())
+                    {
+                        timelineDraft.Record(source, "Toggle Player Parry Window");
+                        combo.SetPlayerParryEnabled(enabled); UpdateAuthoringDirtyState();
+                    }
+                    EditorGUILayout.HelpBox("Allows a fresh Parry command during melee. The enemy must have a valid Parry offer and a ready defender. Acceptance ends melee and clears the queued combo, then uses the enemy's existing Approach, Impact and On Success settings. Rejected commands preserve melee; damage alone never triggers Parry. Your next attack starts at step 1. Open is inclusive; Close is exclusive.", MessageType.Info);
+                    if (!enabled) return;
+                }
+                selectedRangeIndex = Mathf.Clamp(selectedRangeIndex, 0, track.Lane.RangeCount - 1);
+                if (track.Lane.RangeCount > 1)
+                    selectedRangeIndex = EditorGUILayout.Popup("Window", selectedRangeIndex,
+                        Enumerable.Range(1, track.Lane.RangeCount).Select(n => "Window " + n).ToArray());
+                var value = track.Lane.GetRangeValue(source, selectedRangeIndex);
+                if (track.Label.StartsWith("Dash Window", StringComparison.Ordinal))
+                    EditorGUILayout.HelpBox("An accepted Dash cancels this Action and the buffered combo. Equal Open/Close times disable only this range.", MessageType.Info);
+                if (track.Label.StartsWith("I-frame Window", StringComparison.Ordinal))
+                    EditorGUILayout.HelpBox("Invincible during this range of the current Action. Equal Open/Close times disable it. Other sources of invincibility remain independent.", MessageType.Info);
                 GUILayout.Label("Open"); float start = DrawTimeFields(value.x, GetClip(source));
                 GUILayout.Label("Close"); float end = DrawTimeFields(value.y, GetClip(source));
-                if (start != value.x || end != value.y) { timelineDraft.Record(source, "Edit Timeline Range"); source.SetRangeValue(ClampOrdered(new Vector2(SnapTime(source, start), SnapTime(source, end)))); }
+                if (start != value.x || end != value.y) { timelineDraft.Record(source, "Edit Timeline Range"); track.Lane.SetRangeValue(source, selectedRangeIndex, ClampOrdered(new Vector2(SnapTime(source, start), SnapTime(source, end)))); }
+                if (track.Lane.CanAddRange || track.Lane.CanRemoveRange)
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        if (track.Lane.CanAddRange && GUILayout.Button("+ Add Window"))
+                        { ChangeRangeCollection(source, track.Lane, true, normalizedTime); GUIUtility.ExitGUI(); }
+                        if (track.Lane.CanRemoveRange && GUILayout.Button("Delete Window"))
+                        { ChangeRangeCollection(source, track.Lane, false, 0, selectedRangeIndex); GUIUtility.ExitGUI(); }
+                    }
             }
         }
     }
-    void DrawVfxEntry(SkillVfxAuthoringEntry entry)
+
+    void ChangeRangeCollection(IAnimationVfxTimelineSource source, AnimationVfxTimelineLane lane, bool add, float time, int rangeIndex = 0)
     {
-        if (entry == null) return;
-        using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+        if (EditorApplication.isPlayingOrWillChangePlaymode || source == null || timelineDraft == null) return;
+        timelineDraft.Record(source, add ? "Add Timeline Window" : "Delete Timeline Window");
+        if (add)
         {
-            using (new EditorGUILayout.HorizontalScope())
+            float start = Mathf.Clamp(SnapTime(source, time), 0f, .95f);
+            lane.AddRange(new Vector2(start, Mathf.Min(1f, start + .1f)));
+        }
+        else lane.RemoveRange(rangeIndex);
+        source.Save();
+        selectedLaneIndex = tracks.FindIndex(t => t.Kind == TrackKind.Range && t.Label == lane.Label);
+        selectedRangeIndex = add ? lane.RangeCount - 1 : Mathf.Clamp(rangeIndex, 0, lane.RangeCount - 1);
+        draggingRangeTrack = -1;
+        UpdateAuthoringDirtyState(); Repaint();
+    }
+
+    void SelectRange(int trackIndex, int rangeIndex)
+    {
+        selectedLaneIndex = trackIndex; selectedRangeIndex = rangeIndex;
+        selectedEventId = null;
+        Repaint();
+    }
+
+    void DrawHitEventRanges(Rect area, System.Collections.Generic.List<TimelineEvent> items,
+        bool cutscene, IAnimationVfxTimelineSource source)
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        int track = GetTrackIndex(CombatTimelineEventName.HitStart);
+        if (track < 0 || GetTrackIndex(CombatTimelineEventName.HitEnd) != track) return;
+        var row = GetTrackContentRect(area, track);
+        TimelineEvent? open = null;
+        foreach (var item in items.OrderBy(e => e.NormalizedTime))
+        {
+            // Match the authoring session's first-open/next-close pairing. Main
+            // and Cutscene are drawn separately so ranges never cross entries.
+            if (item.EventName == CombatTimelineEventName.HitStart)
             {
-                GUILayout.Label(entry.name, EditorStyles.boldLabel);
-                if (GUILayout.Button("Remove", GUILayout.Width(62))) { Undo.DestroyObjectImmediate(entry.gameObject); return; }
+                open ??= item;
+                continue;
             }
-            using var so = new SerializedObject(entry);
-            so.Update();
-            EditorGUI.BeginChangeCheck();
-            var prefab = (GameObject)EditorGUILayout.ObjectField("Prefab", entry.Prefab, typeof(GameObject), false);
-            if (Event.current.type == EventType.Repaint) eventPrefabFieldRect = LastControlWindowRect();
-            if (EditorGUI.EndChangeCheck())
-            {
-                var placement = entry.GetPlacementTransform();
-                var pos = placement.position; var rot = placement.rotation; var scale = placement.localScale;
-                var data = entry.CreateAnimationData(); data.prefab = prefab;
-                Undo.IncrementCurrentGroup(); int group = Undo.GetCurrentGroup();
-                Undo.RecordObject(entry, "Change VFX Prefab");
-                entry.StopVisualPreview();
-                if (placement != entry.transform) Undo.DestroyObjectImmediate(placement.gameObject);
-                entry.Configure(data); entry.CreateAuthoredPrefabInstance("Change VFX Prefab");
-                placement = entry.GetPlacementTransform(); Undo.RecordObject(placement, "Change VFX Prefab");
-                placement.SetPositionAndRotation(pos, rot); placement.localScale = scale;
-                Undo.CollapseUndoOperations(group); so.Update();
-            }
-            EditorGUILayout.PropertyField(so.FindProperty("action"));
-            var action = (AnimationVfxAction)so.FindProperty("action").enumValueIndex;
-            if (action != AnimationVfxAction.StopLoop)
-            {
-                var anchorProperty = so.FindProperty("anchor");
-                EditorGUI.BeginChangeCheck();
-                anchorProperty.intValue = EditorGUILayout.IntPopup(new GUIContent("Anchor Point"), anchorProperty.intValue, anchorPointLabels, anchorPointValues);
-                var anchor = (AnimationVfxAnchor)anchorProperty.intValue;
-                if (EditorGUI.EndChangeCheck() && anchor == AnimationVfxAnchor.GenericBone) so.FindProperty("parentToAnchor").boolValue = true;
-                if (anchorProperty.intValue >= 0 && anchorProperty.intValue < anchorPointLabels.Length)
-                    GUILayout.Label(anchorPointLabels[anchorProperty.intValue].tooltip, EditorStyles.wordWrappedMiniLabel);
-                if (anchor == AnimationVfxAnchor.GenericBone || anchor == AnimationVfxAnchor.CustomChildPath)
-                    EditorGUILayout.PropertyField(so.FindProperty("customAnchorPath"), new GUIContent(anchor == AnimationVfxAnchor.GenericBone ? "Path from Animator" : "Path from Character"));
-                if (anchor == AnimationVfxAnchor.HumanoidBone) EditorGUILayout.PropertyField(so.FindProperty("humanoidBone"));
-                var cue = entry.CreateAnimationData();
-                cue.anchor = anchor;
-                cue.customAnchorPath = so.FindProperty("customAnchorPath").stringValue;
-                cue.humanoidBone = (HumanBodyBones)so.FindProperty("humanoidBone").intValue;
-                GetAnchorPreviewInfo(authoringTarget, cue, out var resolved, out var fallback);
-                GUILayout.Label("Resolved To (Preview)", EditorStyles.miniBoldLabel);
-                string path = AnchorHierarchyPath(resolved);
-                GUILayout.Label(new GUIContent(path, path), EditorStyles.wordWrappedMiniLabel);
-                if (!string.IsNullOrEmpty(fallback)) EditorGUILayout.HelpBox(fallback, MessageType.Warning);
-                var follow = so.FindProperty("parentToAnchor");
-                follow.boolValue = EditorGUILayout.Popup(new GUIContent("After Spawn"), follow.boolValue ? 1 : 0, afterSpawnLabels) == 1;
-                EditorGUILayout.PropertyField(so.FindProperty("animClip"));
-            }
-            if (action != AnimationVfxAction.OneShot) EditorGUILayout.PropertyField(so.FindProperty("loopKey"));
-            if (action == AnimationVfxAction.OneShot)
-            {
-                EditorGUILayout.PropertyField(so.FindProperty("lifetimeMode"));
-                if ((VfxLifetimeMode)so.FindProperty("lifetimeMode").enumValueIndex == VfxLifetimeMode.Explicit) EditorGUILayout.PropertyField(so.FindProperty("explicitLifetime"));
-                else EditorGUILayout.PropertyField(so.FindProperty("extraLife"));
-            }
-            else if (action == AnimationVfxAction.StartLoop) EditorGUILayout.PropertyField(so.FindProperty("sessionEndMode"));
-            else { EditorGUILayout.PropertyField(so.FindProperty("allowParticlesToFinish")); EditorGUILayout.PropertyField(so.FindProperty("extraLife")); }
-            bool changed = so.ApplyModifiedProperties();
-            if (action != AnimationVfxAction.StopLoop)
-            {
-                var placement = entry.GetPlacementTransform();
-                using var transform = new SerializedObject(placement);
-                EditorGUILayout.PropertyField(transform.FindProperty("m_LocalPosition"), new GUIContent("Local Position"));
-                EditorGUI.BeginChangeCheck(); var euler = EditorGUILayout.Vector3Field("Local Rotation", placement.localEulerAngles);
-                if (EditorGUI.EndChangeCheck()) { Undo.RecordObject(placement, "Rotate VFX"); placement.localEulerAngles = euler; changed = true; }
-                EditorGUILayout.PropertyField(transform.FindProperty("m_LocalScale"), new GUIContent("Local Scale"));
-                changed |= transform.ApplyModifiedProperties();
-            }
-            if (changed) RefreshVfxPreviewAtPlayhead();
+            if (item.EventName != CombatTimelineEventName.HitEnd || !open.HasValue) continue;
+            var start = open.Value;
+            open = null;
+            int dragged = cutscene ? _draggingCutsceneEventIndex : draggingEventIndex;
+            float startTime = markerDidDrag && dragged == start.SerializedIndex ? draggedNormalizedTime : start.NormalizedTime;
+            float endTime = markerDidDrag && dragged == item.SerializedIndex ? draggedNormalizedTime : item.NormalizedTime;
+            if (endTime <= startTime) continue;
+            var first = cutscene ? GetCutsceneMarkerRect(row, startTime) : GetMarkerRect(row, startTime);
+            var last = cutscene ? GetCutsceneMarkerRect(row, endTime) : GetMarkerRect(row, endTime);
+            var color = GetEventColor(CombatTimelineEventName.HitStart);
+            color.a = IsEventReadOnly(source, CombatTimelineEventName.HitStart) ? .175f : .35f;
+            // Background only: existing endpoint colors, labels and hit areas
+            // remain on top, and clicks between markers still scrub normally.
+            bool shakeAbove = HasCameraShakeAbove(CombatTimelineEventName.HitStart);
+            EditorGUI.DrawRect(new Rect(first.center.x, row.y + (shakeAbove ? 18f : 10f),
+                last.center.x - first.center.x, row.height - (shakeAbove ? 24f : 20f)), color);
         }
     }
+
+    void DrawRangeLane(Rect row, IAnimationVfxTimelineSource source, AnimationVfxTimelineLane lane, int trackIndex)
+    {
+        if (lane.Label == "Player Parry Window" && source is IPlayerParryTimelineSource combo && !combo.PlayerParryEnabled)
+        {
+            if (GUI.Button(new Rect(row.x + 4, row.y + 7, 180, 22), "Enable Player Parry…", EditorStyles.miniButton))
+                SelectRange(trackIndex, 0);
+            return;
+        }
+        var current = Event.current;
+        var hits = new System.Collections.Generic.List<(int index, bool end, bool handle)>();
+        int count = lane.RangeCount;
+        foreach (int index in Enumerable.Range(0, count).OrderBy(n => selectedLaneIndex == trackIndex && selectedRangeIndex == n ? 1 : 0))
+        {
+            Vector2 range = lane.GetRangeValue(source, index);
+            bool selected = selectedLaneIndex == trackIndex && selectedRangeIndex == index;
+            if (draggingRangeTrack == trackIndex && draggingRangeIndex == index)
+            {
+                if (draggingPlayerParryBody) range = new Vector2(draggedNormalizedTime, draggedNormalizedTime + playerParryDragRange.y - playerParryDragRange.x);
+                else if (draggingRangeEnd) range.y = draggedNormalizedTime; else range.x = draggedNormalizedTime;
+                range = ClampOrdered(range);
+            }
+            Rect start = GetMarkerRect(row, range.x), end = GetMarkerRect(row, range.y);
+            var body = new Rect(start.center.x, row.y + 10f, Mathf.Max(2f, end.center.x - start.center.x), row.height - 20f);
+            if (lane.Label == "Player Parry Window" && index == 0 && Event.current.type == EventType.Repaint)
+                PlayerParryRangeBodyRect = new Rect(GUIUtility.GUIToScreenPoint(body.position) - position.position, body.size);
+            bool parryNow = lane.Label == "Player Parry Window" && !_playheadInCutscene && normalizedTime >= range.x && normalizedTime < range.y;
+            EditorGUI.DrawRect(body, parryNow ? new Color(.25f, .9f, .4f, .8f) : selected ? new Color(.3f, .9f, .9f, .8f) : new Color(.2f, .75f, .85f, .35f));
+            if (count > 1 && body.width > 18f)
+                GUI.Label(body, (index + 1).ToString(), EditorStyles.centeredGreyMiniLabel);
+            DrawMarker(start, new Color(.2f, .85f, .75f), count == 1 || selected ? "Open" : "");
+            DrawMarker(end, new Color(.95f, .55f, .2f), count == 1 || selected ? "Close" : "");
+            if (current.type != EventType.MouseDown || current.button != 0 || !row.Contains(current.mousePosition)) continue;
+            bool openHit = MarkerHit(start, current.mousePosition), closeHit = MarkerHit(end, current.mousePosition);
+            if (openHit) hits.Add((index, false, true));
+            if (closeHit) hits.Add((index, true, true));
+            if (!openHit && !closeHit && body.Contains(current.mousePosition)) hits.Add((index, false, false));
+        }
+        if (Application.isPlaying || lane.ReadOnly || hits.Count == 0) return;
+        var handles = hits.Where(h => h.handle).ToArray();
+        if (handles.Length > 0)
+        {
+            // An explicitly selected window wins coincident handles; the details
+            // selector and overlap menu keep every other window accessible.
+            var selectedHandles = handles.Where(h => selectedLaneIndex == trackIndex && selectedRangeIndex == h.index).ToArray();
+            if (selectedHandles.Length > 0) handles = new[] { selectedHandles.Last() };
+            if (handles.Length == 1)
+            {
+                var hit = handles[0];
+                SelectRange(trackIndex, hit.index);
+                markerMouseDown = current.mousePosition; markerDidDrag = false;
+                draggingRangeTrack = trackIndex; draggingRangeIndex = hit.index; draggingRangeEnd = hit.end;
+                draggingPlayerParryBody = false;
+                var range = lane.GetRangeValue(source, hit.index);
+                draggedNormalizedTime = hit.end ? range.y : range.x;
+                isPlaying = false; current.Use(); return;
+            }
+        }
+        int[] candidates = hits.Select(h => h.index).Distinct().ToArray();
+        if (candidates.Length == 1)
+        {
+            SelectRange(trackIndex, candidates[0]);
+            if (lane.Label == "Player Parry Window" && !lane.ReadOnly && !EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                draggingPlayerParryBody = true; markerMouseDown = current.mousePosition; markerDidDrag = false;
+                playerParryDragRange = lane.GetRangeValue(source, candidates[0]);
+                draggedNormalizedTime = playerParryDragRange.x;
+                draggingRangeTrack = trackIndex; draggingRangeIndex = candidates[0]; PausePreview();
+            }
+        }
+        else
+        {
+            var menu = new GenericMenu();
+            foreach (int index in candidates)
+            {
+                int captured = index;
+                menu.AddItem(new GUIContent("Window " + (index + 1)), selectedLaneIndex == trackIndex && selectedRangeIndex == index,
+                    () => SelectRange(trackIndex, captured));
+            }
+            menu.ShowAsContext();
+        }
+        current.Use();
+    }
+
+    void AddRangeContextItems(GenericMenu menu, IAnimationVfxTimelineSource source, AnimationVfxTimelineLane lane, int trackIndex, float time)
+    {
+        for (int i = 0; i < lane.RangeCount; i++)
+        {
+            int index = i;
+            string prefix = lane.RangeCount > 1 ? "Window " + (i + 1) + "/" : "";
+            menu.AddItem(new GUIContent(prefix + "Select Window"), selectedLaneIndex == trackIndex && selectedRangeIndex == index,
+                () => SelectRange(trackIndex, index));
+            menu.AddItem(new GUIContent(prefix + "Set Open Here"), false, () =>
+            {
+                timelineDraft.Record(source, "Set Timeline Range Open");
+                var range = lane.GetRangeValue(source, index);
+                lane.SetRangeValue(source, index, new Vector2(Mathf.Min(time, range.y), range.y));
+                source.Save(); SelectRange(trackIndex, index);
+            });
+            menu.AddItem(new GUIContent(prefix + "Set Close Here"), false, () =>
+            {
+                timelineDraft.Record(source, "Set Timeline Range Close");
+                var range = lane.GetRangeValue(source, index);
+                lane.SetRangeValue(source, index, new Vector2(range.x, Mathf.Max(time, range.x)));
+                source.Save(); SelectRange(trackIndex, index);
+            });
+            if (lane.CanRemoveRange)
+                menu.AddItem(new GUIContent(prefix + "Delete Window"), false, () => ChangeRangeCollection(source, lane, false, 0, index));
+        }
+    }
+    static void SelectVfxPlacement(SkillVfxAuthoringEntry entry)
+    {
+        Selection.activeGameObject = entry.GetPlacementTransform().gameObject;
+        Tools.pivotMode = PivotMode.Pivot;
+        SceneView.RepaintAll();
+    }
+
     internal static string AnchorHierarchyPath(Transform transform)
     {
         if (transform == null) return "None";
@@ -352,7 +553,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         var root = owner.ResolveEntryPreviewAnchor(new AnimationVfxCue { anchor = AnimationVfxAnchor.CasterRoot });
         var context = root != null ? root.GetComponent<CharacteContext>() : null;
         var user = context != null ? context.EnegySystem : null;
-        var animator = root != null ? root.GetComponentInChildren<Animator>(true) : null;
+        var animator = SkillVfxAnchorResolver.CreateContext(root).Animator;
         string reason = null;
         switch (cue.anchor)
         {
@@ -386,6 +587,43 @@ public sealed partial class SkillAnimationVfxEditorWindow
         // changing the active section, or discarding the authored draft.
         RequestScrubSample(_playheadInCutscene);
     }
+
+    bool CanRefreshVfxPlacementPreview => authoringTarget != null && !hitboxMode &&
+        !EditorApplication.isPlayingOrWillChangePlaymode && AnimationMode.InAnimationMode();
+
+    UndoPropertyModification[] OnVfxPlacementModified(UndoPropertyModification[] modifications)
+    {
+        foreach (var modification in modifications)
+        {
+            var value = modification.currentValue;
+            if (value?.target is Component component &&
+                component.GetComponentInParent<SkillVfxAuthoringSlot>(true)?.AuthoringOwner == authoringTarget)
+                ResetScrubVfxReuse();
+            if (value?.target is ScriptableObject || value?.target == authoringTarget ||
+                value?.target is SkillVfxAuthoringEntry || value?.target is SkillVfxAuthoringSlot)
+            { InvalidateAuthoringStatus(); Repaint(); }
+            if (value?.target is not Transform changed || string.IsNullOrEmpty(value.propertyPath)) continue;
+            if (!value.propertyPath.StartsWith("m_LocalPosition", StringComparison.Ordinal) &&
+                !value.propertyPath.StartsWith("m_LocalRotation", StringComparison.Ordinal) &&
+                !value.propertyPath.StartsWith("m_LocalScale", StringComparison.Ordinal)) continue;
+            // Only authored effects/slots: animated bones and detached playback
+            // objects must never trigger another resample on every preview tick.
+            var slot = changed.GetComponentInParent<SkillVfxAuthoringSlot>(true);
+            if (slot == null || slot.AuthoringOwner != authoringTarget) continue;
+            InvalidateAuthoringStatus(); Repaint();
+            if (CanRefreshVfxPlacementPreview) RefreshVfxPreviewAtPlayhead();
+            break;
+        }
+        return modifications;
+    }
+
+    void OnVfxPlacementUndoRedo()
+    {
+        ResetScrubVfxReuse();
+        InvalidateAuthoringStatus();
+        if (CanRefreshVfxPlacementPreview) RefreshVfxPreviewAtPlayhead();
+    }
+
     void ShowAddEventMenu(IAnimationVfxTimelineSource source)
     {
         var menu = new GenericMenu();

@@ -1,0 +1,905 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2bf1e9671b0aa4244b9b18308a3dc403, type: 3}
+  m_Name: Roma_AutoAttack_Action3
+  m_EditorClassIdentifier: 
+  comboEnabled: 0
+  comboSteps: []
+  placementTimingSource: 0
+  placementPointNormalized: 0.35
+  parrySettings:
+    enabled: 0
+    mode: 0
+    timedApproachSeconds: 0.22
+    cooperative:
+      duration: 3
+      initialMeter: 0.5
+      gainPerPress: 0.1
+      drainPerSecond: 0.2
+      worldScale: 0.15
+      enemyStruggleClip: {fileID: 0}
+      enemyStruggleFadeSeconds: 0.06
+    commandRange: 8
+    worldLayers:
+      serializedVersion: 2
+      m_Bits: 1
+    windupSeconds: 0
+    windowStartNormalized: 0
+    windowEndNormalized: 0.62
+    hitboxSteps: 0000000001000000
+    windows: []
+    approachStandOff: 1.6
+    threatHalfWidth: 1.5
+    threatForwardReach: 2.3
+    estimatedChargeSpeed: 8
+    knockbackDistance: 2
+    knockbackSeconds: 0.4
+    slideDistance: 1.5
+    slideSeconds: 0.35
+  icon: {fileID: 0}
+  displayName: Roma Auto Attack / Action 3
+  skillId: melee.roma.auto_attack.action_3
+  tags: 1
+  description: Trial basic attack using the authored Roma_AutoAttack_Test Action
+    3.
+  baseDamage: 0
+  damageCoefficient: 1
+  baseStaggerPower: 0
+  baseManaCost: 0
+  baseCastTime: 0
+  baseCooldown: 0
+  baseMaxCharges: 1
+  baseCritChance: 0
+  baseProjectilesCount: 1
+  projectileSpeed: 5
+  AreaofEffec: 0
+  baseRadius: 0
+  partyCommandPlacementMode: 0
+  partyCommandNoTargetPlacement: 0
+  partyCommandTargetDistance: 1.5
+  partyCommandPlayerDistance: 3
+  baseEffectDuration: 0
+  baseHealPower: 0
+  upgradeTree: {fileID: 0}
+  payload: {fileID: 157302158053949868}
+  castCue: {fileID: 0}
+  skillClip:
+    _FadeDuration: 0.04
+    _Speed: 1
+    _Events:
+      _NormalizedTimes:
+      - 0.02739726
+      - 0.04109589
+      - 0.04109589
+      - 0.20779116
+      - 0.23886926
+      - 0.24338207
+      - 0.3024735
+      - 0.30336058
+      - 0.33209953
+      - 0.37173146
+      - 0.3819185
+      - 0.4140351
+      - 0.4416961
+      - 0.4600361
+      - 0.48234335
+      - 0.50388694
+      - 0.5318278
+      - 0.6070671
+      - 0.63816255
+      - 0.6385104
+      - 0.760424
+      - 0.9041096
+      - NaN
+      _Callbacks: []
+      _Names:
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+      - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
+      - {fileID: 11400000, guid: b2e8d6c4a1b347c98d0e1f2a34567890, type: 2}
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+      - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+      - {fileID: 11400000, guid: b2e8d6c4a1b347c98d0e1f2a34567890, type: 2}
+      - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+      - {fileID: 11400000, guid: b2e8d6c4a1b347c98d0e1f2a34567890, type: 2}
+      - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+      - {fileID: 11400000, guid: b2e8d6c4a1b347c98d0e1f2a34567890, type: 2}
+      - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+      - {fileID: 11400000, guid: b2e8d6c4a1b347c98d0e1f2a34567890, type: 2}
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+      - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
+      - {fileID: 11400000, guid: b2e8d6c4a1b347c98d0e1f2a34567890, type: 2}
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+    _Clip: {fileID: -2089673774997455508, guid: 0cfa5aab0a748bd46961ada551c84359, type: 3}
+    _NormalizedStartTime: 0
+  targetRush:
+    enabled: 0
+    mode: 0
+    startClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    speed: 12
+    travelDuration: 1
+    stoppingDistance: 1.5
+    maxDistance: 15
+    maxDuration: 2
+    hitPreBlend: 0
+    hitBlendLeadTime: 0.1
+    hitPreblendMode: 0
+    maxHeightDifference: 0.75
+    startVfx:
+      cues: []
+    loopVfx:
+      cues: []
+    startAudio:
+      cues: []
+    loopAudio:
+      cues: []
+  skillAudio:
+    cues: []
+  ignoreCharacterCollisionDuringRootMotion: 0
+  preserveVerticalRootMotion: 0
+  castPointNormalized: 0
+  skillVfxEvents:
+  - cueIndex: 0
+    action: 0
+    prefab: {fileID: 4342770058696205536, guid: 80a0342c852ee2140988675678340eea, type: 3}
+    anchor: 5
+    customAnchorPath: root/c_traj
+    humanoidBone: 18
+    localPosition: {x: 0.26000342, y: -1.7600085, z: 0.5200054}
+    localEulerAngles: {x: 357.27304, y: 270, z: 270}
+    localScale: {x: 2.6080775, y: 2.608073, z: 2.6080804}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 1
+    action: 0
+    prefab: {fileID: 2449807036778766759, guid: b6b8fc14049f58f4782bc4448d8f53e1, type: 3}
+    anchor: 5
+    customAnchorPath: root/c_traj
+    humanoidBone: 18
+    localPosition: {x: 0, y: 0, z: 0}
+    localEulerAngles: {x: 359.41644, y: 0.0000036225695, z: 180.00002}
+    localScale: {x: 1.0000036, y: 1.0000005, z: 1}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 2
+    action: 0
+    prefab: {fileID: 1974592250055434, guid: b15a120c1390db449b8eb5af19d62424, type: 3}
+    anchor: 5
+    customAnchorPath: root/c_traj
+    humanoidBone: 18
+    localPosition: {x: -0.4200004, y: 2.0700004, z: 0.17999996}
+    localEulerAngles: {x: 277.09338, y: 188.61328, z: 350.2152}
+    localScale: {x: 3.969914, y: 3.9699042, z: 3.9699116}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0.6
+    cameraShakeDuration: 0.13293287
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: -1
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: -1
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 3
+    action: 0
+    prefab: {fileID: 1974592250055434, guid: b15a120c1390db449b8eb5af19d62424, type: 3}
+    anchor: 5
+    customAnchorPath: root/c_traj
+    humanoidBone: 18
+    localPosition: {x: -0.42000034, y: 2.2000005, z: 0.3}
+    localEulerAngles: {x: 277.09338, y: 188.61328, z: 350.2152}
+    localScale: {x: 3.969917, y: 3.9699054, z: 3.9699142}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0.5
+    cameraShakeDuration: 0.14153121
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 4
+    action: 0
+    prefab: {fileID: 1974592250055434, guid: b15a120c1390db449b8eb5af19d62424, type: 3}
+    anchor: 5
+    customAnchorPath: root/c_traj
+    humanoidBone: 18
+    localPosition: {x: -0.42000073, y: 2.1500008, z: 0.22999993}
+    localEulerAngles: {x: 277.09338, y: 188.61328, z: 350.2152}
+    localScale: {x: 3.9699197, y: 3.969906, z: 3.9699159}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0.5
+    cameraShakeDuration: 0.14669022
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 5
+    action: 0
+    prefab: {fileID: 1974592250055434, guid: b15a120c1390db449b8eb5af19d62424, type: 3}
+    anchor: 5
+    customAnchorPath: root/c_traj
+    humanoidBone: 18
+    localPosition: {x: -0.43000036, y: 2.1200001, z: 0.34999996}
+    localEulerAngles: {x: 277.09338, y: 188.61328, z: 350.2152}
+    localScale: {x: 3.9699225, y: 3.969907, z: 3.9699183}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0.5
+    cameraShakeDuration: 0.13121319
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 6
+    action: 0
+    prefab: {fileID: 1974592250055434, guid: b15a120c1390db449b8eb5af19d62424, type: 3}
+    anchor: 5
+    customAnchorPath: root/c_traj
+    humanoidBone: 18
+    localPosition: {x: -0.43000084, y: 2.1400006, z: 0.22999994}
+    localEulerAngles: {x: 277.09338, y: 188.61328, z: 350.2152}
+    localScale: {x: 3.9699259, y: 3.969908, z: 3.9699202}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0.5
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 7
+    action: 0
+    prefab: {fileID: 1690548281334034, guid: 60ff48a39b3e7b644aa620b288bb256e, type: 3}
+    anchor: 5
+    customAnchorPath: root/c_traj
+    humanoidBone: 18
+    localPosition: {x: -0.00000093413456, y: 2.1400006, z: 0.2899998}
+    localEulerAngles: {x: 270, y: 180, z: 0}
+    localScale: {x: 1.8061063, y: 1.8061022, z: 1.8061043}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 8
+    action: 0
+    prefab: {fileID: 1434253245967370, guid: 6b80d5fba4e83cb4584421b219575610, type: 3}
+    anchor: 5
+    customAnchorPath: root/c_traj
+    humanoidBone: 18
+    localPosition: {x: -0.010001034, y: 2.5900004, z: 1.1}
+    localEulerAngles: {x: 270, y: 180, z: 0}
+    localScale: {x: 4.132512, y: 4.1325054, z: 4.1325088}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 2
+    cameraShakeDuration: 0.7038634
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 9.55
+    cameraShakeStrengthMode: 1
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0.0040431265
+        value: 1.0019647
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.9986572
+        value: 0
+        inSlope: -2.1463184
+        outSlope: -2.1463184
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.1051213
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 9
+    action: 0
+    prefab: {fileID: 2449807036778766759, guid: b6b8fc14049f58f4782bc4448d8f53e1, type: 3}
+    anchor: 5
+    customAnchorPath: root/c_traj
+    humanoidBone: 18
+    localPosition: {x: 0.022000313, y: 0.09399986, z: 0.039999854}
+    localEulerAngles: {x: 359.58807, y: 358.92618, z: 166.51207}
+    localScale: {x: 1.0000043, y: 1.0000026, z: 1.000001}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  hitLagDuration: 0.06
+  hitLagTimeScale: 0.05
+  hitLagShape:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  isCutsceneSkill: 0
+  cutsceneDef:
+    characterCutsceneClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    cameraCutsceneClip: {fileID: 0}
+    worldSlowScale: 0.05
+    fadeInDuration: 0.08
+    fadeOutDuration: 0.12
+    barThickness: 0.08
+    cutsceneVfxEvents: []
+  parryablePreCast: 0
+  preCastOpenTimelineEvent: 200
+  preCastCloseTimelineEvent: 201
+  useFallbackPreCastWindow: 1
+  fallbackPreCastOpenNormalized: 0
+  fallbackPreCastCloseNormalized: 0.35
+  preCastIndicatorPrefab: {fileID: 0}
+  cancelPreCastOnStun: 1
+  cancelPreCastOnStagger: 1
+  references:
+    version: 2
+    RefIds: []
+--- !u!114 &157302158053949868
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f4e6f7ebbd443f8b1550f5c5d6b1e72, type: 3}
+  m_Name: Roma Action 3 Hitboxes
+  m_EditorClassIdentifier: 
+  helperFacingMode: 0
+  chainContinueMode: 0
+  chainContinueNormalizedTime: 1
+  hitboxLayout:
+    groups:
+    - groupKey: Strike
+      anchorSpace: 2
+      anchorPath: root/c_traj/root.x/spine_01.x
+      shapes:
+      - shapeName: FrontStrike
+        type: 0
+        localPosition: {x: 0.26621327, y: 0.23533, z: 1.2795599}
+        localEulerAngles: {x: 285.38077, y: 190.43074, z: 175.65892}
+        localScale: {x: 0.99999964, y: 0.9999985, z: 0.99999994}
+        center: {x: 0, y: 0, z: 0}
+        size: {x: 1.2, y: 1.6, z: 1.5}
+        radius: 0.5
+        height: 1
+        direction: 1
+    - groupKey: Group01
+      anchorSpace: 2
+      anchorPath: root/c_traj
+      shapes:
+      - shapeName: HitBox
+        type: 0
+        localPosition: {x: -0.12774193, y: 3.4088905, z: 0.47640085}
+        localEulerAngles: {x: 270, y: 180.00002, z: 0}
+        localScale: {x: 0.9999997, y: 0.9999999, z: 0.9999997}
+        center: {x: 0.044855624, y: 0.8957914, z: 0.18007363}
+        size: {x: 3.408049, y: 2.791583, z: 3.6588633}
+        radius: 0.5
+        height: 1
+        direction: 1
+    - groupKey: Group01_Copy
+      anchorSpace: 2
+      anchorPath: root/c_traj
+      shapes:
+      - shapeName: HitBox
+        type: 0
+        localPosition: {x: -0.12774193, y: 3.4088905, z: 0.47640085}
+        localEulerAngles: {x: 270, y: 180.00002, z: 0}
+        localScale: {x: 0.9999997, y: 0.9999999, z: 0.9999997}
+        center: {x: 0.044855624, y: 0.8957914, z: 0.18007363}
+        size: {x: 3.408049, y: 2.791583, z: 3.6588633}
+        radius: 0.5
+        height: 1
+        direction: 1
+    - groupKey: Group01_Copy2
+      anchorSpace: 2
+      anchorPath: root/c_traj
+      shapes:
+      - shapeName: HitBox
+        type: 0
+        localPosition: {x: -0.12774193, y: 3.4088905, z: 0.47640085}
+        localEulerAngles: {x: 270, y: 180.00002, z: 0}
+        localScale: {x: 0.9999997, y: 0.9999999, z: 0.9999997}
+        center: {x: 0.044855624, y: 0.8957914, z: 0.18007363}
+        size: {x: 3.408049, y: 2.791583, z: 3.6588633}
+        radius: 0.5
+        height: 1
+        direction: 1
+    - groupKey: Group01_Copy3
+      anchorSpace: 2
+      anchorPath: root/c_traj
+      shapes:
+      - shapeName: HitBox
+        type: 0
+        localPosition: {x: -0.12774193, y: 3.4088905, z: 0.47640085}
+        localEulerAngles: {x: 270, y: 180.00002, z: 0}
+        localScale: {x: 0.9999997, y: 0.9999999, z: 0.9999997}
+        center: {x: 0.044855624, y: 0.8957914, z: 0.18007363}
+        size: {x: 3.408049, y: 2.791583, z: 3.6588633}
+        radius: 0.5
+        height: 1
+        direction: 1
+    - groupKey: Group01_Copy4
+      anchorSpace: 2
+      anchorPath: root/c_traj
+      shapes:
+      - shapeName: HitBox
+        type: 0
+        localPosition: {x: -0.12774193, y: 3.4088905, z: 0.47640085}
+        localEulerAngles: {x: 270, y: 180.00002, z: 0}
+        localScale: {x: 0.9999997, y: 0.9999999, z: 0.9999997}
+        center: {x: 0.044855624, y: 0.8957914, z: 0.18007363}
+        size: {x: 3.408049, y: 2.791583, z: 3.6588633}
+        radius: 0.5
+        height: 1
+        direction: 1
+  anchorMode: 1
+  anchorChildPath: 
+  followAnchor: 1
+  localPositionOffset: {x: 0, y: 0, z: 0}
+  localEulerOffset: {x: 0, y: 0, z: 0}
+  maxSequenceLifetime: 4
+  hitboxStartEventName: 10
+  hitboxEndEventName: 11
+  targetMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  queryTriggers: 2
+  showDamageNumbers: 1
+  steps:
+  - groupKeys:
+    - Strike
+    damageMultiplier: 1
+    hitPolicy: 1
+    clearHitCacheOnEnter: 1
+    hitLagEnabled: 0
+    hitLagDuration: 0.06
+    hitLagTimeScale: 0.05
+    hitLagUseCurve: 0
+    hitLagCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    overrideKnockback: 0
+    knockbackDistance: 0
+    knockbackDuration: 0
+    knockbackProgressCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    knockbackReaction: 0
+    knockbackInterruptsActions: 0
+    stepStartVfx:
+      prefab: {fileID: 0}
+      scale: 0
+    impactVfx:
+      prefab: {fileID: 4021103657954561961, guid: 5c755f9bc5253ea418e919994537dcc7, type: 3}
+      scale: 1
+      spawnPolicy: 1
+    cameraShakeStrength: 0.8
+    cameraShakeDuration: 0.36680803
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - groupKeys:
+    - Group01
+    damageMultiplier: 1
+    hitPolicy: 1
+    clearHitCacheOnEnter: 1
+    hitLagEnabled: 0
+    hitLagDuration: 0.06
+    hitLagTimeScale: 0.05
+    hitLagUseCurve: 0
+    hitLagCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    overrideKnockback: 0
+    knockbackDistance: 0
+    knockbackDuration: 0.12
+    knockbackProgressCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    knockbackReaction: 2
+    knockbackInterruptsActions: 1
+    stepStartVfx:
+      prefab: {fileID: 0}
+      scale: 1
+    impactVfx:
+      prefab: {fileID: 4021103657954561961, guid: 5c755f9bc5253ea418e919994537dcc7, type: 3}
+      scale: 1
+      spawnPolicy: 1
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - groupKeys:
+    - Group01_Copy
+    damageMultiplier: 1
+    hitPolicy: 1
+    clearHitCacheOnEnter: 1
+    hitLagEnabled: 0
+    hitLagDuration: 0.06
+    hitLagTimeScale: 0.05
+    hitLagUseCurve: 0
+    hitLagCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    overrideKnockback: 0
+    knockbackDistance: 0
+    knockbackDuration: 0.12
+    knockbackProgressCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    knockbackReaction: 2
+    knockbackInterruptsActions: 1
+    stepStartVfx:
+      prefab: {fileID: 0}
+      scale: 1
+    impactVfx:
+      prefab: {fileID: 4021103657954561961, guid: 5c755f9bc5253ea418e919994537dcc7, type: 3}
+      scale: 1
+      spawnPolicy: 1
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - groupKeys:
+    - Group01_Copy2
+    damageMultiplier: 1
+    hitPolicy: 1
+    clearHitCacheOnEnter: 1
+    hitLagEnabled: 0
+    hitLagDuration: 0.06
+    hitLagTimeScale: 0.05
+    hitLagUseCurve: 0
+    hitLagCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    overrideKnockback: 0
+    knockbackDistance: 0
+    knockbackDuration: 0.12
+    knockbackProgressCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    knockbackReaction: 2
+    knockbackInterruptsActions: 1
+    stepStartVfx:
+      prefab: {fileID: 0}
+      scale: 1
+    impactVfx:
+      prefab: {fileID: 4021103657954561961, guid: 5c755f9bc5253ea418e919994537dcc7, type: 3}
+      scale: 1
+      spawnPolicy: 1
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - groupKeys:
+    - Group01_Copy3
+    damageMultiplier: 1
+    hitPolicy: 1
+    clearHitCacheOnEnter: 1
+    hitLagEnabled: 0
+    hitLagDuration: 0.06
+    hitLagTimeScale: 0.05
+    hitLagUseCurve: 0
+    hitLagCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    overrideKnockback: 0
+    knockbackDistance: 0
+    knockbackDuration: 0.12
+    knockbackProgressCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    knockbackReaction: 2
+    knockbackInterruptsActions: 1
+    stepStartVfx:
+      prefab: {fileID: 0}
+      scale: 1
+    impactVfx:
+      prefab: {fileID: 4021103657954561961, guid: 5c755f9bc5253ea418e919994537dcc7, type: 3}
+      scale: 1
+      spawnPolicy: 1
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - groupKeys:
+    - Group01
+    - Group01_Copy4
+    damageMultiplier: 1
+    hitPolicy: 1
+    clearHitCacheOnEnter: 1
+    hitLagEnabled: 1
+    hitLagDuration: 0.06
+    hitLagTimeScale: 0.05
+    hitLagUseCurve: 0
+    hitLagCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    overrideKnockback: 0
+    knockbackDistance: 0
+    knockbackDuration: 0.12
+    knockbackProgressCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    knockbackReaction: 2
+    knockbackInterruptsActions: 1
+    stepStartVfx:
+      prefab: {fileID: 0}
+      scale: 1
+    impactVfx:
+      prefab: {fileID: 4021103657954561961, guid: 5c755f9bc5253ea418e919994537dcc7, type: 3}
+      scale: 1
+      spawnPolicy: 1
+    cameraShakeStrength: 1
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 1
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4

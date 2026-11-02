@@ -14,6 +14,8 @@ public sealed class PartyCommandSkillExecution : MonoBehaviour
         public CharacterPlacementResult Placement;
         public int ActorLifeGeneration;
         public bool KeepCurrentPosition;
+        public bool IsTargetRush;
+        public SkillDefinition RushSkill;
 
         public bool TargetIsValid => !SkillTargetHandle.IsAssigned(Target) ||
             Target.TryResolveAliveTarget(out _, out _);
@@ -46,6 +48,16 @@ public sealed class PartyCommandSkillExecution : MonoBehaviour
 
         player.ResolveReferences();
         actor.ResolveReferences();
+        if (skill.UsesTargetRush)
+        {
+            if (!skill.ValidateExecution(SkillExecutionKind.StandardSkill, out _) ||
+                player.Targeting == null || !player.Targeting.TryGetTarget(out var rushTarget) ||
+                !SkillTargetRushRuntime.TryPrepare(actor, SkillTargetHandle.For(rushTarget), skill.TargetRush, out _)) return false;
+            plan = new Plan { Actor = actor, Target = SkillTargetHandle.For(rushTarget),
+                AimPoint = rushTarget.transform.position, KeepCurrentPosition = true,
+                IsTargetRush = true, RushSkill = skill };
+            return true;
+        }
         Vector3 forward = Vector3.ProjectOnPlane(player.transform.forward, Vector3.up).normalized;
         if (forward.sqrMagnitude < 0.0001f)
             forward = Vector3.forward;
@@ -290,6 +302,9 @@ public sealed class PartyCommandSkillExecution : MonoBehaviour
         var rejected = new SkillCastStartResult(SkillCastStartKind.Rejected, 0);
         if (plan == null || plan.Actor == null || !plan.Actor.isActiveAndEnabled || !plan.TargetIsValid)
             return rejected;
+        if (plan.IsTargetRush && (!controlFieldAlly || plan.RushSkill == null ||
+            !plan.RushSkill.ValidateExecution(SkillExecutionKind.StandardSkill, out _) ||
+            !SkillTargetRushRuntime.TryPrepare(plan.Actor, plan.Target, plan.RushSkill.TargetRush, out _))) return rejected;
         AllyContext actor = plan.Actor;
         CharacterSkillManager manager = actor.SkillManager;
         if (manager == null || (explicitSkill != null
@@ -320,7 +335,7 @@ public sealed class PartyCommandSkillExecution : MonoBehaviour
         if (controlFieldAlly && (member == null || member.ActorContext != plan.Actor ||
             !member.TryBeginTransientExecution(this, false, false)))
             return rejected;
-        if (!CharacterPlacementReservationRegistry.Shared.TryReserve(plan.Request, plan.Placement, out _))
+        if (!plan.IsTargetRush && !CharacterPlacementReservationRegistry.Shared.TryReserve(plan.Request, plan.Placement, out _))
         {
             member?.EndTransientExecution(this);
             return rejected;
@@ -351,6 +366,7 @@ public sealed class PartyCommandSkillExecution : MonoBehaviour
 
     void ApplyPlacement()
     {
+        if (plan.IsTargetRush) { RefreshAim(); return; }
         if (plan.KeepCurrentPosition)
             transform.rotation = plan.Placement.StartRotation;
         else
@@ -380,6 +396,13 @@ public sealed class PartyCommandSkillExecution : MonoBehaviour
 
     void RefreshAim()
     {
+        if (plan.IsTargetRush)
+        {
+            if (manager.TryGetTargetRushAimPoint(out var point)) plan.AimPoint = point;
+            // After release retain the last locked direction until this command exits.
+            aimDriver.SetOverridePoint(plan.AimPoint);
+            return;
+        }
         if (SkillTargetHandle.IsAssigned(plan.Target) &&
             plan.Target.TryResolveLiveContext(out CharacteContext target))
             plan.AimPoint = target.TargetInfo != null && target.TargetInfo.AimPoint != null
@@ -464,7 +487,7 @@ public sealed class PartyCommandSkillExecution : MonoBehaviour
             manager.CastCancelled -= OnCancelled;
             manager.CastExecutionFailed -= OnFailed;
         }
-        if (restoreOrigin)
+        if (restoreOrigin && !plan.IsTargetRush)
             transform.SetPositionAndRotation(origin, originRotation);
         if (warpVisibility != null)
         {
@@ -477,7 +500,7 @@ public sealed class PartyCommandSkillExecution : MonoBehaviour
             aimDriver.ClearOverride();
             aimDriver.enabled = aimDriverWasEnabled;
         }
-        CharacterPlacementReservationRegistry.Shared.ReleaseOwner(transform);
+        if (!plan.IsTargetRush) CharacterPlacementReservationRegistry.Shared.ReleaseOwner(transform);
         member?.EndTransientExecution(this);
         member = null;
         System.Action callback = onInterrupted;

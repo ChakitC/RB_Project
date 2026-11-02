@@ -33,7 +33,7 @@ MonoBehaviour:
   impactCue: {fileID: 11400000, guid: ed89751e18a43814d98f689c2e8423f5, type: 2}
   readyCue: {fileID: 11400000, guid: 42887738ae257fe4a992b41267951f4d, type: 2}
   hitLagDuration: 0.5
-  hitLagTimeScale: 0.175
+  hitLagTimeScale: 0.1
   hitLagShape:
     serializedVersion: 2
     m_Curve:
@@ -59,6 +59,7 @@ MonoBehaviour:
     m_PostInfinity: 2
     m_RotationOrder: 4
   cameraEnabled: 1
+  cameraSide: 2
   cameraLocalPosition: {x: 2.65, y: 1.55, z: -1.91}
   cameraLocalEulerAngles: {x: -0.35, y: -35.39, z: 10.49}
   cameraFieldOfView: 60

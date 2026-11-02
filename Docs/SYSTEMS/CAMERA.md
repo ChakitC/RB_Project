@@ -12,7 +12,7 @@ and cinematic handoff.
 | `CinemachineThirdPersonFollow` | Shoulder geometry, damping, camera distance, and obstacle push-in |
 | `CinemachineThirdPersonAim` | Stable center-screen orientation |
 | `ThirdPersonAimController` | Camera Aim Point and muzzle-obstruction validation |
-| `PlayerTargetingController` | Post-Cinemachine centre-screen soft-target commit for player commands |
+| `PlayerTargetingController` | Post-Cinemachine nearest/reticle target commit for player commands |
 | `ThirdPersonAimRigController` | Player/companion visual upper-body pitch toward the Aim Point |
 | `ThirdPersonAimBoneMap` | Generic-rig Spine, Chest, and optional UpperChest bindings |
 | `ThirdPersonCharacterProfile` | Per-character pivot, shoulder, distance, FOV, aim-rig, and fade calibration |
@@ -33,6 +33,16 @@ are created beneath that holder and the existing camera receives a
 - The camera never auto-recenters.
 - WASD movement is camera-relative.
 - The character faces movement direction.
+
+During a momentum Slide, character yaw follows the camera's planar Aim direction
+even without holding right mouse. Looking around turns the actor while slide
+momentum keeps its travel direction; WASD still controls limited steering/braking.
+Facing retains rotation smoothing and respects Rotate locks.
+
+During a Light/Heavy melee combo, camera orbit remains free but cannot steer the
+actor. Melee follows the target captured on its first press; buffered presses do
+not retarget from the camera. With no target or after target loss, the attack keeps
+its heading until the combo ends. See `MELEE_COMBO.md` for the facing lifecycle.
 
 ### Shoulder Aim
 
@@ -89,13 +99,32 @@ collision remains active through `ProjectileLayerUtility`.
 
 `PlayerTargetingController` subscribes to Cinemachine's camera-updated event and commits exactly
 once per frame for `Camera.main`. Selection and `PlayerTargetIndicatorView` placement therefore
-use the same final camera transform and projection. Input callbacks read the last committed target
-that was already visible to the player; getters never perform a fresh scan during the button press.
+use the same final camera transform and projection. Input callbacks read the last committed target;
+getters never perform a fresh scan during the button press. Nearest selection may
+commit an off-screen target, in which case its arrow remains hidden until it enters view.
 
-The target score is the pixel distance from screen centre divided by screen height, so the authored
-circle remains circular on 16:9 and ultrawide displays. Acquire/release hysteresis and an unscaled
-switch delay prevent flicker. When gameplay input is suppressed, the camera/owner is unavailable,
-or the committed actor becomes invalid, the target and arrow clear. This is command-facing soft
+Without accepted Aim (`WeaponSystem.IsAiming == false`), selection uses the shortest
+3D distance between player and enemy context positions within `maximumRange` (30 m
+by default). It includes enemies outside/behind the camera and checks line of sight
+from the player's scoring point. A closer eligible enemy replaces the current one
+on the next post-camera update; equal distances retain the current target.
+
+While right-mouse Aim is active, the target score is the pixel distance from screen
+centre divided by screen height, so the authored circle remains circular on 16:9
+and ultrawide displays. Camera LOS, acquire/release hysteresis and the unscaled
+switch delay apply in this mode. Releasing Aim resumes nearest selection.
+Action-specific LOS validation uses the same player/camera origin as selection.
+When gameplay input is suppressed, the camera/owner is unavailable,
+or the committed actor becomes invalid, the target and arrow normally clear.
+An active melee combo retains the committed target from its first press, skipping
+nearest/reticle selection until completion/interruption. Range, visibility, and a new
+enemy under the reticle cannot replace it. The arrow remains on the locked enemy
+when on-screen and hides when off-screen or input/camera is suppressed. Temporary
+camera/input suppression does not discard that combo's target. If the original
+target dies, disables, destroys, or becomes untargetable, the lock stays empty for
+the rest of the combo; a targetless combo likewise cannot acquire midway. Normal
+selection resumes on the next post-camera update after melee ends.
+This is command-facing soft
 lock only: `ThirdPersonAimController`, muzzle obstruction, spread, and projectile trajectory retain
 their existing Aim Point contract.
 
@@ -137,10 +166,20 @@ companions do not push the camera toward the player; the Aim Point collision
 filter remains unchanged. The old world-geometry cutout component is disabled
 at runtime; levels are not modified for the camera.
 
-When pushed very close, the local character fades using the ASP `_Dithering`
-property. Every active character whose target identity is `Companion` fades
+When pushed very close, the local character fades through
+`ctx.Visibility.SetCameraOcclusion(owner, alpha)`. ZLZ visuals receive the
+camera contribution on their own material instances as `_DitherOcclusionAlpha`;
+gameplay teleport/appear/disappear continues using `_DitherAlpha`. The strongest
+occlusion request wins, and releasing one owner preserves the others, including
+the legacy `ZLZ_OcclusionFader` contribution. No ZLZ MaterialPropertyBlock is
+written, preserving renderer lighting/probe data. Dither must be enabled;
+`Receive Occlusion Fade` only controls the separate ZLZ manager, not this explicit
+gameplay camera request. ASP materials retain the existing `_Dithering` fallback.
+
+Every active character whose target identity is `Companion` fades
 fully while its collider overlaps the capsule between the gameplay camera and
-player pivot, whether or not the player is aiming. While aiming, a
+player pivot, whether or not the player is aiming. While aiming or during a
+Defensive/Cooperative Parry camera shot, a
 renderer-bounds fallback additionally catches companion meshes that enter the
 same visual corridor or come close to the camera, even when oversized parts
 such as hats extend beyond the actor collider.
@@ -148,7 +187,18 @@ such as hats extend beyond the actor collider.
 checks (`0.3` meters by default). All overlapping companions fade together,
 including field allies and runtime helpers, without disabling their AI,
 colliders, targeting, or other gameplay. The fade releases when they leave the
-camera corridor or gameplay camera control hands off to a cutscene.
+camera corridor or gameplay camera control hands off to a cutscene/NPC
+presentation. A companion with `ctx.DefensiveParry.IsExecuting`, plus the
+current camera's Cooperative participants, is excluded from companion occlusion.
+Existing camera fade clears immediately on guard acceptance, rather than slowly
+revealing an ally that was already hidden near Player. The exclusion lasts
+through Impact/Exit recovery even when the camera owner has released or no shot
+could start; normal occlusion resumes when guard execution finishes. Gameplay
+warp fade remains separate. Actor discovery
+uses the active context registry; inactive/removed actors and replaced visibility
+bindings release the old request. Model replacement and weapon refresh carry the
+current request to the new material instances; disabling/pooling clears camera
+requests without clearing gameplay concealment.
 Character and mounted-weapon materials using `ASP/Character` must enable
 `Alpha Clipping` (`_ALPHATEST_ON`) so the camera-owned `_Dithering` value is
 rendered on every visible part.
@@ -161,6 +211,28 @@ Gun data supplies hip/aim spread, movement penalty, bloom, recovery, and camera
 kick. Stability reduces spread and recoil. `ShakeCamera` animation markers
 still subscribe from the player, field allies, and helper, but now generate
 short Cinemachine impulses. Shoulder Aim applies a lower impulse multiplier.
+
+Per-Hit `Camera Shake Strength` uses the same impulse path after confirmed damage.
+Per-Hit and per-VFX **Enable Camera Shake** checkboxes suppress their impulse and
+timeline marker when unchecked, retaining authored strength/duration. The
+`cameraShakeDisabled` flag defaults to false so older positive-strength data
+stays enabled. Strength 0 remains off; first checking an unconfigured entry sets
+strength to 1. VFX still spawns and successful Hits still deal damage when their
+camera shake is disabled.
+The runtime camera explicitly creates a channel-1 **Uniform / Bump** impulse
+definition lasting **0.2 seconds** and a listener at the **Noise** pipeline stage.
+Do not rely on the Cinemachine component's Inspector `Reset`: `AddComponent` in
+PlayMode leaves its constructor defaults in Legacy mode with a null RawSignal,
+which silently generates no impulse. Camera regression tests must exercise
+`GameplayCameraController` rig creation and assert movement of the output camera,
+without configuring an impulse source in the fixture.
+
+`AddImpulse(strength, duration)` supports per-Hit and per-VFX duration in seconds.
+Zero or invalid duration falls back to 0.2 seconds; nonpositive or nonfinite
+strength produces no signal. Each call owns an independent impulse definition:
+Cinemachine retains that definition in its signal, so mutating the shared source's
+duration would also retime earlier overlapping shakes. The original one-argument
+API keeps the default marker behavior. Shoulder Aim attenuation applies to both.
 
 ## UI and Cursor Ownership
 
@@ -243,6 +315,13 @@ arrives; Player self guard supplies the same profile immediately without a warp.
 editing the asset affects subsequent shots. Camera disabled does not cancel Parry.
 Cinemachine, obstacle avoidance, presentation priority and owner-checked cleanup
 remain camera responsibilities. Timing remains unscaled for HitLag readability.
+
+Gameplay camera rig creation and both impulse entry points configure
+`CinemachineImpulseManager.IgnoreTimeScale = true` in addition to the Brain's
+unscaled updates. Hit/VFX impulse durations and frequencies therefore use real
+time even during global Hit Lag; an impulse already in flight keeps advancing,
+and new impulses can begin during the slowdown. This clock applies to all
+Cinemachine impulses managed by that singleton, including during global pause.
 
 ## Select Screen
 

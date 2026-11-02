@@ -4,7 +4,7 @@ using UnityEngine;
 
 public sealed partial class CharacterAnimBrain
 {
-    private sealed class Locomotion_Skill : LocomotionState
+    private sealed partial class Locomotion_Skill : LocomotionState
     {
         private readonly CharacterAnimBrain owner;
         private AnimancerState _state;
@@ -55,6 +55,14 @@ public sealed partial class CharacterAnimBrain
         {
             _completedNormally = false;
             _inCutscenePhase = false;
+            _rushPhase = SkillAnimationPhase.Hit;
+            _rushStartReady = false;
+            _rushPreblendSuppressed = false;
+            _rushGameplayEvents = null; _rushGameplayFired.Clear(); _rushGameplayTime = -Mathf.Epsilon;
+            var rush = owner._skillChannel.Request.Definition?.TargetRush;
+            _rushPreblendMode = rush != null ? rush.hitPreblendMode : SkillHitPreblendMode.HoldFirstPose;
+            _rushHitLeadSeconds = rush != null ? Mathf.Min(rush.hitBlendLeadTime, rush.travelDuration) : 0f;
+            _rushHitSpeed = owner.SkillClip != null ? owner.SkillClip.Speed : 1f;
             playback.Stop();
             _state = null;
 
@@ -65,13 +73,19 @@ public sealed partial class CharacterAnimBrain
                 return;
             }
 
-            if (!owner.IsBasicMeleeExecution) owner.ApplyActiveSkillRootMotionPolicy();
+            owner.ApplyActiveSkillRootMotionPolicy();
             _prevApplyRootMotion = owner.EnterExclusiveLocomotion(
-                usesRootMotion: true,
+                usesRootMotion: !owner._skillChannel.Request.TargetRushPrepared,
                 preserveFireHoldIntent: !owner.IsBasicMeleeExecution);
             owner.EmitPlaybackSignal(owner.ActiveSkillPlaybackKind, PlaybackPhase.Started, owner._skillChannel.Request.RequestId);
 
             var skillDef = owner._skillChannel.Request.Definition;
+            _audio = new AnimationAudioSession(owner.ctx != null ? owner.ctx.transform : owner.transform);
+            if (owner._skillChannel.Request.TargetRushPrepared)
+            {
+                PlayRushPrefix(SkillAnimationPhase.Start);
+                return;
+            }
             if (skillDef != null && skillDef.IsCutsceneSkill)
             {
                 var def = skillDef.CutsceneDef;
@@ -121,8 +135,10 @@ public sealed partial class CharacterAnimBrain
             if (owner.sessions.IsCurrent(token)) StartMainSkillPhase();
         }
 
-        private void StartMainSkillPhase()
+        private void StartMainSkillPhase(bool skipFade = false, float normalizedStart = 0f, bool continueHitMedia = false,
+            AnimancerState preparedState = null)
         {
+            _rushPhase = SkillAnimationPhase.Hit;
             var skillClip = owner.SkillClip;
             if (skillClip == null || !skillClip.IsValid)
             {
@@ -133,8 +149,11 @@ public sealed partial class CharacterAnimBrain
 
             var options = new AnimationPlaybackOptions
             {
-                Transition = skillClip, NormalizedStart = 0f,
+                Transition = skillClip, NormalizedStart = normalizedStart,
                 Channel = owner._skillChannel, InvokeAuthoredEnd = true,
+                FadeDuration = skipFade ? 0f : (float?)null,
+                PreparedState = preparedState,
+                Speed = preparedState != null ? skillClip.Speed : (float?)null,
             };
             if (owner.IsBasicMeleeExecution)
             {
@@ -142,7 +161,15 @@ public sealed partial class CharacterAnimBrain
                 if (duration > 0.01f) options.Duration = duration;
                 else options.Speed = 1f;
             }
-            _state = playback.Play(options, ConfigureMainEvents, _onSkillEndCache);
+            if (continueHitMedia) AdoptRushHitMedia();
+            else BeginPhaseMedia(owner._skillChannel.Request.TargetRushPrepared
+                    ? new SkillVfxCueSource(owner._skillChannel.Request.Definition.SkillVfxEvents) : null,
+                    owner._skillChannel.Request.Definition?.SkillAudio);
+            _state = playback.Play(options, events =>
+            {
+                ConfigureMainEvents(events);
+                BindPhaseMedia(events);
+            }, _onSkillEndCache);
         }
 
         private void ConfigureMainEvents(AnimancerEvent.Sequence events)
@@ -150,6 +177,33 @@ public sealed partial class CharacterAnimBrain
             if (owner.HasPendingSkillReleaseRequest)
                 events.Add(owner.ActiveSkillCastPointNormalized, owner.NotifySkillCastMoment);
             owner.BindActiveSkillTimelineEvents(events);
+            if (owner._skillChannel.Request.TargetRushPrepared)
+            {
+                // A HitStart at the cast point must see the payload's new listener even
+                // when the authored marker sorts before the added cast-point callback.
+                int rushRequestId = owner._skillChannel.RequestId;
+                for (int i = 0; i < events.Count; i++)
+                {
+                    if (Mathf.Abs(events[i].normalizedTime - owner.ActiveSkillCastPointNormalized) > .000001f) continue;
+                    var callback = events[i].callback;
+                    events.SetCallback(i, () =>
+                    {
+                        owner.NotifySkillCastMoment();
+                        if (owner._skillChannel.IsActive && owner._skillChannel.RequestId == rushRequestId) callback?.Invoke();
+                    });
+                }
+                // The same Hit timeline is sampled during Play Hit and later by
+                // Animancer. Preserve event identity across arrival and Parry.
+                for (int i = 0; i < events.Count; i++)
+                {
+                    int index = i;
+                    var callback = events[i].callback;
+                    events.SetCallback(i, owner.Timeline.Guard(owner._skillChannel, () =>
+                    {
+                        if (_rushGameplayFired.Add(index)) callback?.Invoke();
+                    }));
+                }
+            }
             if (!owner.IsBasicMeleeExecution) return;
 
             int requestId = owner._skillChannel.Request.RequestId;
@@ -165,6 +219,9 @@ public sealed partial class CharacterAnimBrain
 
         public override void OnExitState()
         {
+            _rushGameplayEvents = null;
+            EndRushHitPreblend(true);
+            EndRequestMedia(!_completedNormally);
             ReleaseEnemyStruggle();
             _holdActive = false;
             _holdId = 0;
@@ -174,6 +231,7 @@ public sealed partial class CharacterAnimBrain
                 if (_approachActive && UnityEngine.Playables.PlayableExtensions.IsValid(_state.Playable)) _state.Speed = _approachOriginalSpeed;
             }
             playback.Stop();
+            EndRushHitPreblend(false);
             _state = null;
 
             _approachActive = false;
@@ -194,7 +252,7 @@ public sealed partial class CharacterAnimBrain
                 normalizedTime = _enemyStruggleAttackTime;
                 return true;
             }
-            if (_inCutscenePhase)
+            if (_inCutscenePhase || _rushPhase != SkillAnimationPhase.Hit)
             {
                 normalizedTime = 0f;
                 return _state != null;
@@ -214,6 +272,7 @@ public sealed partial class CharacterAnimBrain
         {
             if (_approachActive || _holdActive || _inCutscenePhase || _state == null ||
                 _state.Length <= 0f || endNormalized <= _state.NormalizedTime + .01f) return false;
+            CancelRushHitPreblend();
             _approachOriginalSpeed = _state.Speed;
             // Keep normal motion when possible; a late command stretches the remaining charge
             // segment instead of playing the following strike or freezing on a single pose.
@@ -229,17 +288,20 @@ public sealed partial class CharacterAnimBrain
             _state.Speed = _approachOriginalSpeed;
             _approachActive = false;
             _impactApproachActive = false;
+            if (_rushHitImpactBlend) { ApplyRushHitImpactBlend(1f); _rushHitImpactBlend = false; }
             return true;
         }
 
         internal bool CanBeginImpactApproach(float impactNormalized) =>
             !_approachActive && !_inCutscenePhase && _state != null && _state.Length > 0f &&
             float.IsFinite(impactNormalized) && impactNormalized > _state.NormalizedTime + .001f &&
-            impactNormalized < _state.NormalizedEndTime;
+            impactNormalized < (owner != null && owner._skillChannel.Request.TargetRushPrepared && _rushPhase == SkillAnimationPhase.Loop
+                ? Mathf.Floor(_state.NormalizedTime) + 1f : _state.NormalizedEndTime);
 
         internal bool TryBeginImpactApproach(float impactNormalized)
         {
             if (_holdActive || !CanBeginImpactApproach(impactNormalized)) return false;
+            CancelRushHitPreblend();
             _approachOriginalSpeed = _state.Speed;
             _impactApproachStart = _state.NormalizedTime;
             _impactApproachTarget = impactNormalized;
@@ -257,6 +319,7 @@ public sealed partial class CharacterAnimBrain
             ready = false;
             if (!_impactApproachActive || !_approachActive || _state == null || !float.IsFinite(progress)) return false;
             progress = Mathf.Clamp01(progress);
+            if (_rushHitImpactBlend) ApplyRushHitImpactBlend(progress);
             if (progress > _impactApproachProgress)
             {
                 _impactApproachProgress = progress;
@@ -308,7 +371,7 @@ public sealed partial class CharacterAnimBrain
 
             // A cutscene skill continues into its main skill clip, so the cutscene phase alone is
             // not a valid point from which to schedule the actor's final fade-out.
-            if (_inCutscenePhase || _state == null || !_state.IsPlaying)
+            if (_inCutscenePhase || _rushPhase != SkillAnimationPhase.Hit || _state == null || !_state.IsPlaying)
                 return false;
 
             float speed = Mathf.Abs(_state.Speed);
@@ -347,7 +410,7 @@ public sealed partial class CharacterAnimBrain
         internal bool TryBeginPreCastHold(int requestId, float speedMultiplier, float safetyMargin, out SkillPreCastHoldHandle handle)
         {
             handle = default;
-            if (_inCutscenePhase || _state == null) return false;
+            if (owner._skillChannel.Request.TargetRushPrepared || _inCutscenePhase || _state == null) return false;
             if (requestId != owner._skillChannel.Request.RequestId) return false;
 
             float castPoint = owner.ActiveSkillCastPointNormalized;

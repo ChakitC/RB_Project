@@ -77,7 +77,12 @@ public sealed partial class DefensiveParryAttack
         else
         {
             float scale = ctx.UsesWorldSlow ? TimeSlowManager.Instance.WorldTimeScale : 1f;
-            impactSeconds = scale > 0f ? profile.ApproachDuration / scale : float.PositiveInfinity;
+            if (!TryGetApproachDuration(out float duration))
+            {
+                reason = "Rush travel time is no longer available";
+                return InterruptionCommandResult.SkillRejected;
+            }
+            impactSeconds = scale > 0f ? duration / scale : float.PositiveInfinity;
         }
         reason = "Ready";
         return InterruptionCommandResult.Success;

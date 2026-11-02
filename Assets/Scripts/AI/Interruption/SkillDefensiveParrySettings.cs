@@ -7,7 +7,7 @@ public sealed class SkillDefensiveParrySettings
     public bool enabled = true;
     public DefensiveParryMode mode = DefensiveParryMode.Contact;
     [Sirenix.OdinInspector.ShowIf(nameof(UsesTimedApproach))]
-    [Tooltip("Time from accepted Parry to impact, using the attacker's actor clock.")]
+    [Tooltip("Inherited approach duration for non-Rush skills and Rush Hit. Rush Start/Loop inherit remaining Travel Duration. A Timed Approach window set to Custom overrides these with its own duration. Start-to-Loop first waits for Start to finish.")]
     [Min(0.01f)] public float timedApproachSeconds = 0.22f;
     public bool UsesTimedApproach => mode == DefensiveParryMode.TimedApproach || mode == DefensiveParryMode.Cooperative;
     [Sirenix.OdinInspector.ShowIf(nameof(UsesCooperative))]
@@ -46,9 +46,12 @@ public sealed class SkillDefensiveParrySettings
     [Tooltip("Duration of defender recoil, also used as the minimum Parry impact animation duration.")]
     [Min(0.01f)] public float slideSeconds = 0.35f;
     public int FindWindow(float time)
+        => FindWindow(SkillAnimationPhase.Hit, time);
+
+    public int FindWindow(SkillAnimationPhase phase, float time)
     {
-        if (!HasMultipleWindowData) return time >= windowStartNormalized && time <= windowEndNormalized ? 0 : -1;
-        for (int i = 0; i < windows.Length; i++) if (windows[i] != null && windows[i].Contains(time)) return i;
+        if (!HasMultipleWindowData) return phase == SkillAnimationPhase.Hit && time >= windowStartNormalized && time <= windowEndNormalized ? 0 : -1;
+        for (int i = 0; i < windows.Length; i++) if (windows[i] != null && windows[i].phase == phase && windows[i].Contains(time)) return i;
         return -1;
     }
     public int FindStepWindow(int step)
@@ -85,9 +88,13 @@ public sealed class SkillDefensiveParrySettings
             for (int i = 0; i < windows.Length; i++)
             {
                 var window = windows[i];
-                if (window == null || !window.IsValid || (i > 0 && window.startNormalized <= windows[i - 1].endNormalized)) return false;
+                if (window == null || !window.IsValid || (i > 0 && (window.PhaseOrder < windows[i - 1].PhaseOrder ||
+                    (window.phase == windows[i - 1].phase && window.startNormalized <= windows[i - 1].endNormalized)))) return false;
+                if (window.HasCrossPhaseImpact && mode != DefensiveParryMode.TimedApproach) return false;
+                if (window.DefersImpactToHit && window.onSuccess == DefensiveParryOutcome.ContinueSkill && window.hitboxSteps.Length == 0) return false;
                 if (window.useImpactMarker && (!UsesTimedApproach ||
-                    (i + 1 < windows.Length && (windows[i + 1] == null || window.impactNormalized >= windows[i + 1].startNormalized)))) return false;
+                    (!window.HasCrossPhaseImpact && i + 1 < windows.Length && (windows[i + 1] == null ||
+                        (window.phase == windows[i + 1].phase && window.impactNormalized >= windows[i + 1].startNormalized))))) return false;
                 foreach (int step in window.hitboxSteps)
                     for (int j = 0; j < i; j++) if (windows[j].AllowsStep(step)) return false;
             }

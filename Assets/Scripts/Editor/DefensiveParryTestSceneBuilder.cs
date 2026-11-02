@@ -49,6 +49,12 @@ public static class DefensiveParryTestSceneBuilder
             if (camera == null)
                 camera = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener), typeof(Unity.Cinemachine.CinemachineBrain)).GetComponent<Camera>();
             camera.tag = "MainCamera";
+            var cameraData = camera.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            if (cameraData == null)
+                cameraData = camera.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            cameraData.renderPostProcessing = true;
+            if (Find<WorldSlowPostFx>(scene) == null)
+                new GameObject("World Slow Feedback").AddComponent<WorldSlowPostFx>();
             var legacy = camera.GetComponent<DefensiveParryCameraShot>();
             if (legacy != null) UnityEngine.Object.DestroyImmediate(legacy);
             if (camera.GetComponent<GameplayCameraController>() == null) camera.gameObject.AddComponent<GameplayCameraController>();

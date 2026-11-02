@@ -34,6 +34,16 @@ public sealed class PrefabHitboxStepDrawer : PropertyDrawer
 
         height += GetVisiblePropertyHeight(property.FindPropertyRelative("stepStartVfx"));
         height += GetVisiblePropertyHeight(property.FindPropertyRelative("impactVfx"));
+        height += EditorGUIUtility.singleLineHeight + VerticalSpacing;
+        if (CameraShakeAuthoringGUI.IsEnabled(property.FindPropertyRelative("cameraShakeStrength"), property.FindPropertyRelative("cameraShakeDisabled")))
+        {
+            height += GetVisiblePropertyHeight(property.FindPropertyRelative("cameraShakeStrength"));
+            height += GetVisiblePropertyHeight(property.FindPropertyRelative("cameraShakeDuration"));
+            height += GetVisiblePropertyHeight(property.FindPropertyRelative("cameraShakeFrequency"));
+            height += GetVisiblePropertyHeight(property.FindPropertyRelative("cameraShakeStrengthMode"));
+            if (property.FindPropertyRelative("cameraShakeStrengthMode").enumValueIndex == (int)CameraShakeStrengthMode.Curve)
+                height += GetVisiblePropertyHeight(property.FindPropertyRelative("cameraShakeStrengthCurve"));
+        }
         return height;
     }
 
@@ -72,6 +82,20 @@ public sealed class PrefabHitboxStepDrawer : PropertyDrawer
 
         DrawProperty(ref y, position, property.FindPropertyRelative("stepStartVfx"));
         DrawProperty(ref y, position, property.FindPropertyRelative("impactVfx"));
+        bool shake = CameraShakeAuthoringGUI.DrawToggle(new Rect(position.x, y, position.width, lineHeight),
+            property.FindPropertyRelative("cameraShakeStrength"), property.FindPropertyRelative("cameraShakeDisabled"));
+        y += lineHeight + VerticalSpacing;
+        if (shake)
+        {
+            DrawProperty(ref y, position, property.FindPropertyRelative("cameraShakeStrength"));
+            DrawProperty(ref y, position, property.FindPropertyRelative("cameraShakeDuration"));
+            DrawProperty(ref y, position, property.FindPropertyRelative("cameraShakeFrequency"));
+            var mode = property.FindPropertyRelative("cameraShakeStrengthMode");
+            var curve = property.FindPropertyRelative("cameraShakeStrengthCurve");
+            CameraShakeAuthoringGUI.DrawStrengthMode(new Rect(position.x, y, position.width, lineHeight), mode, curve);
+            y += lineHeight + VerticalSpacing;
+            if (mode.enumValueIndex == (int)CameraShakeStrengthMode.Curve) DrawProperty(ref y, position, curve);
+        }
         EditorGUI.indentLevel--;
         EditorGUI.EndProperty();
     }

@@ -96,12 +96,14 @@ public sealed partial class SkillAnimationVfxEditorWindow
     internal static float SpaceDragTime(float start, float deltaX, float width) =>
         Mathf.Clamp01(start + deltaX / Mathf.Max(1f, width));
 
-    float CombinedPreviewTime() => hitboxMode || _cutsceneSkillFraction <= 0f ? normalizedTime :
+    float CombinedPreviewTime() => ShowingAllEntries ? allSeconds / Mathf.Max(.0001f, AllSequence().Duration) :
+        hitboxMode || _cutsceneSkillFraction <= 0f ? normalizedTime :
         _playheadInCutscene ? _cutsceneNormalizedTime * _cutsceneSkillFraction :
         _cutsceneSkillFraction + normalizedTime * (1f - _cutsceneSkillFraction);
 
     void ScrubCombinedTimeline(float time)
     {
+        if (ShowingAllEntries) { ScrubAll(time * AllSequence().Duration); return; }
         if (!hitboxMode && _cutsceneSkillFraction > 0f && time < _cutsceneSkillFraction)
             ScrubToCutscene(time / _cutsceneSkillFraction);
         else
@@ -118,6 +120,6 @@ public sealed partial class SkillAnimationVfxEditorWindow
         spaceMouseReleasePending = false;
     }
 
-    void OnLostFocus() => CancelSpaceGesture();
+    void OnLostFocus() { CancelSpaceGesture(); CancelBoxSelection(); EndTimelinePan(); }
 }
 #endif

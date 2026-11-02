@@ -1,5 +1,244 @@
 # Melee Combo
 
+## Facing the attack source on knockback (2026-11-01)
+
+Accepted knockback faces the actor root toward the attack's source position at
+impact. `KnockbackData.AttackOrigin` is separate from `HitPoint`: animated contact
+points on the victim's side or back must not determine facing. `KnockbackFactory`
+and `KnockbackData.FromOrigin` retain their supplied origin. The constructor's
+optional `attackOrigin` argument allows direct callers to provide it without
+changing existing call sites. Missing, non-finite or horizontally coincident
+origins fall back to the opposite of the planar push direction; world zero is a
+valid origin. Facing does not change the authored displacement, duration or VFX
+contact point, and does not continuously track the attacker after impact.
+
+An interrupting hit still cancels the active melee Action and clears buffered
+combo input before knockback starts. Regression coverage includes the actual
+Rector Heavy execution hitting Roma during Light Action 1, with straight and
+offset positioning, plus root/nested motor and legacy payload cases.
+
+## Planar character blocking during melee (2026-11-01)
+
+Player.prefab enables `CharacterMovementMotor.planarCharacterCollision`. Roma's
+three Light Actions and GRS02's Skill 2 now have **Ignore Character Collision
+During Root Motion** disabled. Character bodies block or slide against one another
+on XZ; character contact cannot contribute a vertical step/depenetration impulse.
+World collision and authored vertical motion still use the existing controller or
+body sweep. Bodies whose vertical intervals do not overlap can pass above/below
+one another. Capsule bodies use circular footprints; box bodies use conservative
+XZ bounds.
+
+GRS02_Skill1_Test.prefab also enables this mode and has an upright `LocomotionBody`
+under the actor root, outside VisualModel. CharacterVisualController binds that
+body through the existing CharacterColliderRefs and disables only the old model
+body; animated hit zones remain enabled and retain their references. Skill 2's
+root-motion driver can push Player bodies. It advances into a recipient only by
+the distance the recipient's movement motor actually accepts, so a wall behind
+Roma also blocks GRS02. Other character layers remain blocking without being pushed.
+
+The mode is opt-in on the movement motor; other prefabs retain their existing
+movement behaviour. Explicit Ignore Character Collision settings still work for
+actions that intentionally pass through actors. This supersedes using collision
+ignore as the fix for Roma's airborne Action 3. Neither mode changes I-frame or
+damage/hitbox timing.
+
+### Explicit collision-ignore actions
+
+Each basic melee Action applies its execution Skill's
+`IgnoreCharacterCollisionDuringRootMotion` setting through the shared root-motion
+policy. While enabled, the player's CharacterController excludes character layers;
+manual character separation respects that controller mask as well. Environment
+collision remains active, so floors and walls still block movement. The previous
+mask is restored on completion or interruption, and the next Action applies its
+own setting. This is independent of I-frame damage protection.
+
+The previous mask is preserved independently of the planar movement mode. The
+authoring checkbox is no longer needed to prevent character-induced lift on the
+Player/GRS02 prefabs above.
+
+## Multiple Dash / I-frame windows (2026-10-30)
+
+Each Action supports multiple independent Dash and I-frame ranges. Select a range
+and use **+ Add Window** / **Delete Window**, or right-click its Timeline row for
+**Add Window Here** / **Delete Window**. All Dash ranges share one **Dash Window**
+row; all I-frame ranges share one **I-frame Window** row. Click an interval or use
+the details panel's **Window** selector to choose its numbered Open/Close handles
+and seconds/frame fields. Overlapping intervals can be selected through the overlap
+menu or the selector; right-click offers per-window commands. Changes use the existing draft,
+Undo/Redo, Revert and Save All flow. Numbering follows authoring order, not time.
+
+Runtime enables the respective behavior if the current Action time is inside any
+valid range (Open inclusive, Close exclusive). Overlapping/touching ranges form a
+continuous window; gaps remain closed. Deleting one range does not alter others.
+Deleting the final range leaves a disabled 0/0 placeholder so a new range can
+always be authored. Old `dashWindowN` / `iFrameWindowN` remain window 1; additional
+ranges live in `additionalDashWindowsN` / `additionalIFrameWindowsN`. Existing
+settings, APIs and prefab fields are retained, ID repair preserves all ranges,
+and older open draft snapshots gain empty lists without losing pending edits.
+
+## I-frame window (2026-10-30)
+
+Each combo Action exposes **I-frame Window** alongside Dash Window in the Timeline.
+Set Open/Close in seconds or frames, or drag their handles, then Save All. Its
+`SkillComboStep.iFrameWindowN` is independent of the dash/chain ranges; 0/0 (the
+default for existing assets) or equal endpoints disables it. ID repair preserves
+all ranges and open draft snapshots gain disabled defaults without losing edits.
+
+`HealthSystem.IsInvincible` includes `ctx.MeleeController.IsIFrameWindowOpen` in
+the existing damage-prevention path, in addition to its explicit flag and tokens.
+The read-only query checks the active request's normalized playback time at the
+point of damage: Open inclusive, Close exclusive. It introduces no timer/token
+that can lag a frame or remain after interruption. Disabled controllers, completed
+actions, dash cancellation and combo changes no longer satisfy that request's
+window; protection from Dash/Parry/other tokens remains independent. This window
+does not change collision layers or itself trigger the Dash Perfect Dodge system.
+It applies to runtime damage only; Timeline preview is for authoring the timing.
+
+## Dash cancellation window (2026-10-30)
+
+Each combo step has a normalized `dashWindowN` range, exposed as **Dash Window**
+beside Chain Window in the Animation / VFX Timeline. Drag Open/Close or edit their
+seconds/frames, then Save All. The ranges are independent and saved on the combo
+root. Equal endpoints disable dash cancellation; old/unconfigured steps default
+to 0/0. Step-ID repair preserves both ranges. Existing open draft snapshots are
+upgraded with disabled dash ranges without discarding other pending work.
+
+`MeleeController.IsDashWindowOpen` reads the current playback request's normalized
+time (inclusive Open, exclusive Close), so animation speed and pause do not require
+an independent timer. StateHub exposes it to action admission. Dash still requires
+normal life/control/menu, chain limit, stamina and movement-clearance checks.
+Only an accepted Dash cancels Melee through StateHub's cancellation flags; rejection
+leaves the attack and its queued input intact. Cancellation shuts down the attack's
+hitboxes/playback and clears its one queued combo step and retained target. The next
+attack starts a fresh combo. Presses outside the window are not buffered for Dash.
+
+Roma's three trial Actions initially allow Dash after their last saved HitEnd through
+clip end. The window can be moved earlier to permit cancellation during active hits;
+accepted cancellation closes those hitboxes immediately. Other combo assets retain
+their previous disabled setting until a window is authored.
+
+## Initial overlaps and impact placement (2026-10-30)
+
+Hit Start enables its groups, updates the payload anchor and synchronizes Physics
+transforms before the existing overlap query. A target already inside the hitbox
+can receive damage immediately, without waiting for TriggerEnter or a physics tick.
+The same hit caches, damage acceptance and defensive-parry interception remain in use.
+
+Overlap queries now carry the detecting collider into contact processing. Impact
+position comes from that shape's center projected onto the target collider, so
+height follows the authored attack volume rather than the actor's feet. If the
+center is inside the target, a ray starts outside its bounds on the attacker's
+side and intersects that target alone. Convex targets have an outside ClosestPoint
+fallback; concave meshes use an additional ray, retaining the query origin only
+if neither ray finds a surface. This is collider-surface placement, not skinned-mesh
+surface detection. Trigger callbacks without a source shape use the nearest active
+shape of the step. Impact VFX still require successful damage and obey Spawn Policy.
+
+## Player controls
+
+Left-click without Aim starts a Light basic attack, except during Slide where it
+fires the equipped gun. Each subsequent melee click queues
+at most one following action; advancement waits until the current action completes.
+The authored chain window retains its acceptance/expiry rules and no longer cuts
+the current animation short. Holding the
+button does not generate additional presses. E retains the Heavy basic attack;
+Light and Heavy do not switch during an active combo.
+
+The first input uses the shared `PlayerTargetingController` soft target to
+face the nearest eligible living hostile when not aiming, within the shared
+target selector's search range (30 m by default) and with line of sight from the player.
+The former 4 m `meleeSearchDistance` no longer rejects an already selected target
+for facing; that serialized field remains only as a legacy fallback when no shared
+selector exists. Turning toward a farther target does not extend the damage hitbox,
+teleport the actor, or add an approach movement.
+Un-aimed selection covers all directions, including off-screen enemies; accepted
+right-mouse Aim switches selection to the screen reticle and camera line of sight. Without an
+eligible target, the player initially faces the camera's planar direction.
+`PlayerMovementCC.PrepareMeleeFacing` captures that target for the whole Light or
+Heavy combo. While melee is active, ordinary movement/camera facing is suppressed;
+the actor follows only that target's planar position, even when camera orbit moves
+the reticle away. `PlayerTargetingController` retains its committed target for the
+whole combo, so shared target queries and the arrow agree with melee facing.
+It skips both nearest/reticle rescoring while the combo is active, including between Actions.
+The arrow hides when that same target is off-screen, rather than marking another
+enemy. Buffered clicks do not reacquire a target or camera heading.
+With no initial target, or after the target dies, disables, or becomes untargetable,
+the actor keeps its attack heading; a recycled target cannot be reacquired in the
+same combo. Camera orbit remains available. Normal facing resumes on completion
+or interruption, and a fresh combo selects a new target. Existing rotation/control
+blocks still apply. This assistance does not move the player or expand the hitbox.
+
+`PlayerInputHandler.OnFire` retains the existing Shoot UnityEvent binding. Hold
+right mouse before left-click to shoot the equipped gun, or left-click while sliding.
+Un-aimed held fire stops when Slide ends; holding Aim permits it to continue.
+Releasing either mouse
+button stops held fire; releasing Aim while left mouse remains held does not
+start melee. Disabling the handler clears Aim and fire intent. Normal action
+admission still blocks new presses during menus, stun, and incompatible actions.
+Pressing and holding Aim during melee now retains a pending Aim request. It starts
+automatically once the entire combo, including its queued action, finishes and Aim
+admission allows it. Releasing Aim, disabling input, opening a menu/pause, or losing
+control cancels that pending request. If left mouse is also still held when Aim is
+accepted, firing starts automatically through normal weapon admission. This also
+works when left mouse was held from the melee press before Aim. Aim alone never
+fires, and releasing left mouse before completion leaves only the pending Aim.
+Left-clicks during blocked Aim do not extend the Light combo or fire early.
+Basic attack assets come from the active character profile's `lightMeleeSkill`
+(or `meleeSkill` fallback); characters without either cannot perform Light attacks.
+
+## Roma three-action trial
+
+Roma's Light slot now uses `Assets/Data/Combat/ComboSkills/Roma_AutoAttack_Test_Combo.asset`.
+Its three execution Skills and their separate embedded hitbox payloads live in
+`Assets/Data/Combat/MeleeSkills/RomaAutoAttack/`. Milano keeps the original two-step
+combo, and Roma's Heavy/fallback slots are unchanged.
+
+The source clips are Generic subassets in
+`Assets/Animation/Ch_Roma_Anim/Test Auto Attack/Roma_AutoAttack_Test.fbx`.
+Runtime and Timeline now reference these FBX subassets directly. The current
+importer ranges were retained when switching back from the corrected `.anim` clips:
+
+| Step | Source frames (30 fps) | Duration |
+| --- | --- | --- |
+| Action 1 | 0–16 | 0.533 s |
+| Action 2 | 17–56 | 1.300 s |
+| Action 3 | 57–130 | 2.433 s |
+
+Clicks while one action is playing reserve only its next step. Repeated clicks
+do not accumulate additional steps: a burst during Action 1 plays Actions 1 and 2,
+then stops unless another click arrives during Action 2. Each Action reaches its
+playback completion before the buffered step begins. An extra press
+during Action 3 cannot repeat that final action. A fresh click after completion
+starts Action 1. Clips run at native speed with a 0.04 s transition. Existing
+root-motion handling is active, so the attacks move the actor; assist only turns
+the actor and does not magnetically move it to the target.
+
+Hit timing is a trial starting point. Each action retains the previous Light
+damage coefficient and one-hit-per-step front Box (center 0/1/1, size 1.2/1.6/1.5).
+Use the skill timeline to tune these windows and shape against the kick/spin.
+Switching back to the FBX changes only the three clip references; existing
+normalized hit/VFX timing and combo windows are retained.
+
+### Edit Roma in the project Timeline
+
+Open `Assets/Tests/RomaAutoAttack/Roma_AutoAttack_Timeline.prefab` in Prefab Mode
+and select its `Roma` child. It already has `SetAnimationVfxData` bound to the
+runtime `Roma_AutoAttack_Test_Combo` and an explicit character root. The outer
+preview wrapper is EditorOnly; the production Roma model prefab is unchanged.
+
+Open **Tools > RB > Animation VFX > Animation Event VFX Timeline**. In
+**Animation / VFX**, select Step 1, 2 or 3 in **Entry** to scrub/play its clip,
+edit HitStart/HitEnd and Chain Window, or add VFX. The **Hitbox** tab exposes
+the same three attacks under **Light**, with their existing group and shape.
+This combo uses the existing per-entry editor; the Rush-only All view does not
+combine its three clips into one strip.
+
+Use **Save All** to commit timing, VFX and hitbox drafts. Chain Window saves to
+the combo root, while each action's events/effects/geometry save to its execution
+Skill and payload. These are the same assets the runtime reads; no export or
+duplicate timing data is involved. Switching an entry with pending changes uses
+the Timeline's existing Save All / Discard / Cancel prompt.
+
 ## Shared action admission (2026-10-06)
 
 CharacterActionPolicy reads meleeCanInterruptReload from the existing animation profile.
@@ -125,6 +364,43 @@ retired `Assets/Character/GRS_02/Rector_MeleeComboSO.asset` was replaced with Re
 `Rector_HavyAttack` as an explicitly approved placeholder; its original hit
 windows and impact values remain intact. Review that character's animation
 timing when its intended clip becomes available.
+
+## Roma Auto Attack clip basis
+
+Roma Action 2's six VFX cues use GenericBone `root/c_traj` with WorldSpace
+placement (2026-10-29). Their offsets/rotations were converted at each VFX event's
+clip time from the authored preview pose; prefab, timing, scale and lifetime are
+unchanged. The FBX's raw trajectory starts roughly 3.94 m forward and sits around
+3.5 m during these cues. CasterRoot offsets authored against that preview placed
+effects several metres too far ahead when the runtime extracts that trajectory.
+Bone-relative placement preserves the effect's distance from the animated model;
+WorldSpace still leaves each burst at its spawn pose. The final cue also no longer
+uses the weapon muzzle fallback of CastOrigin.
+
+Roma's three test Actions now use the original FBX subassets directly, as requested.
+The previous corrected `.anim` files remain under
+`Assets/Animation/Ch_Roma_Anim/Test Auto Attack` but are not assigned to these Skills.
+
+The source previously inspected had `root` and `c_traj` bases different from Roma Battle Idle. Blending
+their local rotations and trajectory displacement directly rotates the model
+underground while the player capsule stays grounded. `RomaAutoAttackClipBuilder`
+rebases those two nodes to the Idle basis and compensates their immediate children,
+including `root.x` and `Roma.Carrots`, preserving the rendered pose. Imported FBX
+quaternion playback is sampled at 240 Hz before conversion because copying its
+editable rotation curves alone does not reproduce compressed playback exactly.
+Only constant rotation channels are collapsed (1e-7 component tolerance); moving
+channels keep the sampled poses. Position curves retain their keys/tangents;
+Animator root-motion curves are copied.
+
+To explicitly opt back into corrected derivatives, run **Tools > Animation > Rebuild Roma
+Auto Attack Clips** in Edit Mode. This rebuilds the three derived clips in place
+(preserving GUIDs) and binds only the three Roma execution Skills. It does not
+change source frame ranges or timeline marker data. The converter rejects animated
+parent bases or incompatible position-key layouts rather than guessing a conversion.
+Run `RomaAutoAttackGroundingTests` in Edit Mode and `PlayerNormalAttackTests` in
+Play Mode after regenerating. Grounding tests cover both root-motion settings and
+each Action returning to Idle; production input tests stop after one, two or three
+clicks and inspect the actual skinned mesh during the return blend.
 
 ## Passive next-attack snapshot
 

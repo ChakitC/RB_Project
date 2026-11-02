@@ -77,7 +77,10 @@ public class HealthSystem : MonoBehaviour, IDamageable, IHasArmor, IInteractable
         if (IsDown) downRoutine = StartCoroutine(DownCoroutine());
         else if (IsDead) dieRoutine = StartCoroutine(DieCoroutine());
     }
-    public bool IsInvincible => invincible || _invincibilityTokens.Count > 0;
+    // Query animation-owned protection at damage time; an Update-driven token
+    // can lag behind a sampled animation frame or outlive an interrupted action.
+    public bool IsInvincible => invincible || _invincibilityTokens.Count > 0 ||
+        (CTX != null && CTX.MeleeController != null && CTX.MeleeController.IsIFrameWindowOpen);
 
     void Start()
     {

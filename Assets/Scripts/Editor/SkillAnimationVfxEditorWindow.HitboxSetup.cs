@@ -77,22 +77,28 @@ public sealed partial class SkillAnimationVfxEditorWindow
                 foreach (var attack in SkillHitboxCharacterSetup.CollectAttacks(null, stats))
                     if (!hitboxAttacks.Any(a => a.Source == attack.Source && a.EntryId == attack.EntryId)) hitboxAttacks.Add(attack);
         }
-        // A source assigned directly (or restored after a reload) need not belong
-        // to Character Stats. Keep that valid binding visible in the attack picker.
+        // A direct source need not belong to Character Stats. Rush must expose all
+        // phases so a Start/Loop binding can reach the Hit hitbox workspace.
         var source = authoringTarget != null ? authoringTarget.TimelineSourceAsset : null;
         string entryId = authoringTarget != null ? authoringTarget.TimelineEntryId : null;
-        if (source != null && !hitboxAttacks.Any(MatchesHitboxAttack))
+        if (source != null)
         {
-            var entries = AnimationVfxTimelineSourceFactory.GetEntries(source);
-            int entry = entries.FindIndex(e => e.Id == entryId);
-            if (entry >= 0)
+            bool rush = source is SkillDefinition rushSkill && rushSkill.UsesTargetRush;
+            foreach (var entry in AnimationVfxTimelineSourceFactory.GetEntries(source))
             {
+                if (!rush && entry.Id != entryId) continue;
+                var existing = hitboxAttacks.Find(a => a.Source == source && a.EntryId == entry.Id);
+                if (existing != null)
+                {
+                    if (rush) existing.Label += " — " + entry.DisplayName;
+                    continue;
+                }
                 string title = source is SkillDefinition skill ? skill.SkillDefinitionDisplayName : source.name;
                 if (string.IsNullOrWhiteSpace(title)) title = source.name;
-                if (entryId != "main") title += " — " + entries[entry].DisplayName;
+                if (rush || entry.Id != "main") title += " — " + entry.DisplayName;
                 hitboxAttacks.Add(new SkillHitboxCharacterSetup.Attack
                 {
-                    Category = "Skills", Label = title, Source = source, EntryId = entryId,
+                    Category = "Skills", Label = title, Source = source, EntryId = entry.Id,
                     Skill = source as SkillDefinition
                 });
             }

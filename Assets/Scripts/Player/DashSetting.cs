@@ -12,16 +12,19 @@ public sealed class DashSetting : ScriptableObject
     [Min(0.01f)] public float dashDuration = 0.15f;
     [Min(0f)] public float dashInvincibleTime = 0.15f;
     [Min(0f)] public float dashCost = 10f;
+    [Tooltip("Idle time after a Dash ends or is interrupted before its two-Dash chain resets. Uses the actor's movement clock.")]
+    [Min(0.01f)] public float dashChainResetDelay = 0.3f;
     public LayerMask obstacleMask = ~0;
 
     [Header("IFrame")]
     [Tooltip("เลเยอร์ที่ปิดการชนระหว่าง dash")]
     public LayerMask dashIFrameExclude;
 
-    [Header("Perfect Dodge")]
-    [Tooltip("ช่วงต้นของ i-frame ที่นับเป็น perfect dodge (วินาที) ตั้ง 0 = ใช้ทั้ง dashInvincibleTime")]
-    [Min(0f)] public float perfectDodgeWindow = 0.15f;
+    // Legacy serialized field retained for existing assets/API consumers.
+    // Perfect Dodge now uses the entire dash invincibility token lifetime.
+    [HideInInspector] public float perfectDodgeWindow = 0.15f;
 
+    [Header("Perfect Dodge")]
     [Tooltip("world time scale ตอนสโลว์ 0.2 = ศัตรูช้าลงเหลือ 20%")]
     [Range(0.05f, 1f)] public float perfectDashSlowScale = 0.2f;
 
@@ -39,6 +42,12 @@ public sealed class DashSetting : ScriptableObject
 
     [Tooltip("Played once per successful perfect dodge when Perfect Dodge Feedback is enabled.")]
     public AudioCue perfectDashCue;
+
+    [Tooltip("Optional success burst at the actor root. Author its local height in the prefab; it follows the actor and ignores world slow.")]
+    public GameObject perfectDodgeBurstPrefab;
+
+    [Tooltip("Play the fullscreen handler/fallback on success. Disable when using a compact actor burst instead of screen wind.")]
+    public bool playsPerfectDodgeFullscreenEffect = true;
 
     [Tooltip("หน้าตาของจอตอนสโลว์ ปล่อยว่าง = สโลว์อย่างเดียวไม่มีเอฟเฟคจอ")]
     public WorldSlowPostFxSetting worldSlowVisual;

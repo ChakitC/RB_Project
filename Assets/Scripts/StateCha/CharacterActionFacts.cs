@@ -6,8 +6,11 @@ public struct CharacterActionFacts
     public ControlBlockFlags Blocks;
     public bool Stunned;
     public bool Dashing;
+    public bool DashChainBlocked;
     public bool Knockback;
     public bool Melee;
+    public bool MeleeDashWindowOpen;
+    public bool MeleeParryWindowOpen;
     public bool Reloading;
     public bool EmptyMagazine;
     public bool FullBodyReload;

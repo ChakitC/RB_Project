@@ -108,7 +108,7 @@ public sealed partial class CharacterAnimBrain
         float advancePointNormalized,
         bool usePlanarRootMotion)
     {
-        if (skillDef == null)
+        if (skillDef == null || skillDef.UsesTargetRush)
             return false;
 
         return TryStartChainPlayback(

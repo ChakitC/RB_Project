@@ -72,11 +72,11 @@ internal sealed class AnimationTimelineBinding
         foreach (var pair in leases)
             if (UnityEngine.Playables.PlayableExtensions.IsValid(pair.Key.Playable)) pair.Key.SharedEvents = null;
         leases.Clear();
-        foreach (var token in vfxSessions) _animationVfxPresenter?.EndSession(token);
+        foreach (var token in vfxSessions) _animationVfxPresenter?.EndSession(token, interrupted: true);
         vfxSessions.Clear();
         skillVfx.Clear();
     }
-    internal AnimationVfxSessionToken BeginAnimationVfxSession(IAnimationVfxCueSource source)
+    internal AnimationVfxSessionToken BeginAnimationVfxSession(IAnimationVfxCueSource source, bool trackOneShots = false)
     {
         if (source == null)
             return default;
@@ -94,7 +94,7 @@ internal sealed class AnimationTimelineBinding
                 root,
                 skillUser != null ? skillUser.CastOrigin : root,
                 skillUser != null ? skillUser.AimTransform : root,
-                animator));
+                animator), useWorldTimeScale: ctx == null || ctx.UsesWorldSlow, trackOneShots: trackOneShots);
         vfxSessions.Add(token);
         return token;
     }
@@ -104,10 +104,12 @@ internal sealed class AnimationTimelineBinding
         _animationVfxPresenter?.HandleCue(token, cueIndex);
     }
 
-    internal void EndAnimationVfxSession(AnimationVfxSessionToken token)
+    internal void EndAnimationVfxPhase(AnimationVfxSessionToken token) => _animationVfxPresenter?.EndPhase(token);
+
+    internal void EndAnimationVfxSession(AnimationVfxSessionToken token, bool interrupted = false)
     {
         vfxSessions.Remove(token);
-        _animationVfxPresenter?.EndSession(token);
+        _animationVfxPresenter?.EndSession(token, interrupted);
     }
 
     internal void EnsureSkillVfxPresenter(SkillDefinition skillDef)

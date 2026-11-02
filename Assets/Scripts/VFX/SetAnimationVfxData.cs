@@ -88,7 +88,7 @@ public class SetAnimationVfxData : MonoBehaviour
         get
         {
             Transform root = GetAnimationCharacterRoot();
-            return root != null ? root.GetComponentInChildren<Animator>(true) : null;
+            return SkillVfxAnchorResolver.CreateContext(root).Animator;
         }
     }
     public Animator CutscenePreviewAnimator
@@ -455,6 +455,29 @@ public class SetAnimationVfxData : MonoBehaviour
 
         CreateSlotObject(root, cueIndex, "Add Animation VFX Slot", source.EntryId);
         MarkHierarchyDirty(root);
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    // Populate a newly inserted marker from a snapshot of another slot's draft.
+    public bool CopyTimelineVfxSlotEntries(IAnimationVfxTimelineSource source, int cueIndex, IReadOnlyList<AnimationVfxCue> cues)
+    {
+#if UNITY_EDITOR
+        if (cues == null || !EnsureTimelineVfxSlot(source, cueIndex)) return false;
+        var slot = System.Array.Find(GetSourceSlots(source.EntryId), candidate => candidate != null && candidate.CueIndex == cueIndex);
+        if (slot == null || slot.GetComponentsInChildren<SkillVfxAuthoringEntry>(true).Length != 0) return false;
+        ParentSlotToModelBone(ResolveScanRoot(source.EntryId), slot, cues, "Duplicate VFX");
+        foreach (var original in cues)
+        {
+            if (original == null) continue;
+            var copy = JsonUtility.FromJson<AnimationVfxCue>(JsonUtility.ToJson(original));
+            copy.cueIndex = cueIndex;
+            var entry = CreateEntryObject(slot.transform, copy, "Duplicate VFX");
+            ApplyStoredPose(GetAnimationCharacterRoot(), entry, copy);
+        }
+        MarkHierarchyDirty(slot.transform);
         return true;
 #else
         return false;
@@ -1035,6 +1058,8 @@ public class SetAnimationVfxData : MonoBehaviour
         return null;
     }
 
+    public Transform GetTimelineVfxAuthoringRoot(string entryId) => ResolveScanRoot(entryId);
+
     public bool ContainsAuthoringTransform(Transform candidate)
     {
         Transform root = GetSourceRoot();
@@ -1178,11 +1203,14 @@ public class SetAnimationVfxData : MonoBehaviour
         if (issues.Count > 0) return false;
         bool bound = UsesModeContainers() ? ResolveScanRoot(source.EntryId) != null :
             authoringSourceAsset == source.SourceAsset && authoringEntryId == source.EntryId;
-        bool populated = GetSourceEntries(source.EntryId).Length > 0 || GetSourceSlots(source.EntryId).Length > 0;
+        var entries = GetSourceEntries(source.EntryId);
+        var slots = GetSourceSlots(source.EntryId);
+        bool populated = entries.Length > 0 || slots.Length > 0;
         if (!bound && !populated) return true;
         if (!bound && authoringSourceAsset != null)
         { issues.Add("VFX hierarchy belongs to another entry. Revert VFX Changes first."); return false; }
-        if (!TryBuildSourceData(source, out cues, out issues, true))
+        var ownershipIssues = issues;
+        if (!TryBuildSourceData(source, out cues, out issues, true, entries, slots, ownershipIssues))
         { issues.Add("Could not read VFX authoring roots."); return false; }
         return issues.Count == 0;
     }
@@ -1191,17 +1219,20 @@ public class SetAnimationVfxData : MonoBehaviour
         IAnimationVfxTimelineSource source,
         out List<AnimationVfxCue> cues,
         out List<string> issues,
-        bool allowEmpty = false)
+        bool allowEmpty = false,
+        SkillVfxAuthoringEntry[] knownEntries = null,
+        SkillVfxAuthoringSlot[] knownSlots = null,
+        List<string> ownershipIssues = null)
     {
         cues = new List<AnimationVfxCue>();
-        issues = CollectVfxSlotOwnershipIssues();
+        issues = ownershipIssues ?? CollectVfxSlotOwnershipIssues();
         if (issues.Count > 0) return false;
         if (!TryGetAuthoringRoots(out Transform character, out Transform root))
             return false;
 
         root = ResolveScanRoot(source.EntryId);
-        SkillVfxAuthoringEntry[] entries = GetSourceEntries(source.EntryId);
-        SkillVfxAuthoringSlot[] slots = GetSourceSlots(source.EntryId);
+        SkillVfxAuthoringEntry[] entries = knownEntries ?? GetSourceEntries(source.EntryId);
+        SkillVfxAuthoringSlot[] slots = knownSlots ?? GetSourceSlots(source.EntryId);
         if (!allowEmpty && entries.Length == 0 && slots.Length == 0)
         {
             string rootName = root != null ? root.name : GetSourceRoot()?.name ?? name;
@@ -1209,6 +1240,7 @@ public class SetAnimationVfxData : MonoBehaviour
             return false;
         }
 
+        AnimationVfxAnchorContext context = BuildAnchorContext(character);
         for (int i = 0; i < entries.Length; i++)
         {
             SkillVfxAuthoringEntry entry = entries[i];
@@ -1217,7 +1249,6 @@ public class SetAnimationVfxData : MonoBehaviour
 
             AnimationVfxCue cue = entry.CreateAnimationData();
             Transform placement = entry.GetPlacementTransform();
-            AnimationVfxAnchorContext context = BuildAnchorContext(character);
             Transform anchor = AnimationVfxAnchorResolver.Resolve(context, cue);
             if (anchor == null)
                 issues.Add($"Entry '{entry.name}' could not resolve its anchor.");
@@ -1250,6 +1281,14 @@ public class SetAnimationVfxData : MonoBehaviour
         for (int cueIndex = 0; cueIndex < source.MarkerCount; cueIndex++)
             slots.Add(cueIndex, CreateSlotObject(root, cueIndex, undoLabel, source.EntryId));
 
+        foreach (var pair in slots)
+        {
+            var slotCues = new List<IAnimationVfxCue>();
+            for (int i = 0; i < source.CueCount; i++)
+                if (source.GetCue(i) is { } cue && cue.CueIndex == pair.Key) slotCues.Add(cue);
+            ParentSlotToModelBone(root, pair.Value, slotCues, undoLabel);
+        }
+
         for (int i = 0; i < source.CueCount; i++)
         {
             IAnimationVfxCue cue = source.GetCue(i);
@@ -1263,6 +1302,26 @@ public class SetAnimationVfxData : MonoBehaviour
             SkillVfxAuthoringEntry entry = CreateEntryObject(slot.transform, cue, undoLabel);
             ApplyStoredPose(character, entry, cue);
         }
+    }
+
+    void ParentSlotToModelBone(Transform sourceRoot, SkillVfxAuthoringSlot slot, IEnumerable<IAnimationVfxCue> cues, string undoLabel)
+    {
+        IAnimationVfxCue first = null;
+        foreach (var cue in cues)
+        {
+            if (cue == null || cue.Anchor != AnimationVfxAnchor.GenericBone || string.IsNullOrWhiteSpace(cue.CustomAnchorPath)) return;
+            if (first != null && first.CustomAnchorPath != cue.CustomAnchorPath) return;
+            first = cue;
+        }
+        if (first == null || sourceRoot == null) return;
+        var anchor = ResolveEntryPreviewAnchor(first);
+        // Keep the slot inside its recorded authoring owner/entry. Mixed-anchor
+        // slots and external model roots retain their existing authoring layout.
+        if (anchor == null || !anchor.IsChildOf(sourceRoot) || anchor.IsChildOf(slot.transform)) return;
+        Undo.SetTransformParent(slot.transform, anchor, undoLabel);
+        Undo.RecordObject(slot.transform, undoLabel);
+        slot.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        slot.transform.localScale = Vector3.one;
     }
 
     static SkillVfxAuthoringEntry CreateEntryObject(Transform root, IAnimationVfxCue cue, string undoLabel)
@@ -1311,15 +1370,7 @@ public class SetAnimationVfxData : MonoBehaviour
 
     static AnimationVfxAnchorContext BuildAnchorContext(Transform character)
     {
-        Transform root = ResolveCharacterRoot(character);
-        CharacteContext context = root != null ? root.GetComponent<CharacteContext>() : null;
-        SkillUserSystem skillUser = context != null ? context.EnegySystem : null;
-        Animator animator = root != null ? root.GetComponentInChildren<Animator>(true) : null;
-        return new AnimationVfxAnchorContext(
-            root,
-            skillUser != null ? skillUser.CastOrigin : root,
-            skillUser != null ? skillUser.AimTransform : root,
-            animator);
+        return SkillVfxAnchorResolver.CreateContext(character);
     }
 
     static AnimationVfxCue CreateEmptyCue(int cueIndex)
@@ -1472,7 +1523,7 @@ public class SetAnimationVfxData : MonoBehaviour
 
     bool UsesModeContainers()
     {
-        return TimelineSourceAsset is SkillDefinition skill && skill.IsCutsceneSkill;
+        return TimelineSourceAsset is SkillDefinition skill && (skill.IsCutsceneSkill || skill.UsesTargetRush);
     }
 
     Transform ResolveScanRoot(string entryId)
@@ -1519,6 +1570,12 @@ public class SetAnimationVfxData : MonoBehaviour
     IEnumerable<IAnimationVfxTimelineSource> EnumerateModeSources()
     {
         ScriptableObject asset = TimelineSourceAsset;
+        if (asset is SkillDefinition rush && rush.UsesTargetRush)
+        {
+            foreach (var entry in AnimationVfxTimelineSourceFactory.GetEntries(rush))
+                yield return TimelineDraftResolver?.Invoke(rush, entry.Id) ?? AnimationVfxTimelineSourceFactory.Create(rush, entry.Id);
+            yield break;
+        }
         if (asset is SkillDefinition skill && skill.IsCutsceneSkill)
         {
             yield return AnimationVfxTimelineSourceFactory.Create(skill, "main");

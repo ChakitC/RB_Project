@@ -17,6 +17,7 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
         public List<PrefabHitboxSkillPayloadDef.HitboxStep> steps = new();
         public List<string> startIds = new();
         public string baseline;
+        [NonSerialized] internal AnimationTimelineSnapshotComparer.Cache sourceComparison;
     }
 
     [Serializable]
@@ -50,7 +51,53 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
 
     // HideAndDontSave also includes NotEditable, which disables every serialized
     // editor field. Existing transient sessions need the same correction on reload.
-    void OnEnable() => hideFlags &= ~HideFlags.NotEditable;
+    void OnEnable()
+    {
+        hideFlags &= ~HideFlags.NotEditable;
+        foreach (var payload in payloads)
+            payload.baseline = UpgradeCameraShakeSnapshot(payload.baseline);
+        if (!string.IsNullOrEmpty(baselineDraft) &&
+            (!baselineDraft.Contains("\"cameraShakeStrength\":") || !baselineDraft.Contains("\"cameraShakeDuration\":") ||
+             !baselineDraft.Contains("\"cameraShakeDisabled\":") || !baselineDraft.Contains("\"cameraShakeFrequency\":") ||
+             !baselineDraft.Contains("\"hitLagEnabled\":")))
+        {
+            // Re-serialize the baseline, not the working draft: preserve unsaved edits.
+            var snapshot = JsonUtility.FromJson<DraftSnapshot>(UpgradeCameraShakeSnapshot(baselineDraft));
+            foreach (var payload in snapshot.payloads)
+                payload.baseline = UpgradeCameraShakeSnapshot(payload.baseline);
+            baselineDraft = JsonUtility.ToJson(snapshot);
+        }
+    }
+
+    internal static string UpgradeCameraShakeSnapshot(string json)
+    {
+        if (string.IsNullOrEmpty(json)) return json;
+        json = System.Text.RegularExpressions.Regex.Replace(json,
+            "(\"spawnPolicy\":-?[0-9]+\\})(?!,\"cameraShakeStrength\":)", "$1,\"cameraShakeStrength\":0.0");
+        json = System.Text.RegularExpressions.Regex.Replace(json,
+            "(\"cameraShakeStrength\":-?[0-9.]+(?:[Ee][+-]?[0-9]+)?)(?=[,}])(?!,\"cameraShakeDuration\":)",
+            "$1,\"cameraShakeDuration\":0.0");
+        json = System.Text.RegularExpressions.Regex.Replace(json,
+            "(\"cameraShakeDuration\":-?[0-9.]+(?:[Ee][+-]?[0-9]+)?)(?=[,}])(?!,\"cameraShakeDisabled\":)",
+            "$1,\"cameraShakeDisabled\":false");
+        // Insert only the new defaults. Do not reserialize unrelated authored data.
+        var defaults = Newtonsoft.Json.Linq.JObject.Parse(JsonUtility.ToJson(new PrefabHitboxSkillPayloadDef.HitboxStep()));
+        // Preserve Unity's exact float formatting: these snapshots use string equality.
+        string defaultStep = JsonUtility.ToJson(new PrefabHitboxSkillPayloadDef.HitboxStep());
+        int lagStart = defaultStep.IndexOf(",\"hitLagEnabled\":", StringComparison.Ordinal);
+        string lagDefaults = defaultStep.Substring(lagStart, defaultStep.IndexOf(",\"overrideKnockback\":", StringComparison.Ordinal) - lagStart);
+        json = System.Text.RegularExpressions.Regex.Replace(json,
+            "(\"clearHitCacheOnEnter\":(?:true|false))(?!,\"hitLagEnabled\":)", m => m.Value + lagDefaults);
+        string previous = "cameraShakeDisabled";
+        foreach (string name in new[] { "cameraShakeFrequency", "cameraShakeStrengthMode", "cameraShakeStrengthCurve" })
+        {
+            string added = ",\"" + name + "\":" + defaults[name].ToString(Newtonsoft.Json.Formatting.None);
+            json = System.Text.RegularExpressions.Regex.Replace(json,
+                "(\"" + previous + "\":(?:true|false|-?[0-9.]+(?:[Ee][+-]?[0-9]+)?))(?=[,}])(?!,\"" + name + "\":)", m => m.Value + added);
+            previous = name;
+        }
+        return json;
+    }
 
     public static SkillHitboxAuthoringSession Create(SkillDefinition skill)
     {
@@ -156,6 +203,14 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
         return false;
     }
 
+    public List<Marker> UnpairedMarkers(PayloadDraft draft)
+    {
+        if (draft?.source == null) return new List<Marker>();
+        var paired = new HashSet<string>(Windows(draft).SelectMany(w => new[] { w.Start.id, w.End.id }));
+        return Ordered().Where(m => (m.name == draft.source.HitboxStartEventName || m.name == draft.source.HitboxEndEventName) &&
+            !paired.Contains(m.id)).ToList();
+    }
+
     public void Record(string label) => Undo.RegisterCompleteObjectUndo(this, label);
 
     // Stable start IDs keep step settings attached to their window when times cross/reorder.
@@ -183,7 +238,19 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
     {
         var marker = markers.Find(m => m.id == id);
         if (marker == null) return;
-        Record("Move Hitbox Window"); marker.time = Mathf.Clamp01(time); ReconcileSteps();
+        float next = Mathf.Clamp01(time);
+        if (marker.time == next) return;
+        Record("Move Hitbox Window"); marker.time = next; ReconcileSteps();
+    }
+
+    public void MoveMarkers(IReadOnlyDictionary<string, float> times)
+    {
+        var changed = markers.Where(m => times.TryGetValue(m.id, out float time) &&
+            float.IsFinite(time) && m.time != Mathf.Clamp01(time)).ToArray();
+        if (changed.Length == 0) return;
+        Record("Move Hitbox Markers");
+        foreach (var marker in changed) marker.time = Mathf.Clamp01(times[marker.id]);
+        ReconcileSteps();
     }
 
     public void MoveWindow(string startId, string endId, float startTime, float duration)
@@ -193,24 +260,49 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
         if (start == null || end == null || start == end || float.IsNaN(startTime) ||
             float.IsInfinity(startTime) || duration <= 0f || duration > 1f || float.IsNaN(duration)) return;
         float next = Mathf.Clamp(startTime, 0f, 1f - duration);
+        if (start.time == next && end.time == next + duration) return;
         Record("Move Hitbox Window");
         // Move both endpoints before reconciling. Damage/knockback stay attached to the start ID.
         start.time = next; end.time = next + duration;
         ReconcileSteps();
     }
 
-    public void AddWindow(PayloadDraft selected, float start, float end)
+    HashSet<PayloadDraft> SharedTimingPayloads(PayloadDraft selected)
     {
-        Record("Add Hitbox Window");
         var affected = new HashSet<PayloadDraft> { selected };
         bool changed;
         do
         {
             changed = false;
             var names = new HashSet<CombatTimelineEventName>(affected.SelectMany(p => new[] { p.source.HitboxStartEventName, p.source.HitboxEndEventName }));
-            foreach (var p in payloads)
+            foreach (var p in payloads.Where(p => p.source != null))
                 if (names.Contains(p.source.HitboxStartEventName) || names.Contains(p.source.HitboxEndEventName)) changed |= affected.Add(p);
         } while (changed);
+        return affected;
+    }
+
+    public bool CanAddWindow(PayloadDraft selected, float start, float end, out string reason)
+    {
+        reason = null;
+        if (selected?.source == null || !payloads.Contains(selected) || !float.IsFinite(start) || !float.IsFinite(end) ||
+            start < 0 || start > .998f || end > 1 || end <= start)
+        { reason = "Choose a valid Hit range inside the animation."; return false; }
+        var issues = new List<string>();
+        var occupied = SharedTimingPayloads(selected).SelectMany(p => Windows(p, issues)).ToList();
+        if (issues.Count > 0)
+        { reason = "Repair the invalid Hit markers shown in the HITS panel before adding another Hit."; return false; }
+        // Keep endpoints distinct: runtime event ordering at identical times must
+        // not decide which Hit owns an End marker.
+        if (occupied.Any(w => start <= w.End.time && end >= w.Start.time))
+        { reason = "This range overlaps or touches an existing Hit. Move the playhead to a free gap. For simultaneous hitboxes, add another Group to the same Hit."; return false; }
+        return true;
+    }
+
+    public void AddWindow(PayloadDraft selected, float start, float end)
+    {
+        if (!CanAddWindow(selected, start, end, out _)) return;
+        Record("Add Hitbox Window");
+        var affected = SharedTimingPayloads(selected);
         foreach (var name in affected.Select(p => p.source.HitboxStartEventName).Distinct())
             markers.Add(new Marker { id = Guid.NewGuid().ToString("N"), name = name, time = Mathf.Clamp(start, 0, .998f) });
         foreach (var name in affected.Select(p => p.source.HitboxEndEventName).Distinct())
@@ -322,9 +414,10 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
         serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 
-    public bool HasConflict() => skill == null || JsonUtility.ToJson(skill.skillClip) != baselineClip ||
+    [NonSerialized] AnimationTimelineSnapshotComparer.Cache clipComparison;
+    public bool HasConflict() => skill == null || !(clipComparison ??= new()).Matches(baselineClip, JsonUtility.ToJson(skill.skillClip)) ||
         !FindPayloads(skill.payload).SequenceEqual(payloads.Select(p => p.source)) ||
-        payloads.Any(p => p.source == null || JsonUtility.ToJson(p.source) != p.baseline);
+        payloads.Any(p => p.source == null || !(p.sourceComparison ??= new()).Matches(p.baseline, JsonUtility.ToJson(p.source)));
 
     public List<string> Validate(Func<PayloadDraft, SkillHitboxLayoutData.HitBoxGroupData, bool> anchorExists = null)
     {

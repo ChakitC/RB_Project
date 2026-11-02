@@ -178,6 +178,7 @@ public sealed class DefensiveParryRangeTests
 
     void EnableSelfGuard()
     {
+        playerObject.AddComponent<SkillUserSystem>();
         player.SkillManager = playerObject.AddComponent<CharacterSkillManager>();
         var rig = typeof(CharacterAnimBrainSmokeTests).GetMethod("CreateRig", Hidden).Invoke(animation,
             new object[] { new System.Action<CharacterAnimProfileSO>(p => {
@@ -263,6 +264,62 @@ public sealed class DefensiveParryRangeTests
         Assert.IsTrue(player.interruptionCommand.TrySelectDefensiveParryAttack(out _));
         brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState.NormalizedTime = .2f;
         Assert.IsFalse(player.interruptionCommand.TrySelectDefensiveParryAttack(out _));
+    }
+
+    void BeginConfirmedRecovery()
+    {
+        Move(7f); Tick(); EnableSelfGuard();
+        skill.defensiveParry.windows[0].onSuccess = DefensiveParryOutcome.ContinueSkill;
+        Assert.AreEqual(InterruptionCommandResult.Success, attack.RequestParry(player));
+        typeof(DefensiveParryAttack).GetMethod("CompleteParry", Hidden)
+            .Invoke(attack, new object[] { player.DefensiveParry });
+        Assert.AreEqual(1, attack.SuccessCount);
+        Assert.IsTrue(player.DefensiveParry.IsExecuting);
+    }
+
+    [Test] public void ConfirmedRecoveryCanChainOnlyIntoTheNextOpenWindow()
+    {
+        BeginConfirmedRecovery();
+        Assert.IsFalse(player.interruptionCommand.TrySelectDefensiveParryAttack(out _), "No repeat in consumed window");
+        brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState.NormalizedTime = .4f;
+        Assert.IsFalse(player.interruptionCommand.TrySelectDefensiveParryAttack(out _), "No input in gap");
+        brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState.NormalizedTime = .5f;
+        Tick();
+        Assert.IsTrue(player.interruptionCommand.TrySelectDefensiveParryAttack(out var selected),
+            player.DefensiveParry.DescribeParryReadiness(player, attack));
+        Assert.AreSame(attack, selected);
+        Assert.IsTrue(player.DefensiveParry.IsExecuting, "Readiness must not cancel recovery");
+        Assert.AreEqual(1, attack.SuccessCount);
+        Assert.AreEqual(InterruptionCommandResult.Success, player.interruptionCommand.TryExecuteInterruptionCommand());
+        Assert.IsTrue(player.DefensiveParry.IsReadyFor(attack, request), "New guard replaces recovery");
+        Assert.IsFalse(attack.CanAcceptCommand(player), "Do not restart an unconfirmed guard");
+    }
+
+    [Test] public void RecoveryReadinessPreservesOtherOwnersControlLocks()
+    {
+        BeginConfirmedRecovery();
+        brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState.NormalizedTime = .5f;
+        int token = player.stateHub.AcquireExternalControlBlockToken(ControlBlockFlags.Move, "Other owner");
+        try
+        {
+            Assert.IsFalse(player.interruptionCommand.TrySelectDefensiveParryAttack(out _));
+            Assert.IsTrue(player.DefensiveParry.IsExecuting);
+        }
+        finally { player.stateHub.ReleaseExternalControlBlockToken(token); }
+        Assert.IsTrue(player.interruptionCommand.TrySelectDefensiveParryAttack(out _));
+        player.stateHub.SetStatusEffectControlState(ControlBlockFlags.Skill, true);
+        Assert.IsFalse(player.interruptionCommand.TrySelectDefensiveParryAttack(out _));
+    }
+
+    [Test] public void UnconfirmedGuardCannotChainEvenWhenNextWindowOpens()
+    {
+        Move(7f); Tick(); EnableSelfGuard();
+        skill.defensiveParry.windows[0].onSuccess = DefensiveParryOutcome.ContinueSkill;
+        Assert.AreEqual(InterruptionCommandResult.Success, attack.RequestParry(player));
+        brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState.NormalizedTime = .5f;
+        Assert.IsFalse(player.interruptionCommand.TrySelectDefensiveParryAttack(out _));
+        Assert.IsTrue(player.DefensiveParry.IsExecuting);
+        Assert.AreEqual(0, attack.SuccessCount);
     }
 
     public IEnumerator RuntimeExitWithoutInput()

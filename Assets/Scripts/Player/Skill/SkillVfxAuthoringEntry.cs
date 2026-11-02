@@ -71,7 +71,7 @@ public sealed class SkillVfxAuthoringEntry : MonoBehaviour
     [PropertyTooltip("Prefab VFX ที่อ่านจากลูกโดยตรงของ Entry นี้ ตำแหน่ง การหมุน และขนาดของลูกจะถูกใช้เป็นค่าจัดวางตอนบันทึก")]
     private GameObject AuthoredPrefab => ResolvePrefabAsset();
 
-    [SerializeField, ShowIf(nameof(RequiresPrefab)), OnValueChanged(nameof(OnAnchorChanged))]
+    [SerializeField, ShowIf(nameof(RequiresPrefab))]
     [PropertyTooltip("จุดอ้างอิงบนตัวละครที่ใช้คำนวณตำแหน่งเกิดของ VFX")]
     private AnimationVfxAnchor anchor = AnimationVfxAnchor.CastOrigin;
 
@@ -116,6 +116,34 @@ public sealed class SkillVfxAuthoringEntry : MonoBehaviour
     [SerializeField, ShowIf(nameof(RequiresPrefab))]
     [PropertyTooltip("Animation Clip ของตัว VFX ที่ใช้สำหรับสุ่มตัวอย่างและแสดงผลใน Visual Preview")]
     private AnimationClip animClip;
+    [SerializeField, Min(0f), ShowIf(nameof(ShowCameraShakeSettings))]
+    [Tooltip("Camera shake strength when this VFX spawns. 0 disables shake.")]
+    private float cameraShakeStrength;
+    [SerializeField, Min(0f), ShowIf(nameof(ShowCameraShakeSettings))]
+    [Tooltip("Shake duration in seconds. 0 uses the default 0.2 seconds.")]
+    private float cameraShakeDuration;
+    [SerializeField, HideInInspector] private bool cameraShakeDisabled;
+    [SerializeField, Min(0f), ShowIf(nameof(ShowCameraShakeSettings)), LabelText("Frequency (Hz)")]
+    [Tooltip("Shake cycles per second. 0 keeps the original single pulse.")]
+    private float cameraShakeFrequency;
+    [SerializeField, ShowIf(nameof(ShowCameraShakeSettings)), LabelText("Strength Mode")]
+    private CameraShakeStrengthMode cameraShakeStrengthMode;
+    [SerializeField, ShowIf(nameof(ShowCameraShakeCurve)), LabelText("Strength Curve")]
+    [Tooltip("X: normalized shake time (0–1). Y: strength multiplier. Empty uses a 1-to-0 fade.")]
+    private AnimationCurve cameraShakeStrengthCurve = new AnimationCurve();
+    bool ShowCameraShakeCurve => ShowCameraShakeSettings && cameraShakeStrengthMode == CameraShakeStrengthMode.Curve;
+
+    [ShowInInspector, ShowIf(nameof(RequiresPrefab)), LabelText("Enable Camera Shake")]
+    public bool CameraShakeEnabled
+    {
+        get => !cameraShakeDisabled && float.IsFinite(cameraShakeStrength) && cameraShakeStrength > 0f;
+        set
+        {
+            cameraShakeDisabled = !value;
+            if (value && (!float.IsFinite(cameraShakeStrength) || cameraShakeStrength <= 0f)) cameraShakeStrength = 1f;
+        }
+    }
+    bool ShowCameraShakeSettings => RequiresPrefab && CameraShakeEnabled;
 
     public int CueIndex
     {
@@ -159,12 +187,6 @@ public sealed class SkillVfxAuthoringEntry : MonoBehaviour
     private bool ShowExtraLife => (action == AnimationVfxAction.OneShot && lifetimeMode == VfxLifetimeMode.Auto) || action == AnimationVfxAction.StopLoop;
     private bool ShowStopOptions => action == AnimationVfxAction.StopLoop;
 
-    void OnAnchorChanged()
-    {
-        if (anchor == AnimationVfxAnchor.GenericBone)
-            parentToAnchor = true;
-    }
-
     [Button("Use Selected Bone"), ShowIf(nameof(ShowGenericBonePath))]
     [PropertyTooltip("ใช้ Transform ที่เลือกอยู่ใน Hierarchy เป็น Generic Bone และบันทึกพาธจากรากตัวละครให้อัตโนมัติ")]
     void UseSelectedGenericBone()
@@ -185,7 +207,6 @@ public sealed class SkillVfxAuthoringEntry : MonoBehaviour
 
         Undo.RecordObject(this, "Set Generic Bone Path");
         customAnchorPath = path;
-        parentToAnchor = true;
         EditorUtility.SetDirty(this);
 #endif
     }
@@ -209,6 +230,12 @@ public sealed class SkillVfxAuthoringEntry : MonoBehaviour
         extraLife = cue.ExtraLife;
         allowParticlesToFinish = cue.AllowParticlesToFinish;
         animClip = cue.AnimClip;
+        cameraShakeStrength = cue.CameraShakeStrength;
+        cameraShakeDuration = cue.CameraShakeDuration;
+        cameraShakeDisabled = cue.CameraShakeDisabled;
+        cameraShakeFrequency = cue.CameraShakeFrequency;
+        cameraShakeStrengthMode = cue.CameraShakeStrengthMode;
+        cameraShakeStrengthCurve = CameraShakeImpulseSignal.CloneCurve(cue.CameraShakeStrengthCurve);
     }
 
     public void Configure(SkillVfxEvent cue)
@@ -234,6 +261,12 @@ public sealed class SkillVfxAuthoringEntry : MonoBehaviour
             extraLife = extraLife,
             allowParticlesToFinish = allowParticlesToFinish,
             animClip = animClip,
+            cameraShakeStrength = cameraShakeStrength,
+            cameraShakeDuration = cameraShakeDuration,
+            cameraShakeDisabled = cameraShakeDisabled,
+            cameraShakeFrequency = cameraShakeFrequency,
+            cameraShakeStrengthMode = cameraShakeStrengthMode,
+            cameraShakeStrengthCurve = CameraShakeImpulseSignal.CloneCurve(cameraShakeStrengthCurve),
             localScale = Vector3.one,
         };
     }
@@ -256,6 +289,12 @@ public sealed class SkillVfxAuthoringEntry : MonoBehaviour
             extraLife = extraLife,
             allowParticlesToFinish = allowParticlesToFinish,
             animClip = animClip,
+            cameraShakeStrength = cameraShakeStrength,
+            cameraShakeDuration = cameraShakeDuration,
+            cameraShakeDisabled = cameraShakeDisabled,
+            cameraShakeFrequency = cameraShakeFrequency,
+            cameraShakeStrengthMode = cameraShakeStrengthMode,
+            cameraShakeStrengthCurve = CameraShakeImpulseSignal.CloneCurve(cameraShakeStrengthCurve),
             localScale = Vector3.one,
         };
     }

@@ -236,7 +236,9 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
     public void ResetTrial()
     {
         if (!Application.isPlaying) return;
+        UnbindTestFacing();
         GetComponent<ThreeBeatParryTestController>()?.CancelRound();
+        GetComponent<TargetRushTestController>()?.ResetTrial();
         if (reset != null) StopCoroutine(reset);
         resetting = true;
         reset = StartCoroutine(ResetActors());
@@ -265,6 +267,7 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
         if (Rector.SkillManager == null)
         { Status = "Selected Enemy has no SkillManager."; resetting = false; reset = null; yield break; }
         Rector.SkillManager.CastStarted += _ => autoRequested = false;
+        BindTestFacing(Rector);
         if (pauseAutomaticCombat)
         {
             PauseAI(Rector);
@@ -299,16 +302,32 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
     }
     public void StartCharge()
     {
+        var rush = GetComponent<TargetRushTestController>();
+        if (rush != null && rush.isActiveAndEnabled && rush.showRushPanel) { rush.StartRush(); return; }
         var threeBeat = GetComponent<ThreeBeatParryTestController>();
         if (threeBeat != null && threeBeat.isActiveAndEnabled) { threeBeat.StartRound(); return; }
-        if (resetting || Rector == null || Player == null || Rector.SkillManager == null || Time.frameCount <= spawnFrame + 2) return;
         if (chargeSkill == null || chargeSkill.IsCombo) { Status = "Select an execution Skill (a combo step), not a combo container."; return; }
-        SetTestControlsOpen(false);
+        if (!chargeSkill.ValidateExecution(SkillExecutionKind.StandardSkill, out string error))
+        { Status = $"Cannot cast {SkillLabel(chargeSkill)}: {error}"; return; }
+        if (resetting || Rector == null || Player == null || Rector.SkillManager == null || Time.frameCount <= spawnFrame + 2)
+        { Status = "Wait for the trial actors to finish spawning, or Reset the trial."; return; }
         Vector3 direction = Player.transform.position - Rector.transform.position;
         direction.y = 0;
         if (direction.sqrMagnitude > .0001f) Rector.transform.rotation = Quaternion.LookRotation(direction);
-        var result = Rector.SkillManager.TryStartExternalSkill(chargeSkill, "DefensiveParryTest",
-            usePlanarRootMotion: true, primaryTarget: SkillTargetHandle.For(Player));
+        SkillCastStartResult result;
+        if (chargeSkill.UsesTargetRush)
+        {
+            // Rush uses the same standard cast path as the dedicated Rush test panel.
+            // Assign only the spawned actor's runtime slot, leaving its stats asset intact.
+            Rector.SkillManager.AssignSkillToSlot(0, chargeSkill);
+            result = Rector.SkillManager.TryStartCastSlot(0, SkillTargetHandle.For(Player));
+        }
+        else
+        {
+            result = Rector.SkillManager.TryStartExternalSkill(chargeSkill, "DefensiveParryTest",
+                usePlanarRootMotion: true, primaryTarget: SkillTargetHandle.For(Player));
+        }
+        if (result.Started) SetTestControlsOpen(false);
         autoRequested = false;
         autoWindow = -1;
         Status = $"{SkillLabel(chargeSkill)}: {result.Kind}, request {result.RequestId}";
@@ -329,6 +348,7 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
             if (keyboard.cKey.wasPressedThisFrame) StartCharge();
             if (keyboard.rKey.wasPressedThisFrame) ResetTrial();
         }
+        TickTestFacing();
         var attack = Rector != null ? Rector.DefensiveParryAttack : null;
         if (!resetting && autoParry && attack != null && attack.WindowOpen)
         {
@@ -343,6 +363,7 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
     void OnGUI() => DrawTrialPanel();
     void OnDisable()
     {
+        UnbindTestFacing();
         ReleaseTestControls();
         if (reset != null) StopCoroutine(reset);
         reset = null; resetting = false;

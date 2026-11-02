@@ -37,6 +37,11 @@ public sealed class PlayerTargetingController : MonoBehaviour
     float switchChallengerSince;
     int lastCommittedFrame = -1;
 
+    bool IsMeleeTargetLocked => owner != null && owner.MeleeController != null &&
+        owner.MeleeController.IsComboActive;
+    bool UsesReticleSelection => owner != null && owner.WeaponSystem != null &&
+        owner.WeaponSystem.IsAiming;
+
     public CharacteContext CurrentTarget => TryReadCommittedTarget(out CharacteContext target)
         ? target
         : null;
@@ -70,7 +75,7 @@ public sealed class PlayerTargetingController : MonoBehaviour
             return;
 
         lastCommittedFrame = Time.frameCount;
-        CommitTarget(null);
+        if (!IsMeleeTargetLocked) CommitTarget(null);
         SelectionCommitted?.Invoke();
     }
 
@@ -105,7 +110,9 @@ public sealed class PlayerTargetingController : MonoBehaviour
 
         Camera camera = Camera.main;
         return !requireLineOfSight ||
-               (camera != null && HasLineOfSight(camera.transform.position, scoringPoint, target));
+               (camera != null && HasLineOfSight(
+                   UsesReticleSelection ? camera.transform.position : ResolveScoringPoint(owner),
+                   scoringPoint, target));
     }
 
     public bool TryGetIndicatorScreenPoint(out Vector2 screenPoint)
@@ -135,7 +142,7 @@ public sealed class PlayerTargetingController : MonoBehaviour
         if (mainCamera == null)
         {
             lastCommittedFrame = Time.frameCount;
-            CommitTarget(null);
+            if (!IsMeleeTargetLocked) CommitTarget(null);
             SelectionCommitted?.Invoke();
             return;
         }
@@ -152,16 +159,25 @@ public sealed class PlayerTargetingController : MonoBehaviour
     void TickSelection(Camera camera)
     {
         ResolveReferences();
+        if (IsMeleeTargetLocked)
+        {
+            // The target committed on the first press owns the entire combo. Camera orbit,
+            // range/visibility changes, and queued presses must not select a replacement.
+            ResetSwitchChallenger();
+            if (!TryResolveCommittedTarget(out _)) CommitTarget(null);
+            return;
+        }
         if (!CanSelectTargets())
         {
             CommitTarget(null);
             return;
         }
 
+        bool useReticle = UsesReticleSelection;
         bool hasCurrent = TryReadCommittedTarget(out CharacteContext validatedCurrent);
         float currentScore = float.PositiveInfinity;
         bool currentStillValid = hasCurrent &&
-            TryEvaluateCandidate(validatedCurrent, camera, releaseRadius, out currentScore, out _);
+            TryEvaluateCandidate(validatedCurrent, camera, releaseRadius, useReticle, out currentScore, out _);
 
         CharacteContext best = null;
         float bestScore = float.PositiveInfinity;
@@ -171,7 +187,7 @@ public sealed class PlayerTargetingController : MonoBehaviour
         for (int i = 0; i < contexts.Count; i++)
         {
             CharacteContext candidate = contexts[i];
-            if (!TryEvaluateCandidate(candidate, camera, acquireRadius, out float score, out float worldDistance))
+            if (!TryEvaluateCandidate(candidate, camera, acquireRadius, useReticle, out float score, out float worldDistance))
                 continue;
 
             if (!IsBetterCandidate(
@@ -191,7 +207,8 @@ public sealed class PlayerTargetingController : MonoBehaviour
             bestWorldDistance = worldDistance;
         }
 
-        if (!currentStillValid)
+        // Nearest selection uses world distance; screen-space hysteresis applies only to Aim.
+        if (!useReticle || !currentStillValid)
         {
             CommitTarget(best);
             return;
@@ -219,6 +236,7 @@ public sealed class PlayerTargetingController : MonoBehaviour
         CharacteContext candidate,
         Camera camera,
         float radius,
+        bool useReticle,
         out float score,
         out float worldDistance)
     {
@@ -229,20 +247,31 @@ public sealed class PlayerTargetingController : MonoBehaviour
             return false;
 
         Vector3 point = ResolveScoringPoint(candidate);
-        worldDistance = Vector3.Distance(owner.transform.position, point);
+        worldDistance = Vector3.Distance(owner.transform.position,
+            useReticle ? point : candidate.transform.position);
         if (worldDistance > maximumRange)
             return false;
 
-        if (!ThirdPersonTargetingUtility.TryGetReticleScore(camera, point, out score, radius))
-            return false;
+        if (useReticle)
+        {
+            if (!ThirdPersonTargetingUtility.TryGetReticleScore(camera, point, out score, radius))
+                return false;
+        }
+        else score = worldDistance;
 
-        return HasLineOfSight(camera.transform.position, point, candidate);
+        return HasLineOfSight(useReticle ? camera.transform.position : ResolveScoringPoint(owner), point, candidate);
     }
 
     bool TryReadCommittedTarget(out CharacteContext target)
     {
         target = null;
-        if (!CanSelectTargets() || currentTarget == null || currentHandle == null ||
+        return CanSelectTargets() && TryResolveCommittedTarget(out target);
+    }
+
+    bool TryResolveCommittedTarget(out CharacteContext target)
+    {
+        target = null;
+        if (currentTarget == null || currentHandle == null ||
             !currentHandle.TryResolveEffectTarget(out CharacteContext resolved) ||
             resolved != currentTarget || !IsBasicTargetValid(resolved))
         {

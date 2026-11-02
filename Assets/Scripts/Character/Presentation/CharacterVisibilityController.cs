@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using ZLZ.AnimeShader;
@@ -6,7 +7,7 @@ using ZLZ.AnimeShader;
 /// <summary>
 /// Gameplay-facing presentation controller for "is this character visible right now".
 ///
-/// It owns the character's dither alpha and nothing else: gameplay systems (helper summon,
+/// It owns gameplay visibility and camera occlusion: gameplay systems (helper summon,
 /// chain-attack teleport, interruption snap, cutscenes) ask for a visibility change in
 /// gameplay words and this component animates <c>ZLZ_CharacterVFX.Dither</c> to match.
 ///
@@ -70,6 +71,7 @@ public sealed class CharacterVisibilityController : MonoBehaviour
     int _reapplyFrames;
     bool _missingVfxWarned;
     bool _ditherDisabledWarned;
+    readonly Dictionary<object, float> _cameraOcclusionOwners = new();
 
     /// <summary>Raised when an <see cref="Appear"/> finishes, including when deactivation cuts it short.</summary>
     public event Action Appeared;
@@ -162,6 +164,9 @@ public sealed class CharacterVisibilityController : MonoBehaviour
 
     void OnDisable()
     {
+        _cameraOcclusionOwners.Clear();
+        if (characterVfx != null)
+            characterVfx.SetOcclusionAlpha(this, 0f);
         // Finish a transition that deactivation cut short so whoever is waiting on the
         // completion event is never stranded.
         if (_transition == TransitionKind.None)
@@ -175,6 +180,8 @@ public sealed class CharacterVisibilityController : MonoBehaviour
 
     void LateUpdate()
     {
+        if (_cameraOcclusionOwners.Count > 0)
+            ApplyCameraOcclusion();
         if (_transition != TransitionKind.None)
         {
             _elapsed += useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
@@ -216,6 +223,8 @@ public sealed class CharacterVisibilityController : MonoBehaviour
     /// </summary>
     public void BindVisual(GameObject visualRoot)
     {
+        if (characterVfx != null)
+            characterVfx.SetOcclusionAlpha(this, 0f);
         _boundVisual = visualRoot;
         _shadowRenderers = null;
         _shadowModes = null;
@@ -234,6 +243,26 @@ public sealed class CharacterVisibilityController : MonoBehaviour
         _alphaDirty = true;
         _reapplyFrames = ReapplyFrames;
         ApplyAlpha();
+        ApplyCameraOcclusion();
+    }
+
+    /// <summary>Camera-only fade, composed with gameplay visibility and other occlusion owners.</summary>
+    public void SetCameraOcclusion(object owner, float alpha)
+    {
+        if (owner == null) return;
+        alpha = Mathf.Clamp01(alpha);
+        if (alpha > 0f && isActiveAndEnabled) _cameraOcclusionOwners[owner] = alpha;
+        else _cameraOcclusionOwners.Remove(owner);
+        ApplyCameraOcclusion();
+    }
+
+    void ApplyCameraOcclusion()
+    {
+        float alpha = 0f;
+        foreach (float contribution in _cameraOcclusionOwners.Values)
+            alpha = Mathf.Max(alpha, contribution);
+        if (characterVfx != null)
+            characterVfx.SetOcclusionAlpha(this, alpha);
     }
 
     /// <summary>

@@ -20,6 +20,18 @@ public sealed class MeleeController : MonoBehaviour
     SkillHitboxSequenceRuntime _hitboxRuntime;
     public MeleeType CurrentMeleeType { get; private set; }
     public bool IsComboActive => _session.IsActive;
+    public bool IsDashWindowOpen => IsCurrentStepWindowOpen(false);
+    public bool IsIFrameWindowOpen => IsCurrentStepWindowOpen(true);
+    public bool IsPlayerParryWindowOpen => isActiveAndEnabled && _session.IsActive && !_changingStep &&
+        brain != null && brain.IsMeleePlaybackActive && brain.TryGetActiveSkillNormalizedTime(_requestId, out float time) &&
+        _session.CurrentStep.IsPlayerParryWindowOpen(time);
+
+    bool IsCurrentStepWindowOpen(bool iFrame)
+    {
+        if (!isActiveAndEnabled || !_session.IsActive || _changingStep || brain == null || !brain.IsMeleePlaybackActive ||
+            !brain.TryGetActiveSkillNormalizedTime(_requestId, out float time)) return false;
+        return _session.CurrentStep.IsActionWindowOpen(iFrame, time);
+    }
     public event System.Action ActivityChanged;
 
     void Awake() => ResolveRefs();

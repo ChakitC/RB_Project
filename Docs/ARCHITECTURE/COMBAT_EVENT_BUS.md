@@ -190,6 +190,14 @@ PerfectDodge metadata includes DashExecutionId, shared across incoming threats
 avoided during one Dash. Incoming AttackId still identifies the avoided attack.
 The two identities must not be substituted for each other.
 
+PerfectDodge eligibility follows the DashSystem-owned health invincibility token
+for its entire lifetime, including any remaining i-frames after dash movement
+finishes. There is no separate early-dodge timing window. Both DamagePrevented
+hits and the existing threat scan use this eligibility; other invincibility
+sources do not qualify after the dash token expires. Cancel/disable releases the
+token immediately. Repeated AttackIds remain deduplicated for that dash, and
+feedback/free-ammo rewards still trigger only once per dash.
+
 StatusEffectController publishes successful StatusApplied facts regardless of
 FollowUpFeatureGate. Follow-Up consumers check their own switch. Do not add a
 second publisher for the same fact. Next-attack passive multipliers are captured

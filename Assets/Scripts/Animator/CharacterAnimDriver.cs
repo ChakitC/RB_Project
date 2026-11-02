@@ -353,6 +353,35 @@ public sealed class CharacterAnimDriver : MonoBehaviour
             brain.PlaySkill(skillDef);
     }
 
+    internal bool TryPlayTargetRush(int requestId, SkillDefinition skillDef, float castPointNormalized,
+        IReadOnlyList<CombatTimelineEventName> events, bool planarRootMotion, System.Action onAccepted)
+        => CanIssueCommand(nameof(TryPlayTargetRush)) && brain.TryPlayTargetRush(
+            requestId, skillDef, castPointNormalized, events, planarRootMotion, onAccepted);
+
+    internal bool IsTargetRushStartReady(int requestId) => brain != null && brain.IsTargetRushStartReady(requestId);
+
+    internal bool TryAdvanceTargetRush(int requestId, SkillAnimationPhase phase)
+        => CanIssueCommand(nameof(TryAdvanceTargetRush)) && brain.TryAdvanceTargetRush(requestId, phase);
+
+    internal bool TryUpdateTargetRushHitPreblend(int requestId, float progress)
+        => CanIssueCommand(nameof(TryUpdateTargetRushHitPreblend)) && brain.TryUpdateTargetRushHitPreblend(requestId, progress);
+
+    internal void CancelTargetRushHitPreblend(int requestId)
+    {
+        if (CanIssueCommand(nameof(CancelTargetRushHitPreblend))) brain.CancelTargetRushHitPreblend(requestId);
+    }
+
+    internal bool CanBeginTargetRushHitImpact(int requestId, float impact) =>
+        CanIssueCommand(nameof(CanBeginTargetRushHitImpact)) && brain.CanBeginTargetRushHitImpact(requestId, impact);
+    internal bool TryBeginTargetRushHitImpact(int requestId, float impact) =>
+        CanIssueCommand(nameof(TryBeginTargetRushHitImpact)) && brain.TryBeginTargetRushHitImpact(requestId, impact);
+
+    public bool TryGetSkillAnimationPhase(int requestId, out SkillAnimationPhase phase, out float time)
+    {
+        phase = SkillAnimationPhase.Hit; time = 0f;
+        return brain != null && brain.TryGetSkillAnimationPhase(requestId, out phase, out time);
+    }
+
     public bool TryPlaySkill(int requestId, SkillDefinition skillDef, float castPointNormalized)
     {
         return CanIssueCommand(nameof(TryPlaySkill)) &&

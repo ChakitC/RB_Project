@@ -9,7 +9,7 @@ using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-public sealed class AnimationTimelineAuthoringTests
+public sealed partial class AnimationTimelineAuthoringTests
 {
     string folder;
     const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
@@ -35,6 +35,10 @@ public sealed class AnimationTimelineAuthoringTests
                 Call(window, "ReleaseTimelineDraft");
                 Field(window, "authoringTarget", null);
                 Call(window, "UpdateAuthoringDirtyState");
+                // DestroyImmediate alone leaves a shown native host behind as
+                // "Failed to load". Hidden test windows have no host to close.
+                if (typeof(EditorWindow).GetField("m_Parent", Hidden).GetValue(window) is Object parent && parent != null)
+                    window.Close();
             }
         for (int i = objects.Count - 1; i >= 0; i--)
             if (objects[i] != null && !EditorUtility.IsPersistent(objects[i])) { Undo.ClearUndo(objects[i]); Object.DestroyImmediate(objects[i]); }
@@ -73,6 +77,7 @@ public sealed class AnimationTimelineAuthoringTests
         authoring = actor.AddComponent<SetAnimationVfxData>(); authoring.SetTimelineSource(skill, "main");
         var selected = Selection.objects; Selection.objects = Array.Empty<Object>();
         var window = Track(ScriptableObject.CreateInstance<SkillAnimationVfxEditorWindow>());
+        Field(window, "previewCameraWithTimeline", false); // Tests opt in when verifying the companion camera.
         Call(window, "OnDisable"); Selection.objects = selected;
         Field(window, "authoringTarget", authoring);
         Call(window, "GetSource"); return window;
@@ -226,6 +231,71 @@ public sealed class AnimationTimelineAuthoringTests
         Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
         Assert.That(skill.PreserveVerticalRootMotion, Is.True);
         Assert.That(skill.skillClip.SerializedEvents.NormalizedTimes[0], Is.EqualTo(.35f));
+    }
+
+    [Test] public void VfxCameraShakePreservesUndoSaveAndCueConversions()
+    {
+        var skill = Skill(); var window = Window(skill, out var tool);
+        tool.AddPrefabsToSlot(tool.FindSlot(0), new[] { Prefab() });
+        var entry = tool.FindSlot(0).GetComponentInChildren<SkillVfxAuthoringEntry>();
+        var data = entry.CreateAnimationData(); data.lifetimeMode = VfxLifetimeMode.Explicit; data.explicitLifetime = 1f;
+        entry.Configure(data);
+        string original = EditorJsonUtility.ToJson(skill);
+        Undo.IncrementCurrentGroup();
+        using (var so = new SerializedObject(entry))
+        {
+            so.FindProperty("cameraShakeStrength").floatValue = .75f;
+            so.FindProperty("cameraShakeDuration").floatValue = .6f;
+            so.FindProperty("cameraShakeFrequency").floatValue = 12f;
+            so.FindProperty("cameraShakeStrengthMode").enumValueIndex = (int)CameraShakeStrengthMode.Curve;
+            so.FindProperty("cameraShakeStrengthCurve").animationCurveValue = AnimationCurve.Linear(0f, 1f, 1f, 0f);
+            so.ApplyModifiedProperties();
+        }
+        Undo.FlushUndoRecordObjects();
+        Undo.PerformUndo(); Assert.That(entry.CreateAnimationData().cameraShakeStrength, Is.Zero);
+        Undo.PerformRedo(); Assert.That(entry.CreateAnimationData().cameraShakeDuration, Is.EqualTo(.6f));
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(original));
+        Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
+        var saved = skill.SkillVfxEvents[0];
+        Assert.That(saved.cameraShakeStrength, Is.EqualTo(.75f));
+        Assert.That(saved.cameraShakeDuration, Is.EqualTo(.6f));
+        StringAssert.Contains("cameraShakeDuration: 0.6", System.IO.File.ReadAllText(AssetDatabase.GetAssetPath(skill)));
+        var source = new SkillVfxTimelineSource(skill);
+        var cue = source.GetCue(0);
+        Assert.That(cue.CameraShakeStrength, Is.EqualTo(.75f));
+        Assert.That(cue.CameraShakeDuration, Is.EqualTo(.6f));
+        entry.Configure(cue);
+        Assert.That(entry.CreateData().cameraShakeDuration, Is.EqualTo(.6f));
+        Assert.That(entry.CreateAnimationData().cameraShakeStrength, Is.EqualTo(.75f));
+        Assert.That(cue.CameraShakeFrequency, Is.EqualTo(12f));
+        Assert.That(entry.CreateData().cameraShakeStrengthMode, Is.EqualTo(CameraShakeStrengthMode.Curve));
+        Assert.That(entry.CreateAnimationData().cameraShakeStrengthCurve.Evaluate(.25f), Is.EqualTo(.75f).Within(.0001f));
+        var copy = entry.CreateAnimationData(); copy.cameraShakeStrengthCurve.MoveKey(0, new Keyframe(0, 8));
+        Assert.That(entry.CreateAnimationData().cameraShakeStrengthCurve.Evaluate(0), Is.EqualTo(1f), "Conversions must copy mutable curves.");
+    }
+
+    [Test] public void VfxCameraShakeSnapshotDefaultsDoNotHideAuthoredChanges()
+    {
+        var cue = new SkillVfxEvent();
+        string current = JsonUtility.ToJson(cue);
+        string old = current.Replace(",\"cameraShakeStrength\":0.0", "").Replace(",\"cameraShakeDuration\":0.0", "").Replace(",\"cameraShakeDisabled\":false", "");
+        var oldData = Newtonsoft.Json.Linq.JObject.Parse(old);
+        foreach (var field in new[] { "cameraShakeFrequency", "cameraShakeStrengthMode", "cameraShakeStrengthCurve" }) oldData.Remove(field);
+        old = oldData.ToString(Newtonsoft.Json.Formatting.None);
+        Assert.That(AnimationTimelineSnapshotComparer.AreEquivalent(old, current), Is.True);
+        cue.cameraShakeStrength = .5f;
+        Assert.That(AnimationTimelineSnapshotComparer.AreEquivalent(old, JsonUtility.ToJson(cue)), Is.False);
+        cue.cameraShakeStrength = 0f; cue.cameraShakeDuration = .6f;
+        Assert.That(AnimationTimelineSnapshotComparer.AreEquivalent(old, JsonUtility.ToJson(cue)), Is.False);
+        cue.cameraShakeDuration = 0; cue.cameraShakeFrequency = 12;
+        Assert.That(AnimationTimelineSnapshotComparer.AreEquivalent(old, JsonUtility.ToJson(cue)), Is.False);
+        cue.cameraShakeFrequency = 0; cue.cameraShakeStrengthMode = CameraShakeStrengthMode.Curve;
+        Assert.That(AnimationTimelineSnapshotComparer.AreEquivalent(old, JsonUtility.ToJson(cue)), Is.False);
+        cue.cameraShakeStrengthMode = CameraShakeStrengthMode.Constant; cue.cameraShakeStrengthCurve = AnimationCurve.Linear(0, 1, 1, 0);
+        Assert.That(AnimationTimelineSnapshotComparer.AreEquivalent(old, JsonUtility.ToJson(cue)), Is.False);
+        cue.cameraShakeStrengthCurve = null;
+        cue.cameraShakeDuration = 0; cue.cameraShakeDisabled = true;
+        Assert.That(AnimationTimelineSnapshotComparer.AreEquivalent(old, JsonUtility.ToJson(cue)), Is.False);
     }
 
     public System.Collections.IEnumerator RuntimeAiresPartyCommandJump()
@@ -484,6 +554,73 @@ public sealed class AnimationTimelineAuthoringTests
         }
         finally { Selection.objects = selected; }
     }
+    [TestCase(false)] [TestCase(true)]
+    public void UseSelectionRecoversMissingTargetWithoutSavingOrDiscardingDrafts(bool deleted)
+    {
+        var skill = WorkspaceSkill(); var window = Window(skill, out var original);
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Call(window, "EnsureParrySession", source);
+        var parry = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        var hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        draft.Working(skill).baseDamage += 7;
+        parry.timedApproachSeconds += .1f;
+        hitbox.MoveMarker(hitbox.markers.First(m => m.name == CombatTimelineEventName.HitStart).id, .17f);
+        Call(window, "GetSource");
+        string parryJson = EditorJsonUtility.ToJson(parry), hitboxJson = EditorJsonUtility.ToJson(hitbox);
+        string working = EditorJsonUtility.ToJson(draft.Working(skill)), saved = EditorJsonUtility.ToJson(skill);
+        SetAnimationVfxData target = original;
+        if (deleted)
+        {
+            target = Track(new GameObject("Restored character")).AddComponent<SetAnimationVfxData>();
+            target.SetTimelineSource(skill, "main");
+            Object.DestroyImmediate(original.gameObject);
+            Call(window, "HierarchyChanged");
+        }
+        else Field(window, "authoringTarget", null); // Reference lost after scene recreation.
+        var slots = target.GetComponentsInChildren<SkillVfxAuthoringSlot>(true);
+        Field(window, "selectionLocked", true);
+        var selected = Selection.objects;
+        try
+        {
+            Selection.activeGameObject = target.gameObject;
+            Call(window, "TryUseCurrentSelection", true);
+            Assert.That(Field<SetAnimationVfxData>(window, "authoringTarget"), Is.SameAs(target));
+            Assert.That(Field<AnimationTimelineDraftSession>(window, "timelineDraft"), Is.SameAs(draft));
+            Assert.That(Field<SkillHitboxAuthoringSession>(window, "hitboxSession"), Is.SameAs(hitbox));
+            Assert.That(Field<DefensiveParryTimelineSession>(window, "parrySession"), Is.SameAs(parry));
+            Assert.That(EditorJsonUtility.ToJson(parry), Is.EqualTo(parryJson));
+            Assert.That(EditorJsonUtility.ToJson(hitbox), Is.EqualTo(hitboxJson));
+            Assert.That(EditorJsonUtility.ToJson(draft.Working(skill)), Is.EqualTo(working));
+            Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(saved), "Use Selection must not save the draft.");
+            Assert.That(target.GetComponentsInChildren<SkillVfxAuthoringSlot>(true), Is.EqualTo(slots));
+            Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
+            Assert.That(skill.baseDamage, Is.EqualTo(draft.Working(skill).baseDamage));
+            Assert.That(parry.IsDirty || hitbox.IsDirty || draft.IsDirty, Is.False);
+        }
+        finally { Selection.objects = selected; }
+    }
+
+    [TestCase("source")] [TestCase("entry")] [TestCase("existing")]
+    public void MissingTargetRecoveryDoesNotBypassSourceSwitchGuards(string mismatch)
+    {
+        var skill = WorkspaceSkill(); skill.TargetRush.enabled = true;
+        skill.TargetRush.startClip = new ClipTransition { Clip = Clip() };
+        var window = Window(skill, out var original);
+        var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Call(window, "EnsureParrySession", source);
+        var parry = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        parry.timedApproachSeconds += .1f;
+        string before = EditorJsonUtility.ToJson(parry);
+        var target = Track(new GameObject("Different selection")).AddComponent<SetAnimationVfxData>();
+        target.SetTimelineSource(mismatch == "source" ? Skill() : skill, mismatch == "entry" ? "rush.start" : "main");
+        if (mismatch != "existing") Field(window, "authoringTarget", null);
+        Assert.That((bool)Call(window, "TryRebindMissingAuthoringTarget", target), Is.False);
+        Assert.That(Field<SetAnimationVfxData>(window, "authoringTarget"), Is.EqualTo(mismatch == "existing" ? original : null));
+        Assert.That(EditorJsonUtility.ToJson(parry), Is.EqualTo(before));
+        Assert.That(parry.IsDirty, Is.True);
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void SelectionCanFollowWhenUnlockedOrExplicitlyRequested(bool explicitlyRequested)
@@ -840,6 +977,239 @@ public sealed class AnimationTimelineAuthoringTests
         }
         finally { PrefabUtility.UnloadPrefabContents(loaded); }
     }
+    public System.Collections.IEnumerator ParryInvalidImpactRemainsDraggable()
+    {
+        var previousFocus = EditorWindow.focusedWindow;
+        foreach (bool rush in new[] { false, true })
+        {
+            var skill = Skill();
+            if (rush)
+            {
+                skill.TargetRush.enabled = true;
+                skill.TargetRush.startClip = new ClipTransition { Clip = Clip() };
+                skill.TargetRush.loopClip = new ClipTransition { Clip = Clip() };
+            }
+            var window = Window(skill, out _);
+            var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+            Call(window, "EnsureParrySession", source);
+            var parry = Field<DefensiveParryTimelineSession>(window, "parrySession");
+            parry.parryEnabled = true; parry.mode = DefensiveParryMode.TimedApproach;
+            parry.start = .1f; parry.end = .2f;
+            parry.windows = new List<DefensiveParryWindow> {
+                new() { startNormalized = .1f, endNormalized = .2f, useImpactMarker = true, impactNormalized = .7f },
+                new() { startNormalized = .4f, endNormalized = .5f, hitboxSteps = new[] { 1 } },
+                new() { startNormalized = .6f, endNormalized = .7f, hitboxSteps = new[] { 2 } }
+            };
+            Call(window, "BuildTracks", source);
+            var tracks = Field<System.Collections.IList>(window, "tracks");
+            int Lane(string kind) => Enumerable.Range(0, tracks.Count).Single(i =>
+                tracks[i].GetType().GetField("Kind").GetValue(tracks[i]).ToString() == kind);
+            int lane = Lane("Parry"), vfxLane = Lane("Vfx");
+            Field(window, "selectedLaneIndex", lane);
+            var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+            string sourceBefore = EditorJsonUtility.ToJson(skill);
+            string otherWindows = string.Join("|", parry.windows.Skip(1).Select(JsonUtility.ToJson));
+            window.titleContent = new GUIContent("Parry Impact recovery test"); window.Show();
+            try
+            {
+                foreach (float width in new[] { 1920f, 850f })
+                {
+                    window.position = new Rect(40, 40, width, 800); window.Focus(); window.Repaint();
+                    yield return null; yield return null;
+                    Assert.That(parry.ValidationError, Is.Not.Null, "Reproduce the existing out-of-range Impact draft.");
+                    StringAssert.Contains("Window 1", parry.ValidationError);
+                    StringAssert.Contains("Window 2 Open", parry.ValidationError);
+                    Assert.That(parry.ValidateSave(out _), Is.False, "Invalid drafts cannot be saved.");
+                    Assert.That(parry.windows[0].impactNormalized, Is.EqualTo(.7f), "Repainting must not silently repair authored values.");
+                    var rects = Field<Dictionary<string, Rect>>(window, "eventMarkerRects");
+                    var first = rects[draft.IdAt(source, 0)]; var second = rects[draft.IdAt(source, 1)];
+                    var offset = Field<Vector2>(window, "windowGuiOrigin") - window.position.position;
+                    Vector2 Point(float time) => offset + new Vector2(
+                        first.center.x + (time - .2f) / .5f * (second.center.x - first.center.x),
+                        first.center.y + (lane - vfxLane) * 38 - 11);
+                    void Drag(float from, float to)
+                    {
+                        window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = Point(from) });
+                        window.SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = Point(to) });
+                        window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = Point(to) });
+                    }
+                    Drag(.7f, .3f);
+                    Assert.That(parry.windows[0].impactNormalized, Is.EqualTo(.3f).Within(.002),
+                        $"An invalid Impact must stay draggable (Rush={rush}, width={width}).");
+                    Assert.That(parry.selectedWindow, Is.Zero);
+                    Assert.That(parry.ValidationError, Is.Null);
+                    Assert.That(parry.ValidateSave(out var error), Is.True, error);
+                    Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
+                    Assert.That(parry.windows[0].impactNormalized, Is.EqualTo(.7f), "Undo restores the invalid but editable draft.");
+                    Undo.PerformRedo();
+                    Assert.That(parry.windows[0].impactNormalized, Is.EqualTo(.3f).Within(.002));
+                    Drag(.3f, .05f);
+                    Assert.That(parry.windows[0].impactNormalized, Is.EqualTo(parry.EndAt(0)).Within(.002), "Impact cannot precede Close.");
+                    Drag(parry.EndAt(0), .8f);
+                    Assert.That(parry.windows[0].impactNormalized, Is.EqualTo(parry.ImpactLimit(0)).Within(.002), "Impact cannot pass the next Open.");
+                    Assert.That(parry.ValidationError, Is.Null);
+                    Assert.That(string.Join("|", parry.windows.Skip(1).Select(JsonUtility.ToJson)), Is.EqualTo(otherWindows));
+                    Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(sourceBefore));
+                    Assert.That(GUIUtility.hotControl, Is.Zero);
+                    // An invalid later window's Impact must remain reachable over an earlier Close.
+                    parry.SetImpact(1, true, .2f);
+                    Drag(.2f, .56f);
+                    Assert.That(parry.selectedWindow, Is.EqualTo(1));
+                    Assert.That(parry.windows[1].impactNormalized, Is.EqualTo(17f / 30f).Within(.002));
+                    parry.SetImpact(1, false, .7f);
+                    parry.SetImpact(0, false, .7f); parry.selectedWindow = 0;
+                    Undo.FlushUndoRecordObjects(); Undo.IncrementCurrentGroup();
+                    window.Repaint(); yield return null; yield return null;
+                    var toggle = Field<Rect>(window, "parryImpactToggleRect");
+                    var click = toggle.center + Field<Vector2>(window, "windowGuiOrigin") - window.position.position;
+                    window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = click });
+                    window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = click });
+                    Assert.That(parry.windows[0].useImpactMarker, Is.True,
+                        $"Enable Impact using the actual details toggle (Rush={rush}, width={width}, toggle={toggle}, click={click}).");
+                    Assert.That(parry.windows[0].impactNormalized, Is.EqualTo(parry.EndAt(0)), "An invalid stored default starts at Close when enabled.");
+                    Assert.That(parry.ValidationError, Is.Null);
+                    Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(sourceBefore));
+                    Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
+                    Assert.That(parry.windows[0].useImpactMarker, Is.False, "Enabling remains undoable.");
+                    Assert.That(parry.windows[0].impactNormalized, Is.EqualTo(.7f));
+                    parry.SetImpact(0, true, .7f);
+                }
+            }
+            finally { if (previousFocus != null) previousFocus.Focus(); }
+        }
+    }
+
+    public System.Collections.IEnumerator ParryRangeClickSelectsWindow()
+    {
+        var previousFocus = EditorWindow.focusedWindow;
+        foreach (bool rush in new[] { false, true })
+        {
+            var skill = Skill();
+            if (rush)
+            {
+                skill.TargetRush.enabled = true;
+                skill.TargetRush.startClip = new ClipTransition { Clip = Clip() };
+                skill.TargetRush.loopClip = new ClipTransition { Clip = Clip() };
+            }
+            var window = Window(skill, out var tool);
+            var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+            Call(window, "EnsureParrySession", source);
+            var parry = Field<DefensiveParryTimelineSession>(window, "parrySession");
+            parry.parryEnabled = true; parry.start = .1f; parry.end = .2f;
+            parry.windows = new List<DefensiveParryWindow> {
+                new() { startNormalized = .1f, endNormalized = .2f },
+                new() { startNormalized = .3f, endNormalized = .4f, hitboxSteps = new[] { 1 } },
+                new() { startNormalized = .6f, endNormalized = .7f, hitboxSteps = new[] { 2 } }
+            };
+            Assert.That(parry.ValidationError, Is.Null);
+            Call(window, "BuildTracks", source);
+            var tracks = Field<System.Collections.IList>(window, "tracks");
+            int Lane(string kind) => Enumerable.Range(0, tracks.Count).Single(i =>
+                tracks[i].GetType().GetField("Kind").GetValue(tracks[i]).ToString() == kind);
+            int lane = Lane("Parry"), vfxLane = Lane("Vfx");
+            var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+            string sourceBefore = EditorJsonUtility.ToJson(skill);
+            string rangesBefore = string.Join("|", parry.windows.Select(JsonUtility.ToJson));
+            window.titleContent = new GUIContent("Parry range selection test"); window.Show();
+            try
+            {
+                foreach (float width in new[] { 1920f, 850f })
+                {
+                    parry.selectedWindow = 2;
+                    window.position = new Rect(40, 40, width, 800); window.Focus(); window.Repaint();
+                    yield return null; yield return null;
+                    var rects = Field<Dictionary<string, Rect>>(window, "eventMarkerRects");
+                    var first = rects[draft.IdAt(source, 0)]; var second = rects[draft.IdAt(source, 1)];
+                    var offset = Field<Vector2>(window, "windowGuiOrigin") - window.position.position;
+                    Vector2 Point(float time) => offset + new Vector2(
+                        first.center.x + (time - .2f) / .5f * (second.center.x - first.center.x),
+                        first.center.y + (lane - vfxLane) * 38);
+                    foreach (int index in new[] { 0, 1, 2, 0 })
+                    {
+                        float time = (parry.StartAt(index) + parry.EndAt(index)) * .5f;
+                        window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = Point(time) });
+                        window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = Point(time) });
+                        window.Repaint(); yield return null;
+                        Assert.That(parry.selectedWindow, Is.EqualTo(index), $"Clicking range {index + 1} must select its details (Rush={rush}, width={width}, click={Point(time)}, time={Field<float>(window, "normalizedTime")}, error={parry.ValidationError}, lane={lane}, first={first}).");
+                        Assert.That(Field<int>(window, "selectedLaneIndex"), Is.EqualTo(lane));
+                        Assert.That(Field<float>(window, "normalizedTime"), Is.EqualTo(time).Within(.003), "Range selection keeps scrubbing.");
+                        Assert.That(Field<int>(window, "parryDragControl"), Is.Zero, "Body clicks must not capture a boundary drag.");
+                    }
+                    window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = Point(.25f) });
+                    window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = Point(.25f) });
+                    Assert.That(parry.selectedWindow, Is.Zero, "Scrubbing a gap must not select an unrelated window.");
+                    window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = Point(.3f) });
+                    window.SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = Point(.32f) });
+                    window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = Point(.32f) });
+                    Assert.That(parry.selectedWindow, Is.EqualTo(1), "Open handles still select and drag their own window.");
+                    Assert.That(parry.StartAt(1), Is.EqualTo(10f / 30f).Within(.002));
+                    Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
+                    Assert.That(string.Join("|", parry.windows.Select(JsonUtility.ToJson)), Is.EqualTo(rangesBefore));
+                    Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(sourceBefore));
+                    Assert.That(GUIUtility.hotControl, Is.Zero);
+                }
+            }
+            finally { if (previousFocus != null) previousFocus.Focus(); }
+        }
+    }
+
+    public System.Collections.IEnumerator StandardSkillParryDetailsLayoutAndInput()
+    {
+        var skill = Skill(); var window = Window(skill, out var tool);
+        var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Call(window, "EnsureParrySession", source);
+        var parry = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        parry.parryEnabled = true;
+        parry.start = .1f; parry.end = .2f;
+        parry.windows = new List<DefensiveParryWindow> {
+            new() { startNormalized = .1f, endNormalized = .2f },
+            new() { startNormalized = .3f, endNormalized = .4f },
+            new() { startNormalized = .6f, endNormalized = .7f }
+        };
+        parry.selectedWindow = 2;
+        Call(window, "BuildTracks", source);
+        var tracks = Field<System.Collections.IList>(window, "tracks");
+        int lane = Enumerable.Range(0, tracks.Count).Single(i =>
+            tracks[i].GetType().GetField("Kind").GetValue(tracks[i]).ToString() == "Parry");
+        Field(window, "selectedLaneIndex", lane);
+        string sourceBefore = EditorJsonUtility.ToJson(skill);
+        string otherWindow = JsonUtility.ToJson(parry.windows[1]);
+        var previousFocus = EditorWindow.focusedWindow;
+        window.titleContent = new GUIContent("Standard Skill Parry test"); window.Show();
+        try
+        {
+            foreach (var mode in new[] { DefensiveParryMode.Contact, DefensiveParryMode.TimedApproach, DefensiveParryMode.Cooperative })
+            foreach (float width in new[] { 1920f, 850f })
+            {
+                parry.SetMode(mode);
+                Field(window, "eventTimeFieldRect", Rect.zero);
+                Field(window, "eventPanelScroll", Vector2.zero);
+                window.position = new Rect(40, 40, width, 800); window.Focus(); window.Repaint();
+                yield return null; yield return null;
+                var field = Field<Rect>(window, "eventTimeFieldRect");
+                var panel = Field<Rect>(window, "eventPanelRect");
+                Assert.That(field.width, Is.GreaterThan(100), $"Standard {mode} must draw Parry settings at {width}px.");
+                Assert.That(panel.Contains(field.center), Is.True, "Close time must be inside the settings panel.");
+                var offset = Field<Vector2>(window, "windowGuiOrigin") - window.position.position;
+                var click = new Vector2(field.xMax - 20, field.center.y) + offset;
+                window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = click });
+                window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = click });
+                window.SendEvent(Event.KeyboardEvent("^a"));
+                foreach (char c in "0.75") window.SendEvent(new Event { type = EventType.KeyDown, character = c });
+                window.SendEvent(new Event { type = EventType.KeyDown, keyCode = KeyCode.Return, character = '\n' });
+                Assert.That(parry.EndAt(2), Is.EqualTo(.75f).Within(.001), "Close edit must affect the selected window draft.");
+                Assert.That(parry.mode, Is.EqualTo(mode));
+                Assert.That(parry.selectedWindow, Is.EqualTo(2));
+                Assert.That(JsonUtility.ToJson(parry.windows[1]), Is.EqualTo(otherWindow));
+                Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(sourceBefore), "Settings remain an unsaved draft.");
+                Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
+                Assert.That(parry.EndAt(2), Is.EqualTo(.7f).Within(.001));
+                GUIUtility.keyboardControl = 0; EditorGUIUtility.editingTextField = false;
+            }
+        }
+        finally { if (previousFocus != null) previousFocus.Focus(); }
+    }
+
     public System.Collections.IEnumerator RealWindowLayoutAndKeyboard()
     {
         var skill = Skill(); var window = Window(skill, out var tool);
@@ -954,6 +1324,36 @@ public sealed class AnimationTimelineAuthoringTests
         window.titleContent = new GUIContent("VFX details scroll test"); window.Show();
         try
         {
+            window.position = new Rect(40, 40, 1280, 900); window.Focus(); window.Repaint();
+            yield return null; yield return null;
+            var entry = tool.FindSlot(0).GetComponentInChildren<SkillVfxAuthoringEntry>();
+            string cueBefore = JsonUtility.ToJson(entry.CreateAnimationData());
+            var foldouts = Field<System.Collections.Generic.Dictionary<string, Rect>>(window, "vfxDetailsFoldoutRects");
+            var addBefore = Field<Rect>(window, "eventAddEmptyEffectRect");
+            foreach (string section in new[] { "Attachment", "CameraShake", "Playback", "Transform" })
+            {
+                ClickVfxDetailsFoldout(window, entry, section); yield return null; yield return null;
+                Assert.That(Field<Rect>(window, "eventAddEmptyEffectRect").y, Is.GreaterThan(addBefore.y), "Expanding must expose the selected category.");
+                ClickVfxDetailsFoldout(window, entry, section); yield return null; yield return null;
+                Assert.That(Field<Rect>(window, "eventAddEmptyEffectRect").y, Is.EqualTo(addBefore.y).Within(1));
+            }
+            ClickVfxDetailsFoldout(window, entry, "CameraShake"); yield return null; yield return null;
+            ClickVfxDetailsFoldout(window, entry, "Effect"); yield return null; yield return null;
+            Assert.That(foldouts.Count, Is.EqualTo(1), "A collapsed effect keeps only its own header.");
+            ClickVfxDetailsFoldout(window, entry, "Effect"); yield return null; yield return null;
+            Assert.That(Field<System.Collections.Generic.Dictionary<int, Rect>>(window, "cameraShakeVfxToggleRects").ContainsKey(entry.GetInstanceID()), Is.True,
+                "Reopening an effect remembers its expanded categories.");
+            tool.AddPrefabsToSlot(tool.FindSlot(1), new[] { Prefab() });
+            var otherEntry = tool.FindSlot(1).GetComponentInChildren<SkillVfxAuthoringEntry>();
+            Field(window, "selectedEventId", draft.IdAt(source, 1));
+            window.Repaint(); yield return null; yield return null;
+            Assert.That(Field<System.Collections.Generic.Dictionary<int, Rect>>(window, "cameraShakeVfxToggleRects").ContainsKey(otherEntry.GetInstanceID()), Is.True,
+                "Switching VFX events retains the lane's open categories.");
+            Field(window, "selectedEventId", draft.IdAt(source, 0));
+            window.Repaint(); yield return null; yield return null;
+            ClickVfxDetailsFoldout(window, entry, "CameraShake"); yield return null; yield return null;
+            Assert.That(JsonUtility.ToJson(entry.CreateAnimationData()), Is.EqualTo(cueBefore), "Foldouts only change window presentation.");
+            Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(original));
             foreach (var size in new[] { new Vector2(1920, 983), new Vector2(1280, 720), new Vector2(1000, 720), new Vector2(998, 720), new Vector2(850, 700) })
             {
                 window.position = new Rect(40, 40, size.x, size.y);
@@ -1001,9 +1401,19 @@ public sealed class AnimationTimelineAuthoringTests
         }
     }
 
+    static void ClickVfxDetailsFoldout(SkillAnimationVfxEditorWindow window, SkillVfxAuthoringEntry entry, string section)
+    {
+        var rect = Field<System.Collections.Generic.Dictionary<string, Rect>>(window, "vfxDetailsFoldoutRects")[entry.GetInstanceID() + ":" + section];
+        var point = new Vector2(rect.x + 8, rect.center.y) + Field<Vector2>(window, "windowGuiOrigin") - window.position.position;
+        window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = point });
+        window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = point });
+        window.Repaint();
+    }
+
     SkillDefinition WorkspaceSkill()
     {
         var skill = Skill();
+        skill.castPointNormalized = .05f; // Arm StandardSkill payload before the first hit.
         var payload = Track(ScriptableObject.CreateInstance<PrefabHitboxSkillPayloadDef>()); payload.name = "Workspace payload";
         AssetDatabase.AddObjectToAsset(payload, skill); skill.payload = payload;
         var group = new SkillHitboxLayoutData.HitBoxGroupData { GroupKey = "Shared", Anchor = SkillHitboxLayoutData.AnchorSpace.CasterRoot };
@@ -1023,6 +1433,308 @@ public sealed class AnimationTimelineAuthoringTests
         events.AddEvent(.6f, name: Name(CombatTimelineEventName.HitStart)); events.AddEvent(.8f, name: Name(CombatTimelineEventName.HitEnd));
         events.Events = null; EditorUtility.SetDirty(skill); EditorUtility.SetDirty(payload); AssetDatabase.SaveAssetIfDirty(skill);
         return skill;
+    }
+    GameObject RuntimeBoneModel(string name)
+    {
+        var model = Track(new GameObject(name)); model.SetActive(false); model.AddComponent<Animator>();
+        var root = new GameObject("root"); root.transform.SetParent(model.transform, false);
+        var bone = new GameObject("c_traj"); bone.transform.SetParent(root.transform, false);
+        return PrefabUtility.SaveAsPrefabAsset(model, folder + "/" + name + ".prefab");
+    }
+    CharacteContext RuntimeBoneActor(string name, bool nested = true)
+    {
+        var actor = Track(new GameObject(name)); actor.SetActive(false);
+        var ctx = actor.AddComponent<PlayerContext>();
+        var modelRoot = new GameObject("VisualModel"); modelRoot.transform.SetParent(actor.transform, false);
+        var modules = nested ? new GameObject("Modules") : actor;
+        if (nested) modules.transform.SetParent(actor.transform, false);
+        ctx.Visual = modules.AddComponent<CharacterVisualController>();
+        Field(ctx.Visual, "_ctx", ctx); Field(ctx.Visual, "modelRoot", modelRoot.transform);
+        // This is a placeholder, not the dynamically built model's Animator.
+        ctx.Visual.animator = modules.AddComponent<Animator>();
+        ctx.baseStats = Track(ScriptableObject.CreateInstance<CharacterStats>());
+        ctx.baseStats.CharacterPrefab = RuntimeBoneModel(name + "Model");
+        AssetDatabase.CreateAsset(ctx.baseStats, folder + "/" + name + "Stats.asset");
+        return ctx;
+    }
+    void AddPreviewBone(SetAnimationVfxData tool)
+    {
+        tool.gameObject.AddComponent<Animator>();
+        var root = new GameObject("root"); root.transform.SetParent(tool.transform, false);
+        new GameObject("c_traj").transform.SetParent(root.transform, false);
+    }
+    [TestCase(false)] [TestCase(true)]
+    public void SaveAllRuntimeBonesRejectPreviewOnlyPathAndKeepDraft(bool timingOnly)
+    {
+        var skill = WorkspaceSkill();
+        var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
+        if (timingOnly)
+        {
+            payload.HitboxLayout.Groups[0].AnchorPath = "root/c_traj";
+            EditorUtility.SetDirty(payload); AssetDatabase.SaveAssetIfDirty(payload);
+        }
+        var window = Window(skill, out var preview); AddPreviewBone(preview);
+        var actor = RuntimeBoneActor("RealCaster"); Field(window, "runtimeBoneCharacter", actor.gameObject);
+        var hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        var timeline = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        timeline.Working(skill).castPointNormalized = .06f;
+        if (!timingOnly) hitbox.payloads[0].hitboxLayout.Groups[0].AnchorPath = "root/c_traj";
+        Assert.That(hitbox.IsDirty, Is.EqualTo(!timingOnly));
+        string saved = EditorJsonUtility.ToJson(payload), draft = JsonUtility.ToJson(hitbox);
+        string timing = EditorJsonUtility.ToJson(timeline.Working(skill));
+        string actorJson = EditorJsonUtility.ToJson(actor), visualJson = EditorJsonUtility.ToJson(actor.Visual);
+        Assert.That(window.TrySaveAllChanges(out var error), Is.False);
+        StringAssert.Contains("Shared", error); StringAssert.Contains("RealCaster", error);
+        StringAssert.Contains("CasterRoot 'root/c_traj'", error); StringAssert.Contains("AnimatorRoot", error);
+        Assert.That(EditorJsonUtility.ToJson(payload), Is.EqualTo(saved));
+        Assert.That(JsonUtility.ToJson(hitbox), Is.EqualTo(draft));
+        Assert.That(EditorJsonUtility.ToJson(timeline.Working(skill)), Is.EqualTo(timing));
+        Assert.That(EditorJsonUtility.ToJson(actor), Is.EqualTo(actorJson));
+        Assert.That(EditorJsonUtility.ToJson(actor.Visual), Is.EqualTo(visualJson));
+        hitbox.payloads[0].hitboxLayout.Groups[0].Anchor = SkillHitboxLayoutData.AnchorSpace.AnimatorRoot;
+        Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
+        Assert.That(payload.HitboxLayout.Groups[0].Anchor, Is.EqualTo(SkillHitboxLayoutData.AnchorSpace.AnimatorRoot));
+    }
+    [TestCase(false)] [TestCase(true)]
+    public void RuntimeBonesUseActualDynamicAndPreplacedModels(bool nested)
+    {
+        var actor = RuntimeBoneActor("Caster", nested);
+        var group = new SkillHitboxLayoutData.HitBoxGroupData { Anchor = SkillHitboxLayoutData.AnchorSpace.AnimatorRoot, AnchorPath = "root/c_traj" };
+        Assert.That(SkillHitboxRuntimeAnchorValidation.TryResolve(actor, group, out var error), Is.True, error);
+        group.AnchorPath = "PreviewOnly";
+        Assert.That(SkillHitboxRuntimeAnchorValidation.TryResolve(actor, group, out error), Is.False);
+        StringAssert.Contains("CasterModel", error);
+        var model = Track(Object.Instantiate(actor.baseStats.CharacterPrefab, actor.Visual.ModelRoot));
+        model.name = "StalePreview";
+        group.Anchor = SkillHitboxLayoutData.AnchorSpace.CasterRoot;
+        group.AnchorPath = "VisualModel/StalePreview/root/c_traj";
+        Assert.That(SkillHitboxRuntimeAnchorValidation.TryResolve(actor, group, out _), Is.False, "BuildModel destroys this child.");
+        group.AnchorPath = "VisualModel/CasterModel(Clone)/root/c_traj";
+        Assert.That(SkillHitboxRuntimeAnchorValidation.TryResolve(actor, group, out error), Is.True, error);
+        Field(actor.Visual, "buildModelAutomatically", false);
+        group.AnchorPath = "VisualModel/StalePreview/root/c_traj";
+        Assert.That(SkillHitboxRuntimeAnchorValidation.TryResolve(actor, group, out error), Is.True, error);
+        group.Anchor = SkillHitboxLayoutData.AnchorSpace.AnimatorRoot; group.AnchorPath = "root/c_traj";
+        Assert.That(SkillHitboxRuntimeAnchorValidation.TryResolve(actor, group, out error), Is.True, error);
+        Assert.That(SkillHitboxGroup.TryResolveAnchor(group.Anchor, group.AnchorPath, actor.transform, actor, out _), Is.True);
+    }
+    [Test]
+    public void RuntimeBoneDependencyCacheTracksVariantsBindingsMovesAndDeletes()
+    {
+        var skill = WorkspaceSkill(); var otherSkill = Skill();
+        var actor = RuntimeBoneActor("CachedCaster"); actor.baseStats.chainAttackSkill = skill;
+        EditorUtility.SetDirty(actor.baseStats); AssetDatabase.SaveAssetIfDirty(actor.baseStats);
+        string basePath = folder + "/Caster.prefab", variantPath = folder + "/Variant.prefab", nestedPath = folder + "/Nested.prefab";
+        var prefab = PrefabUtility.SaveAsPrefabAsset(actor.gameObject, basePath);
+        var instance = Track((GameObject)PrefabUtility.InstantiatePrefab(prefab));
+        var variant = PrefabUtility.SaveAsPrefabAsset(instance, variantPath);
+        Object.DestroyImmediate(instance); Object.DestroyImmediate(actor.gameObject);
+        var wrapper = Track(new GameObject("NestedCaster"));
+        PrefabUtility.InstantiatePrefab(variant, wrapper.transform);
+        PrefabUtility.SaveAsPrefabAsset(wrapper, nestedPath); Object.DestroyImmediate(wrapper);
+        HashSet<string> Paths(SkillDefinition selected)
+        {
+            var issues = new List<string>();
+            var found = SkillHitboxRuntimeAnchorValidation.FindCharacters(selected, null, null, issues);
+            Assert.That(issues, Is.Empty);
+            return found.Select(AssetDatabase.GetAssetPath).Where(path => path.StartsWith(folder + "/", StringComparison.Ordinal)).ToHashSet();
+        }
+        Assert.That(Paths(skill), Is.EquivalentTo(new[] { basePath, variantPath, nestedPath }), "An immediate lookup must finish pending imports, including variants and nested owners.");
+        int reads = SkillHitboxPrefabDependencyIndex.DependencyReadCount;
+        Assert.That(Paths(skill), Is.EquivalentTo(new[] { basePath, variantPath, nestedPath }));
+        Assert.That(SkillHitboxPrefabDependencyIndex.DependencyReadCount, Is.EqualTo(reads), "A warm Save must not reread every prefab's dependencies.");
+
+        var ctx = prefab.GetComponent<CharacteContext>();
+        ctx.baseStats.chainAttackSkill = otherSkill;
+        EditorUtility.SetDirty(ctx.baseStats); AssetDatabase.SaveAssetIfDirty(ctx.baseStats);
+        Assert.That(Paths(skill), Is.Empty, "CharacterStats bindings are read afresh, not cached with the dependency graph.");
+        Assert.That(Paths(otherSkill), Is.EquivalentTo(new[] { basePath, variantPath, nestedPath }));
+
+        var replacement = RuntimeBoneActor("ReplacementCaster"); replacement.baseStats.chainAttackSkill = skill;
+        EditorUtility.SetDirty(replacement.baseStats); AssetDatabase.SaveAssetIfDirty(replacement.baseStats);
+        var newStats = replacement.baseStats; Object.DestroyImmediate(replacement.gameObject);
+        var contents = PrefabUtility.LoadPrefabContents(basePath);
+        try
+        {
+            contents.GetComponent<CharacteContext>().baseStats = newStats;
+            PrefabUtility.SaveAsPrefabAsset(contents, basePath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(contents); }
+        Assert.That(Paths(otherSkill), Is.Empty);
+        Assert.That(Paths(skill), Is.EquivalentTo(new[] { basePath, variantPath, nestedPath }), "Reimporting a base must update inherited dependencies too.");
+        string movedPath = folder + "/MovedCaster.prefab";
+        Assert.That(AssetDatabase.MoveAsset(basePath, movedPath), Is.Empty);
+        Assert.That(Paths(skill), Is.EquivalentTo(new[] { movedPath, variantPath, nestedPath }));
+        Assert.That(AssetDatabase.DeleteAsset(nestedPath), Is.True);
+        Assert.That(AssetDatabase.DeleteAsset(variantPath), Is.True);
+        Assert.That(Paths(skill), Is.EquivalentTo(new[] { movedPath }), "Deleted owners cannot linger in the cache.");
+    }
+
+    [Test]
+    public void RuntimeBoneDependencyCacheStillRejectsAChangedRuntimeModel()
+    {
+        var skill = WorkspaceSkill();
+        var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
+        payload.HitboxLayout.Groups[0].Anchor = SkillHitboxLayoutData.AnchorSpace.AnimatorRoot;
+        payload.HitboxLayout.Groups[0].AnchorPath = "root/c_traj";
+        EditorUtility.SetDirty(payload); AssetDatabase.SaveAssetIfDirty(payload);
+        var actor = RuntimeBoneActor("CachedModelCaster"); actor.baseStats.chainAttackSkill = skill;
+        EditorUtility.SetDirty(actor.baseStats); AssetDatabase.SaveAssetIfDirty(actor.baseStats);
+        string modelPath = AssetDatabase.GetAssetPath(actor.baseStats.CharacterPrefab);
+        var casterPrefab = PrefabUtility.SaveAsPrefabAsset(actor.gameObject, folder + "/Caster.prefab"); Object.DestroyImmediate(actor.gameObject);
+        var window = Window(skill, out _);
+        Field(window, "runtimeBoneCharacter", casterPrefab);
+        Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
+        var contents = PrefabUtility.LoadPrefabContents(modelPath);
+        try
+        {
+            Object.DestroyImmediate(contents.transform.Find("root/c_traj").gameObject);
+            PrefabUtility.SaveAsPrefabAsset(contents, modelPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(contents); }
+        var draft = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        var hit = draft.Windows(draft.payloads[0])[0]; draft.MoveMarker(hit.Start.id, .11f);
+        string before = EditorJsonUtility.ToJson(skill);
+        Assert.That(window.TrySaveAllChanges(out error), Is.False, "Cached discovery must still revalidate the model on every Save.");
+        StringAssert.Contains("c_traj", error); StringAssert.Contains("Caster.prefab", error);
+        Assert.That(draft.IsDirty, Is.True); Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(before));
+    }
+
+    [Test]
+    public void SaveAllRuntimeBonesRequireActualCharacterBinding()
+    {
+        var window = Window(WorkspaceSkill(), out var preview); AddPreviewBone(preview);
+        var hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        hitbox.payloads[0].hitboxLayout.Groups[0].AnchorPath = "root/c_traj";
+        Assert.That(window.TrySaveAllChanges(out var error), Is.False);
+        StringAssert.Contains("Assign Runtime Character", error);
+    }
+    [Test]
+    public void SaveAllRuntimeBonesChecksTestRoomOverrideAndEveryBoundPrefab()
+    {
+        var skill = WorkspaceSkill(); var window = Window(skill, out var preview); AddPreviewBone(preview);
+        var hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        hitbox.payloads[0].hitboxLayout.Groups[0].AnchorPath = "root/c_traj";
+        var actor = RuntimeBoneActor("LoadoutCaster"); actor.baseStats.chainAttackSkill = skill;
+        EditorUtility.SetDirty(actor.baseStats); AssetDatabase.SaveAssetIfDirty(actor.baseStats);
+        var prefab = PrefabUtility.SaveAsPrefabAsset(actor.gameObject, folder + "/LoadoutCaster.prefab");
+        Object.DestroyImmediate(actor.gameObject); // Discovery must load the asset, not rely on a scene actor.
+        var testActor = RuntimeBoneActor("TestRoomCaster");
+        var roomObject = Track(new GameObject("RuntimeBoneRoom")); roomObject.SetActive(false);
+        var room = roomObject.AddComponent<DefensiveParryTestHarness>();
+        room.chargeSkill = skill; room.rectorPrefab = testActor.gameObject;
+        // Runtime-owner validation is explicitly selected; the default scope is
+        // the Timeline Character and intentionally does not scan other loadouts.
+        Field(window, "runtimeBoneCharacter", testActor.gameObject);
+        Assert.That(window.TrySaveAllChanges(out var error), Is.False);
+        StringAssert.Contains("LoadoutCaster.prefab", error); StringAssert.Contains("TestRoomCaster", error);
+        Assert.That(Field<GameObject>(window, "runtimeBoneCharacter"), Is.SameAs(testActor.gameObject));
+    }
+    [Test]
+    public void SaveAllRuntimeBonesChecksRushStartBeforeHitboxSessionOpens()
+    {
+        var skill = RushWorkspaceSkill(); var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
+        payload.HitboxLayout.Groups[0].AnchorPath = "root/c_traj";
+        EditorUtility.SetDirty(payload); AssetDatabase.SaveAssetIfDirty(payload);
+        var window = Window(skill, out var preview); AddPreviewBone(preview);
+        Call(window, "TrySwitchTimelineMode", skill, SkillTargetRushSettings.StartEntry);
+        Call(window, "ReleaseHitboxSession"); Call(window, "GetSource");
+        Assert.That(Field<SkillHitboxAuthoringSession>(window, "hitboxSession"), Is.Null);
+        Field(window, "runtimeBoneCharacter", RuntimeBoneActor("RushCaster").gameObject);
+        Assert.That(window.TrySaveAllChanges(out var error), Is.False);
+        StringAssert.Contains("RushCaster", error); StringAssert.Contains("CasterRoot 'root/c_traj'", error);
+    }
+    [Test]
+    public void RuntimeBonePickerUsesActualPrefabModelAndChangesAnchorOnlyOnConfirm()
+    {
+        var skill = WorkspaceSkill(); var window = Window(skill, out var preview); AddPreviewBone(preview);
+        new GameObject("PreviewOnly").transform.SetParent(preview.transform, false);
+        var actor = RuntimeBoneActor("PickerCaster");
+        var hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        var draft = hitbox.payloads[0]; var group = draft.hitboxLayout.Groups[0];
+        group.AnchorPath = "root/c_traj"; // The preview-only CasterRoot bug.
+        string before = JsonUtility.ToJson(hitbox), saved = JsonUtility.ToJson(draft.source);
+        var bone = actor.baseStats.CharacterPrefab.transform.Find("root/c_traj");
+        var picker = SkillHitboxBonePickerWindow.Open(hitbox, preview, draft, group, null, actor.gameObject);
+        try
+        {
+            Assert.That(Field<Transform>(picker, "root"), Is.SameAs(actor.baseStats.CharacterPrefab.transform));
+            Assert.That(EditorUtility.IsPersistent(Field<Transform>(picker, "root")), Is.True);
+            Assert.That(Field<Transform[]>(picker, "bones").Any(t => t.name == "PreviewOnly"), Is.False);
+            Field(picker, "selected", bone);
+            Assert.That(JsonUtility.ToJson(hitbox), Is.EqualTo(before));
+            Assert.That(picker.ApplySelection(), Is.True);
+            Assert.That(group.Anchor, Is.EqualTo(SkillHitboxLayoutData.AnchorSpace.AnimatorRoot));
+            Assert.That(group.AnchorPath, Is.EqualTo("root/c_traj"));
+            Assert.That(SkillHitboxRuntimeAnchorValidation.TryResolve(actor, group, out var error), Is.True, error);
+            Assert.That(JsonUtility.ToJson(draft.source), Is.EqualTo(saved));
+            Undo.PerformUndo(); Assert.That(JsonUtility.ToJson(hitbox), Is.EqualTo(before));
+        }
+        finally { if (picker != null) picker.Close(); }
+    }
+    [Test]
+    public void RuntimeBonePickerNeverFallsBackToPreviewAndRejectsChangedModel()
+    {
+        var skill = WorkspaceSkill(); var window = Window(skill, out var preview); AddPreviewBone(preview);
+        var hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession"); var draft = hitbox.payloads[0]; var group = draft.hitboxLayout.Groups[0];
+        var picker = SkillHitboxBonePickerWindow.Open(hitbox, preview, draft, group, null);
+        try
+        {
+            Assert.That(Field<Transform>(picker, "root"), Is.SameAs(preview.PreviewAnimator.transform));
+            picker.SelectCharacter(null); // Choose runtime character; no implicit preview fallback.
+            Assert.That(Field<Transform>(picker, "root"), Is.Null);
+            Field(picker, "selected", preview.transform.Find("root/c_traj"));
+            Assert.That(picker.ApplySelection(), Is.False);
+        }
+        finally { if (picker != null) picker.Close(); }
+        var actor = RuntimeBoneActor("ChangingCaster");
+        picker = SkillHitboxBonePickerWindow.Open(hitbox, preview, draft, group, null, actor.gameObject);
+        string before = JsonUtility.ToJson(hitbox);
+        try
+        {
+            Field(picker, "selected", actor.baseStats.CharacterPrefab.transform.Find("root/c_traj"));
+            actor.baseStats.CharacterPrefab = RuntimeBoneModel("ReplacementModel");
+            Assert.That(picker.ApplySelection(), Is.False);
+            Assert.That(JsonUtility.ToJson(hitbox), Is.EqualTo(before));
+        }
+        finally { if (picker != null) picker.Close(); }
+    }
+    [Test]
+    public void RuntimeBonePickerDropRejectsPreviewAndForeignBones()
+    {
+        var skill = WorkspaceSkill(); var window = Window(skill, out var preview); AddPreviewBone(preview);
+        var actor = RuntimeBoneActor("DropCaster"); var foreign = RuntimeBoneActor("ForeignCaster");
+        var hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession"); var draft = hitbox.payloads[0]; var group = draft.hitboxLayout.Groups[0];
+        string before = JsonUtility.ToJson(hitbox);
+        foreach (var bone in new[] { preview.transform.Find("root/c_traj"), foreign.baseStats.CharacterPrefab.transform.Find("root/c_traj") })
+            Assert.That(SkillHitboxTimelineAdapter.AssignDroppedBone(hitbox, preview, draft, group, new Object[] { bone }, actor.gameObject), Is.False);
+        Assert.That(JsonUtility.ToJson(hitbox), Is.EqualTo(before));
+        var actual = actor.baseStats.CharacterPrefab.transform.Find("root/c_traj");
+        Assert.That(SkillHitboxTimelineAdapter.AssignDroppedBone(hitbox, preview, draft, group, new Object[] { actual }, actor.gameObject), Is.True);
+        Assert.That(group.Anchor, Is.EqualTo(SkillHitboxLayoutData.AnchorSpace.AnimatorRoot));
+        Assert.That(group.AnchorPath, Is.EqualTo("root/c_traj"));
+        Undo.PerformUndo(); Assert.That(JsonUtility.ToJson(hitbox), Is.EqualTo(before));
+    }
+    [Test]
+    public void RuntimeBonePickerAmbiguousCharactersRequireExplicitChoice()
+    {
+        var skill = WorkspaceSkill(); var window = Window(skill, out var preview); AddPreviewBone(preview);
+        var first = RuntimeBoneActor("FirstCaster"); var second = RuntimeBoneActor("SecondCaster");
+        first.baseStats.chainAttackSkill = second.baseStats.chainAttackSkill = skill;
+        var hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession"); var draft = hitbox.payloads[0]; var group = draft.hitboxLayout.Groups[0];
+        GameObject selectedActor = null;
+        var picker = SkillHitboxBonePickerWindow.Open(hitbox, preview, draft, group, null, null, actor => selectedActor = actor);
+        try
+        {
+            Assert.That(Field<Transform>(picker, "root"), Is.SameAs(preview.PreviewAnimator.transform));
+            picker.SelectCharacter(null); // Runtime mode must not choose the first discovered actor.
+            Assert.That(Field<Transform>(picker, "root"), Is.Null);
+            picker.SelectCharacter(second);
+            Field(picker, "selected", second.baseStats.CharacterPrefab.transform.Find("root/c_traj"));
+            Assert.That(picker.ApplySelection(), Is.True);
+            Assert.That(selectedActor, Is.SameAs(second.gameObject));
+        }
+        finally { if (picker != null) picker.Close(); }
     }
     [TestCase(1200f)] [TestCase(1280f)] [TestCase(1920f)]
     public void HitboxColumnsKeepTimelineUsable(float width)
@@ -1073,6 +1785,115 @@ public sealed class AnimationTimelineAuthoringTests
         foreach(var step in draft.steps)
             Assert.That(draft.hitboxLayout.Groups.Single(g=>g.GroupKey==step.GroupKeys[0]).Shapes[0].Radius, Is.EqualTo(2));
         Assert.That(EditorJsonUtility.ToJson(skill.payload), Is.EqualTo(original));
+    }
+
+    static GenericMenu.MenuFunction GroupMenuAction(GenericMenu menu, string label)
+    {
+        var items = (System.Collections.IEnumerable)typeof(GenericMenu).GetField("m_MenuItems", Hidden).GetValue(menu);
+        var item = items.Cast<object>().SingleOrDefault(i => ((GUIContent)i.GetType().GetField("content").GetValue(i)).text == label);
+        return item == null ? null : (GenericMenu.MenuFunction)item.GetType().GetField("func").GetValue(item);
+    }
+
+    [Test]
+    public void GroupRemovalAffectsOnlyClickedHitAndSupportsUndoRedo()
+    {
+        var skill = WorkspaceSkill(); string source = EditorJsonUtility.ToJson(skill.payload);
+        var session = Track(SkillHitboxAuthoringSession.Create(skill)); var draft = session.payloads[0];
+        session.AddWindow(draft, .85f, .95f);
+        using (var so = new SerializedObject(session))
+        {
+            var steps = so.FindProperty("payloads").GetArrayElementAtIndex(0).FindPropertyRelative("steps");
+            var keys = steps.GetArrayElementAtIndex(2).FindPropertyRelative("groupKeys"); keys.arraySize = 1;
+            keys.GetArrayElementAtIndex(0).stringValue = "Shared";
+            steps.GetArrayElementAtIndex(1).FindPropertyRelative("groupKeys").GetArrayElementAtIndex(0).stringValue = "sHaReD";
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+        draft = session.payloads[0];
+        var adapter = new SkillHitboxTimelineAdapter(); var windows = session.Windows(draft);
+        string hit = windows[1].Start.id, before = JsonUtility.ToJson(session), geometry = JsonUtility.ToJson(draft.hitboxLayout);
+        var action = GroupMenuAction(adapter.CreateGroupMenu(session, draft, 0, hit), "Remove Group from This Hit");
+        Assert.That(action, Is.Not.Null);
+        // A menu callback must retain its clicked Hit, even if selection changes.
+        adapter.SelectHit(session, windows[0].Start.id, false); action();
+        draft = session.payloads[0];
+        Assert.That(draft.steps[0].GroupKeys, Is.EqualTo(new[] { "Shared" }));
+        Assert.That(draft.steps[1].GroupKeys, Is.Empty);
+        Assert.That(draft.steps[2].GroupKeys, Is.EqualTo(new[] { "Shared" }));
+        Assert.That(JsonUtility.ToJson(draft.hitboxLayout), Is.EqualTo(geometry));
+        Assert.That(adapter.Workspace.hitId, Is.EqualTo(hit)); Assert.That(adapter.GroupIndex, Is.EqualTo(-1));
+        Assert.That(session.Windows(draft).Select(w => (w.Start.time, w.End.time)), Is.EqualTo(windows.Select(w => (w.Start.time, w.End.time))));
+        string after = JsonUtility.ToJson(session); action();
+        Assert.That(JsonUtility.ToJson(session), Is.EqualTo(after), "Repeated callback must not reassign the group.");
+        Assert.That(EditorJsonUtility.ToJson(skill.payload), Is.EqualTo(source));
+        Assert.That(session.Validate().Any(i => i.Contains("has no group keys")), Is.True, "Empty Hit still requires an assignment before saving.");
+        Undo.FlushUndoRecordObjects(); Undo.PerformUndo(); Assert.That(JsonUtility.ToJson(session), Is.EqualTo(before));
+        Undo.PerformRedo(); Assert.That(JsonUtility.ToJson(session), Is.EqualTo(after));
+    }
+
+    [Test]
+    public void GroupRemovalKeepsLastGeometryUntilUnusedDeletion()
+    {
+        var skill = WorkspaceSkill(); string source = EditorJsonUtility.ToJson(skill.payload);
+        var session = Track(SkillHitboxAuthoringSession.Create(skill)); var adapter = new SkillHitboxTimelineAdapter();
+        var ids = session.Windows(session.payloads[0]).Select(w => w.Start.id).ToArray();
+        foreach (string id in ids)
+            GroupMenuAction(adapter.CreateGroupMenu(session, session.payloads[0], 0, id), "Remove Group from This Hit")();
+        Assert.That(session.payloads[0].steps.All(s => s.GroupKeys.Count == 0), Is.True);
+        Assert.That(session.payloads[0].hitboxLayout.Groups.Count, Is.EqualTo(1));
+        Assert.That(adapter.GroupUsers(session, session.payloads[0], "Shared"), Is.Empty);
+        var menu = adapter.CreateGroupMenu(session, session.payloads[0], 0, null);
+        Assert.That(GroupMenuAction(menu, "Remove Group from This Hit"), Is.Null);
+        string before = JsonUtility.ToJson(session);
+        GroupMenuAction(menu, "Delete Unused Group")();
+        Assert.That(session.payloads[0].hitboxLayout.Groups, Is.Empty);
+        Assert.That(session.Windows(session.payloads[0]).Count, Is.EqualTo(2), "Deleting unused geometry does not delete Hits.");
+        string after = JsonUtility.ToJson(session);
+        Undo.FlushUndoRecordObjects(); Undo.PerformUndo(); Assert.That(JsonUtility.ToJson(session), Is.EqualTo(before));
+        Undo.PerformRedo(); Assert.That(JsonUtility.ToJson(session), Is.EqualTo(after));
+        Assert.That(EditorJsonUtility.ToJson(skill.payload), Is.EqualTo(source));
+    }
+
+    [Test]
+    public void GroupRemovalUnusedMenuCannotDeleteNewlyAssignedGeometry()
+    {
+        var session = Track(SkillHitboxAuthoringSession.Create(WorkspaceSkill())); var adapter = new SkillHitboxTimelineAdapter();
+        var draft = session.payloads[0]; var groups = draft.hitboxLayout.Groups.ToList();
+        groups.Add(JsonUtility.FromJson<SkillHitboxLayoutData.HitBoxGroupData>(JsonUtility.ToJson(groups[0])));
+        groups[1].GroupKey = "Unused"; draft.hitboxLayout.ReplaceGroups(groups);
+        var delete = GroupMenuAction(adapter.CreateGroupMenu(session, draft, 1, null), "Delete Unused Group");
+        using (var so = new SerializedObject(session))
+        {
+            var keys = so.FindProperty("payloads").GetArrayElementAtIndex(0).FindPropertyRelative("steps")
+                .GetArrayElementAtIndex(0).FindPropertyRelative("groupKeys");
+            keys.arraySize++; keys.GetArrayElementAtIndex(keys.arraySize - 1).stringValue = "Unused";
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+        string before = JsonUtility.ToJson(session); delete();
+        Assert.That(JsonUtility.ToJson(session), Is.EqualTo(before));
+        Assert.That(GroupMenuAction(adapter.CreateGroupMenu(session, session.payloads[0], 1, null), "Delete Unused Group"), Is.Null);
+    }
+
+    [Test]
+    public void GroupRemovalSavesOnlySelectedAssignmentAndCanBeReused()
+    {
+        var skill = WorkspaceSkill(); var session = Track(SkillHitboxAuthoringSession.Create(skill));
+        var adapter = new SkillHitboxTimelineAdapter(); string hit = session.Windows(session.payloads[0])[1].Start.id;
+        adapter.SelectHit(session, hit, false); adapter.CreateGroupForHit(session, SkillHitboxLayoutData.HitBoxType.Sphere);
+        string other = session.payloads[0].hitboxLayout.Groups[1].GroupKey;
+        var source = (PrefabHitboxSkillPayloadDef)skill.payload;
+        string original = EditorJsonUtility.ToJson(source);
+        GroupMenuAction(adapter.CreateGroupMenu(session, session.payloads[0], 0, hit), "Remove Group from This Hit")();
+        Assert.That(EditorJsonUtility.ToJson(source), Is.EqualTo(original));
+        Assert.That(session.Save(out string error), Is.True, error);
+        session.Reload();
+        Assert.That(source.Steps[0].GroupKeys, Is.EqualTo(new[] { "Shared" }));
+        Assert.That(source.Steps[1].GroupKeys, Is.EqualTo(new[] { other }));
+        Assert.That(source.HitboxLayout.Groups.Count, Is.EqualTo(2));
+        hit = session.Windows(session.payloads[0])[1].Start.id;
+        var assign = GroupMenuAction(adapter.CreateHitMenu(session, session.payloads[0], hit), "Assign Groups/Shared");
+        Assert.That(assign, Is.Not.Null); assign();
+        Assert.That(session.payloads[0].steps[1].GroupKeys, Does.Contain("Shared"));
+        Assert.That(source.Steps[1].GroupKeys, Is.EqualTo(new[] { other }), "Reassignment remains a draft until Save.");
     }
     [Test]
     public void MissingAnimatorAllowsSourceDiscovery()
@@ -1160,6 +1981,48 @@ public sealed class AnimationTimelineAuthoringTests
         Assert.That(tool.TimelineSourceAsset, Is.SameAs(skill)); Assert.That(tool.TimelineEntryId, Is.EqualTo(entry));
         Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(before));
     }
+    [TestCase(false)] [TestCase(true)]
+    public void HitboxPickerOffersEveryRushPhaseAndKeepsDraft(bool withStats)
+    {
+        var skill = WorkspaceSkill(); skill.TargetRush.enabled = true;
+        skill.TargetRush.startClip = new ClipTransition { Clip = Clip() };
+        skill.TargetRush.loopClip = new ClipTransition { Clip = Clip() };
+        var window = Window(skill, out var tool);
+        Call(window, "SetSourceSelection", skill, "rush.start");
+        var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Call(window, "EnsureParrySession", source);
+        Field(window, "hitboxMode", true);
+        if (withStats)
+        {
+            var stats = Track(ScriptableObject.CreateInstance<CharacterStats>());
+            stats.chainAttackSkill = skill;
+            Field(window, "hitboxModelStats", stats);
+        }
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        var parry = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        parry.timedApproachSeconds += .1f;
+        string pending = EditorJsonUtility.ToJson(parry), saved = EditorJsonUtility.ToJson(skill);
+        Call(window, "RefreshHitboxChoices"); Call(window, "RefreshHitboxChoices");
+        var choices = Field<List<SkillHitboxCharacterSetup.Attack>>(window, "hitboxAttacks").Where(a => a.Source == skill).ToList();
+        Assert.That(choices.Select(a => a.EntryId), Is.EquivalentTo(new[] { "rush.start", "rush.loop", "main" }));
+        Assert.That(choices.Single(a => a.EntryId == "main").Label, Does.EndWith(" — Hit"));
+        Assert.That(choices.All(a => !a.Label.Contains(" — Hit — Hit")), Is.True);
+        Assert.That(tool.TimelineEntryId, Is.EqualTo("rush.start"), "Refreshing choices must not change the selected phase.");
+        var selected = choices.Single(a => a.EntryId == "main");
+        Call(window, "SetSourceSelection", selected.Source, selected.EntryId);
+        source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Call(window, "EnsureHitboxChoices");
+        Assert.That(source.EntryId, Is.EqualTo("main"));
+        Assert.That(Field<AnimationTimelineDraftSession>(window, "timelineDraft"), Is.SameAs(draft));
+        Assert.That(Field<SkillHitboxAuthoringSession>(window, "hitboxSession"), Is.SameAs(hitbox));
+        Assert.That(Field<DefensiveParryTimelineSession>(window, "parrySession"), Is.SameAs(parry));
+        Assert.That(hitbox.payloads, Is.Not.Empty); Assert.That(hitbox.markers, Is.Not.Empty);
+        Assert.That(EditorJsonUtility.ToJson(parry), Is.EqualTo(pending));
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(saved));
+        Assert.That(Field<List<SkillHitboxCharacterSetup.Attack>>(window, "hitboxAttacks").Count(a => a.Source == skill), Is.EqualTo(3));
+    }
+
     [Test]
     public void HitboxPickerRebuildsAfterRebindingAndSourceChanges()
     {
@@ -1177,6 +2040,124 @@ public sealed class AnimationTimelineAuthoringTests
         tool.SetTimelineSource(null,"main"); Call(window,"EnsureHitboxChoices");
         Assert.That(Field<List<SkillHitboxCharacterSetup.Attack>>(window,"hitboxAttacks"), Is.Empty);
     }
+    [Test] public void HitboxParryBindingAddUndoAndSaveShareTheTimelineDraft()
+    {
+        var skill = WorkspaceSkill();
+        skill.defensiveParry = new SkillDefensiveParrySettings { enabled = true, mode = DefensiveParryMode.TimedApproach,
+            windows = new[] { new DefensiveParryWindow { startNormalized = .03f, endNormalized = .08f, useImpactMarker = true, impactNormalized = .1f, hitboxSteps = new[] { 0 } } } };
+        EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
+        var window = Window(skill, out _); var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Call(window, "EnsureParrySession", source);
+        var parry = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        var hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        var panel = Field<SkillHitboxTimelineAdapter>(window, "hitboxPanel");
+        string hits = JsonUtility.ToJson(hitbox), original = EditorJsonUtility.ToJson(skill);
+        panel.SelectHit(hitbox, hitbox.payloads[0].startIds[1], false);
+        Call(window, "SyncHitboxParrySelection"); Call(window, "AddHitboxParry");
+        Assert.That(parry.WindowCount, Is.EqualTo(2));
+        Assert.That(parry.windows[1].hitboxSteps, Is.EqualTo(new[] { 1 }));
+        Assert.That(parry.ValidationError, Is.Null);
+        Assert.That(JsonUtility.ToJson(hitbox), Is.EqualTo(hits), "Adding Parry must not move any Hit or modify geometry.");
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(original));
+        Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
+        Assert.That(parry.WindowCount, Is.EqualTo(1));
+        Call(window, "AddHitboxParry");
+        Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
+        Assert.That(parry.IsDirty, Is.False); Assert.That(skill.ParrySettings.windows[1].hitboxSteps, Is.EqualTo(new[] { 1 }));
+        Assert.That(skill.ParrySettings.windows[1].startNormalized, Is.EqualTo(parry.StartAt(1)));
+        // A single window may bind several numbered Hit steps; selection must preserve that relationship.
+        parry.RemoveWindow(1); parry.windows[0].hitboxSteps = new[] { 0, 1 };
+        foreach (var id in hitbox.payloads[0].startIds)
+        {
+            panel.SelectHit(hitbox, id, false); Call(window, "SyncHitboxParrySelection");
+            Assert.That(parry.selectedWindow, Is.Zero);
+        }
+        Field(window, "hitboxMode", false); Call(window, "GetSource"); Call(window, "EnsureParrySession", source);
+        Assert.That(Field<DefensiveParryTimelineSession>(window, "parrySession"), Is.SameAs(parry));
+        Assert.That(parry.windows[0].hitboxSteps, Is.EqualTo(new[] { 0, 1 }));
+    }
+
+    [Test] public void HitboxParryCrossPhaseImpactKeepsOwningRangeAndHitTimes()
+    {
+        var skill = RushWorkspaceSkill();
+        skill.defensiveParry = new SkillDefensiveParrySettings { enabled = true, mode = DefensiveParryMode.TimedApproach,
+            windows = new[] { new DefensiveParryWindow { phase = SkillAnimationPhase.Loop, startNormalized = .2f, endNormalized = .4f,
+                useImpactMarker = true, impactPhase = DefensiveParryImpactPhase.Hit, impactNormalized = .65f, hitboxSteps = new[] { 1 } } } };
+        EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
+        var window = Window(skill, out _); Call(window, "EnsureParrySession", Call(window, "GetSource"));
+        var parry = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        var hits = Field<SkillHitboxAuthoringSession>(window, "hitboxSession"); string before = JsonUtility.ToJson(hits);
+        Call(window, "SetHitboxParryTime", 0, 2, .7f);
+        Assert.That(parry.StartAt(0), Is.EqualTo(.2f)); Assert.That(parry.EndAt(0), Is.EqualTo(.4f));
+        Assert.That(parry.windows[0].phase, Is.EqualTo(SkillAnimationPhase.Loop));
+        Assert.That(parry.windows[0].ImpactPhase, Is.EqualTo(SkillAnimationPhase.Hit));
+        Assert.That(parry.windows[0].impactNormalized, Is.EqualTo(.7f));
+        Assert.That(parry.ValidationError, Is.Null); Assert.That(JsonUtility.ToJson(hits), Is.EqualTo(before));
+        Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
+        Assert.That(skill.ParrySettings.windows[0].ImpactPhase, Is.EqualTo(SkillAnimationPhase.Hit));
+    }
+
+    public System.Collections.IEnumerator HitboxParryLayoutDragAndFields()
+    {
+        var skill = WorkspaceSkill();
+        skill.defensiveParry = new SkillDefensiveParrySettings { enabled = true, mode = DefensiveParryMode.TimedApproach,
+            windows = new[] {
+                new DefensiveParryWindow { startNormalized = .03f, endNormalized = .08f, useImpactMarker = true, impactNormalized = .1f, hitboxSteps = new[] { 0 } },
+                new DefensiveParryWindow { startNormalized = .3f, endNormalized = .4f, useImpactMarker = true, impactNormalized = .6f, hitboxSteps = new[] { 1 } } } };
+        EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
+        var window = Window(skill, out _); Field(window, "hitboxMode", true); Field(window, "selectionLocked", true);
+        Call(window, "EnsureParrySession", Call(window, "GetSource"));
+        var parry = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        var hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        var panel = Field<SkillHitboxTimelineAdapter>(window, "hitboxPanel");
+        var viewport = Field<AnimationTimelineViewport>(window, "viewport");
+        var rects = Field<Dictionary<string, Rect>>(window, "hitboxParryRects");
+        string hits = JsonUtility.ToJson(hitbox), original = EditorJsonUtility.ToJson(skill);
+        panel.SelectHit(hitbox, hitbox.payloads[0].startIds[1], false); panel.Workspace.hitExpanded = false;
+        var previousFocus = EditorWindow.focusedWindow;
+        window.titleContent = new GUIContent("Hitbox Parry UI test"); window.Show();
+        try
+        {
+            foreach (float width in new[] { 1920f, 850f })
+            {
+                window.position = new Rect(40, 40, width, 900); viewport.zoom = 2; viewport.start = .2f;
+                window.Focus(); window.Repaint(); yield return null; yield return null;
+                Assert.That(parry.selectedWindow, Is.EqualTo(1));
+                var row = rects["track"];
+                Assert.That(rects["open:1"].center.x, Is.EqualTo(viewport.ToPixel(row, .3f)).Within(1), "Allow screen-pixel rounding at display DPI.");
+                Assert.That(rects["impact:1"].yMax, Is.LessThan(rects["close:1"].yMin), "Impact must remain draggable when it shares Close time.");
+                foreach (string handle in new[] { "open", "close", "impact" })
+                {
+                    var start = rects[handle + ":1"].center - window.position.position;
+                    var end = start + Vector2.right * (row.width / viewport.Span / 30f);
+                    window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = start });
+                    window.SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = end });
+                    window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = end });
+                    float expected = (handle == "open" ? .3f : handle == "close" ? .4f : .6f) + 1f / 30;
+                    float actual = handle == "open" ? parry.StartAt(1) : handle == "close" ? parry.EndAt(1) : parry.windows[1].impactNormalized;
+                    Assert.That(actual, Is.EqualTo(expected).Within(.001), handle + " at " + width);
+                    Assert.That(JsonUtility.ToJson(hitbox), Is.EqualTo(hits));
+                    Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(original));
+                    Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
+                    window.Repaint(); yield return null; yield return null;
+                }
+                foreach (var input in new[] { (key: "Open:seconds", text: "0.334", expected: 10f / 30), (key: "Open:frame", text: "11", expected: 11f / 30) })
+                {
+                    var field = rects[input.key];
+                    var click = new Vector2(field.xMax - 20, field.center.y) - window.position.position;
+                    window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = click });
+                    window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = click });
+                    window.SendEvent(Event.KeyboardEvent("^a")); foreach (char c in input.text) window.SendEvent(new Event { type = EventType.KeyDown, character = c });
+                    window.SendEvent(new Event { type = EventType.KeyDown, keyCode = KeyCode.Return, character = '\n' });
+                    Assert.That(parry.StartAt(1), Is.EqualTo(input.expected).Within(.001), input.key + " at " + width);
+                    Undo.FlushUndoRecordObjects(); Undo.PerformUndo(); GUIUtility.keyboardControl = 0; EditorGUIUtility.editingTextField = false;
+                    window.Repaint(); yield return null; yield return null;
+                }
+            }
+        }
+        finally { if (previousFocus != null) previousFocus.Focus(); }
+    }
+
     public System.Collections.IEnumerator HitboxWorkspaceLayoutAndInput()
     {
         var skill = WorkspaceSkill(); var window = Window(skill, out _); Field(window, "hitboxMode", true); Field(window, "selectionLocked", true);
@@ -1186,6 +2167,33 @@ public sealed class AnimationTimelineAuthoringTests
         window.titleContent = new GUIContent("Hitbox workspace UI test"); window.Show();
         try
         {
+            panel.SelectHit(session, first, false);
+            window.position = new Rect(40, 40, 1500, 1050); window.Focus(); window.Repaint();
+            yield return null; yield return null;
+            string initialDraft = JsonUtility.ToJson(session);
+            var hitDetails = panel.Workspace.DetailsFor(session.payloads[0].source, first);
+            foreach (var pair in new[] { ("timing", "hitTiming"), ("groups", "hitGroups"), ("damage", "hitDamage"),
+                ("knockback", "hitKnockback"), ("impactVfx", "hitImpactVfx"), ("cameraShake", "hitCameraShake") })
+            {
+                var field = hitDetails.GetType().GetField(pair.Item1);
+                bool wasOpen = (bool)field.GetValue(hitDetails);
+                ClickHitDetailsFoldout(window, panel, pair.Item2); yield return null; yield return null;
+                Assert.That((bool)field.GetValue(hitDetails), Is.EqualTo(!wasOpen), pair.Item1);
+                ClickHitDetailsFoldout(window, panel, pair.Item2); yield return null; yield return null;
+                Assert.That((bool)field.GetValue(hitDetails), Is.EqualTo(wasOpen), pair.Item1);
+            }
+            ClickHitDetailsFoldout(window, panel, "hitCameraShake"); yield return null; yield return null;
+            panel.SelectHit(session, second, false); window.Repaint(); yield return null; yield return null;
+            Assert.That(panel.CameraShakeToggleRect.height, Is.GreaterThan(0), "Switching Hits retains the lane's open categories.");
+            panel.SelectHit(session, first, false); window.Repaint(); yield return null; yield return null;
+            Assert.That(panel.CameraShakeToggleRect.height, Is.GreaterThan(0), "Returning to a Hit restores its open category.");
+            Field(window, "hitboxMode", false); Field(window, "selectedEventId", "hit:" + first); Field(window, "selectedLaneIndex", -1);
+            window.Repaint(); yield return null; yield return null;
+            Assert.That(panel.CameraShakeToggleRect.height, Is.GreaterThan(0), "Animation / VFX shares the selected Hit's foldout preferences.");
+            ClickHitDetailsFoldout(window, panel, "hitCameraShake"); yield return null; yield return null;
+            Field(window, "hitboxMode", true); window.Repaint(); yield return null; yield return null;
+            Assert.That(panel.CameraShakeToggleRect.height, Is.Zero);
+            Assert.That(JsonUtility.ToJson(session), Is.EqualTo(initialDraft), "Folding categories must not create authoring changes.");
             foreach (var size in new[] { new Vector2(1920,983), new Vector2(1280,720), new Vector2(1200,720), new Vector2(1198,720), new Vector2(850,700) })
             {
                 window.position = new Rect(40,40,size.x,size.y); window.Focus(); window.Repaint(); yield return null; yield return null; yield return null;
@@ -1219,7 +2227,7 @@ public sealed class AnimationTimelineAuthoringTests
                 window.Focus(); window.SendEvent(new Event {type=EventType.MouseDown,button=0,mousePosition=click}); window.SendEvent(new Event {type=EventType.MouseUp,button=0,mousePosition=click});
                 Assert.That(panel.Workspace.hitId, Is.EqualTo(second)); Assert.That(Field<float>(window,"normalizedTime"), Is.EqualTo(.7f).Within(.001));
                 var timeline = panel.TimelineScreenRect;
-                click = new Vector2(timeline.x+100+(timeline.width-112)*.15f,timeline.y+48)-window.position.position;
+                click = new Vector2(timeline.x+100+(timeline.width-112)*.15f,timeline.y+62+SkillAnimationVfxEditorWindow.HitboxParryTrackHeight)-window.position.position;
                 window.SendEvent(new Event {type=EventType.MouseDown,button=0,mousePosition=click}); window.SendEvent(new Event {type=EventType.MouseUp,button=0,mousePosition=click});
                 Assert.That(panel.Workspace.hitId, Is.EqualTo(first)); Assert.That(Field<float>(window,"normalizedTime"), Is.EqualTo(.15f).Within(.001));
                 window.Repaint(); yield return null; yield return null;
@@ -1243,6 +2251,36 @@ public sealed class AnimationTimelineAuthoringTests
                     $"Size {size}; split {split}; click {click}; origin {origin}; position {window.position}; start {Field<Vector2>(window,"hitboxSplitterStart")}; captured {Field<float>(window,"hitboxSplitterValue")}; workspace {Field<Rect>(window,"hitboxWorkspaceRect")}");
                 panel.Workspace.detailsWidth=360; panel.Workspace.compactTopFraction=.52f;
             }
+            // Resize through the real end handle; multiple mouse events stay one Undo.
+            var hitBeforeDrag = session.Windows(session.payloads[0])[0];
+            float endBeforeDrag = hitBeforeDrag.End.time;
+            var dragViewport = Field<AnimationTimelineViewport>(window, "viewport");
+            bool snapBeforeDrag = dragViewport.snap;
+            dragViewport.snap = false;
+            var dragRect = panel.TimelineScreenRect;
+            var edge = new Vector2(dragRect.x + 100 + (dragRect.width - 112) * endBeforeDrag + 4,
+                dragRect.y + 62 + SkillAnimationVfxEditorWindow.HitboxParryTrackHeight) - window.position.position;
+            var destination = edge + Vector2.right * ((dragRect.width - 112) * .1f);
+            window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = edge });
+            window.SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = edge + Vector2.right * 2 });
+            Assert.That(session.markers.Find(m => m.id == hitBeforeDrag.End.id).time,
+                Is.EqualTo(endBeforeDrag + 2f / (dragRect.width - 112)).Within(.00001), "Off-center edge grabs must not jump to the pointer.");
+            window.SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = destination });
+            window.SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = destination });
+            Assert.That(session.markers.Find(m => m.id == hitBeforeDrag.End.id).time, Is.EqualTo(endBeforeDrag + .1f).Within(.00001));
+            dragViewport.snap = true;
+            destination += Vector2.right * ((dragRect.width - 112) * .1f);
+            window.SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = destination, modifiers = EventModifiers.Shift });
+            window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = destination });
+            Assert.That(panel.IsDragging, Is.False);
+            Assert.That(session.markers.Find(m => m.id == hitBeforeDrag.End.id).time, Is.EqualTo(endBeforeDrag + .11f).Within(.00001), "Shift changes sensitivity without a jump and bypasses frame snap.");
+            Undo.FlushUndoRecordObjects(); Undo.PerformUndo(); Call(window, "HitboxUndoChanged");
+            Assert.That(session.markers.Find(m => m.id == hitBeforeDrag.End.id).time, Is.EqualTo(endBeforeDrag).Within(.001));
+            Undo.PerformRedo(); Call(window, "HitboxUndoChanged");
+            Assert.That(session.markers.Find(m => m.id == hitBeforeDrag.End.id).time, Is.EqualTo(endBeforeDrag + .11f).Within(.00001));
+            dragViewport.snap = snapBeforeDrag;
+            Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(original));
+
             // Exercise an actual Shape text field and independent panel scrolling.
             panel.Workspace.hitExpanded=false; panel.Workspace.groupExpanded=false; panel.Workspace.detailsScroll=Vector2.zero;
             window.Repaint(); yield return null; yield return null; window.Focus();
@@ -1289,6 +2327,15 @@ public sealed class AnimationTimelineAuthoringTests
             Call(window,"ReleaseHitboxSession"); Call(window,"ReleaseTimelineDraft"); Field(window,"authoringTarget",null); Call(window,"UpdateAuthoringDirtyState");
             window.Close(); if(previousFocus!=null) previousFocus.Focus();
         }
+    }
+
+    static void ClickHitDetailsFoldout(SkillAnimationVfxEditorWindow window, SkillHitboxTimelineAdapter panel, string key)
+    {
+        var rect = panel.WorkspaceRects[key];
+        var point = new Vector2(rect.x + 8, rect.center.y) - window.position.position;
+        window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = point });
+        window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = point });
+        window.Repaint();
     }
 
     public System.Collections.IEnumerator RuntimeSavedDraftEffects()
@@ -1420,6 +2467,151 @@ public sealed class AnimationTimelineAuthoringTests
         Assert.That(skill.skillClip.SerializedEvents.GetNormalizedEndTime(), Is.EqualTo(.95f));
     }
 
+    [Test] public void SaveAllAfterEmptyCallbackCompactionKeepsPendingHitboxAndParry()
+    {
+        var skill = WorkspaceSkill();
+        SkillAnimationVfxEditorWindow window;
+        IAnimationVfxTimelineSource source;
+        SkillHitboxAuthoringSession hitbox;
+        var compact = typeof(AnimancerEvent.Sequence.Serializable).GetProperty("DisableCompactArrays", BindingFlags.Static | BindingFlags.NonPublic);
+        bool previous = (bool)compact.GetValue(null);
+        try
+        {
+            compact.SetValue(null, true);
+            skill.skillClip.SerializedEvents.Callbacks = new IInvokable[skill.skillClip.SerializedEvents.NormalizedTimes.Length];
+            // Both Timeline and Hitbox must capture the pre-compaction baseline.
+            window = Window(skill, out _);
+            source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+            hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        }
+        finally { compact.SetValue(null, previous); }
+        // Simulate the harmless null-array compaction seen after Editor reload.
+        JsonUtility.ToJson(skill.skillClip);
+        Assert.That(skill.skillClip.SerializedEvents.Callbacks, Is.Empty);
+        string sourceBefore = EditorJsonUtility.ToJson(skill);
+        hitbox.MoveMarker(hitbox.markers.First(m => m.name == CombatTimelineEventName.HitStart).id, .15f);
+        Call(window, "EnsureParrySession", source);
+        var parry = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        parry.AddParry(); parry.SetRange(0, .08f, .14f);
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        draft.Record(source, "Edit Cast Point"); source.SetPointValue(.07f);
+        string hitboxBefore = EditorJsonUtility.ToJson(hitbox), parryBefore = EditorJsonUtility.ToJson(parry);
+        Assert.That(hitbox.HasConflict(), Is.False, "Empty callback padding is not an external edit.");
+        Assert.That(draft.HasConflict, Is.False, "The whole-asset Timeline baseline must also tolerate compaction.");
+        Assert.That(hitbox.ValidateSave(), Is.Empty);
+        Assert.That(EditorJsonUtility.ToJson(hitbox), Is.EqualTo(hitboxBefore), "Conflict checks must not rewrite the draft or its baseline.");
+        Assert.That(EditorJsonUtility.ToJson(parry), Is.EqualTo(parryBefore));
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(sourceBefore));
+        Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
+        Assert.That(skill.skillClip.SerializedEvents.NormalizedTimes[0], Is.EqualTo(.15f).Within(.0001f));
+        Assert.That(skill.castPointNormalized, Is.EqualTo(.07f).Within(.0001f));
+        Assert.That(skill.ParrySettings.windowStartNormalized, Is.EqualTo(.08f).Within(.0001f));
+        Assert.That(hitbox.IsDirty, Is.False); Assert.That(parry.IsDirty, Is.False); Assert.That(draft.IsDirty, Is.False);
+    }
+
+    [Test] public void EmptyCallbackCompactionDoesNotDirtyTimelineOrRewriteSource()
+    {
+        var skill = Skill();
+        var compact = typeof(AnimancerEvent.Sequence.Serializable).GetProperty("DisableCompactArrays", BindingFlags.Static | BindingFlags.NonPublic);
+        bool previous = (bool)compact.GetValue(null);
+        AnimationTimelineDraftSession draft;
+        try
+        {
+            compact.SetValue(null, true);
+            skill.skillClip.SerializedEvents.Callbacks = new IInvokable[3];
+            draft = Session(skill);
+        }
+        finally { compact.SetValue(null, previous); }
+        JsonUtility.ToJson(skill.skillClip);
+        string before = EditorJsonUtility.ToJson(skill), disk = System.IO.File.ReadAllText(AssetDatabase.GetAssetPath(skill));
+        string baseline = Field<List<AnimationTimelineDraftSession.Owner>>(draft, "owners")[0].baseline;
+        Assert.That(draft.HasConflict, Is.False);
+        Assert.That(draft.IsDirty, Is.False, "Padding alone must not show Unsaved or cause an asset write.");
+        Assert.That(draft.Validate(), Is.Empty);
+        Assert.That(Field<List<AnimationTimelineDraftSession.Owner>>(draft, "owners")[0].baseline, Is.EqualTo(baseline));
+        Assert.That(draft.Commit(out string error), Is.True, error);
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(before));
+        Assert.That(System.IO.File.ReadAllText(AssetDatabase.GetAssetPath(skill)), Is.EqualTo(disk));
+    }
+
+    [Test] public void EmptyCallbackCompactionStillDetectsRealExternalEdits()
+    {
+        var skill = WorkspaceSkill();
+        var events = skill.skillClip.SerializedEvents;
+        var callback = new Callback { value = "saved callback" };
+        var compact = typeof(AnimancerEvent.Sequence.Serializable).GetProperty("DisableCompactArrays", BindingFlags.Static | BindingFlags.NonPublic);
+        bool previous = (bool)compact.GetValue(null);
+        SkillHitboxAuthoringSession hitbox;
+        AnimationTimelineDraftSession timeline;
+        try
+        {
+            compact.SetValue(null, true);
+            events.Callbacks = new IInvokable[events.NormalizedTimes.Length]; events.Callbacks[1] = callback;
+            hitbox = Track(SkillHitboxAuthoringSession.Create(skill));
+            timeline = Session(skill);
+        }
+        finally { compact.SetValue(null, previous); }
+        JsonUtility.ToJson(skill.skillClip);
+        Assert.That(events.Callbacks.Length, Is.EqualTo(2));
+        string draftBefore = EditorJsonUtility.ToJson(hitbox);
+        void Check(bool expected, string reason = null)
+        {
+            Assert.That(hitbox.HasConflict(), Is.EqualTo(expected), reason);
+            Assert.That(timeline.HasConflict, Is.EqualTo(expected), reason);
+            Assert.That(timeline.Validate().Count > 0, Is.EqualTo(expected), reason);
+        }
+        Check(false);
+        callback.value = "external edit"; Check(true); callback.value = "saved callback";
+        Check(false);
+        events.Callbacks[0] = callback; events.Callbacks[1] = null;
+        Check(true, "Moving a real callback remains a conflict.");
+        events.Callbacks = new IInvokable[] { null, callback };
+        Check(false);
+        float firstTime = events.NormalizedTimes[0];
+        events.NormalizedTimes[0] = firstTime + .01f; Check(true); events.NormalizedTimes[0] = firstTime;
+        Check(false);
+        skill.skillClip.Speed = 2f; Check(true); skill.skillClip.Speed = 1f;
+        Check(false);
+        var clip = skill.skillClip.Clip; skill.skillClip.Clip = Clip(); Check(true); skill.skillClip.Clip = clip;
+        Check(false);
+        var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
+        skill.payload = null; Check(true, "Payload identity remains significant."); skill.payload = payload; Check(false);
+        payload.HitboxLayout.Groups[0].Shapes[0].Size = Vector3.one * 2;
+        Check(true, "Payload changes still block Save All.");
+        string external = EditorJsonUtility.ToJson(payload);
+        Assert.That(timeline.Commit(out _), Is.False);
+        Assert.That(EditorJsonUtility.ToJson(payload), Is.EqualTo(external));
+        Assert.That(EditorJsonUtility.ToJson(hitbox), Is.EqualTo(draftBefore));
+    }
+
+    [TestCase("start")] [TestCase("loop")] [TestCase("cutscene")]
+    public void EmptyCallbackCompactionHandlesNestedClipsWithoutIgnoringEdits(string entry)
+    {
+        var skill = Skill();
+        var transition = new ClipTransition { Clip = Clip() };
+        if (entry == "start") skill.TargetRush.startClip = transition;
+        else if (entry == "loop") skill.TargetRush.loopClip = transition;
+        else skill.CutsceneDef.characterCutsceneClip = transition;
+        transition.SerializedEvents = new AnimancerEvent.Sequence.Serializable();
+        transition.SerializedEvents.AddEvent(.2f, name: Name(CombatTimelineEventName.Vfx));
+        var compact = typeof(AnimancerEvent.Sequence.Serializable).GetProperty("DisableCompactArrays", BindingFlags.Static | BindingFlags.NonPublic);
+        bool previous = (bool)compact.GetValue(null);
+        AnimationTimelineDraftSession draft;
+        try
+        {
+            compact.SetValue(null, true); transition.SerializedEvents.Callbacks = new IInvokable[2];
+            draft = Session(skill);
+        }
+        finally { compact.SetValue(null, previous); }
+        EditorJsonUtility.ToJson(skill);
+        Assert.That(draft.HasConflict, Is.False); Assert.That(draft.IsDirty, Is.False);
+        transition.Speed = 2f; Assert.That(draft.HasConflict, Is.True);
+        Assert.That(draft.Commit(out _), Is.False);
+        transition.Speed = 1f; Assert.That(draft.HasConflict, Is.False);
+        transition.SerializedEvents.Callbacks = new IInvokable[] { null, new Callback { value = "real end callback" } };
+        Assert.That(draft.HasConflict, Is.True);
+    }
+
     [Test] public void OpeningAndReadingDraftDoesNotDirtySource()
     {
         var skill = Skill(); string baseline = EditorJsonUtility.ToJson(skill);
@@ -1475,6 +2667,117 @@ public sealed class AnimationTimelineAuthoringTests
         Assert.That(source.Transition.SerializedEvents.NormalizedTimes[draft.IndexOf(source, id)], Is.EqualTo(.9f));
         Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(before));
     }
+    [Test] public void InspectorEditsRefreshCleanTimelineWithoutChangingVfxSlotsOrUndoHistory()
+    {
+        var skill = WorkspaceSkill(); var window = Window(skill, out var tool);
+        var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Call(window, "EnsureParrySession", source);
+        var slots = tool.GetComponentsInChildren<SkillVfxAuthoringSlot>(true);
+        string disk = System.IO.File.ReadAllText(AssetDatabase.GetAssetPath(skill));
+        for (int i = 0; i < 3; i++)
+        {
+            Undo.IncrementCurrentGroup();
+            using var serialized = new SerializedObject(skill);
+            serialized.FindProperty("baseDamage").floatValue = 41 + i;
+            serialized.ApplyModifiedProperties();
+            Undo.FlushUndoRecordObjects();
+            int group = Undo.GetCurrentGroup();
+            Assert.That(SkillAnimationVfxEditorWindow.HasInspectorDraft(skill), Is.False);
+            Assert.That(Undo.GetCurrentGroup(), Is.EqualTo(group), "Refresh must not record scene Undo.");
+            var refreshed = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+            Assert.That(refreshed.Working(skill).baseDamage, Is.EqualTo(41 + i));
+            Assert.That(refreshed.IsDirty || refreshed.HasConflict, Is.False);
+            Assert.That(tool.GetComponentsInChildren<SkillVfxAuthoringSlot>(true), Is.EqualTo(slots));
+        }
+        Undo.PerformUndo();
+        Assert.That(SkillAnimationVfxEditorWindow.HasInspectorDraft(skill), Is.False);
+        Assert.That(skill.baseDamage, Is.EqualTo(42));
+        Undo.PerformRedo();
+        Assert.That(SkillAnimationVfxEditorWindow.HasInspectorDraft(skill), Is.False);
+        Assert.That(skill.baseDamage, Is.EqualTo(43));
+        Assert.That(System.IO.File.ReadAllText(AssetDatabase.GetAssetPath(skill)), Is.EqualTo(disk), "Refresh does not save the source.");
+    }
+
+    [Test] public void CleanTimelineFollowsSourceTimingAndSaveUndoRedoWithoutInspector()
+    {
+        var skill = Skill(); var window = Window(skill, out _);
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        draft.Move(draft.Source(), 0, .4f);
+        Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
+        Undo.PerformUndo();
+        var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Assert.That(source.Transition.SerializedEvents.NormalizedTimes[0], Is.EqualTo(.2f));
+        Assert.That(SkillAnimationVfxEditorWindow.HasInspectorDraft(skill), Is.False);
+        Undo.PerformRedo();
+        source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Assert.That(source.Transition.SerializedEvents.NormalizedTimes[0], Is.EqualTo(.4f));
+        Assert.That(SkillAnimationVfxEditorWindow.HasInspectorDraft(skill), Is.False);
+        draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        draft.Move(source, 0, .5f);
+        Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
+        Assert.That(skill.skillClip.SerializedEvents.NormalizedTimes[0], Is.EqualTo(.5f));
+        draft.Move(draft.Source(), 0, .6f);
+        window.DiscardChanges();
+        Assert.That(((IAnimationVfxTimelineSource)Call(window, "GetSource")).Transition.SerializedEvents.NormalizedTimes[0], Is.EqualTo(.5f));
+    }
+
+    [TestCase("timing")] [TestCase("audio")] [TestCase("hitbox")] [TestCase("parry")] [TestCase("vfx")]
+    public void InspectorSourceRefreshPreservesEveryPendingDraft(string section)
+    {
+        var skill = WorkspaceSkill(); var window = Window(skill, out var tool);
+        var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        Call(window, "EnsureParrySession", source);
+        switch (section)
+        {
+            case "timing": draft.Working(skill).skillClip.Speed = 1.5f; break;
+            case "audio": ((IAnimationAudioTimelineSource)source).AudioTrack.cues.Add(new AnimationAudioCue { normalizedTime = .3f }); break;
+            case "hitbox": Field<SkillHitboxAuthoringSession>(window, "hitboxSession").markers[0].time += .01f; break;
+            case "parry": Field<DefensiveParryTimelineSession>(window, "parrySession").timedApproachSeconds += .1f; break;
+            case "vfx": tool.AddPrefabsToSlot(tool.FindSlot(0), new[] { Prefab() }); break;
+        }
+        string working = EditorJsonUtility.ToJson(draft.Working(skill));
+        var entries = tool.GetComponentsInChildren<SkillVfxAuthoringEntry>(true);
+        skill.baseDamage += 1;
+        string external = EditorJsonUtility.ToJson(skill);
+        Assert.That(SkillAnimationVfxEditorWindow.HasInspectorDraft(skill), Is.True, section);
+        Assert.That(Field<AnimationTimelineDraftSession>(window, "timelineDraft"), Is.SameAs(draft));
+        Assert.That(EditorJsonUtility.ToJson(draft.Working(skill)), Is.EqualTo(working));
+        Assert.That(tool.GetComponentsInChildren<SkillVfxAuthoringEntry>(true), Is.EqualTo(entries));
+        Assert.That(window.TrySaveAllChanges(out _), Is.False);
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(external));
+    }
+
+    [Test] public void InspectorRefreshesComboChildAndKeepsOwnerBinding()
+    {
+        var child = WorkspaceSkill(); var combo = Skill(); combo.comboEnabled = true;
+        typeof(SkillDefinition).GetField("comboSteps", Hidden).SetValue(combo,
+            new List<SkillComboStep> { new SkillComboStep(child, "child", Vector2.zero, false) });
+        var window = Window(child, out var tool);
+        Call(window, "SetSourceSelection", combo, "child"); Call(window, "GetSource");
+        child.baseDamage = 47;
+        Assert.That(SkillAnimationVfxEditorWindow.HasInspectorDraft(child), Is.False);
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        Assert.That(draft.root, Is.SameAs(combo));
+        Assert.That(draft.Working(child).baseDamage, Is.EqualTo(47));
+        Assert.That(tool.TimelineSourceAsset, Is.SameAs(combo));
+        Assert.That(tool.TimelineEntryId, Is.EqualTo("child"));
+    }
+
+    [Test] public void InspectorRefreshRetainsConflictingVfxHierarchyForExplicitResolution()
+    {
+        var skill = Skill(); var prefab = Prefab();
+        var saved = AnimationVfxTimelineSourceFactory.Create(skill, "main");
+        saved.ReplaceCues(new[] { new AnimationVfxCue { cueIndex = 0, prefab = prefab } });
+        var window = Window(skill, out var tool);
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var entries = tool.GetComponentsInChildren<SkillVfxAuthoringEntry>(true);
+        saved.ReplaceCues(new[] { new AnimationVfxCue { cueIndex = 0, prefab = prefab, localPosition = Vector3.right } });
+        Assert.That(SkillAnimationVfxEditorWindow.HasInspectorDraft(skill), Is.True);
+        Assert.That(Field<AnimationTimelineDraftSession>(window, "timelineDraft"), Is.SameAs(draft));
+        Assert.That(tool.GetComponentsInChildren<SkillVfxAuthoringEntry>(true), Is.EqualTo(entries));
+    }
+
     [Test] public void ExternalChangeRejectsSaveAndRetainsDraft()
     {
         var skill = Skill(); var draft = Session(skill); var source = draft.Source();
@@ -1555,6 +2858,828 @@ public sealed class AnimationTimelineAuthoringTests
         Assert.That(source.Transition.SerializedEvents.NormalizedTimes.Take(5), Is.EqualTo(new[] { .15f, .2f, .6f, .7f, .8f }));
         Assert.That(skill.skillClip.SerializedEvents.NormalizedTimes[0], Is.EqualTo(.1f));
     }
+    [TestCase(true, SkillHitPreblendMode.PlayHit, .5f)]
+    [TestCase(true, SkillHitPreblendMode.HoldFirstPose, 0f)]
+    [TestCase(false, SkillHitPreblendMode.PlayHit, 0f)]
+    public void RushHitboxTimingGuideUsesSpeedAndTravelClamp(bool enabled, SkillHitPreblendMode mode, float arrival)
+    {
+        var skill = RushWorkspaceSkill(); skill.skillClip.Speed = 2f;
+        skill.TargetRush.travelDuration = .25f; skill.TargetRush.hitBlendLeadTime = .5f;
+        skill.TargetRush.hitPreBlend = enabled; skill.TargetRush.hitPreblendMode = mode;
+        Assert.That(SkillHitboxTimingGuide.TryCreate(skill, out var guide), Is.True);
+        Assert.That(guide.Arrival, Is.EqualTo(arrival));
+        Assert.That(guide.AllowsStart(guide.MinimumStart), Is.True, "Coincident Cast Point arms the payload first.");
+        Assert.That(guide.MinimumStart, Is.EqualTo(skill.GetCastPointNormalized()), "Arrival is informative, not a gameplay limit.");
+        Assert.That(guide.AllowsStart(guide.MinimumStart + .001f), Is.True);
+        skill.TargetRush.enabled = false;
+        Assert.That(SkillHitboxTimingGuide.TryCreate(skill, out _), Is.False, "Do not apply Rush rules to shared melee skills.");
+    }
+
+    [Test] public void RushHitboxTimingGuideReadsUnsavedMarkersAndSupportsUndo()
+    {
+        var skill = RushWorkspaceSkill();
+        skill.TargetRush.hitPreBlend = true; skill.TargetRush.hitPreblendMode = SkillHitPreblendMode.PlayHit;
+        skill.TargetRush.hitBlendLeadTime = .025f;
+        EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
+        var window = Window(skill, out _);
+        var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        string before = EditorJsonUtility.ToJson(skill), payloadBefore = EditorJsonUtility.ToJson(skill.payload);
+        var marker = hitbox.markers.First(m => m.name == CombatTimelineEventName.HitStart);
+        hitbox.MoveMarker(marker.id, .02f);
+        source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Call(window, "RefreshHitboxTimingGuide", source);
+        Assert.That(Field<List<string>>(window, "hitboxTimingIssues"), Has.Some.Contains("after Cast Point"));
+        hitbox.MoveMarker(marker.id, .1f); source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Undo.IncrementCurrentGroup();
+        Call(window, "SetHitboxTiming", source, .15f, .025f);
+        Call(window, "RefreshHitboxTimingGuide", source);
+        Assert.That(Field<List<string>>(window, "hitboxTimingIssues"), Has.Some.Contains("after Cast Point"));
+        Assert.That(window.TrySaveAllChanges(out var error), Is.False);
+        Assert.That(error, Does.Contain("after Cast Point"));
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(before));
+        Assert.That(EditorJsonUtility.ToJson(skill.payload), Is.EqualTo(payloadBefore));
+        Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
+        Call(window, "RefreshHitboxTimingGuide", source);
+        Assert.That(Field<List<string>>(window, "hitboxTimingIssues"), Is.Empty);
+        Undo.PerformRedo();
+        Assert.That(draft.Working(skill).castPointNormalized, Is.EqualTo(.15f));
+        Call(window, "SetHitboxTiming", source, .075f, .025f);
+        Call(window, "RefreshHitboxTimingGuide", source);
+        Assert.That(Field<List<string>>(window, "hitboxTimingIssues"), Is.Empty);
+        Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
+        Assert.That(skill.castPointNormalized, Is.EqualTo(.075f));
+        Assert.That(EditorJsonUtility.ToJson(skill.payload), Is.EqualTo(payloadBefore));
+    }
+
+    public System.Collections.IEnumerator RushHitboxTimingGuideLayout()
+    {
+        var skill = RushWorkspaceSkill();
+        skill.TargetRush.hitPreBlend = true; skill.TargetRush.hitPreblendMode = SkillHitPreblendMode.PlayHit;
+        skill.TargetRush.hitBlendLeadTime = .15f;
+        skill.castPointNormalized = .15f;
+        EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
+        var window = Window(skill, out _); Field(window, "hitboxMode", true); Field(window, "selectionLocked", true);
+        string before = EditorJsonUtility.ToJson(skill);
+        var previousFocus = EditorWindow.focusedWindow;
+        window.titleContent = new GUIContent("Hitbox timing guide test"); window.Show();
+        try
+        {
+            foreach (var size in new[] { new Vector2(850, 700), new Vector2(1280, 720), new Vector2(1920, 983) })
+            {
+                window.position = new Rect(40, 40, size.x, size.y); window.Focus(); window.Repaint();
+                yield return null; yield return null;
+                var notice = Field<Rect>(window, "hitboxTimingNoticeRect");
+                var details = Field<Rect>(window, "hitboxDetailsRect");
+                Assert.That(notice.height, Is.GreaterThan(20));
+                Assert.That(notice.yMax, Is.LessThan(size.y));
+                Assert.That(details.height, Is.GreaterThan(100), "Timing notice must leave usable workspace space.");
+                Assert.That(details.width, Is.GreaterThan(300));
+                Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(before));
+            }
+            var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+            Call(window, "SetHitboxTiming", source, .05f, .025f);
+            window.Repaint(); yield return null; yield return null;
+            Assert.That(Field<Rect>(window, "hitboxTimingNoticeRect").height, Is.Zero);
+            Assert.That(Field<List<string>>(window, "hitboxTimingIssues"), Is.Empty);
+            Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(before));
+        }
+        finally
+        {
+            Call(window, "ReleaseHitboxSession"); Call(window, "ReleaseParrySession"); Call(window, "ReleaseTimelineDraft");
+            Field(window, "authoringTarget", null); Call(window, "UpdateAuthoringDirtyState");
+            window.Close(); if (previousFocus != null) previousFocus.Focus();
+        }
+    }
+
+    [TestCase("main")]
+    [TestCase("rush.start")]
+    [TestCase("rush.loop")]
+    public void RushHitboxSaveRejectsMarkersBeforeArrival(string entry)
+    {
+        var skill = RushWorkspaceSkill();
+        skill.TargetRush.hitPreBlend = true;
+        skill.TargetRush.hitPreblendMode = SkillHitPreblendMode.PlayHit;
+        skill.TargetRush.hitBlendLeadTime = .05f;
+        skill.castPointNormalized = .075f;
+        EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
+        var window = Window(skill, out _);
+        var hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        var marker = hitbox.markers.First(m => m.name == CombatTimelineEventName.HitStart);
+        hitbox.MoveMarker(marker.id, .025f);
+        hitbox.payloads[0].hitboxLayout.Groups[0].Shapes[0].Size = Vector3.one * 2f;
+        if (entry != "main") Assert.That((bool)Call(window, "TrySwitchTimelineMode", skill, entry), Is.True);
+        string before = EditorJsonUtility.ToJson(skill);
+        string payloadBefore = EditorJsonUtility.ToJson(skill.payload);
+        Assert.That(window.TrySaveAllChanges(out var error), Is.False);
+        Assert.That(error, Does.Contain("HitStart").And.Contain("after Cast Point"));
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(before));
+        Assert.That(EditorJsonUtility.ToJson(skill.payload), Is.EqualTo(payloadBefore));
+        Assert.That(hitbox.IsDirty, Is.True);
+        hitbox.MoveMarker(marker.id, .09f);
+        Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
+        Assert.That(skill.skillClip.Events.Any(e => Mathf.Approximately(e.normalizedTime, .09f)), Is.True);
+        Assert.That(((PrefabHitboxSkillPayloadDef)skill.payload).HitboxLayout.Groups[0].Shapes[0].Size, Is.EqualTo(Vector3.one * 2f));
+    }
+
+    [Test] public void RushPhasesSaveTogetherAndKeepHitboxMarkersInHit()
+    {
+        var skill = WorkspaceSkill();
+        skill.TargetRush.enabled = true;
+        skill.TargetRush.startClip = new ClipTransition { Clip = Clip() };
+        var loop = Clip(); var settings = AnimationUtility.GetAnimationClipSettings(loop);
+        settings.loopTime = true; AnimationUtility.SetAnimationClipSettings(loop, settings);
+        skill.TargetRush.loopClip = new ClipTransition { Clip = loop };
+        EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
+        var window = Window(skill, out var tool);
+        var main = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        var hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        Assert.That(hitbox, Is.Not.Null);
+        var hitStart = hitbox.markers.First(m => m.name == CombatTimelineEventName.HitStart);
+        hitbox.MoveMarker(hitStart.id, .15f);
+        Assert.That((bool)Call(window, "TrySwitchTimelineMode", skill, "rush.start"), Is.True);
+        var start = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        int hitCount = hitbox.markers.Count;
+        Call(window, "AddEventAtPlayhead", start, CombatTimelineEventName.HitStart, false);
+        Assert.That(hitbox.markers.Count, Is.EqualTo(hitCount));
+        Assert.That(start.Transition.Events.Count, Is.Zero);
+        Field(window, "normalizedTime", .3f);
+        Call(window, "AddEventAtPlayhead", start, CombatTimelineEventName.Vfx, false);
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        draft.Record(start, "Rush audio");
+        ((IAnimationAudioTimelineSource)start).AudioTrack.cues.Add(new AnimationAudioCue { action = AnimationAudioCue.Action.StopLoop, loopKey = "travel" });
+        Assert.That((bool)Call(window, "TrySwitchTimelineMode", skill, "rush.loop"), Is.True);
+        var loopSource = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Call(window, "AddEventAtPlayhead", loopSource, CombatTimelineEventName.Vfx, false);
+        Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
+        Assert.That(skill.TargetRush.startClip.Events.Count, Is.EqualTo(1));
+        Assert.That(skill.TargetRush.loopClip.Events.Count, Is.EqualTo(1));
+        Assert.That(skill.TargetRush.startAudio.cues.Count, Is.EqualTo(1));
+        Assert.That(skill.TargetRush.loopAudio.cues, Is.Empty);
+        Assert.That(skill.skillClip.Events.Any(e => Mathf.Approximately(e.normalizedTime, .15f)), Is.True);
+        string saved = EditorJsonUtility.ToJson(skill);
+        Call(window, "AddEventAtPlayhead", loopSource, CombatTimelineEventName.Vfx, false);
+        window.DiscardChanges();
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(saved));
+    }
+    SkillDefinition RushWorkspaceSkill()
+    {
+        var skill = WorkspaceSkill(); skill.TargetRush.enabled = true;
+        skill.TargetRush.startClip = new ClipTransition { Clip = Clip(), Speed = 2, SerializedEvents = new AnimancerEvent.Sequence.Serializable() };
+        skill.TargetRush.startClip.SerializedEvents.AddEvent(.2f, name: Name(CombatTimelineEventName.Vfx));
+        skill.TargetRush.startClip.SerializedEvents.AddEvent(.7f, name: Name(CombatTimelineEventName.Vfx));
+        var loop = Clip(); var settings = AnimationUtility.GetAnimationClipSettings(loop);
+        settings.loopTime = true; AnimationUtility.SetAnimationClipSettings(loop, settings);
+        skill.TargetRush.loopClip = new ClipTransition { Clip = loop };
+        skill.TargetRush.loopAudio.cues.Add(new AnimationAudioCue { normalizedTime = .3f, action = AnimationAudioCue.Action.StopLoop, loopKey = "travel" });
+        EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
+        return skill;
+    }
+
+    [Test] public void RushTravelEstimateUsesClipSpeedAndIgnoresPreviewCycleCount()
+    {
+        var skill = RushWorkspaceSkill(); skill.TargetRush.travelDuration = .25f;
+        skill.TargetRush.loopClip.Speed = 2f;
+        Assert.That(TargetRushTimelineTiming.TryCreate(skill, skill.TargetRush.loopClip, out var timing), Is.True);
+        Assert.That(timing.CycleSeconds, Is.EqualTo(.5f));
+        Assert.That(timing.ArrivalNormalized, Is.EqualTo(.5f));
+        Assert.That(timing.Reaches(.49f), Is.True);
+        Assert.That(timing.Reaches(.5f), Is.False, "Boundary events cannot be relied on after phase exit.");
+        Assert.That(timing.WindowWarning(.6f, .9f), Does.Contain("will not open"));
+        Assert.That(timing.WindowWarning(.2f, .9f), Does.Contain("highlighted portion"));
+        Assert.That(timing.WindowWarning(0f, .5f), Is.Null);
+        skill.TargetRush.travelDuration = 1.25f;
+        TargetRushTimelineTiming.TryCreate(skill, skill.TargetRush.loopClip, out timing);
+        Assert.That(timing.ArrivalNormalized, Is.EqualTo(2.5f));
+        Assert.That(timing.CoverEnd, Is.EqualTo(1f), "A full window repeats over multiple cycles.");
+        Assert.That(timing.WindowWarning(.6f, .9f), Is.Null);
+        skill.TargetRush.enabled = false;
+        Assert.That(TargetRushTimelineTiming.TryCreate(skill, skill.TargetRush.loopClip, out _), Is.False);
+    }
+
+    [Test] public void RushTravelWarningsFollowDraftMarkersWithoutChangingAssets()
+    {
+        var skill = RushWorkspaceSkill(); skill.TargetRush.travelDuration = .25f;
+        var window = Window(skill, out _); Call(window, "SetAllEntriesView", true);
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var loop = draft.Source("rush.loop");
+        Call(window, "EnsureParrySession", loop);
+        var session = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        session.AddParry(); session.SetRange(0, .525f, .975f);
+        session.SetImpactLocation(0, SkillAnimationPhase.Hit, .8f);
+        draft.Add(loop, .7f, Name(CombatTimelineEventName.Vfx));
+        string original = EditorJsonUtility.ToJson(skill);
+        var warnings = (List<string>)Call(window, "RushTimingWarnings", loop);
+        Assert.That(warnings.Count, Is.EqualTo(2));
+        Assert.That(warnings[0], Does.Contain("will not open"));
+        Assert.That(warnings[1], Does.Contain("1 VFX and 1 AudioCue"));
+        loop.Transition.SerializedEvents.NormalizedTimes[0] = .1f;
+        loop.Transition.SerializedEvents.Events = null;
+        ((IAnimationAudioTimelineSource)loop).AudioTrack.cues[0].normalizedTime = .1f;
+        session.SetRange(0, 0f, .25f);
+        Assert.That((List<string>)Call(window, "RushTimingWarnings", loop), Is.Empty);
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(original));
+        window.DiscardChanges();
+    }
+
+    [Test] public void RushCoverTravelInAllSupportsUndoSaveDiscardAndConflict()
+    {
+        var skill = RushWorkspaceSkill(); skill.TargetRush.travelDuration = .25f;
+        var window = Window(skill, out _); Call(window, "SetAllEntriesView", true);
+        var sequence = (TargetRushTimelineSequence)Call(window, "AllSequence");
+        Field(window, "allSeconds", sequence.Segments[1].MarkerTime(.6f)); Call(window, "AddAllParryAtPlayhead");
+        var session = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        session.SetRange(0, .525f, .975f); session.SetImpactLocation(0, SkillAnimationPhase.Hit, .8f);
+        Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
+        string original = EditorJsonUtility.ToJson(skill);
+        var loop = Field<AnimationTimelineDraftSession>(window, "timelineDraft").Source("rush.loop");
+        Undo.IncrementCurrentGroup();
+        Assert.That((bool)Call(window, "CoverRushTravel", loop, 0), Is.True);
+        Assert.That(session.StartAt(0), Is.Zero); Assert.That(session.EndAt(0), Is.EqualTo(.25f));
+        Assert.That(session.windows[0].ImpactPhase, Is.EqualTo(SkillAnimationPhase.Hit));
+        Assert.That(session.windows[0].impactNormalized, Is.EqualTo(.8f));
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(original), "Button edits the draft only.");
+        Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
+        Assert.That(session.StartAt(0), Is.EqualTo(.525f));
+        Undo.PerformRedo(); Assert.That(session.EndAt(0), Is.EqualTo(.25f));
+        Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
+        Assert.That(skill.defensiveParry.windows[0].endNormalized, Is.EqualTo(.25f));
+        session.SetRange(0, .5f, .9f); window.DiscardChanges();
+        session = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        Assert.That(session.EndAt(0), Is.EqualTo(.25f));
+        skill.defensiveParry.windows[0].endNormalized = .2f;
+        Assert.That(session.CanCoverRushTravel(0, .25f, out _), Is.False);
+        Assert.That(skill.TargetRush.loopClip.Events.Count, Is.Zero);
+        window.DiscardChanges();
+    }
+
+    [Test] public void RushCoverTravelProtectsOtherWindowsAndSamePhaseImpact()
+    {
+        var skill = RushWorkspaceSkill();
+        var session = Track(DefensiveParryTimelineSession.Create(skill));
+        session.activePhase = SkillAnimationPhase.Loop; session.AddParry(); session.SetRange(0, .1f, .2f);
+        session.SetImpact(0, true, .3f);
+        Assert.That(session.CanCoverRushTravel(0, .5f, out var reason), Is.False);
+        Assert.That(reason, Does.Contain("Impact"));
+        session.SetImpactLocation(0, SkillAnimationPhase.Hit, .7f);
+        Assert.That(session.CanCoverRushTravel(0, 1f, out _), Is.True);
+        session.AddWindow(.7f);
+        Assert.That(session.CanCoverRushTravel(0, .5f, out reason), Is.False);
+        Assert.That(reason, Does.Contain("multiple windows"));
+    }
+
+    [Test] public void RushAllVfxDragKeepsCueIdentityAcrossReorderUndoAndPreviewPhase()
+    {
+        var skill = RushWorkspaceSkill(); var window = Window(skill, out var tool);
+        tool.LoadAllTimelineVfxData(); tool.SetActiveAuthoringEntry("rush.start");
+        var slot = tool.FindSlot(0); tool.AddEmptyEntryToSlot(slot);
+        var effect = slot.GetComponentInChildren<SkillVfxAuthoringEntry>();
+        Call(window, "SetAllEntriesView", true);
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var source = draft.Source("rush.start"); string id = draft.IdAt(source, 0);
+        string original = EditorJsonUtility.ToJson(skill);
+        Call(window, "SelectAllMarker", "rush.start", 0, false);
+        Field(window, "allSampleEntry", "main");
+        Assert.That(((IAnimationVfxTimelineSource)Call(window, "SelectedSource")).EntryId, Is.EqualTo("rush.start"));
+        Call(window, "BeginAllMarkerDrag"); Call(window, "MoveAllMarker", .45f); Call(window, "EndAllMarkerDrag");
+        Assert.That(source.Transition.SerializedEvents.NormalizedTimes[draft.IndexOf(source, id)], Is.EqualTo(.9f).Within(.001));
+        Assert.That(effect.GetComponentInParent<SkillVfxAuthoringSlot>(), Is.SameAs(tool.FindSlot(1)));
+        Undo.FlushUndoRecordObjects(); Undo.PerformUndo(); source = draft.Source("rush.start");
+        Assert.That(source.Transition.SerializedEvents.NormalizedTimes[draft.IndexOf(source, id)], Is.EqualTo(.2f));
+        Undo.PerformRedo(); source = draft.Source("rush.start");
+        Assert.That(source.Transition.SerializedEvents.NormalizedTimes[draft.IndexOf(source, id)], Is.EqualTo(.9f).Within(.001));
+        Assert.That(Field<bool>(window, "allEntriesView"), Is.True);
+        Assert.That(tool.TimelineEntryId, Is.EqualTo("main"));
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(original));
+    }
+
+    [Test] public void RushAllAudioDragClampsToFirstLoopCycleAndSupportsUndoDiscard()
+    {
+        var skill = RushWorkspaceSkill(); var window = Window(skill, out var tool);
+        Call(window, "SetAllEntriesView", true);
+        Call(window, "SelectAllMarker", "rush.loop", 0, true);
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        float Time() => ((IAnimationAudioTimelineSource)draft.Source("rush.loop")).AudioTrack.cues[0].normalizedTime;
+        Call(window, "BeginAllMarkerDrag"); Call(window, "MoveAllMarker", 100f); Call(window, "EndAllMarkerDrag");
+        Assert.That(Time(), Is.EqualTo(29f / 30).Within(.0001));
+        Assert.That(Field<float>(window, "allSeconds"), Is.LessThan(1.5f), "The marker cannot migrate to a repeated cycle or Hit.");
+        Undo.FlushUndoRecordObjects(); Undo.PerformUndo(); Assert.That(Time(), Is.EqualTo(.3f));
+        Undo.PerformRedo(); Assert.That(Time(), Is.EqualTo(29f / 30).Within(.0001));
+        Call(window, "BeginAllMarkerDrag"); Call(window, "MoveAllMarker", -100f); Call(window, "EndAllMarkerDrag");
+        Assert.That(Time(), Is.Zero);
+        Assert.That(skill.TargetRush.loopAudio.cues[0].normalizedTime, Is.EqualTo(.3f));
+        window.DiscardChanges();
+        Assert.That(Field<bool>(window, "allEntriesView"), Is.True);
+        Assert.That(Field<string>(window, "allSelectedEntry"), Is.Null);
+        Assert.That(((IAnimationAudioTimelineSource)Call(window, "GetSource")).AudioTrack.cues, Is.Empty);
+    }
+
+    [Test] public void RushAllHitboxDragSavesPayloadAndNeverWritesPrefixMarkers()
+    {
+        var skill = RushWorkspaceSkill(); var window = Window(skill, out var tool);
+        Call(window, "TrySwitchTimelineMode", skill, "rush.start");
+        Call(window, "SetAllEntriesView", true);
+        var sequence = (TargetRushTimelineSequence)Call(window, "AllSequence");
+        var hit = sequence.Segments[2];
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var session = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        var marker = session.markers.First(m => m.name == CombatTimelineEventName.HitStart);
+        int index = draft.IndexOf(hit.Source, "hit:" + marker.id);
+        Call(window, "SelectAllMarker", "main", index, false);
+        Call(window, "BeginAllMarkerDrag"); Call(window, "MoveAllMarker", hit.MarkerTime(.17f)); Call(window, "EndAllMarkerDrag");
+        Assert.That(session.markers.First(m => m.id == marker.id).time, Is.EqualTo(5f / 30).Within(.001));
+        Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
+        int savedIndex = Array.FindIndex(skill.skillClip.SerializedEvents.Names, n => n != null && n.name == "HitStart");
+        Assert.That(skill.skillClip.SerializedEvents.NormalizedTimes[savedIndex], Is.EqualTo(5f / 30).Within(.001));
+        Assert.That(skill.TargetRush.startClip.Events.Count, Is.EqualTo(2));
+        Assert.That(skill.TargetRush.loopClip.Events.Count, Is.Zero);
+        Assert.That(tool.TimelineEntryId, Is.EqualTo("rush.start"));
+        Assert.That(Field<bool>(window, "allEntriesView"), Is.True);
+    }
+
+    public System.Collections.IEnumerator RushAllWindowDragAndDetails()
+    {
+        var skill = RushWorkspaceSkill(); var window = Window(skill, out var tool);
+        Field(window, "selectionLocked", true); Call(window, "SetAllEntriesView", true);
+        string original = EditorJsonUtility.ToJson(skill);
+        var previousFocus = EditorWindow.focusedWindow;
+        window.titleContent = new GUIContent("All marker UI test"); window.Show();
+        try
+        {
+            foreach (float width in new[] { 1280f, 850f })
+            {
+                window.position = new Rect(40, 40, width, 850); window.Focus(); window.Repaint();
+                yield return null; yield return null;
+                foreach (var spec in new[] { ("rush.start", 1, false), ("rush.loop", 2, true), ("main", 5, false) })
+                {
+                    var sequence = (TargetRushTimelineSequence)Call(window, "AllSequence");
+                    var segment = sequence.Segments.First(s => s.Id == spec.Item1);
+                    var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+                    int index = 0;
+                    if (spec.Item1 == "main") index = Enumerable.Range(0, segment.Source.Transition.Events.Count)
+                        .First(i => draft.IdAt(segment.Source, i).StartsWith("hit:"));
+                    float time = spec.Item3 ? ((IAnimationAudioTimelineSource)segment.Source).AudioTrack.cues[0].normalizedTime : segment.Source.Transition.SerializedEvents.NormalizedTimes[index];
+                    var timeline = Field<Rect>(window, "allTimelineRect");
+                    var offset = Field<Vector2>(window, "windowGuiOrigin") - window.position.position;
+                    Vector2 Point(float t) => offset + new Vector2(timeline.x + segment.MarkerTime(t) / sequence.Duration * timeline.width, timeline.y + 28 + spec.Item2 * 38 + 19);
+                    window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = Point(time) });
+                    window.SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = Point(time + .1f) });
+                    window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = Point(time + .1f) });
+                    window.Repaint(); yield return null; yield return null;
+                    Assert.That(Field<string>(window, "allSelectedEntry"), Is.EqualTo(spec.Item1));
+                    Assert.That(Field<bool>(window, "allEntriesView"), Is.True);
+                    Assert.That(((IAnimationVfxTimelineSource)Call(window, "SelectedSource")).EntryId, Is.EqualTo(spec.Item1));
+                    var panel = Field<Rect>(window, "eventPanelRect"); var field = Field<Rect>(window, "eventTimeFieldRect");
+                    Assert.That(panel.width, Is.GreaterThan(250));
+                    Assert.That(panel.Contains(field.center), Is.True, $"Details field must be visible at width {width}: {panel} / {field}");
+                    Assert.That(GUIUtility.hotControl, Is.Zero);
+                    float changed = spec.Item3 ? ((IAnimationAudioTimelineSource)draft.Source(spec.Item1)).AudioTrack.cues[0].normalizedTime
+                        : draft.Source(spec.Item1).Transition.SerializedEvents.NormalizedTimes[draft.IndexOf(draft.Source(spec.Item1), Field<string>(window, "selectedEventId"))];
+                    Assert.That(changed, Is.EqualTo(time + .1f).Within(.02f));
+                    var click = new Vector2(field.xMax - 20, field.center.y) + offset;
+                    window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = click });
+                    window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = click });
+                    window.SendEvent(Event.KeyboardEvent("^a"));
+                    foreach (char c in "0.1") window.SendEvent(new Event { type = EventType.KeyDown, character = c });
+                    window.SendEvent(new Event { type = EventType.KeyDown, keyCode = KeyCode.Return, character = '\n' });
+                    var edited = (IAnimationVfxTimelineSource)Call(window, "SelectedSource");
+                    float editedTime = spec.Item3 ? ((IAnimationAudioTimelineSource)edited).AudioTrack.cues[0].normalizedTime
+                        : edited.Transition.SerializedEvents.NormalizedTimes[draft.IndexOf(edited, Field<string>(window, "selectedEventId"))];
+                    Assert.That(editedTime, Is.EqualTo(.1f).Within(.001f), "Visible details must edit the selected phase while staying in All.");
+                    GUIUtility.keyboardControl = 0; EditorGUIUtility.editingTextField = false;
+                }
+            }
+            Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(original));
+        }
+        finally
+        {
+            Call(window, "ReleaseHitboxSession"); Call(window, "ReleaseTimelineDraft"); Field(window, "authoringTarget", null); Call(window, "UpdateAuthoringDirtyState");
+            window.Close(); if (previousFocus != null) previousFocus.Focus();
+        }
+    }
+
+    [Test] public void RushParryAllAuthorsThreePhasesAndSavesWithoutEventLeakage()
+    {
+        var skill = RushWorkspaceSkill(); var window = Window(skill, out var tool);
+        Call(window, "SetAllEntriesView", true);
+        var sequence = (TargetRushTimelineSequence)Call(window, "AllSequence");
+        foreach (var segment in sequence.Segments)
+        {
+            Field(window, "allSeconds", segment.MarkerTime(.25f));
+            Call(window, "AddAllParryAtPlayhead");
+        }
+        var session = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        Assert.That(session.WindowCount, Is.EqualTo(3));
+        Assert.That(session.windows.Select(w => w.phase), Is.EqualTo(new[] { SkillAnimationPhase.Start, SkillAnimationPhase.Loop, SkillAnimationPhase.Hit }));
+        Assert.That(session.ValidationError, Is.Null);
+        string before = EditorJsonUtility.ToJson(skill);
+        Call(window, "SelectAllParry", "rush.loop", 1, 0, 1f);
+        Call(window, "BeginAllMarkerDrag");
+        Call(window, "MoveAllMarker", sequence.Segments[1].MarkerTime(.3f) + 1f);
+        Call(window, "EndAllMarkerDrag");
+        Assert.That(session.StartAt(1), Is.EqualTo(.3f).Within(.001));
+        Undo.FlushUndoRecordObjects(); Undo.PerformUndo(); Assert.That(session.StartAt(1), Is.EqualTo(.25f).Within(.02));
+        Undo.PerformRedo(); Assert.That(session.StartAt(1), Is.EqualTo(.3f).Within(.001));
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(before));
+        Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
+        Assert.That(skill.defensiveParry.windows.Length, Is.EqualTo(3));
+        Assert.That(skill.defensiveParry.windows[1].startNormalized, Is.EqualTo(.3f).Within(.001));
+        Assert.That(skill.TargetRush.startClip.Events.Count, Is.EqualTo(2), "Parry windows are data, not stray payload events.");
+        Assert.That(skill.TargetRush.loopClip.Events.Count, Is.Zero);
+        Assert.That(tool.TimelineEntryId, Is.EqualTo("main"));
+        Assert.That(Field<bool>(window, "allEntriesView"), Is.True);
+        string savedStart = JsonUtility.ToJson(skill.defensiveParry.windows[0]);
+        session.DisableParry();
+        Field(window, "allSeconds", sequence.Segments[2].MarkerTime(.27f));
+        Call(window, "AddAllParryAtPlayhead");
+        Assert.That(session.selectedWindow, Is.EqualTo(2));
+        Assert.That(session.WindowCount, Is.EqualTo(3));
+        Assert.That(JsonUtility.ToJson(session.windows[0]), Is.EqualTo(savedStart), "Re-enabling from Hit must preserve Start.");
+        session.SetRange(0, .1f, .2f);
+        tool.SetTimelineSource(skill, "rush.loop");
+        Call(window, "GuardExternalParrySourceChange");
+        Assert.That(Field<DefensiveParryTimelineSession>(window, "parrySession"), Is.SameAs(session));
+        Assert.That(session.StartAt(0), Is.EqualTo(.1f), "Switching Rush phases retains the shared draft.");
+        session.SetRange(0, .1f, .2f); window.DiscardChanges();
+        Assert.That(skill.defensiveParry.windows[0].startNormalized, Is.EqualTo(.25f).Within(.02));
+    }
+
+    [Test] public void RushParryAllWindowTimingSaveUndoDiscardAndConflict()
+    {
+        var skill = RushWorkspaceSkill(); var window = Window(skill, out var tool);
+        Call(window, "SetAllEntriesView", true);
+        var sequence = (TargetRushTimelineSequence)Call(window, "AllSequence");
+        foreach (var segment in sequence.Segments)
+        { Field(window, "allSeconds", segment.MarkerTime(.25f)); Call(window, "AddAllParryAtPlayhead"); }
+        var session = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        Call(window, "SelectAllParry", "rush.start", 0, 0, 0f);
+        session.SetWindowTiming(session.selectedWindow, DefensiveParryTimingMode.Custom, .4f);
+        Undo.FlushUndoRecordObjects(); Undo.IncrementCurrentGroup();
+        Call(window, "SelectAllParry", "rush.loop", 1, 0, 0f);
+        session.SetWindowTiming(session.selectedWindow, DefensiveParryTimingMode.Custom, .2f);
+        Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
+        Assert.That(session.windows[1].timingMode, Is.EqualTo(DefensiveParryTimingMode.Inherit));
+        Assert.That(session.windows[0].approachDuration, Is.EqualTo(.4f));
+        Undo.PerformRedo(); Assert.That(session.windows[1].approachDuration, Is.EqualTo(.2f));
+        Assert.That(session.windows[2].timingMode, Is.EqualTo(DefensiveParryTimingMode.Inherit));
+        Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
+        Assert.That(skill.defensiveParry.windows[0].approachDuration, Is.EqualTo(.4f));
+        Assert.That(skill.defensiveParry.windows[1].approachDuration, Is.EqualTo(.2f));
+        Assert.That(Field<bool>(window, "allEntriesView"), Is.True);
+        session.SetWindowTiming(1, DefensiveParryTimingMode.Custom, 0f);
+        Assert.That(window.TrySaveAllChanges(out _), Is.False);
+        window.DiscardChanges(); session = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        Assert.That(session.windows[1].approachDuration, Is.EqualTo(.2f));
+        session.SetWindowTiming(1, DefensiveParryTimingMode.Custom, .3f);
+        skill.defensiveParry.windows[1].approachDuration = .5f;
+        Assert.That(session.HasConflict, Is.True); Assert.That(window.TrySaveAllChanges(out _), Is.False);
+        window.DiscardChanges();
+        Assert.That(skill.TargetRush.loopClip.Events.Count, Is.Zero);
+        Assert.That(tool.TimelineEntryId, Is.EqualTo("main"));
+    }
+
+    [TestCase(false)] [TestCase(true)] public void RushParryImpactCrossPhaseDragSaveUndoAndDiscard(bool loopToHit)
+    {
+        var skill = RushWorkspaceSkill(); var window = Window(skill, out var tool);
+        Call(window, "SetAllEntriesView", true);
+        var initialSequence = (TargetRushTimelineSequence)Call(window, "AllSequence");
+        int fromIndex = loopToHit ? 1 : 0, toIndex = loopToHit ? 2 : 1;
+        var fromPhase = loopToHit ? SkillAnimationPhase.Loop : SkillAnimationPhase.Start;
+        var toPhase = loopToHit ? SkillAnimationPhase.Hit : SkillAnimationPhase.Loop;
+        string fromEntry = loopToHit ? "rush.loop" : "rush.start";
+        Field(window, "allSeconds", initialSequence.Segments[fromIndex].MarkerTime(.1f)); Call(window, "AddAllParryAtPlayhead");
+        var session = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        session.SetRange(0, .1f, .7f); session.SetImpact(0, true, .8f);
+        string original = EditorJsonUtility.ToJson(skill);
+        var sequence = (TargetRushTimelineSequence)Call(window, "AllSequence");
+        Undo.FlushUndoRecordObjects();
+        Call(window, "SelectAllParry", fromEntry, 0, 2, 0f);
+        Call(window, "BeginAllMarkerDrag"); Call(window, "MoveAllMarker", sequence.Segments[toIndex].MarkerTime(.3f)); Call(window, "EndAllMarkerDrag");
+        Assert.That(session.windows[0].ImpactPhase, Is.EqualTo(toPhase));
+        Assert.That(session.windows[0].impactNormalized, Is.EqualTo(.3f).Within(.001));
+        Assert.That(session.EndAt(0), Is.EqualTo(.7f));
+        Assert.That(session.ValidationError, Is.Null);
+        Assert.That(Field<string>(window, "allSelectedEntry"), Is.EqualTo(fromEntry));
+        Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
+        Assert.That(session.windows[0].ImpactPhase, Is.EqualTo(fromPhase));
+        Assert.That(session.windows[0].impactNormalized, Is.EqualTo(.8f));
+        Undo.PerformRedo();
+        Assert.That(session.windows[0].ImpactPhase, Is.EqualTo(toPhase));
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(original));
+        Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
+        Assert.That(skill.defensiveParry.windows[0].HasCrossPhaseImpact, Is.True);
+        Call(window, "SelectAllParry", fromEntry, 0, 2, 0f);
+        Call(window, "BeginAllMarkerDrag"); Call(window, "MoveAllMarker", sequence.Segments[fromIndex].MarkerTime(.2f)); Call(window, "EndAllMarkerDrag");
+        Assert.That(session.windows[0].ImpactPhase, Is.EqualTo(fromPhase));
+        Assert.That(session.windows[0].impactNormalized, Is.EqualTo(.7f).Within(.001), "Moving back clamps at Start Close.");
+        window.DiscardChanges();
+        Assert.That(skill.defensiveParry.windows[0].HasCrossPhaseImpact, Is.True);
+        Assert.That(skill.TargetRush.loopClip.Events.Count, Is.Zero, "Impact must not create payload events in Loop.");
+        Assert.That(tool.TimelineEntryId, Is.EqualTo("main"));
+    }
+
+    [Test] public void RushParrySnapshotUpgradePreservesPendingChangesAndConflicts()
+    {
+        var skill = RushWorkspaceSkill(); var session = Track(DefensiveParryTimelineSession.Create(skill));
+        session.activePhase = SkillAnimationPhase.Start; session.AddParry(); session.SetRange(0, .1f, .4f);
+        Assert.That(session.Save(out var error), Is.True, error);
+        session.SetRange(0, .2f, .5f);
+        foreach (string field in new[] { "savedWindows", "sourceSnapshot" })
+            Field(session, field, Field<string>(session, field).Replace("\"impactPhase\":0,", "")
+                .Replace(",\"timingMode\":0,\"approachDuration\":0.25", ""));
+        Call(session, "OnEnable");
+        Assert.That(session.IsDirty, Is.True); Assert.That(session.HasConflict, Is.False);
+        Assert.That(session.StartAt(0), Is.EqualTo(.2f));
+        skill.defensiveParry.windows[0].endNormalized = .6f;
+        Assert.That(session.HasConflict, Is.True, "An actual external change still conflicts.");
+    }
+
+    [Test] public void RushParryValidationOrdersWindowsWithinEachPhase()
+    {
+        var skill = RushWorkspaceSkill(); var session = Track(DefensiveParryTimelineSession.Create(skill));
+        session.activePhase = SkillAnimationPhase.Start; session.AddParry(); session.SetRange(0, .1f, .4f);
+        session.activePhase = SkillAnimationPhase.Hit; session.AddWindow(.2f);
+        Assert.That(session.ValidationError, Is.Null, "Different phases may reuse the same normalized times.");
+        session.activePhase = SkillAnimationPhase.Start; session.AddWindow(.2f);
+        Assert.That(session.ValidationError, Is.Not.Null, "Overlapping windows in one phase remain invalid.");
+        session.RemoveWindow(1); session.mode = DefensiveParryMode.Cooperative;
+        StringAssert.Contains("Rush", session.ValidationError);
+    }
+
+    public System.Collections.IEnumerator RushParryAllWindowInput()
+    {
+        var window = Window(RushWorkspaceSkill(), out var tool);
+        Field(window, "selectionLocked", true); Call(window, "SetAllEntriesView", true);
+        Field(window, "allSeconds", .1f); Call(window, "AddAllParryAtPlayhead");
+        var previousFocus = EditorWindow.focusedWindow;
+        window.titleContent = new GUIContent("Rush Parry UI test"); window.Show();
+        try
+        {
+            foreach (float width in new[] { 1280f, 850f })
+            {
+                window.position = new Rect(40, 40, width, 900); window.Focus(); window.Repaint();
+                yield return null; yield return null;
+                var timeline = Field<Rect>(window, "allTimelineRect");
+                var offset = Field<Vector2>(window, "windowGuiOrigin") - window.position.position;
+                var sequence = (TargetRushTimelineSequence)Call(window, "AllSequence");
+                var session = Field<DefensiveParryTimelineSession>(window, "parrySession");
+                var segment = sequence.Segments[0];
+                Vector2 Point(float t) => offset + new Vector2(timeline.x + segment.MarkerTime(t) / sequence.Duration * timeline.width, timeline.y + 28 + 7 * 38 + 23);
+                window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = Point(session.StartAt(0)) });
+                window.SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = Point(.1f) });
+                window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = Point(.1f) });
+                window.Repaint(); yield return null;
+                Assert.That(Field<bool>(window, "allParrySelected"), Is.True);
+                Assert.That(session.StartAt(0), Is.EqualTo(.1f).Within(.02));
+                Assert.That(Field<bool>(window, "allEntriesView"), Is.True);
+                Assert.That(Field<Rect>(window, "eventPanelRect").height, Is.GreaterThan(110));
+                Assert.That(GUIUtility.hotControl, Is.Zero);
+                session.SetImpactLocation(0, SkillAnimationPhase.Start, .8f);
+                window.Repaint(); yield return null; yield return null;
+                timeline = Field<Rect>(window, "allTimelineRect");
+                offset = Field<Vector2>(window, "windowGuiOrigin") - window.position.position;
+                Vector2 ImpactPoint(TargetRushTimelineSequence.Segment s, float t) => offset + new Vector2(
+                    timeline.x + s.MarkerTime(t) / sequence.Duration * timeline.width, timeline.y + 28 + 7 * 38 + 5);
+                window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = ImpactPoint(segment, .8f) });
+                window.SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = ImpactPoint(sequence.Segments[1], .35f) });
+                window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = ImpactPoint(sequence.Segments[1], .35f) });
+                window.Repaint(); yield return null;
+                Assert.That(session.windows[0].ImpactPhase, Is.EqualTo(SkillAnimationPhase.Loop));
+                Assert.That(session.windows[0].impactNormalized, Is.EqualTo(.35f).Within(.02));
+                Assert.That(Field<string>(window, "allSelectedEntry"), Is.EqualTo("rush.start"));
+                Assert.That(Field<int>(window, "allParryHandle"), Is.EqualTo(2));
+                Assert.That(GUIUtility.hotControl, Is.Zero);
+                // Re-select the drawn foreign Impact and move it within Loop without changing its owning window.
+                window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = ImpactPoint(sequence.Segments[1], .35f) });
+                window.SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = ImpactPoint(sequence.Segments[1], .6f) });
+                window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = ImpactPoint(sequence.Segments[1], .6f) });
+                Assert.That(session.windows[0].impactNormalized, Is.EqualTo(.6f).Within(.02));
+            }
+        }
+        finally
+        {
+            Call(window, "ReleaseParrySession"); Call(window, "ReleaseHitboxSession"); Call(window, "ReleaseTimelineDraft");
+            Field(window, "authoringTarget", null); Call(window, "UpdateAuthoringDirtyState");
+            window.Close(); if (previousFocus != null) previousFocus.Focus();
+        }
+    }
+
+    [Test] public void RushAllMapsSpeedCyclesAndBoundaryToOriginalEntries()
+    {
+        var skill = Skill(); skill.TargetRush.enabled = true;
+        skill.TargetRush.startClip = new ClipTransition { Clip = Clip(), Speed = 2 };
+        skill.TargetRush.loopClip = new ClipTransition { Clip = Clip(), Speed = 2 };
+        var draft = Session(skill);
+        var sequence = TargetRushTimelineSequence.Create(id => draft.Source(id), 3);
+        Assert.That(sequence.IsValid, Is.True);
+        Assert.That(sequence.Duration, Is.EqualTo(2.95f).Within(.0001f));
+        Assert.That(sequence.At(.5f).Id, Is.EqualTo("rush.loop"));
+        Assert.That(sequence.At(2f).Id, Is.EqualTo("main"));
+        Assert.That(sequence.At(1.1f).PoseTime(1.1f), Is.EqualTo(.2f).Within(.0001f));
+        Assert.That(sequence.At(1.1f).MediaTime(1.1f), Is.EqualTo(1.2f).Within(.0001f));
+        Assert.That(sequence.Segments[1].MarkerTime(.2f), Is.EqualTo(.6f).Within(.0001f));
+        Assert.That(draft.IsDirty, Is.False);
+        skill.TargetRush.loopClip.Clip = null;
+        Assert.That(TargetRushTimelineSequence.Create(id => AnimationVfxTimelineSourceFactory.Create(skill, id), 2).IsValid, Is.False);
+    }
+
+    [Test] public void RushAllPreservesDraftSelectionAndMergesOnlyHitboxEntry()
+    {
+        var skill = WorkspaceSkill(); skill.TargetRush.enabled = true;
+        skill.TargetRush.startClip = new ClipTransition { Clip = Clip() };
+        skill.TargetRush.loopClip = new ClipTransition { Clip = Clip() };
+        var window = Window(skill, out var tool);
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        draft.Add(draft.Source("rush.start"), .25f, Name(CombatTimelineEventName.Vfx));
+        var hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        hitbox.MoveMarker(hitbox.markers.First(m => m.name == CombatTimelineEventName.HitStart).id, .17f);
+        string original = EditorJsonUtility.ToJson(skill);
+        Call(window, "SetAllEntriesView", true);
+        var sequence = (TargetRushTimelineSequence)Call(window, "AllSequence");
+        Assert.That(sequence.Segments[0].Source.Transition.Events.Count, Is.EqualTo(1));
+        Assert.That(sequence.Segments[1].Source.Transition.Events.Count, Is.Zero);
+        Assert.That(sequence.Segments[2].Source.Transition.Events.Any(e => Mathf.Approximately(e.normalizedTime, .17f)), Is.True);
+        Assert.That(tool.TimelineEntryId, Is.EqualTo("main"), "All is window-local, not a serialized source entry.");
+        Call(window, "OpenAllEntry", sequence.Segments[0], .25f);
+        Assert.That(tool.TimelineEntryId, Is.EqualTo("rush.start"));
+        Assert.That(Field<AnimationTimelineDraftSession>(window, "timelineDraft"), Is.SameAs(draft));
+        Assert.That(draft.IsDirty, Is.True);
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(original));
+    }
+
+    AudioCue SilentPreviewCue()
+    {
+        var clip = Track(AudioClip.Create("Silent Timeline regression", 441000, 1, 44100, false));
+        var cue = Track(ScriptableObject.CreateInstance<AudioCue>());
+        cue.variations.Add(new AudioCue.Variation { clip = clip, weight = 1, volumeMultiplier = 1, pitchMultiplier = 1 });
+        return cue;
+    }
+
+    static int PreviewVoiceCount(SkillAnimationVfxEditorWindow window) =>
+        Field<System.Collections.IList>(Field<AudioService>(window, "previewAudioService"), "_activePlaybacks").Count;
+
+    static void AddPreviewAudioCues(AnimationAudioTrack track, AudioCue cue)
+    {
+        track.cues.Add(new AnimationAudioCue { normalizedTime = .05f, cue = cue });
+        track.cues.Add(new AnimationAudioCue { normalizedTime = .2f, action = AnimationAudioCue.Action.StartLoop, loopKey = "travel", cue = cue });
+        track.cues.Add(new AnimationAudioCue { normalizedTime = .7f, cue = cue });
+        track.cues.Add(new AnimationAudioCue { normalizedTime = .8f, action = AnimationAudioCue.Action.StopLoop, loopKey = "travel" });
+    }
+
+    [TestCase(false, false)] [TestCase(true, false)]
+    [TestCase(false, true)] [TestCase(true, true)]
+    public void DeletedPreviewTargetCleansAnimationAndAudioAndKeepsDraft(bool deleteActor, bool paused)
+    {
+        var skill = Skill(); var window = Window(skill, out var tool);
+        var animator = tool.gameObject.AddComponent<Animator>();
+        var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        AddPreviewAudioCues(((IAnimationAudioTimelineSource)source).AudioTrack, SilentPreviewCue());
+        Call(window, "EnsureParrySession", source);
+        var parry = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        parry.timedApproachSeconds += .1f;
+        string pending = EditorJsonUtility.ToJson(parry);
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        string working = EditorJsonUtility.ToJson(draft.Working(skill));
+        Field(window, "normalizedTime", .5f);
+        Call(window, "PlayPreview", animator, skill.skillClip.Clip);
+        Assert.That(AnimationMode.InAnimationMode(), Is.True);
+        Assert.That(PreviewVoiceCount(window), Is.EqualTo(2));
+        if (paused) Call(window, "PausePreview");
+        Object.DestroyImmediate(deleteActor ? tool.gameObject : (Object)tool);
+        Assert.DoesNotThrow(() => Call(window, paused ? "HierarchyChanged" : "OnEditorUpdate"));
+        Assert.That(AnimationMode.InAnimationMode(), Is.False);
+        Assert.That(Field<bool>(window, "isPlaying"), Is.False);
+        Assert.That(Field<bool>(window, "editorUpdateSubscribed"), Is.False);
+        Assert.That(Field<AnimationAudioSession>(window, "previewAudio"), Is.Null);
+        Assert.That(Field<UnityEngine.SceneManagement.Scene>(window, "audioPreviewScene").IsValid(), Is.False);
+        Assert.That(EditorJsonUtility.ToJson(parry), Is.EqualTo(pending));
+        Assert.That(EditorJsonUtility.ToJson(draft.Working(skill)), Is.EqualTo(working));
+        Assert.DoesNotThrow(() => Call(window, "StopPreview", true));
+        Assert.DoesNotThrow(() => Call(window, "OnDisable"));
+    }
+
+    [Test] public void ExplicitStopAfterTargetDeletionReleasesOwnedAnimationMode()
+    {
+        var skill = Skill(); var window = Window(skill, out var tool);
+        Call(window, "PlayPreview", tool.gameObject.AddComponent<Animator>(), skill.skillClip.Clip);
+        Object.DestroyImmediate(tool);
+        Assert.DoesNotThrow(() => Call(window, "StopPreview", true));
+        Assert.That(AnimationMode.InAnimationMode(), Is.False);
+        Assert.That(Field<bool>(window, "editorUpdateSubscribed"), Is.False);
+        // This window must not stop a different tool's animation preview.
+        AnimationMode.StartAnimationMode();
+        try
+        {
+            Call(window, "StopPreview", true);
+            Assert.That(AnimationMode.InAnimationMode(), Is.True);
+        }
+        finally { AnimationMode.StopAnimationMode(); }
+    }
+
+    [TestCase(false)] [TestCase(true)]
+    public void AudioPauseResumeKeepsVoicesAndFiredCues(bool allEntries)
+    {
+        var skill = Skill();
+        if (allEntries)
+        {
+            skill.TargetRush.enabled = true;
+            skill.TargetRush.startClip = new ClipTransition { Clip = Clip() };
+            skill.TargetRush.loopClip = new ClipTransition { Clip = Clip() };
+        }
+        var window = Window(skill, out var tool);
+        var animator = tool.gameObject.AddComponent<Animator>();
+        if (allEntries) Call(window, "SetAllEntriesView", true);
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var source = draft.Source(allEntries ? "rush.start" : "main");
+        AddPreviewAudioCues(((IAnimationAudioTimelineSource)source).AudioTrack, SilentPreviewCue());
+        Call(window, "PlayPreview", animator, source.Transition.Clip);
+        var audio = Field<AnimationAudioSession>(window, "previewAudio");
+        if (allEntries) Call(window, "AdvanceAllPreview", .5f);
+        else { audio.Sample(0, .5f); Field(window, "normalizedTime", .5f); }
+        var service = Field<AudioService>(window, "previewAudioService");
+        var voices = service.GetComponentsInChildren<AudioSource>(true).Where(s => s.clip != null).ToArray();
+        Assert.That(PreviewVoiceCount(window), Is.EqualTo(2));
+        var loop = voices.Single(s => s.loop);
+        loop.timeSamples = 4410;
+        for (int i = 0; i < 3; i++)
+        {
+            Call(window, "PausePreview");
+            Assert.That(voices.All(s => !s.isPlaying), Is.True, "Pause silences the isolated voices.");
+            Call(window, "PausePreview"); // Repeated Pause must retain the original paused voices.
+            Call(window, "PlayPreview", animator, source.Transition.Clip);
+            Assert.That(Field<AnimationAudioSession>(window, "previewAudio"), Is.SameAs(audio));
+            Assert.That(Field<AudioService>(window, "previewAudioService"), Is.SameAs(service));
+            Assert.That(PreviewVoiceCount(window), Is.EqualTo(2), "No old markers fire on Resume.");
+            Assert.That(service.GetComponentsInChildren<AudioSource>(true).Where(s => s.clip != null), Is.EqualTo(voices));
+            Assert.That(loop.timeSamples, Is.GreaterThanOrEqualTo(4410), "Resume retains the loop's playback position.");
+        }
+        if (allEntries) Call(window, "AdvanceAllPreview", .25f);
+        else audio.Sample(.5f, .75f);
+        Assert.That(PreviewVoiceCount(window), Is.EqualTo(3), "The next one-shot still fires.");
+        if (allEntries) Call(window, "AdvanceAllPreview", .1f);
+        else audio.Sample(.75f, .85f);
+        Assert.That(PreviewVoiceCount(window), Is.EqualTo(2), "The future StopLoop still stops the resumed loop.");
+        Call(window, "PausePreview");
+        Call(window, allEntries ? "ScrubAll" : "ScrubTo", 0f);
+        Assert.That(Field<AnimationAudioSession>(window, "previewAudio"), Is.Null, "Seeking discards paused audio silently.");
+        Assert.That(Field<UnityEngine.SceneManagement.Scene>(window, "audioPreviewScene").IsValid(), Is.False);
+        Call(window, "PlayPreview", animator, source.Transition.Clip);
+        Assert.That(Field<AnimationAudioSession>(window, "previewAudio"), Is.Not.SameAs(audio));
+        if (allEntries) Call(window, "AdvanceAllPreview", .1f);
+        else Field<AnimationAudioSession>(window, "previewAudio").Sample(0, .1f);
+        Assert.That(PreviewVoiceCount(window), Is.EqualTo(1), "A new traversal can play the cue again.");
+        Call(window, "StopPreview", true);
+    }
+
+    [Test] public void ChangedAudioTrackWhilePausedStartsNewPreviewSession()
+    {
+        var skill = Skill(); var window = Window(skill, out var tool);
+        var animator = tool.gameObject.AddComponent<Animator>();
+        var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        var track = ((IAnimationAudioTimelineSource)source).AudioTrack;
+        AddPreviewAudioCues(track, SilentPreviewCue());
+        Call(window, "PlayPreview", animator, skill.skillClip.Clip);
+        var previous = Field<AnimationAudioSession>(window, "previewAudio");
+        Call(window, "PausePreview");
+        track.cues[0].normalizedTime = .4f;
+        Call(window, "PlayPreview", animator, skill.skillClip.Clip);
+        Assert.That(Field<AnimationAudioSession>(window, "previewAudio"), Is.Not.SameAs(previous));
+        Call(window, "StopPreview", true);
+        Assert.That(Field<UnityEngine.SceneManagement.Scene>(window, "audioPreviewScene").IsValid(), Is.False);
+    }
+
+    [Test] public void RushAllPreviewCrossesPhasesScrubsSilentlyAndCleansUp()
+    {
+        var skill = Skill(); skill.TargetRush.enabled = true;
+        skill.TargetRush.startClip = new ClipTransition { Clip = Clip() };
+        skill.TargetRush.loopClip = new ClipTransition { Clip = Clip() };
+        var window = Window(skill, out var tool);
+        tool.gameObject.AddComponent<Animator>();
+        Call(window, "SetAllEntriesView", true);
+        Call(window, "PlayAllPreview");
+        Assert.That(Field<bool>(window, "isPlaying"), Is.True);
+        Assert.That(Field<string>(window, "allSampleEntry"), Is.EqualTo("rush.start"));
+        Call(window, "AdvanceAllPreview", 1.25f);
+        Assert.That(Field<string>(window, "allSampleEntry"), Is.EqualTo("rush.loop"));
+        Call(window, "AdvanceAllPreview", 1f);
+        Assert.That(Field<float>(window, "normalizedTime"), Is.EqualTo(.25f).Within(.0001f));
+        Call(window, "AdvanceAllPreview", 1f);
+        Assert.That(Field<string>(window, "allSampleEntry"), Is.EqualTo("main"));
+        Call(window, "ScrubAll", .3f);
+        Call(window, "PerformPendingScrubSample");
+        Assert.That(Field<AnimationAudioSession>(window, "previewAudio"), Is.Null);
+        Assert.That(Field<bool>(window, "isPlaying"), Is.False);
+        Assert.That(Field<string>(window, "allSampleEntry"), Is.EqualTo("rush.start"));
+        Call(window, "PlayAllPreview");
+        Call(window, "AdvanceAllPreview", 10f);
+        Assert.That(Field<bool>(window, "isPlaying"), Is.False);
+        Assert.That(Field<string>(window, "allSampleEntry"), Is.EqualTo("main"));
+        Call(window, "StopPreview", true);
+        Assert.That(AnimationMode.InAnimationMode(), Is.False);
+        Assert.That(Field<UnityEngine.SceneManagement.Scene>(window, "audioPreviewScene").IsValid(), Is.False);
+    }
+
     [TestCase(24f)] [TestCase(30f)] [TestCase(60f)]
     public void FrameSnapUsesClipRateAndKeepsEndEventSeparate(float fps)
     {

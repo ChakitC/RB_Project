@@ -59,14 +59,12 @@ internal sealed class MeleeComboSession
         if (_windowExpired && _cfg.dropBufferOnWindowExpire)
             return MeleeSessionAction.Continue;
 
-        _bufferedPresses = canRepeat
-            ? Mathf.Min(1, _bufferedPresses + 1)
-            : Mathf.Min(maxRemaining, _bufferedPresses + 1);
+        // One pending action only. Extra clicks during this step cannot queue later steps.
+        _bufferedPresses = 1;
 
         if (_hasChain && _chainOpen)
         {
             _pressedInWindow = true;
-            return TryAdvance();
         }
 
         return MeleeSessionAction.Continue;
@@ -80,7 +78,6 @@ internal sealed class MeleeComboSession
         if (_bufferedPresses > 0)
         {
             _pressedInWindow = true;
-            return TryAdvance();
         }
 
         return MeleeSessionAction.Continue;
@@ -97,6 +94,7 @@ internal sealed class MeleeComboSession
 
     public MeleeSessionAction NotifyStepCompleted()
     {
+        // Completion is the only point that consumes a pending press and advances playback.
         if (_combo == null)
             return MeleeSessionAction.Complete;
 

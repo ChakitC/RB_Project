@@ -44,6 +44,12 @@ public interface IAnimationVfxCue
     float ExtraLife { get; }
     bool AllowParticlesToFinish { get; }
     AnimationClip AnimClip { get; }
+    float CameraShakeStrength { get; }
+    float CameraShakeDuration { get; }
+    bool CameraShakeDisabled { get; }
+    float CameraShakeFrequency { get; }
+    CameraShakeStrengthMode CameraShakeStrengthMode { get; }
+    AnimationCurve CameraShakeStrengthCurve { get; }
 }
 
 public interface IAnimationVfxCueSource
@@ -72,6 +78,13 @@ public sealed class AnimationVfxCue : IAnimationVfxCue
     public VfxSessionEndMode sessionEndMode;
     public bool allowParticlesToFinish = true;
     public AnimationClip animClip;
+    [Min(0f)] public float cameraShakeStrength;
+    [Min(0f), Tooltip("Seconds. 0 uses the default 0.2 seconds.")] public float cameraShakeDuration;
+    [HideInInspector] public bool cameraShakeDisabled;
+    [Min(0f), Tooltip("Shake cycles per second. 0 keeps the original single pulse.")] public float cameraShakeFrequency;
+    public CameraShakeStrengthMode cameraShakeStrengthMode;
+    [Tooltip("X: normalized shake time (0–1). Y: strength multiplier. Empty uses a 1-to-0 fade.")]
+    public AnimationCurve cameraShakeStrengthCurve = new AnimationCurve();
 
     int IAnimationVfxCue.CueIndex => cueIndex;
     AnimationVfxAction IAnimationVfxCue.Action => action;
@@ -90,6 +103,12 @@ public sealed class AnimationVfxCue : IAnimationVfxCue
     float IAnimationVfxCue.ExtraLife => extraLife;
     bool IAnimationVfxCue.AllowParticlesToFinish => allowParticlesToFinish;
     AnimationClip IAnimationVfxCue.AnimClip => animClip;
+    float IAnimationVfxCue.CameraShakeStrength => cameraShakeStrength;
+    float IAnimationVfxCue.CameraShakeDuration => cameraShakeDuration;
+    bool IAnimationVfxCue.CameraShakeDisabled => cameraShakeDisabled;
+    float IAnimationVfxCue.CameraShakeFrequency => cameraShakeFrequency;
+    CameraShakeStrengthMode IAnimationVfxCue.CameraShakeStrengthMode => cameraShakeStrengthMode;
+    AnimationCurve IAnimationVfxCue.CameraShakeStrengthCurve => cameraShakeStrengthCurve;
 }
 
 [Serializable]

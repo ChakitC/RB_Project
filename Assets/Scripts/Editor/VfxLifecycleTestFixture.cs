@@ -44,6 +44,71 @@ public sealed class VfxLifecycleTestFixture
         var go = new GameObject(name); created.Add(go); return go;
     }
 
+    public IEnumerator CameraShakeFollowsSuccessfulSpawnsAndSessionLifetime()
+    {
+        var previousCamera = GameplayCameraController.Instance;
+        var cameraRoot = New("VFX shake receiver"); cameraRoot.SetActive(false);
+        var camera = cameraRoot.AddComponent<GameplayCameraController>();
+        var source = cameraRoot.AddComponent<Unity.Cinemachine.CinemachineImpulseSource>();
+        typeof(GameplayCameraController).GetField("impulseSource", Hidden).SetValue(camera, source);
+        typeof(GameplayCameraController).GetProperty("Instance").SetValue(null, camera);
+        var manager = Unity.Cinemachine.CinemachineImpulseManager.Instance;
+        var eventsField = manager.GetType().GetField("m_ActiveEvents", Hidden);
+        var previousEvents = eventsField.GetValue(manager);
+        var events = new List<Unity.Cinemachine.CinemachineImpulseManager.ImpulseEvent>();
+        eventsField.SetValue(manager, events);
+        try
+        {
+            var prefab = ParticlePrefab();
+            var track = new AnimationVfxTrack();
+            track.ReplaceCues(new[]
+            {
+                new AnimationVfxCue { cueIndex = 0, prefab = prefab, cameraShakeStrength = .5f, cameraShakeDuration = .1f },
+                new AnimationVfxCue { cueIndex = 0, prefab = prefab, cameraShakeStrength = 1f, cameraShakeDuration = .6f,
+                    cameraShakeFrequency = 10f, cameraShakeStrengthMode = CameraShakeStrengthMode.Curve, cameraShakeStrengthCurve = AnimationCurve.Linear(0, 1, 1, 0) },
+                new AnimationVfxCue { cueIndex = 1, action = AnimationVfxAction.StartLoop, loopKey = "loop", prefab = prefab, cameraShakeStrength = .8f, cameraShakeDuration = .4f },
+                new AnimationVfxCue { cueIndex = 2, action = AnimationVfxAction.StopLoop, loopKey = "loop", cameraShakeStrength = 1f },
+                new AnimationVfxCue { cueIndex = 3, cameraShakeStrength = 1f },
+                new AnimationVfxCue { cueIndex = 4, prefab = prefab, cameraShakeStrength = 0f },
+                new AnimationVfxCue { cueIndex = 5, prefab = prefab, cameraShakeStrength = 1.25f, cameraShakeDuration = .7f, cameraShakeDisabled = true },
+            });
+            var actor = New("VFX shake caster"); var presenter = actor.AddComponent<AnimationVfxPresenter>();
+            var token = presenter.BeginSession(track, new AnimationVfxAnchorContext(actor.transform, actor.transform, actor.transform, null));
+            presenter.HandleCue(token, 0);
+            Assert.That(events.Count, Is.EqualTo(2), "Each effect at the same marker has its own shake.");
+            Assert.That(events[0].SignalSource.SignalDuration, Is.EqualTo(.1f));
+            Assert.That(events[1].SignalSource.SignalDuration, Is.EqualTo(.6f));
+            Assert.That(events[1].SignalSource, Is.TypeOf<CameraShakeImpulseSignal>());
+            events[1].SignalSource.GetSignal(.015f, out var early, out _);
+            events[1].SignalSource.GetSignal(.115f, out var later, out _);
+            Assert.That(early.magnitude, Is.GreaterThan(0f));
+            Assert.That(later.magnitude, Is.EqualTo(early.magnitude * (1f - .115f / .6f) / (1f - .015f / .6f)).Within(.00001f));
+            presenter.HandleCue(token, 1);
+            Assert.That(events.Count, Is.EqualTo(3));
+            Assert.That(events[2].SignalSource.SignalDuration, Is.EqualTo(.4f));
+            presenter.HandleCue(token, 2); presenter.HandleCue(token, 3); presenter.HandleCue(token, 4);
+            Assert.That(events.Count, Is.EqualTo(3), "Stop Loop, missing prefab and disabled strength must not shake.");
+            presenter.HandleCue(token, 5);
+            Assert.That(events.Count, Is.EqualTo(3), "Unchecked shake must not emit even with a positive stored strength.");
+            var disabled = (AnimationVfxCue)track.GetCue(6);
+            Assert.That(disabled.cameraShakeStrength, Is.EqualTo(1.25f));
+            disabled.cameraShakeDisabled = false;
+            presenter.HandleCue(token, 5);
+            Assert.That(events.Count, Is.EqualTo(4), "Re-enabling restores the saved shake settings.");
+            Assert.That(events[3].SignalSource.SignalDuration, Is.EqualTo(.7f));
+            presenter.EndPhase(token); presenter.HandleCue(token, 0);
+            presenter.EndSession(token); presenter.HandleCue(token, 1);
+            Assert.That(events.Count, Is.EqualTo(4), "Ended sessions cannot shake.");
+            yield return null;
+            Assert.That(events.Count, Is.EqualTo(4), "Loop playback must not generate a shake every frame.");
+        }
+        finally
+        {
+            typeof(GameplayCameraController).GetProperty("Instance").SetValue(null, previousCamera);
+            eventsField.SetValue(manager, previousEvents);
+        }
+    }
+
     GameObject ParticlePrefab()
     {
         var prefab = New("VFX test particle");

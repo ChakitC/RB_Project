@@ -299,6 +299,12 @@ public sealed class PartyCommandSkillTests
     public void DirectedAnimatedCommand_PreservesVerticalRootMotion(bool explicitSkill)
     {
         PrepareCaster();
+        // Skill playback owns its clip; the profile no longer supplies a fallback.
+        var clip = new AnimationClip(); created.Add(clip);
+        clip.SetCurve("", typeof(Transform), "localPosition.y", AnimationCurve.Linear(0f, 0f, 1f, 1f));
+        var transition = Activator.CreateInstance(T("SkillDefinition").GetField("skillClip").FieldType);
+        transition.GetType().GetProperty("Clip").SetValue(transition, clip);
+        Set(skill, "skillClip", transition);
         // Reuse the real Animancer graph fixture; Edit Mode can verify the playback
         // policy, while live playback verifies the authored jump and landing.
         Type fixtureType = Type.GetType("CharacterAnimBrainSmokeTests, Assembly-CSharp-Editor", true);

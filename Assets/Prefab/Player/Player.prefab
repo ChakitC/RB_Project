@@ -1200,6 +1200,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 075d5f6cfec8f664199b898d72f49100, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  planarCharacterCollision: 1
+  authoredBody: {fileID: 0}
 --- !u!1 &2390375286862288330
 GameObject:
   m_ObjectHideFlags: 0
@@ -1991,7 +1993,7 @@ MonoBehaviour:
   holdSafetyMargin: 0.08
   logInterruptionFlow: 0
   defensiveParryEnabled: 1
-  allyParryMinimumDistance: 0.5
+  allyParryMinimumDistance: 3
 --- !u!114 &6135798210440773301
 MonoBehaviour:
   m_ObjectHideFlags: 0

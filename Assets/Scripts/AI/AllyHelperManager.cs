@@ -318,6 +318,7 @@ public class AllyHelperManager : MonoBehaviour
         CharacterSkillManager skillManager = HelperSkillManager;
         SkillDefinition placementSkill = explicitSkill != null ? explicitSkill :
             skillManager != null ? skillManager.PlayerCommandSkill?.skillAsset : null;
+        if (placementSkill != null && placementSkill.UsesTargetRush) return false;
         CacheHelperReferences();
         if (!PartyCommandSkillExecution.TryCreatePlan(playerContext, allyContext, placementSkill,
                 out PartyCommandSkillExecution.Plan commandPlan))
@@ -812,6 +813,7 @@ public class AllyHelperManager : MonoBehaviour
         if (skillDef == null)
             return false;
 
+        if (skillDef != null && skillDef.UsesTargetRush) return false;
         if (!TryPrepareHelperForSummon(out bool activatedNow, preferredPlacement, skillDef))
             return false;
 
@@ -1070,6 +1072,7 @@ public class AllyHelperManager : MonoBehaviour
         bool stampCooldown,
         SkillTargetHandle targetHandle)
     {
+        if (chainAttackSkillDef != null && chainAttackSkillDef.UsesTargetRush) return false;
         if (!TryPrepareHelperForSummon(out bool activatedNow))
             return false;
 

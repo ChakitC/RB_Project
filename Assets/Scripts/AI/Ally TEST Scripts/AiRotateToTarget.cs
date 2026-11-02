@@ -104,29 +104,10 @@ public class AiRotateToTarget : Action
             }
         }
 
-        if (!_ctx.stateHub.CanRotate()) { return TaskStatus.Failure; }
-
         if (_rotateTransform == null)
             _rotateTransform = _self;
-
-        Vector3 from = _rotateTransform.position;
-        Vector3 to = target.Value.transform.position;
-
-        if (ignoreYAxis)
-            to.y = from.y;
-
-        Vector3 dir = to - from;
-
-        if (dir.sqrMagnitude > 0.0001f)
-        {
-            Quaternion desiredRotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
-
-            _rotateTransform.rotation = Quaternion.RotateTowards(
-                _rotateTransform.rotation,
-                desiredRotation,
-                rotateSpeed * TimeSlowManager.Instance.WorldDeltaTime
-            );
-        }
+        if (!AITargetFacing.TryRotate(_ctx, _rotateTransform, target.Value.transform.position,
+            rotateSpeed, ignoreYAxis, out _)) return TaskStatus.Failure;
 
         // มี target อยู่ = หมุนต่อไปเรื่อย ๆ และค้าง Running
         return TaskStatus.Running;

@@ -55,6 +55,14 @@ public sealed class PrefabHitboxSkillPayloadDef : SkillPayloadDef
         [SerializeField] private float damageMultiplier = 1f;
         [SerializeField] private HitPolicy hitPolicy = HitPolicy.OncePerStep;
         [SerializeField] private bool clearHitCacheOnEnter = true;
+        [Header("Hit Lag")]
+        [SerializeField] private bool hitLagEnabled;
+        [SerializeField, Min(0f)] private float hitLagDuration = .06f;
+        [SerializeField, Range(.01f, 1f)] private float hitLagTimeScale = .05f;
+        [SerializeField] private bool hitLagUseCurve;
+        [SerializeField, Tooltip("X: normalized real time. Y: slowdown blend (0 = normal speed, 1 = Time Scale). Empty uses constant slowdown.")]
+        private AnimationCurve hitLagCurve = new AnimationCurve();
+
         [SerializeField] private bool overrideKnockback;
         [SerializeField] private float knockbackDistance;
         [SerializeField] private float knockbackDuration = 0.12f;
@@ -64,6 +72,18 @@ public sealed class PrefabHitboxSkillPayloadDef : SkillPayloadDef
         [Header("VFX")]
         [SerializeField] private StepStartVfxSettings stepStartVfx = new StepStartVfxSettings();
         [SerializeField] private ImpactVfxSettings impactVfx = new ImpactVfxSettings();
+        [SerializeField, Min(0f), Tooltip("Camera impulse strength on the first successful damage application of this Hit. 0 disables shake.")]
+        private float cameraShakeStrength;
+        [SerializeField, Min(0f), Tooltip("Shake duration in seconds. 0 uses the default 0.2 seconds.")]
+        private float cameraShakeDuration;
+        // Negative flag preserves existing assets: missing/false retains strength-based behavior.
+        [SerializeField, HideInInspector] private bool cameraShakeDisabled;
+        [SerializeField, Min(0f), Tooltip("Shake cycles per second. 0 keeps the original single pulse.")]
+        private float cameraShakeFrequency;
+        [SerializeField] private CameraShakeStrengthMode cameraShakeStrengthMode;
+        [SerializeField, Tooltip("X: normalized shake time (0–1). Y: strength multiplier. Empty uses a 1-to-0 fade.")]
+        private AnimationCurve cameraShakeStrengthCurve = new AnimationCurve();
+
 
         public string StepLabel => "Sequential";
 
@@ -79,6 +99,16 @@ public sealed class PrefabHitboxSkillPayloadDef : SkillPayloadDef
         public bool KnockbackInterruptsActions => knockbackInterruptsActions;
         public StepStartVfxSettings StepStartVfx => stepStartVfx ?? (stepStartVfx = new StepStartVfxSettings());
         public ImpactVfxSettings ImpactVfx => impactVfx ?? (impactVfx = new ImpactVfxSettings());
+        public float CameraShakeStrength => float.IsFinite(cameraShakeStrength) ? Mathf.Max(0f, cameraShakeStrength) : 0f;
+        public float CameraShakeDuration => float.IsFinite(cameraShakeDuration) && cameraShakeDuration > 0f ? cameraShakeDuration : 0.2f;
+        public float CameraShakeFrequency => float.IsFinite(cameraShakeFrequency) ? Mathf.Max(0f, cameraShakeFrequency) : 0f;
+        public CameraShakeStrengthMode CameraShakeStrengthMode => cameraShakeStrengthMode;
+        public AnimationCurve CameraShakeStrengthCurve => cameraShakeStrengthCurve;
+        public bool CameraShakeEnabled => !cameraShakeDisabled && CameraShakeStrength > 0f;
+        public bool HitLagEnabled => hitLagEnabled && HitLagDuration > 0f;
+        public float HitLagDuration => float.IsFinite(hitLagDuration) ? Mathf.Max(0f, hitLagDuration) : 0f;
+        public float HitLagTimeScale => float.IsFinite(hitLagTimeScale) ? Mathf.Clamp(hitLagTimeScale, .01f, 1f) : 1f;
+        public AnimationCurve HitLagCurve => hitLagUseCurve && hitLagCurve != null && hitLagCurve.length > 0 ? hitLagCurve : null;
 
         public KnockbackSettings ToKnockbackSettings()
         {

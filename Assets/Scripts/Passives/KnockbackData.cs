@@ -19,7 +19,8 @@ public readonly struct KnockbackData
         bool interruptActions = true,
         AnimationCurve progressCurve = null,
         bool flattenToGround = true,
-        float verticalImpulse = 0f)
+        float verticalImpulse = 0f,
+        Vector3? attackOrigin = null)
     {
         if (flattenToGround)
             direction = Vector3.ProjectOnPlane(direction, Vector3.up);
@@ -28,6 +29,9 @@ public readonly struct KnockbackData
         Distance = Mathf.Max(0f, distance);
         Duration = Mathf.Max(0f, duration);
         HitPoint = hitPoint;
+        AttackOrigin = attackOrigin.HasValue &&
+            !float.IsNaN(attackOrigin.Value.sqrMagnitude) && !float.IsInfinity(attackOrigin.Value.sqrMagnitude)
+            ? attackOrigin : null;
         Reaction = reaction;
         InterruptActions = interruptActions;
         ProgressCurve = progressCurve;
@@ -39,6 +43,8 @@ public readonly struct KnockbackData
     public float Distance { get; }
     public float Duration { get; }
     public Vector3 HitPoint { get; }
+    /// <summary>Attack source position at impact, independent of the contact point and push direction.</summary>
+    public Vector3? AttackOrigin { get; }
     public ImpactReactionKind Reaction { get; }
     public bool InterruptActions { get; }
     public AnimationCurve ProgressCurve { get; }
@@ -92,6 +98,7 @@ public readonly struct KnockbackData
             interruptActions,
             progressCurve,
             flattenToGround,
-            verticalImpulse);
+            verticalImpulse,
+            attackOrigin: origin);
     }
 }

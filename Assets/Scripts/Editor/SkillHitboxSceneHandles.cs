@@ -6,6 +6,7 @@ using UnityEngine;
 // Draws geometry only: no preview GameObjects, Colliders, physics callbacks or material instances.
 public sealed class SkillHitboxSceneHandles
 {
+    internal static readonly Color SelectionColor = new(1f, .85f, .15f);
     readonly BoxBoundsHandle box = new();
     readonly SphereBoundsHandle sphere = new();
     readonly CapsuleBoundsHandle capsule = new();
@@ -73,15 +74,13 @@ public sealed class SkillHitboxSceneHandles
         return new Bounds(matrix.MultiplyPoint3x4(shape.Center), extents);
     }
 
-    public bool Draw(SkillHitboxAuthoringSession session, Matrix4x4 basis,
-        SkillHitboxLayoutData.HitBoxShapeData shape, Color color, bool selected)
+    internal static void DrawWireframe(Matrix4x4 basis, SkillHitboxLayoutData.HitBoxShapeData shape, Color color)
     {
+        if (Event.current.type != EventType.Repaint) return;
         var matrix = ShapeMatrix(basis, shape);
         Vector3 center = matrix.MultiplyPoint3x4(shape.Center), scale = Abs(matrix.lossyScale);
         var physical = Matrix4x4.TRS(center, matrix.rotation, Vector3.one);
-        var oldColor = Handles.color;
-        Handles.color = color;
-        using (new Handles.DrawingScope(physical))
+        using (new Handles.DrawingScope(color, physical))
         {
             if (shape.Type == SkillHitboxLayoutData.HitBoxType.Box) Handles.DrawWireCube(Vector3.zero, Vector3.Scale(shape.Size, scale));
             else if (shape.Type == SkillHitboxLayoutData.HitBoxType.Sphere)
@@ -93,6 +92,22 @@ public sealed class SkillHitboxSceneHandles
                 DrawCapsule(radius, Mathf.Max(shape.Height * scale[d], radius * 2), d);
             }
         }
+    }
+
+    public bool Draw(SkillHitboxAuthoringSession session, Matrix4x4 basis,
+        SkillHitboxLayoutData.HitBoxShapeData shape, Color color, bool selected)
+        => DrawInteractive(session, basis, shape, color, selected, true);
+
+    internal bool DrawInteractive(SkillHitboxAuthoringSession session, Matrix4x4 basis,
+        SkillHitboxLayoutData.HitBoxShapeData shape, Color color, bool selected, bool drawWireframe = false)
+    {
+        var matrix = ShapeMatrix(basis, shape);
+        Vector3 center = matrix.MultiplyPoint3x4(shape.Center), scale = Abs(matrix.lossyScale);
+        var physical = Matrix4x4.TRS(center, matrix.rotation, Vector3.one);
+        var oldColor = Handles.color;
+        // The caller resolves active/selection priority; use it for resize handles too.
+        Handles.color = color;
+        if (drawWireframe) DrawWireframe(basis, shape, color);
         bool picked = !selected && Handles.Button(center, Quaternion.identity, HandleUtility.GetHandleSize(center) * .035f,
             HandleUtility.GetHandleSize(center) * .06f, Handles.DotHandleCap);
         if (selected)

@@ -4,7 +4,7 @@ using Animancer;
 using UnityEditor;
 using UnityEngine;
 
-public sealed class SkillComboVfxTimelineSource : IAnimationVfxTimelineSource
+public sealed class SkillComboVfxTimelineSource : IAnimationVfxTimelineSource, IPlayerParryTimelineSource
 {
     readonly SkillDefinition owner;
     readonly string entryId;
@@ -26,10 +26,21 @@ public sealed class SkillComboVfxTimelineSource : IAnimationVfxTimelineSource
             foreach (var lane in source.Lanes)
                 if (lane.Kind != AnimationVfxTimelineLaneKind.Point && lane.Label != "Pre-Cast") lanes.Add(lane);
             lanes.Add(new AnimationVfxTimelineLane("Chain Window", AnimationVfxTimelineLaneKind.Range));
+            AddActionWindowLanes(false);
+            AddActionWindowLanes(true);
+            lanes.Add(new AnimationVfxTimelineLane("Player Parry Window", AnimationVfxTimelineLaneKind.Range,
+                rangeCount: () => owner.TryGetComboStep(entryId, out var current, out _) ? Mathf.Max(1, current.playerParryWindowsN?.Length ?? 0) : 1,
+                indexedRangeValue: i => owner.TryGetComboStep(entryId, out var current, out _) && current.playerParryWindowsN != null && i < current.playerParryWindowsN.Length
+                    ? current.playerParryWindowsN[i] : Vector2.zero,
+                setIndexedRangeValue: (i, value) => EditActionWindows("Move Player Parry Window", () => owner.EditComboPlayerParryWindow(entryId, i, value)),
+                addRange: value => EditActionWindows("Add Player Parry Window", () => owner.EditComboPlayerParryWindow(entryId, 0, value, add: true)),
+                removeIndexedRange: i => EditActionWindows("Delete Player Parry Window", () => owner.EditComboPlayerParryWindow(entryId, i, Vector2.zero, remove: true))));
         }
         else index = -1;
     }
     public ScriptableObject SourceAsset => source?.SourceAsset;
+    public bool PlayerParryEnabled => owner != null && owner.TryGetComboStep(entryId, out var current, out _) && current.playerParryEnabled;
+    public void SetPlayerParryEnabled(bool enabled) => EditActionWindows("Toggle Player Parry Window", () => owner.SetComboPlayerParryEnabled(entryId, enabled));
     public string EntryId => entryId;
     public string DisplayName => $"{owner?.SkillDefinitionDisplayName} / Step {index + 1}: {Transition?.Clip?.name}";
     public ClipTransition Transition => source?.Transition;
@@ -57,7 +68,37 @@ public sealed class SkillComboVfxTimelineSource : IAnimationVfxTimelineSource
         ownerSnapshot = EditorJsonUtility.ToJson(owner);
     }
     public void ReplaceCues(IReadOnlyList<AnimationVfxCue> cues) => source?.ReplaceCues(cues);
+    void AddActionWindowLanes(bool iFrame)
+    {
+        string label = iFrame ? "I-frame Window" : "Dash Window";
+        lanes.Add(new AnimationVfxTimelineLane(label, AnimationVfxTimelineLaneKind.Range,
+                rangeCount: () => owner.TryGetComboStep(entryId, out var current, out _) ? current.ActionWindowCount(iFrame) : 1,
+                indexedRangeValue: windowIndex => owner.TryGetComboStep(entryId, out var current, out _) && windowIndex < current.ActionWindowCount(iFrame)
+                    ? current.GetActionWindow(iFrame, windowIndex) : Vector2.zero,
+                setIndexedRangeValue: (windowIndex, value) => EditActionWindows("Move " + label,
+                    () => owner.SetComboActionWindow(entryId, iFrame, windowIndex, value)),
+                addRange: value => EditActionWindows("Add " + label,
+                    () => owner.AddComboActionWindow(entryId, iFrame, value)),
+                removeIndexedRange: windowIndex => EditActionWindows("Delete " + label,
+                    () => owner.RemoveComboActionWindow(entryId, iFrame, windowIndex))));
+    }
     public void MoveCueIndex(int oldIndex, int newIndex) => source?.MoveCueIndex(oldIndex, newIndex);
+    void EditActionWindows(string label, System.Func<bool> edit)
+    {
+        if (owner == null || index < 0) return;
+        if (EditorJsonUtility.ToJson(owner) != ownerSnapshot)
+        {
+            writeRejected = true;
+            Debug.LogWarning("Combo changed in another editor. Reopen the timing command before editing.");
+            return;
+        }
+        Undo.RecordObject(owner, label);
+        if (!edit()) return;
+        owner.TryGetComboStep(entryId, out step, out index);
+        EditorUtility.SetDirty(owner);
+        chainWindowChanged = true;
+        ownerSnapshot = EditorJsonUtility.ToJson(owner);
+    }
     public void RemoveCueIndex(int i) => source?.RemoveCueIndex(i);
     public void CollectValidationIssues(List<string> issues)
     {

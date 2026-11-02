@@ -97,6 +97,14 @@ public sealed partial class InterruptionCommandController : MonoBehaviour
         selected = null;
         if (!defensiveParryEnabled || playerContext == null || attack == null || !attack.CanAcceptCommand(playerContext)) return false;
         if (attack.IsCooperative) return TrySelectCooperativeAlly(attack, out selected);
+        var recovering = attack.Defender;
+        if (recovering != null && recovering.CanYieldRecoveryFor(playerContext, attack))
+        {
+            bool canBegin = recovering.ActorContext == playerContext
+                ? recovering.CanBeginSelf(playerContext, attack) : recovering.CanBegin(playerContext, attack);
+            if (canBegin && attack.CanApproachGuard(playerContext, recovering)) selected = recovering;
+            return selected != null;
+        }
         if (TrySelectDefensiveParryAlly(attack, out var companion)) selected = companion.DefensiveParry;
         else if (playerContext.DefensiveParry != null && playerContext.DefensiveParry.CanBeginSelf(playerContext, attack) &&
             attack.CanApproachGuard(playerContext, playerContext.DefensiveParry))

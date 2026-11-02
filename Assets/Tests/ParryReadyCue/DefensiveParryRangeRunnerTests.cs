@@ -14,6 +14,9 @@ public sealed class DefensiveParryRangeRunnerTests
     [TestCase("ReadySelectionPinsUntilWindowOrEligibilityEnds")]
     [TestCase("CueAndInputShareReadinessAndNeverShowUnavailableWarning")]
     [TestCase("ConsumedWindowCannotBeSelectedAgain")]
+    [TestCase("ConfirmedRecoveryCanChainOnlyIntoTheNextOpenWindow")]
+    [TestCase("RecoveryReadinessPreservesOtherOwnersControlLocks")]
+    [TestCase("UnconfirmedGuardCannotChainEvenWhenNextWindowOpens")]
     public void Run(string method)
     {
         var type = Type.GetType("DefensiveParryRangeTests, Assembly-CSharp-Editor", true);

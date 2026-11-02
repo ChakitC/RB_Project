@@ -18,6 +18,8 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         public ulong ChainId;
         public bool IsActive;
         public bool HasSpawnedImpactThisActivation;
+        public bool HasShakenCameraThisActivation;
+        public bool HasHitLagThisActivation;
     }
 
     [Header("Authoring")]
@@ -245,7 +247,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         if (_payload.FollowAnchor) UpdatePoseFromAnchor();
         _sweepColliderIds.Clear();
         for (int i = 0; i < groups.Length && _initialized; i++)
-            groups[i].SampleContacts(_overlapBuffer, _sweepColliderIds, TargetMask, _payload.QueryTriggers, ProcessContact);
+            groups[i].SampleContactPairs(_overlapBuffer, _sweepColliderIds, TargetMask, _payload.QueryTriggers, ProcessContactFromShape);
     }
 
     void OnTriggerEnter(Collider other)
@@ -301,6 +303,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
             return;
 
         _animBrain.SkillTimelineEventRaised += OnSkillTimelineEventRaised;
+        _animBrain.TargetRushHitPreblendCancelled += OnRushHitPreblendCancelled;
         _animBrain.PlaybackEvent += OnPlaybackEvent;
         _animBrain.SkillCastInterrupted += OnSkillCastInterrupted;
     }
@@ -311,6 +314,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
             return;
 
         _animBrain.SkillTimelineEventRaised -= OnSkillTimelineEventRaised;
+        _animBrain.TargetRushHitPreblendCancelled -= OnRushHitPreblendCancelled;
         _animBrain.PlaybackEvent -= OnPlaybackEvent;
         _animBrain.SkillCastInterrupted -= OnSkillCastInterrupted;
     }
@@ -482,6 +486,11 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
             basisRotation * _localRotationOffset);
     }
 
+    void OnRushHitPreblendCancelled(int requestId)
+    {
+        if (_initialized && requestId == _requestId) DeactivateCurrentSequentialStep();
+    }
+
     void OnSkillTimelineEventRaised(int requestId, CombatTimelineEventName eventName)
     {
         if (!_initialized ||
@@ -571,6 +580,8 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         {
             step.IsActive = true;
             step.HasSpawnedImpactThisActivation = false;
+            step.HasShakenCameraThisActivation = false;
+            step.HasHitLagThisActivation = false;
             _activeSteps.Add(step);
             TrySpawnStepStartVfx(step);
         }
@@ -581,6 +592,10 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         for (int i = 0; i < step.Groups.Count; i++)
             SetGroupActive(step.Groups[i], true);
 
+        // Timeline events can open a hit before the next physics tick. Flush
+        // the current actor/bone poses before querying already-overlapping targets.
+        if (_payload.FollowAnchor) UpdatePoseFromAnchor();
+        Physics.SyncTransforms();
         _sweepColliderIds.Clear();
         if (_defensiveParry != null && _defensiveParry.TryIntercept(this)) return;
         for (int i = 0; i < step.Groups.Count; i++)
@@ -589,7 +604,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
             if (group == null)
                 continue;
 
-            group.SampleContacts(_overlapBuffer, _sweepColliderIds, TargetMask, _payload.QueryTriggers, ProcessContact);
+            group.SampleContactPairs(_overlapBuffer, _sweepColliderIds, TargetMask, _payload.QueryTriggers, ProcessContactFromShape);
         }
     }
 
@@ -600,6 +615,8 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
 
         step.IsActive = false;
         step.HasSpawnedImpactThisActivation = false;
+        step.HasShakenCameraThisActivation = false;
+        step.HasHitLagThisActivation = false;
         _activeSteps.Remove(step);
 
         for (int i = 0; i < step.Groups.Count; i++)
@@ -629,6 +646,9 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
     }
 
     void ProcessContact(Collider other)
+        => ProcessContactFromShape(null, other);
+
+    void ProcessContactFromShape(Collider hitbox, Collider other)
     {
         if (_isShuttingDown) return;
         if (_defensiveParry != null && _defensiveParry.TryIntercept(this)) return;
@@ -640,12 +660,12 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
             return;
 
         int targetKey = GetTargetKey(target);
-        Vector3 hitPoint = ResolveHitPoint(other);
-
         for (int i = 0; i < _activeSteps.Count; i++)
         {
             StepRuntimeState step = _activeSteps[i];
             if (step == null || !step.IsActive)
+                continue;
+            if (hitbox != null && !StepContainsShape(step, hitbox))
                 continue;
 
             if (!TryRegisterHit(step, targetKey))
@@ -658,6 +678,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
                 continue;
             }
 
+            Vector3 hitPoint = ResolveHitPoint(other, hitbox != null ? hitbox : NearestStepShape(step, other));
             KnockbackData knockback = BuildKnockback(step, hitPoint);
             DamageResult result = ApplyResolvedDamage(step, target, finalDamage, hitPoint, knockback, wasCritical);
             if (!result.Applied)
@@ -669,6 +690,8 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
             }
 
             TrySpawnImpactVfx(step, hitPoint);
+            TryShakeCamera(step);
+            TryHitLag(step);
         }
     }
 
@@ -706,6 +729,26 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
             transform.position,
             ResolveSequenceForward(),
             scale: settings.Scale);
+    }
+
+    void TryHitLag(StepRuntimeState step)
+    {
+        if (step.HasHitLagThisActivation || !step.Definition.HitLagEnabled) return;
+        step.HasHitLagThisActivation = true;
+        GlobalTimeScaleManager.Instance.RequestHitLag(step.Definition.HitLagDuration,
+            step.Definition.HitLagTimeScale, step.Definition.HitLagCurve);
+    }
+
+    void TryShakeCamera(StepRuntimeState step)
+    {
+        float strength = step.Definition.CameraShakeStrength;
+        var camera = GameplayCameraController.Instance;
+        if (step.HasShakenCameraThisActivation || !step.Definition.CameraShakeEnabled || camera == null)
+            return;
+
+        step.HasShakenCameraThisActivation = true;
+        camera.AddImpulse(strength, step.Definition.CameraShakeDuration, step.Definition.CameraShakeFrequency,
+            step.Definition.CameraShakeStrengthMode, step.Definition.CameraShakeStrengthCurve);
     }
 
     void TrySpawnImpactVfx(StepRuntimeState step, Vector3 hitPoint)
@@ -974,13 +1017,60 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         return target.GetHashCode();
     }
 
-    Vector3 ResolveHitPoint(Collider other)
+    static bool StepContainsShape(StepRuntimeState step, Collider shape)
     {
-        Vector3 point = other.ClosestPoint(transform.position);
-        if (point.sqrMagnitude > 0.0001f)
-            return point;
+        foreach (var group in step.Groups)
+            if (group != null && group.Contains(shape)) return true;
+        return false;
+    }
 
-        return other.bounds.center;
+    static Collider NearestStepShape(StepRuntimeState step, Collider other)
+    {
+        Collider nearest = null;
+        float distance = float.PositiveInfinity;
+        foreach (var group in step.Groups)
+        {
+            if (group == null) continue;
+            foreach (var shape in group.Colliders)
+            {
+                if (shape == null || !shape.enabled || !shape.gameObject.activeInHierarchy) continue;
+                float candidate = (shape.bounds.center - other.bounds.center).sqrMagnitude;
+                if (candidate < distance) { distance = candidate; nearest = shape; }
+            }
+        }
+        return nearest;
+    }
+
+    Vector3 ResolveHitPoint(Collider other, Collider hitbox)
+    {
+        Vector3 origin = hitbox != null ? hitbox.bounds.center : ResolveCurrentImpactOrigin();
+        // ClosestPoint returns the input unchanged when it is inside the target.
+        // A valid surface point at world zero must not be replaced with its center.
+        bool supportsClosestPoint = other is not MeshCollider mesh || mesh.convex;
+        if (supportsClosestPoint)
+        {
+            Vector3 closest = other.ClosestPoint(origin);
+            if ((closest - origin).sqrMagnitude > .00000001f) return closest;
+        }
+
+        // For containment, approach from outside the target on the attacker's
+        // side at the detecting shape's height. Raycast only this collider, so
+        // walls or another character cannot steal the impact point.
+        Vector3 outward = Vector3.ProjectOnPlane(ResolveCurrentImpactOrigin() - origin, Vector3.up);
+        if (outward.sqrMagnitude < .000001f) outward = -ResolveSequenceForward();
+        outward.Normalize();
+        Bounds bounds = other.bounds;
+        float reach = Vector3.Distance(origin, bounds.center) + bounds.extents.magnitude + .01f;
+        Vector3 outside = origin + outward * reach;
+        if (other.Raycast(new Ray(outside, -outward), out var contact, reach * 2f)) return contact.point;
+
+        // Convex targets always have a surface closest to an outside point.
+        // For concave meshes, aim at their bounds center as a secondary ray.
+        if (supportsClosestPoint) return other.ClosestPoint(outside);
+        Vector3 towardCenter = bounds.center - outside;
+        if (other.Raycast(new Ray(outside, towardCenter.normalized), out contact, towardCenter.magnitude + reach))
+            return contact.point;
+        return origin;
     }
 
     Vector3 ResolveSequenceForward()

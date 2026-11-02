@@ -18,7 +18,8 @@ public static class CharacterActionPolicy
         if (f.ProtectedPlayback) return Deny(ActionBlockReason.Busy);
         if (action == CharacterAction.Rotate) return Allow();
         bool reloadOverDash = action == CharacterAction.Reload && !f.FullBodyReloadConfigured;
-        if (f.Knockback || (f.Dashing && action != CharacterAction.Slide && !reloadOverDash &&
+        bool chainedDash = action == CharacterAction.Dash && !f.DashChainBlocked;
+        if (f.Knockback || (f.Dashing && action != CharacterAction.Slide && !reloadOverDash && !chainedDash &&
             !(continuing && (action == CharacterAction.Dash || action == CharacterAction.Sprint))))
             return Deny(ActionBlockReason.Busy);
 
@@ -35,9 +36,12 @@ public static class CharacterActionPolicy
                 return Allow(action == CharacterAction.Slide ? ActionCancellation.Dash | ActionCancellation.Sprint :
                     action == CharacterAction.Crouch ? ActionCancellation.Sprint : ActionCancellation.None);
             case CharacterAction.Dash:
-                if (f.Melee || f.ShootBlockingPlayback) return Deny(ActionBlockReason.Busy);
+                if (!continuing && f.DashChainBlocked) return Deny(ActionBlockReason.Busy);
+                bool meleeDash = f.Melee && f.MeleeDashWindowOpen;
+                if ((f.Melee || f.ShootBlockingPlayback) && !meleeDash) return Deny(ActionBlockReason.Busy);
                 if (!f.HasDash) return Deny(ActionBlockReason.MissingModule);
                 return Allow(ActionCancellation.Slide | ActionCancellation.Firing |
+                    (meleeDash ? ActionCancellation.Melee : ActionCancellation.None) |
                     (f.FullBodyReload ? ActionCancellation.Reload : ActionCancellation.None));
             case CharacterAction.Reload:
                 if (!f.HasWeapon) return Deny(ActionBlockReason.MissingModule);
@@ -65,6 +69,10 @@ public static class CharacterActionPolicy
                 if (f.Melee || f.ShootBlockingPlayback) return Deny(ActionBlockReason.Busy);
                 return Allow(ActionCancellation.Sprint);
             case CharacterAction.Parry:
+                if (f.Melee && !f.MeleeParryWindowOpen) return Deny(ActionBlockReason.Busy);
+                // The command owner commits these only after target/guard readiness succeeds.
+                return Allow(ActionCancellation.Sprint | ActionCancellation.Slide |
+                    (f.Melee ? ActionCancellation.Melee : ActionCancellation.None));
             case CharacterAction.Chain:
                 // Target/window/party and animation authority stay with the existing owners.
                 return Allow(ActionCancellation.Sprint | ActionCancellation.Slide);

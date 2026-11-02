@@ -3,11 +3,24 @@ using NUnit.Framework;
 
 public sealed class StateHubIntegrationTests
 {
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(true, true)]
+    public void PlanarKnockbackGroundCorrection(bool nested, bool wall) => Run("CharacterMovementIntegrationTests",
+        "PlanarKnockbackSurvivesControllerGroundCorrection", "TearDown", nested, wall);
+
     [TestCase("SkillOnlyBlockDoesNotBlockBasicMelee")]
     [TestCase("ComboSkillParryBindsHitboxesAndInterruptClearsTheCombo")]
     [TestCase("MissingExecutionSkillFailsWithoutEnteringMeleeState")]
     [TestCase("BasicMeleeNeverTouchesEnergyOrSharedCharges")]
     public void MeleeOwner(string name) => Run("MeleeSkillIntegrationTests", name, "Cleanup");
+
+    [TestCase(0f)]
+    [TestCase(.5f)]
+    [TestCase(2f)]
+    public void PerHitCameraShake(float strength) => Run("MeleeSkillIntegrationTests",
+        "CameraShakeRequiresDamageAndUsesEachHitStrength", "Cleanup", strength);
 
     [TestCase(false)]
     [TestCase(true)]

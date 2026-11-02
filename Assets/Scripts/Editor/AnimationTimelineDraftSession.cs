@@ -15,6 +15,9 @@ public sealed class AnimationTimelineDraftSession : ScriptableObject
         public ScriptableObject original, working;
         public string baseline;
         [NonSerialized] public string cachedInput, cachedSnapshot;
+        [NonSerialized] AnimationTimelineSnapshotComparer.Cache originalComparison, workingComparison;
+        internal bool OriginalMatches(string json) => (originalComparison ??= new()).Matches(baseline, json);
+        internal bool WorkingMatches(string json) => (workingComparison ??= new()).Matches(baseline, json);
     }
     [Serializable] sealed class SequenceIds
     {
@@ -25,8 +28,41 @@ public sealed class AnimationTimelineDraftSession : ScriptableObject
     [SerializeField] List<SequenceIds> sequences = new();
     public ScriptableObject root;
     public string entry;
-    public bool IsDirty => owners.Any(o => o.original != null && Snapshot(o) != o.baseline);
-    public bool HasConflict => owners.Any(o => o.original == null || EditorJsonUtility.ToJson(o.original) != o.baseline);
+    public bool IsDirty => owners.Any(o => o.original != null && !o.WorkingMatches(Snapshot(o)));
+    public bool HasConflict => owners.Any(o => o.original == null || !o.OriginalMatches(EditorJsonUtility.ToJson(o.original)));
+
+    void OnEnable()
+    {
+        foreach (var owner in owners)
+        {
+            if (owner.original is PrefabHitboxSkillPayloadDef)
+                owner.baseline = SkillHitboxAuthoringSession.UpgradeCameraShakeSnapshot(owner.baseline);
+            // A newly serialized, disabled Dash Window must not turn open drafts
+            // into apparent external conflicts or discard their existing edits.
+            if (owner.original is SkillDefinition && owner.baseline != null && !owner.baseline.Contains("\"dashWindowN\":"))
+                owner.baseline = System.Text.RegularExpressions.Regex.Replace(owner.baseline,
+                    "(\"chainWindowN\":\\{[^}]*\\})", "$1,\"dashWindowN\":{\"x\":0.0,\"y\":0.0}");
+            if (owner.original is SkillDefinition && owner.baseline != null && !owner.baseline.Contains("\"iFrameWindowN\":"))
+                owner.baseline = System.Text.RegularExpressions.Regex.Replace(owner.baseline,
+                    "(\"dashWindowN\":\\{[^}]*\\})", "$1,\"iFrameWindowN\":{\"x\":0.0,\"y\":0.0}");
+            if (owner.original is SkillDefinition && owner.baseline != null && !owner.baseline.Contains("\"additionalDashWindowsN\":"))
+                owner.baseline = System.Text.RegularExpressions.Regex.Replace(owner.baseline,
+                    "(\"dashWindowN\":\\{[^}]*\\})", "$1,\"additionalDashWindowsN\":[]");
+            if (owner.original is SkillDefinition && owner.baseline != null && !owner.baseline.Contains("\"additionalIFrameWindowsN\":"))
+                owner.baseline = System.Text.RegularExpressions.Regex.Replace(owner.baseline,
+                    "(\"iFrameWindowN\":\\{[^}]*\\})", "$1,\"additionalIFrameWindowsN\":[]");
+            owner.baseline = DefensiveParryTimelineSession.UpgradeImpactPhaseSnapshot(owner.baseline);
+            if (owner.original is SkillDefinition && owner.baseline != null && !owner.baseline.Contains("\"hitPreBlend\":"))
+            {
+                string defaults = System.Text.RegularExpressions.Regex.Match(JsonUtility.ToJson(new SkillTargetRushSettings()),
+                    "\\\"hitPreBlend\\\":false,\\\"hitBlendLeadTime\\\":[^,}]+").Value;
+                owner.baseline = owner.baseline.Replace("\"maxHeightDifference\":", defaults + ",\"maxHeightDifference\":");
+                // The replacement is only for older snapshots which have no pre-blend fields.
+            }
+            if (owner.original is SkillDefinition && owner.baseline != null && !owner.baseline.Contains("\"hitPreblendMode\":"))
+                owner.baseline = owner.baseline.Replace("\"maxHeightDifference\":", "\"hitPreblendMode\":0,\"maxHeightDifference\":");
+        }
+    }
 
     public static AnimationTimelineDraftSession Create(ScriptableObject root, string entry)
     {
@@ -127,7 +163,8 @@ public sealed class AnimationTimelineDraftSession : ScriptableObject
 
     public void MergeHitbox(SkillHitboxAuthoringSession hitbox, IAnimationVfxTimelineSource source)
     {
-        if (hitbox == null || source?.Transition == null || source.SourceAsset != hitbox.skill || source.EntryId == "cutscene") return;
+        if (hitbox == null || source?.Transition == null || source.SourceAsset != hitbox.skill ||
+            source.EntryId == "cutscene" || source.EntryId == SkillTargetRushSettings.StartEntry || source.EntryId == SkillTargetRushSettings.LoopEntry) return;
         var ids = Ids(source).ids;
         var events = source.Transition.SerializedEvents ?? new AnimancerEvent.Sequence.Serializable();
         // The hitbox session is the owner of hit marker IDs and step associations.
@@ -144,12 +181,29 @@ public sealed class AnimationTimelineDraftSession : ScriptableObject
                 if (Enum.TryParse<CombatTimelineEventName>(NameAt(events, i), true, out var name) && hitbox.Owns(name)) ids[i] = "hit:" + wanted[n++].id;
             return;
         }
+        // Keep the already-bound name assets before removing the old markers.
+        // StringAsset.Find searches the AssetDatabase; doing it for every marker
+        // on every drag event stalls input in large projects.
+        var names = new Dictionary<CombatTimelineEventName, StringAsset>();
+        if (events.Names != null)
+            foreach (var asset in events.Names)
+                if (asset != null && Enum.TryParse<CombatTimelineEventName>(asset.name, true, out var kind) && hitbox.Owns(kind))
+                    names.TryAdd(kind, asset);
         for (int i = ids.Count - 1; i >= 0; i--)
             if (Enum.TryParse<CombatTimelineEventName>(NameAt(events, i), true, out var name) && hitbox.Owns(name))
             { events.RemoveEvent(i); ids.RemoveAt(i); }
         foreach (var marker in wanted)
         {
-            var name = StringAsset.Find(CombatTimelineEventNames.ToStringReference(marker.name), out _);
+            var name = original?.Names != null && marker.originalIndex >= 0 && marker.originalIndex < original.Names.Length
+                ? original.Names[marker.originalIndex] : null;
+            if (name == null || !Enum.TryParse<CombatTimelineEventName>(name.name, true, out var kind) || kind != marker.name)
+            {
+                if (!names.TryGetValue(marker.name, out name))
+                {
+                    name = StringAsset.Find(CombatTimelineEventNames.ToStringReference(marker.name), out _);
+                    names[marker.name] = name; // Resolve a newly introduced kind at most once per merge.
+                }
+            }
             if (name == null) continue;
             var callback = original?.Callbacks != null && marker.originalIndex >= 0 && marker.originalIndex < original.Callbacks.Length ? original.Callbacks[marker.originalIndex] : null;
             int index = events.AddEvent(marker.time, callback, name); ids.Insert(index, "hit:" + marker.id);
@@ -205,14 +259,20 @@ public sealed class AnimationTimelineDraftSession : ScriptableObject
         foreach (var owner in owners)
         {
             if (owner.original == null || !AssetDatabase.Contains(owner.original)) issues.Add("Source asset is missing or has not been saved.");
-            else if (EditorJsonUtility.ToJson(owner.original) != owner.baseline) issues.Add(owner.original.name + ": changed outside this Timeline. Revert All to reload before saving.");
+            else if (!owner.OriginalMatches(EditorJsonUtility.ToJson(owner.original))) issues.Add(owner.original.name + ": changed outside this Timeline. Revert All to reload before saving.");
         }
         return issues;
     }
     public bool Commit(out string error)
     {
-        var issues = Validate(); if (issues.Count > 0) { error = string.Join("\n", issues); return false; }
-        var changes = owners.Select(o => (owner:o, json:Snapshot(o))).Where(v => v.json != v.owner.baseline).ToArray();
+        var issues = Validate();
+        // Save All merges Hitbox markers into these copies before Commit. Checking
+        // the source asset (or the pre-merge draft) would miss the edited times.
+        foreach (var owner in owners)
+            if (owner.working is SkillDefinition skill && skill.UsesTargetRush)
+                SkillHitboxTimingGuide.CollectIssues(skill, issues);
+        if (issues.Count > 0) { error = string.Join("\n", issues); return false; }
+        var changes = owners.Select(o => (owner:o, json:Snapshot(o))).Where(v => !v.owner.WorkingMatches(v.json)).ToArray();
         Undo.IncrementCurrentGroup(); int group = Undo.GetCurrentGroup();
         Undo.SetCurrentGroupName("Save All Timeline Changes");
         try
@@ -260,9 +320,12 @@ public sealed class AnimationTimelineDraftSession : ScriptableObject
     }
     void OnDestroy() { foreach (var owner in owners) if (owner.working != null) DestroyImmediate(owner.working); }
 
-    class DraftSource : IAnimationVfxTimelineSource
+    class DraftSource : IAnimationVfxTimelineSource, IAnimationAudioTimelineSource, IPlayerParryTimelineSource
     {
+        public bool PlayerParryEnabled => (inner as IPlayerParryTimelineSource)?.PlayerParryEnabled ?? false;
+        public void SetPlayerParryEnabled(bool enabled) => (inner as IPlayerParryTimelineSource)?.SetPlayerParryEnabled(enabled);
         protected readonly AnimationTimelineDraftSession session;
+        public AnimationAudioTrack AudioTrack => (inner as IAnimationAudioTimelineSource)?.AudioTrack;
         protected readonly IAnimationVfxTimelineSource inner;
         public DraftSource(AnimationTimelineDraftSession session, IAnimationVfxTimelineSource inner) { this.session = session; this.inner = inner; }
         public ScriptableObject SourceAsset => session.Original(inner.SourceAsset);

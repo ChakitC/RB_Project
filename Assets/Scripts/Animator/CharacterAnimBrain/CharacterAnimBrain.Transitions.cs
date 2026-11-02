@@ -8,6 +8,8 @@ public sealed partial class CharacterAnimBrain
     private AnimationPlayback CreatePlayback() => new(PlayClip, Timeline, sessions);
     private AnimancerState PlayClip(AnimationPlaybackOptions options)
     {
+        if (options.PreparedState != null)
+            return presentation.AdoptLocomotionPose(options.PreparedState, options.Transition);
         if (options.TargetLayer != AnimationPlaybackOptions.Layer.Locomotion)
             return PlayActionPresentation(options.Transition, options.PairAction,
                 options.TargetLayer == AnimationPlaybackOptions.Layer.FullBodyAction, options.FadeDuration);

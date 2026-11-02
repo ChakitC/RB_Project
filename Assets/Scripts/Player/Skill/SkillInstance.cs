@@ -187,6 +187,11 @@ public class SkillInstance
         int requestId,
         out SkillExecutionResult result)
     {
+        if (def != null && def.UsesTargetRush)
+        {
+            result = SkillExecutionResult.Failed(SkillExecutionFailureReason.Rejected, "Target Rush must start through the skill cast orchestrator.");
+            return false;
+        }
         if (!TryReserveCast(user, ignoreResourceCosts: false, stampCooldown: true, out SkillCastReservation reservation))
         {
             result = SkillExecutionResult.Failed(
@@ -210,6 +215,11 @@ public class SkillInstance
         bool stampCooldown,
         out SkillExecutionResult result)
     {
+        if (def != null && def.UsesTargetRush)
+        {
+            result = SkillExecutionResult.Failed(SkillExecutionFailureReason.Rejected, "Target Rush must start through the skill cast orchestrator.");
+            return false;
+        }
         if (!TryReserveCast(user, ignoreResourceCosts: true, stampCooldown, out SkillCastReservation reservation))
         {
             result = SkillExecutionResult.Failed(

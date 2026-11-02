@@ -27,8 +27,9 @@ internal sealed class DefensiveParryApproachMotor
     {
         destination = guardPosition + guardRotation * Vector3.forward * standOff;
         shape = default;
-        if (actor == null || !CharacterPlacementFootprintUtility.TryGetColliderFootprint(
-            actor.ColliderRefs != null ? actor.ColliderRefs.CharacterPositionCollider : null, actor.transform, out shape, out _)) return false;
+        if (actor == null) return false;
+        Collider body = actor.cc != null && actor.cc.enabled ? actor.cc : actor.ColliderRefs?.CharacterPositionCollider;
+        if (!CharacterPlacementFootprintUtility.TryGetColliderFootprint(body, actor.transform, out shape, out _)) return false;
         Vector3 delta = destination - actor.transform.position;
         delta.y = 0f;
         Vector3 guardForward = guardRotation * Vector3.forward;
@@ -61,6 +62,11 @@ internal sealed class DefensiveParryApproachMotor
         delta.y = 0f;
         if (delta.sqrMagnitude < .000001f) return true;
         var sweep = DefensiveParrySlideMotor.ResolveShape(shape, actor.transform);
+        // A controller initially touching the floor produces a zero-distance capsule hit.
+        // Inset the probe by its padding; the actual controller still resolves the full body.
+        if (actor.cc != null && actor.cc.enabled)
+            sweep = new CharacterBodySweepShape(sweep.Kind, sweep.Point0, sweep.Point1,
+                Mathf.Max(.001f, sweep.Radius - .02f), sweep.HalfExtents, sweep.Rotation);
         float allowed = CharacterBodySweepUtility.ResolveAllowedDistance(sweep, delta.normalized,
             delta.magnitude, .02f, world, QueryTriggerInteraction.Ignore, actor.transform);
         return allowed + .005f >= delta.magnitude;
@@ -105,7 +111,9 @@ internal sealed class DefensiveParryApproachMotor
         settings.Slide = true;
         movementMotor.Move(floor.position - ctx.transform.position, settings);
         previous = ctx.transform.position;
-        if (Vector3.Distance(previous, floor.position) > .005f) return false;
+        Vector3 error = previous - floor.position;
+        float supportTolerance = ctx.cc != null ? Mathf.Max(.005f, ctx.cc.skinWidth + .02f) : .005f;
+        if (Vector3.ProjectOnPlane(error, Vector3.up).magnitude > .005f || Mathf.Abs(error.y) > supportTolerance) return false;
         if (ownsAgent && agent != null && agent.enabled && agent.isOnNavMesh) agent.nextPosition = previous;
         return true;
     }

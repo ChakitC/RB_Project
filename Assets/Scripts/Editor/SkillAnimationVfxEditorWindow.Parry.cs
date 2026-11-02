@@ -14,7 +14,11 @@ public sealed partial class SkillAnimationVfxEditorWindow
     Vector2 parryMouseDown;
     bool parryDidDrag;
 
-    void UpdateAuthoringDirtyState() => hasUnsavedChanges = HasPendingAuthoringChanges();
+    void UpdateAuthoringDirtyState()
+    {
+        InvalidateAuthoringStatus();
+        RefreshAuthoringDirtyIndicator();
+    }
 
     void ReleaseParrySession()
     {
@@ -40,6 +44,9 @@ public sealed partial class SkillAnimationVfxEditorWindow
 
     void GuardExternalParrySourceChange()
     {
+        if (parrySession != null && authoringTarget != null &&
+            authoringTarget.TimelineSourceAsset == parrySourceAsset && parrySession.skill != null && parrySession.skill.UsesTargetRush)
+        { parrySourceEntry = authoringTarget.TimelineEntryId; return; }
         if (parrySession == null || authoringTarget == null ||
             (authoringTarget.TimelineSourceAsset == parrySourceAsset && authoringTarget.TimelineEntryId == parrySourceEntry)) return;
         StopPreview(true);
@@ -59,6 +66,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
             parrySourceAsset = authoringTarget.TimelineSourceAsset;
             parrySourceEntry = authoringTarget.TimelineEntryId;
         }
+        if (parrySession != null) parrySession.activePhase = ParryPhase(source);
     }
 
     bool IsParryMainSource(IAnimationVfxTimelineSource source) => parrySession != null &&
@@ -81,7 +89,13 @@ public sealed partial class SkillAnimationVfxEditorWindow
             return;
         }
         var draft = parrySession;
-        bool CanEdit() => draft != null && parrySession == draft && !Application.isPlaying && IsParryMainSource(GetSource());
+        var phase = ParryPhase(source);
+        bool CanEdit()
+        {
+            if (draft == null || parrySession != draft || Application.isPlaying) return false;
+            draft.activePhase = phase;
+            return IsParryMainSource(source);
+        }
         void AddSaveCommands()
         {
             menu.AddSeparator("Parry/");
@@ -95,6 +109,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
                 {
                     var value = mode;
                     string label = value == DefensiveParryMode.Contact ? "Contact" : value == DefensiveParryMode.Cooperative ? "Cooperative" : "Timed Approach";
+                    if (draft.skill.UsesTargetRush && value == DefensiveParryMode.Cooperative)
+                    { menu.AddDisabledItem(new GUIContent("Parry/Mode/Cooperative (requires released damage)")); continue; }
                     menu.AddItem(new GUIContent("Parry/Mode/" + label), draft.mode == value, () =>
                     { if (CanEdit()) { EndParryDrag(); draft.SetMode(value); UpdateAuthoringDirtyState(); Repaint(); } });
                 }
@@ -116,8 +132,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
             {
                 if (!CanEdit() || draft.IsEnabled) return;
                 float duration = Mathf.Max(0f, draft.end - draft.start);
-                draft.AddParry();
-                SetParryWindow(time, Mathf.Min(1f, time + duration));
+                EnableParryAt(time, duration);
+                UpdateAuthoringDirtyState(); Repaint();
             });
             AddSaveCommands();
             return;
@@ -132,7 +148,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         }
         // Context actions target only the window under the cursor.
         for (int i = 0; i < draft.WindowCount; i++)
-            if (time >= draft.StartAt(i) && time <= draft.EndAt(i)) { draft.selectedWindow = i; break; }
+            if (draft.MatchesPhase(i) && time >= draft.StartAt(i) && time <= draft.EndAt(i)) { draft.selectedWindow = i; break; }
         int selected = Mathf.Clamp(draft.selectedWindow, 0, draft.WindowCount - 1);
         var window = draft.windows[selected];
         AddParryImpactContextItems(menu, draft, time, CanEdit);
@@ -193,13 +209,15 @@ public sealed partial class SkillAnimationVfxEditorWindow
     {
         for (int i = 0; i < draft.WindowCount; i++)
         {
+            var phase = draft.activePhase;
+            if (!draft.CanSetImpactPhase(i, phase)) continue;
             int index = i;
             string path = $"Parry/Impact/Window {i + 1}/";
-            if (draft.mode != DefensiveParryMode.Contact && time >= draft.EndAt(i) && time <= draft.ImpactLimit(i))
+            if (draft.mode != DefensiveParryMode.Contact && time >= draft.ImpactMinimum(i, phase) && time <= draft.ImpactLimit(i, phase))
                 menu.AddItem(new GUIContent(path + "Set Impact Here"), false, () =>
                 {
                     if (!canEdit() || index >= draft.WindowCount) return;
-                    EndParryDrag(); draft.SetImpact(index, true, time);
+                    EndParryDrag(); draft.SetImpactLocation(index, phase, time);
                     UpdateAuthoringDirtyState(); Repaint();
                 });
             else menu.AddDisabledItem(new GUIContent(path + "Set Impact Here",
@@ -236,52 +254,64 @@ public sealed partial class SkillAnimationVfxEditorWindow
         int track = FindTrack(TrackKind.Parry);
         if (track < 0) return;
         Rect row = GetTrackContentRect(area, track);
-        if (parrySession.ValidationError != null)
-        {
-            EndParryDrag();
-            GUI.Label(row, new GUIContent("Invalid Parry window - right-click > Parry to edit or Revert.", parrySession.ValidationError), EditorStyles.miniLabel);
-            return;
-        }
+        // Invalid drafts must remain visible and editable so their markers can be repaired.
+        bool hasImpact = parrySession.windows.Exists(w => w.useImpactMarker && w.ImpactPhase == ParryPhase(source));
         for (int i = 0; i < parrySession.WindowCount; i++)
         {
+            var window = parrySession.windows[i];
+            bool ownsRange = parrySession.MatchesPhase(i);
+            bool ownsImpact = window.useImpactMarker && window.ImpactPhase == ParryPhase(source);
+            if (!ownsRange && !ownsImpact) continue;
             Rect start = GetMarkerRect(row, parrySession.StartAt(i));
             Rect end = GetMarkerRect(row, parrySession.EndAt(i));
-            var window = parrySession.windows[i];
-            Rect impact = GetMarkerRect(row, window.impactNormalized);
+            Rect impact = float.IsFinite(window.impactNormalized) ? GetMarkerRect(row, window.impactNormalized) : end;
             // Separate vertical hit areas so Impact == Close remains editable.
-            if (window.useImpactMarker)
+            if (hasImpact)
             {
                 impact.height = 10f;
                 start.yMin += 11f; end.yMin += 11f;
             }
             bool active = !_playheadInCutscene && normalizedTime >= parrySession.StartAt(i) && normalizedTime <= parrySession.EndAt(i);
-            EditorGUI.DrawRect(Rect.MinMaxRect(start.center.x, row.y + 8, end.center.x, row.yMax - 8),
-                active ? new Color(.15f, .55f, .35f) : new Color(.17f, .32f, .42f));
-            DrawMarker(start, new Color(.3f, .85f, 1f), $"Parry {i + 1} Open");
-            DrawMarker(end, new Color(1f, .7f, .25f), $"Parry {i + 1} Close");
-            if (window.useImpactMarker)
+            Rect range = Rect.MinMaxRect(start.center.x, row.y + (hasImpact ? 14 : 8), end.center.x, row.yMax - 8);
+            if (ownsRange)
             {
-                Color impactColor = new Color(1f, .35f, .65f);
+                EditorGUI.DrawRect(range,
+                    active ? new Color(.15f, .55f, .35f) : new Color(.17f, .32f, .42f));
+                DrawMarker(start, new Color(.3f, .85f, 1f), $"Parry {i + 1} Open");
+                DrawMarker(end, new Color(1f, .7f, .25f), $"Parry {i + 1} Close");
+                EditorGUIUtility.AddCursorRect(start, MouseCursor.ResizeHorizontal);
+                EditorGUIUtility.AddCursorRect(end, MouseCursor.ResizeHorizontal);
+            }
+            if (ownsImpact)
+            {
+                string impactError = parrySession.ImpactValidationError(i);
+                Color impactColor = impactError == null ? new Color(1f, .35f, .65f) : new Color(1f, .25f, .25f);
                 EditorGUI.DrawRect(impact, impactColor);
-                GUI.Label(new Rect(impact.xMax + 3f, impact.y - 3f, 110f, 16f),
-                    new GUIContent($"Parry {i + 1} Impact", $"Impact: {window.impactNormalized:P1}"), EditorStyles.miniLabel);
+                GUI.Label(new Rect(impact.xMax + 3f, impact.y - 3f, 145f, 16f),
+                    new GUIContent($"Parry {i + 1} Impact" + (impactError == null ? "" : " (invalid)"),
+                        impactError ?? $"Impact: {window.impactNormalized:P1}"), EditorStyles.miniLabel);
                 EditorGUIUtility.AddCursorRect(impact, MouseCursor.ResizeHorizontal);
             }
-            EditorGUIUtility.AddCursorRect(start, MouseCursor.ResizeHorizontal);
-            EditorGUIUtility.AddCursorRect(end, MouseCursor.ResizeHorizontal);
             int control = GUIUtility.GetControlID("Parry Window".GetHashCode(), FocusType.Passive);
             var evt = Event.current;
             if (Application.isPlaying) { EndParryDrag(); return; }
-            bool overImpact = window.useImpactMarker && MarkerHit(impact, evt.mousePosition);
-            if (evt.type == EventType.MouseDown && evt.button == 0 && (overImpact || MarkerHit(start, evt.mousePosition) || MarkerHit(end, evt.mousePosition)))
+            bool overImpact = ownsImpact && MarkerHit(impact, evt.mousePosition);
+            if (evt.type == EventType.MouseDown && evt.button == 0 && (overImpact || (ownsRange && (MarkerHit(start, evt.mousePosition) || MarkerHit(end, evt.mousePosition)))))
             {
                 parryDragImpact = overImpact;
                 parryDragEnd = MarkerHit(end, evt.mousePosition) && (!MarkerHit(start, evt.mousePosition) || evt.mousePosition.x >= start.center.x);
                 parryMouseDown = evt.mousePosition; parryDidDrag = false;
                 parrySession.selectedWindow = i;
+                selectedLaneIndex = track; selectedEventId = null; PausePreview();
                 parryDragControl = control; GUIUtility.hotControl = control;
                 Undo.IncrementCurrentGroup(); parryUndoGroup = Undo.GetCurrentGroup();
                 Undo.SetCurrentGroupName("Drag Parry Window"); evt.Use();
+            }
+            else if (evt.type == EventType.MouseDown && evt.button == 0 && ownsRange && range.Contains(evt.mousePosition))
+            {
+                parrySession.selectedWindow = i;
+                selectedLaneIndex = track; selectedEventId = null; PausePreview(); Repaint();
+                // Keep this event available to ordinary scrubbing; only handles resize the window.
             }
             if (i == parrySession.selectedWindow && parryDragControl != 0 && GUIUtility.hotControl == parryDragControl)
             {
@@ -292,12 +322,12 @@ public sealed partial class SkillAnimationVfxEditorWindow
                     float time = SnapTime(source, MouseToNormalized(row, evt.mousePosition.x));
                     if (parryDragImpact)
                     {
-                        parrySession.SetImpact(i, true, Mathf.Clamp(time, parrySession.EndAt(i), parrySession.ImpactLimit(i)));
+                        parrySession.SetImpact(i, true, Mathf.Clamp(time, parrySession.ImpactMinimum(i), parrySession.ImpactLimit(i)));
                         UpdateAuthoringDirtyState(); Repaint();
                     }
                     else
                     {
-                        if (parryDragEnd && window.useImpactMarker) time = Mathf.Min(time, window.impactNormalized);
+                        if (parryDragEnd && window.useImpactMarker && window.ImpactPhase == window.phase) time = Mathf.Min(time, window.impactNormalized);
                         SetParryWindow(parryDragEnd ? parrySession.StartAt(i) : Mathf.Min(time, parrySession.EndAt(i)),
                             parryDragEnd ? Mathf.Max(time, parrySession.StartAt(i)) : parrySession.EndAt(i));
                     }

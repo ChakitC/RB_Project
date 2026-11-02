@@ -72,32 +72,12 @@ public class AiFaceTarget : Action
         if (!AIContextBinding.IsCurrent(context, _ctx, executionGeneration) || target == null || target.Value == null || _rotateTransform == null)
             return TaskStatus.Failure;
 
-        if (_ctx == null || _ctx.stateHub == null || !_ctx.stateHub.CanRotate())
-            return TaskStatus.Failure;
-
-        Vector3 direction = target.Value.transform.position - _rotateTransform.position;
-        if (ignoreYAxis)
-            direction.y = 0f;
-
-        // Coincident positions have no facing direction to correct.
-        if (direction.sqrMagnitude <= 0.0001f)
-            return TaskStatus.Success;
-
-        Quaternion desiredRotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
         float tolerance = Mathf.Clamp(angleTolerance, 0f, 180f);
-        if (Quaternion.Angle(_rotateTransform.rotation, desiredRotation) <= tolerance)
-            return TaskStatus.Success;
-
-        if (rotateSpeed <= 0f)
+        if (!AITargetFacing.TryRotate(_ctx, _rotateTransform, target.Value.transform.position,
+            Mathf.Max(0f, rotateSpeed), ignoreYAxis, out float remaining, tolerance))
             return TaskStatus.Failure;
-
-        float deltaTime = _ctx.UsesWorldSlow && TimeSlowManager.Instance != null
-            ? TimeSlowManager.Instance.WorldDeltaTime : Time.deltaTime;
-        _rotateTransform.rotation = Quaternion.RotateTowards(
-            _rotateTransform.rotation, desiredRotation, rotateSpeed * deltaTime);
-
-        return Quaternion.Angle(_rotateTransform.rotation, desiredRotation) <= tolerance
-            ? TaskStatus.Success : TaskStatus.Running;
+        if (remaining <= tolerance) return TaskStatus.Success;
+        return rotateSpeed <= 0f ? TaskStatus.Failure : TaskStatus.Running;
     }
 
     public override void OnEnd()

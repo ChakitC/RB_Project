@@ -21,6 +21,51 @@ public partial class SkillDefinition
             Add("skill.id", "Skill ID is required.");
 
         var messages = new List<string>();
+        if (UsesTargetRush)
+        {
+            targetRush.CollectValidationIssues(messages);
+            targetRush.CollectHitPreblendIssues(this, messages);
+            targetRush.CollectHitboxTimingIssues(this, messages);
+            if (!SkillTargetRushSettings.ValidClip(skillClip)) messages.Add("Target Rush needs a valid Hit clip in Skill Clip.");
+            if (IsCombo || kind != SkillExecutionKind.StandardSkill || IsCutsceneSkill || ParryablePreCast)
+                messages.Add("Target Rush supports ordinary Single skills only, without Cutscene or legacy Pre-Cast Interruption.");
+            if (defensiveParry != null)
+            {
+                if (!defensiveParry.IsConfigured) messages.Add("Target Rush needs valid Parry windows.");
+                if (defensiveParry.UsesCooperative) messages.Add("Target Rush supports Contact and Timed Approach Parry; Cooperative requires a released damage snapshot.");
+                if (defensiveParry.windupSeconds > 0f) messages.Add("Use the Rush Start timeline for preparation instead of Parry Windup Seconds.");
+                if (defensiveParry.HasMultipleWindowData)
+                    foreach (var window in defensiveParry.windows)
+                    {
+                        if (window == null) continue;
+                        var clip = window.phase == SkillAnimationPhase.Start ? targetRush.startClip :
+                            window.phase == SkillAnimationPhase.Loop ? targetRush.loopClip : skillClip;
+                        if (!SkillTargetRushSettings.ValidClip(clip)) continue;
+                        float start = float.IsFinite(clip.NormalizedStartTime) ? clip.NormalizedStartTime : 0f;
+                        float end = clip.Events.NormalizedEndTime;
+                        if (!float.IsFinite(end) || window.phase == SkillAnimationPhase.Loop) end = 1f;
+                        var impactClip = window.DefersImpactToLoop ? targetRush.loopClip : window.DefersImpactToHit ? skillClip : clip;
+                        if (!SkillTargetRushSettings.ValidClip(impactClip)) continue;
+                        float impactStart = float.IsFinite(impactClip.NormalizedStartTime) ? impactClip.NormalizedStartTime : 0f;
+                        if (window.DefersImpactToHit && targetRush.hitPreBlend && targetRush.hitPreblendMode == SkillHitPreblendMode.PlayHit)
+                            impactStart = UnityEngine.Mathf.Max(impactStart, UnityEngine.Mathf.Min(targetRush.hitBlendLeadTime, targetRush.travelDuration) * skillClip.Speed / skillClip.Clip.length);
+                        float impactEnd = impactClip.Events.NormalizedEndTime;
+                        if (!float.IsFinite(impactEnd) || window.ImpactPhase == SkillAnimationPhase.Loop) impactEnd = 1f;
+                        if (window.startNormalized < start || window.endNormalized > end ||
+                            (window.useImpactMarker && (window.impactNormalized < impactStart || window.impactNormalized >= impactEnd ||
+                                (window.HasCrossPhaseImpact && window.impactNormalized <= impactStart + .001f))))
+                            messages.Add("Parry markers must stay inside their owning Rush phase's animation range.");
+                    }
+            }
+            foreach (string message in messages) Add("animation.target-rush", message);
+            messages.Clear();
+        }
+        else if (defensiveParry != null && defensiveParry.HasMultipleWindowData &&
+            Array.Exists(defensiveParry.windows, window => window != null && window.phase != SkillAnimationPhase.Hit))
+            Add("parry.phase", "Start/Loop Parry windows require Target Rush.");
+        skillAudio?.CollectValidationIssues(messages);
+        foreach (string message in messages) Add("animation.audio", message);
+        messages.Clear();
         if (TryGetCombo(out var steps))
         {
             if (payload != null)
@@ -39,7 +84,22 @@ public partial class SkillDefinition
                 if (!float.IsFinite(step.chainWindowN.x) || !float.IsFinite(step.chainWindowN.y) ||
                     step.chainWindowN.x < 0f || step.chainWindowN.y > 1f || step.chainWindowN.x > step.chainWindowN.y)
                     StepError("combo.window", "Step has an invalid Chain Window.");
+                for (int kindIndex = 0; kindIndex < 2; kindIndex++)
+                {
+                    bool iFrame = kindIndex == 1;
+                    for (int w = 0; w < step.ActionWindowCount(iFrame); w++)
+                    {
+                        var range = step.GetActionWindow(iFrame, w);
+                        if (!float.IsFinite(range.x) || !float.IsFinite(range.y) || range.x < 0f || range.y > 1f || range.x > range.y)
+                            StepError(iFrame ? "combo.iframe-window" : "combo.dash-window",
+                                $"Step has an invalid {(iFrame ? "I-frame" : "Dash")} Window {w + 1}.");
+                    }
+                }
                 var child = step.executionSkill;
+                if (step.playerParryWindowsN != null)
+                    foreach (var range in step.playerParryWindowsN)
+                        if (!float.IsFinite(range.x) || !float.IsFinite(range.y) || range.x < 0 || range.y > 1 || range.y < range.x)
+                            StepError("combo.player-parry-window", "Step has an invalid Player Parry Window.");
                 if (child == null || child.IsCombo)
                 {
                     StepError("combo.execution", "Step needs a non-combo Skill with animation and payload.");

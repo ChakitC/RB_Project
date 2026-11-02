@@ -9,6 +9,55 @@ public sealed class SpacebarParryHudTests
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [Test]
+    public void LeftCameraMovesAuthoredBannerClearOfPairAndRestoresOnUnbindOrDisable()
+    {
+        var root = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Spain/UI/GameplayHUD.prefab"));
+        var cameraRoot = new GameObject("HUD camera side test"); cameraRoot.SetActive(false);
+        var helper = new GameObject("HUD camera helper");
+        var previousCamera = GameplayCameraController.Instance;
+        var instance = typeof(GameplayCameraController).GetProperty("Instance");
+        try
+        {
+            var camera = cameraRoot.AddComponent<GameplayCameraController>();
+            instance.SetValue(null, camera);
+            var hud = root.GetComponentInChildren<CooperativeParryHud>(true);
+            var rect = (RectTransform)hud.transform;
+            Vector2 min = rect.anchorMin, max = rect.anchorMax, position = rect.anchoredPosition, pivot = rect.pivot;
+            Vector3 scale = rect.localScale;
+            Quaternion rotation = rect.localRotation;
+            var session = (CooperativeParrySession)FormatterServices.GetUninitializedObject(typeof(CooperativeParrySession));
+            typeof(CooperativeParrySession).GetField("meter", Private).SetValue(session, new CooperativeParryMeter(new CooperativeParrySettings()));
+            typeof(CooperativeParrySession).GetField("<State>k__BackingField", Private).SetValue(session, CooperativeParryState.Struggling);
+            typeof(GameplayCameraController).GetField("parryShotOwner", Private).SetValue(camera, session);
+            typeof(GameplayCameraController).GetField("cooperativeShotAlly", Private).SetValue(camera, helper.transform);
+            typeof(GameplayCameraController).GetField("parryShotMirrored", Private).SetValue(camera, true);
+            typeof(CooperativeParryHud).GetMethod("Show", Private).Invoke(hud, new object[] { session });
+            Assert.That(rect.anchorMin.x, Is.EqualTo(1f - max.x));
+            Assert.That(rect.anchoredPosition, Is.EqualTo(-position));
+            Assert.That(rect.localScale, Is.EqualTo(scale), "Artwork and text must not be flipped.");
+            Assert.That(rect.localRotation, Is.EqualTo(rotation));
+            Assert.IsFalse(camera.IsCooperativeParryShotMirrored(new object()), "HUD must follow its own session.");
+            hud.gameObject.SetActive(false);
+            // EditMode does not dispatch this non-ExecuteAlways component's lifecycle.
+            typeof(CooperativeParryHud).GetMethod("OnDisable", Private).Invoke(hud, null);
+            Assert.That(rect.anchorMin, Is.EqualTo(min));
+            Assert.That(rect.anchorMax, Is.EqualTo(max));
+            Assert.That(rect.anchoredPosition, Is.EqualTo(position));
+            Assert.That(rect.pivot, Is.EqualTo(pivot));
+            hud.gameObject.SetActive(true);
+            typeof(CooperativeParryHud).GetMethod("Refresh", Private).Invoke(hud, null);
+            Assert.That(rect.anchoredPosition, Is.EqualTo(-position));
+            typeof(CooperativeParryHud).GetMethod("Unbind", Private).Invoke(hud, null);
+            Assert.That(rect.anchoredPosition, Is.EqualTo(position));
+        }
+        finally
+        {
+            Object.DestroyImmediate(root); Object.DestroyImmediate(cameraRoot); Object.DestroyImmediate(helper);
+            instance.SetValue(null, previousCamera);
+        }
+    }
+
+    [Test]
     public void AuthoredHudIsReusedTracksMeterAndHidesOutsideStruggle()
     {
         var ui = new GameObject("Parry UI");

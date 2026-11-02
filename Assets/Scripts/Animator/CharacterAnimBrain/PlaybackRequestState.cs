@@ -16,6 +16,7 @@ internal sealed class PlaybackRequestState
     public SkillDefinition Definition;
     public SkillExecutionKind ExecutionKind;
     public Vector2 MeleeChainWindow;
+    public bool TargetRushPrepared;
 
     public bool UsesPlanarRootMotion;
     public bool IgnoresCharacterCollisionDuringRootMotion;
@@ -113,6 +114,7 @@ internal sealed class PlaybackRequestState
     {
         Generation++;
         Definition = null;
+        TargetRushPrepared = false;
         ExecutionKind = SkillExecutionKind.StandardSkill;
         MeleeChainWindow = default;
         RequestId = 0;

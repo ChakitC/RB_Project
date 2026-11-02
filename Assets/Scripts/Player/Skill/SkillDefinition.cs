@@ -213,6 +213,13 @@ public partial class SkillDefinition : SkillDefinitionBase
     [Tooltip("Per-skill Animancer transition. Set the clip plus Fade, Speed, Start Time, and optional transition events here.")]
     public ClipTransition skillClip;
 
+    [SerializeField, FoldoutGroup("Presentation"), LabelText("Target Rush")]
+    private SkillTargetRushSettings targetRush = new();
+    [SerializeField, HideInInspector] private AnimationAudioTrack skillAudio = new();
+    public SkillTargetRushSettings TargetRush => targetRush;
+    public bool UsesTargetRush => targetRush != null && targetRush.enabled;
+    public AnimationAudioTrack SkillAudio => skillAudio;
+
     [PropertyOrder(-35)]
     [FoldoutGroup("Presentation", Expanded = true), LabelText("Ignore Character Collision During Root Motion"), ToggleLeft]
     [Tooltip("Keeps root motion collision against the world while preventing Player, Enemy, and Ally bodies from acting as ground or steps.")]

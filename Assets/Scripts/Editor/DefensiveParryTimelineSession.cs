@@ -24,6 +24,8 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
     public List<DefensiveParryWindow> windows = new();
     [SerializeField] string savedWindows;
     public int selectedWindow;
+    [System.NonSerialized] public SkillAnimationPhase activePhase = SkillAnimationPhase.Hit;
+    public bool MatchesPhase(int index) => skill == null || !skill.UsesTargetRush || windows[index].phase == activePhase;
     public int WindowCount => windows.Count;
     string WindowsSnapshot => string.Join("|", windows.Select(JsonUtility.ToJson));
     [SerializeField] float savedStart;
@@ -32,11 +34,25 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
 
     void OnEnable()
     {
+        savedWindows = UpgradeImpactPhaseSnapshot(savedWindows);
+        sourceSnapshot = UpgradeImpactPhaseSnapshot(sourceSnapshot);
         // Preserve an unsaved single-window draft across the editor code upgrade.
         if (windows != null && windows.Count > 0) return;
         windows = new List<DefensiveParryWindow> { new DefensiveParryWindow { startNormalized = start, endNormalized = end,
             hitboxSteps = skill != null && skill.ParrySettings != null && skill.ParrySettings.hitboxSteps != null ? (int[])skill.ParrySettings.hitboxSteps.Clone() : new[] { 0 } } };
         savedWindows = WindowsSnapshot;
+    }
+
+    // Keep pre-upgrade dirty drafts/conflict baselines intact when the new field defaults to SamePhase.
+    internal static string UpgradeImpactPhaseSnapshot(string json)
+    {
+        if (json == null) return null;
+        json = json.Replace("\"useImpactMarker\":true,\"impactNormalized\"", "\"useImpactMarker\":true,\"impactPhase\":0,\"impactNormalized\"")
+            .Replace("\"useImpactMarker\":false,\"impactNormalized\"", "\"useImpactMarker\":false,\"impactPhase\":0,\"impactNormalized\"");
+        // Old window snapshots ended at onSuccess. Add only the new default fields,
+        // retaining dirty draft edits and real external conflicts through a domain reload.
+        return System.Text.RegularExpressions.Regex.Replace(json, "(\\\"onSuccess\\\":-?\\d+)(?=})",
+            "$1,\"timingMode\":0,\"approachDuration\":0.25");
     }
 
     public bool IsEnabled => parryEnabled;
@@ -83,6 +99,12 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
         if (IsEnabled) return;
         Undo.RecordObject(this, "Add Parry Window");
         parryEnabled = true;
+        if (skill != null && skill.UsesTargetRush && windows.Count == 1 && !skill.ParrySettings.HasMultipleWindowData)
+        {
+            windows[0].phase = activePhase;
+            if (activePhase != SkillAnimationPhase.Hit) windows[0].hitboxSteps = System.Array.Empty<int>();
+            mode = DefensiveParryMode.TimedApproach;
+        }
     }
 
     public void DisableParry()
@@ -98,12 +120,69 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
     }
     public float StartAt(int index) => index == 0 ? start : windows[index].startNormalized;
     public float EndAt(int index) => index == 0 ? end : windows[index].endNormalized;
-    public float ImpactLimit(int index) => index + 1 < windows.Count ? StartAt(index + 1) - .001f : .999f;
+    public bool CanSetImpactPhase(int index, SkillAnimationPhase phase) => phase == windows[index].phase ||
+        (skill != null && skill.UsesTargetRush && mode == DefensiveParryMode.TimedApproach &&
+            ((windows[index].phase == SkillAnimationPhase.Start && phase == SkillAnimationPhase.Loop) ||
+             (windows[index].phase == SkillAnimationPhase.Loop && phase == SkillAnimationPhase.Hit)));
+    Animancer.ClipTransition Transition(SkillAnimationPhase phase) => phase == SkillAnimationPhase.Start ? skill?.TargetRush.startClip :
+        phase == SkillAnimationPhase.Loop ? skill?.TargetRush.loopClip : skill?.skillClip;
+    public float ImpactMinimum(int index, SkillAnimationPhase? phase = null)
+    {
+        var target = phase ?? windows[index].ImpactPhase;
+        if (target == windows[index].phase) return EndAt(index);
+        float start = Transition(target)?.NormalizedStartTime ?? 0f;
+        if (target == SkillAnimationPhase.Hit && skill != null && skill.UsesTargetRush && skill.TargetRush.hitPreBlend &&
+            skill.TargetRush.hitPreblendMode == SkillHitPreblendMode.PlayHit && SkillTargetRushSettings.ValidClip(skill.skillClip))
+            start = Mathf.Max(float.IsFinite(start) ? start : 0f,
+                Mathf.Min(skill.TargetRush.hitBlendLeadTime, skill.TargetRush.travelDuration) * skill.skillClip.Speed / skill.skillClip.Clip.length);
+        return (float.IsFinite(start) ? start : 0f) + .002f;
+    }
+    public float ImpactLimit(int index, SkillAnimationPhase? phase = null)
+    {
+        var target = phase ?? windows[index].ImpactPhase;
+        float end = Transition(target)?.Events?.NormalizedEndTime ?? float.NaN;
+        float limit = target == SkillAnimationPhase.Loop || !float.IsFinite(end) ? .999f : Mathf.Min(.999f, end - .001f);
+        return target == windows[index].phase && index + 1 < windows.Count && windows[index].phase == windows[index + 1].phase
+            ? Mathf.Min(StartAt(index + 1) - .001f, limit) : limit;
+    }
+    public void SetImpactLocation(int index, SkillAnimationPhase phase, float time)
+    {
+        if (!CanSetImpactPhase(index, phase)) return;
+        Undo.RecordObject(this, "Edit Parry Impact Phase");
+        windows[index].impactPhase = phase == windows[index].phase ? DefensiveParryImpactPhase.SamePhase :
+            phase == SkillAnimationPhase.Hit ? DefensiveParryImpactPhase.Hit : DefensiveParryImpactPhase.Loop;
+        windows[index].useImpactMarker = true;
+        windows[index].impactNormalized = Mathf.Clamp(time, ImpactMinimum(index), ImpactLimit(index));
+    }
     public void SetImpact(int index, bool enabled, float time)
     {
         Undo.RecordObject(this, "Edit Parry Impact");
         windows[index].useImpactMarker = enabled;
         windows[index].impactNormalized = time;
+    }
+    public string ImpactValidationError(int index)
+    {
+        var window = windows[index];
+        if (!window.useImpactMarker) return null;
+        string prefix = $"Parry Window {index + 1}: ";
+        if (mode == DefensiveParryMode.Contact) return prefix + "Impact markers require Timed Approach or Cooperative mode.";
+        if (!CanSetImpactPhase(index, window.ImpactPhase)) return prefix + "Choose the same Impact phase, or Rush Timed Approach Start to Loop / Loop to Hit.";
+        if (!float.IsFinite(window.impactNormalized)) return prefix + "Impact time must be finite.";
+        if (window.impactNormalized < ImpactMinimum(index))
+            return prefix + (window.ImpactPhase == window.phase ? "Impact must be at or after Close." :
+                "Impact must be after the destination clip start / Play Hit pre-blend time.");
+        if (window.impactNormalized > ImpactLimit(index))
+        {
+            bool nextWindow = window.ImpactPhase == window.phase && index + 1 < windows.Count && windows[index + 1].phase == window.phase;
+            return prefix + (nextWindow ? $"Impact must be before Window {index + 2} Open and the clip End." : "Impact must be before the clip End.");
+        }
+        return null;
+    }
+    public void SetWindowTiming(int index, DefensiveParryTimingMode timing, float duration)
+    {
+        Undo.RecordObject(this, "Edit Parry Window Timing");
+        windows[index].timingMode = timing;
+        windows[index].approachDuration = duration;
     }
     public void SetRange(int index, float from, float to)
     {
@@ -111,16 +190,36 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
         if (index == 0) { start = from; end = to; }
         else { windows[index].startNormalized = from; windows[index].endNormalized = to; }
     }
+    public bool CanCoverRushTravel(int index, float close, out string reason)
+    {
+        reason = null;
+        if (!IsEnabled || skill == null || !skill.UsesTargetRush || index < 0 || index >= windows.Count ||
+            windows[index].phase != SkillAnimationPhase.Loop || !SkillTargetRushSettings.ValidClip(skill.TargetRush.loopClip) ||
+            !float.IsFinite(close) || close <= 0f || close > 1f)
+            reason = "Select an enabled Loop Parry window with a valid Travel Duration.";
+        else if (HasConflict) reason = "Parry settings changed elsewhere. Revert to reload before editing.";
+        else if (windows.Where((w, i) => i != index).Any(w => w.phase == SkillAnimationPhase.Loop))
+            reason = "Cover Rush Travel requires a single Loop window; adjust multiple windows individually to preserve their gaps.";
+        else if (windows[index].useImpactMarker && windows[index].ImpactPhase == SkillAnimationPhase.Loop &&
+            windows[index].impactNormalized < close)
+            reason = "Close would pass the Loop Impact. Move Impact later or choose Impact Phase Hit first.";
+        else if (float.IsFinite(skill.TargetRush.loopClip.NormalizedStartTime) && skill.TargetRush.loopClip.NormalizedStartTime > 0f)
+            reason = "Set the Loop clip start to zero before covering the full travel range.";
+        return reason == null;
+    }
     public void AddWindow(float time)
     {
         Undo.RecordObject(this, "Add Parry Window");
         int index = 0;
-        while (index < windows.Count && StartAt(index) < time) index++;
+        var added = new DefensiveParryWindow { phase = activePhase };
+        while (index < windows.Count && (windows[index].PhaseOrder < added.PhaseOrder ||
+            (windows[index].phase == activePhase && StartAt(index) < time))) index++;
         windows[0].startNormalized = start; windows[0].endNormalized = end;
         int nextStep = windows.SelectMany(w => w.hitboxSteps ?? System.Array.Empty<int>()).DefaultIfEmpty(-1).Max() + 1;
-        float limit = index < windows.Count ? StartAt(index) - .001f : 1f;
-        windows.Insert(index, new DefensiveParryWindow { startNormalized = time,
-            endNormalized = Mathf.Max(time, Mathf.Min(time + .1f, limit)), hitboxSteps = new[] { nextStep } });
+        float limit = index < windows.Count && windows[index].phase == activePhase ? StartAt(index) - .001f : 1f;
+        added.startNormalized = time; added.endNormalized = Mathf.Max(time, Mathf.Min(time + .1f, limit));
+        added.hitboxSteps = activePhase == SkillAnimationPhase.Hit ? new[] { nextStep } : System.Array.Empty<int>();
+        windows.Insert(index, added);
         start = windows[0].startNormalized; end = windows[0].endNormalized; selectedWindow = index;
     }
     public void RemoveWindow(int index)
@@ -132,7 +231,7 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
         start = windows[0].startNormalized; end = windows[0].endNormalized;
         selectedWindow = Mathf.Clamp(index, 0, windows.Count - 1);
     }
-    public bool Contains(float time) => Enumerable.Range(0, windows.Count).Any(i => time >= StartAt(i) && time <= EndAt(i));
+    public bool Contains(float time) => Enumerable.Range(0, windows.Count).Any(i => MatchesPhase(i) && time >= StartAt(i) && time <= EndAt(i));
 
     public string ValidationError
     {
@@ -144,6 +243,8 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
                 !(approachStandOff > 0f) || float.IsInfinity(approachStandOff)))
                 return "Timed Approach needs a finite duration and stand-off distance greater than zero.";
             if (windows == null || windows.Count == 0) return "Parry needs at least one window.";
+            if (skill != null && skill.UsesTargetRush && mode == DefensiveParryMode.Cooperative)
+                return "Rush supports Contact and Timed Approach Parry. Cooperative needs a released damage snapshot.";
             if (mode == DefensiveParryMode.Cooperative && (cooperative == null || !cooperative.IsValid))
                 return "Cooperative Parry needs valid meter/time/scale, a finite non-negative struggle fade, and a non-Legacy struggle clip with positive length (or None).";
             if (mode == DefensiveParryMode.Cooperative && windows.Any(w => w.onSuccess != DefensiveParryOutcome.InterruptSkill))
@@ -152,15 +253,29 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
             for (int i = 0; i < windows.Count; i++)
             {
                 var window = windows[i].Copy(); window.startNormalized = StartAt(i); window.endNormalized = EndAt(i);
-                if (window.useImpactMarker && (mode == DefensiveParryMode.Contact ||
-                    !(window.impactNormalized >= EndAt(i) && window.impactNormalized < 1f) ||
-                    (i + 1 < windows.Count && window.impactNormalized >= StartAt(i + 1))))
-                    return "Parry Impact needs Timed Approach or Cooperative, Close <= Impact < clip end, and Impact before the next window.";
-                float clipEnd = skill?.skillClip?.Events?.NormalizedEndTime ?? float.NaN;
-                if (window.useImpactMarker && !float.IsNaN(clipEnd) && window.impactNormalized >= clipEnd)
+                if (!window.TimingIsValid)
+                    return "Choose Inherit or Custom timing. Custom Approach Duration must be finite and greater than zero.";
+                string impactError = ImpactValidationError(i);
+                if (impactError != null) return impactError;
+                if (window.DefersImpactToHit && window.onSuccess == DefensiveParryOutcome.ContinueSkill && window.hitboxSteps.Length == 0)
+                    return "Loop to Hit with Continue Skill needs Hitbox Steps to suppress the parried strike.";
+                var transition = window.phase == SkillAnimationPhase.Hit ? skill?.skillClip :
+                    window.phase == SkillAnimationPhase.Start ? skill?.TargetRush.startClip : skill?.TargetRush.loopClip;
+                float clipEnd = transition?.Events?.NormalizedEndTime ?? float.NaN;
+                if (window.phase != SkillAnimationPhase.Hit && (skill == null || !skill.UsesTargetRush))
+                    return "Start/Loop Parry windows require Target Rush.";
+                if (skill != null && skill.UsesTargetRush)
+                {
+                    if (transition == null) return "Parry needs a valid animation in its owning phase.";
+                    float from = float.IsFinite(transition.NormalizedStartTime) ? transition.NormalizedStartTime : 0f;
+                    float to = window.phase == SkillAnimationPhase.Loop || !float.IsFinite(clipEnd) ? 1f : clipEnd;
+                    if (StartAt(i) < from || EndAt(i) > to) return "Parry Open/Close must stay inside the owning phase's animation range.";
+                }
+                if (window.useImpactMarker && window.ImpactPhase == window.phase && window.phase != SkillAnimationPhase.Loop && !float.IsNaN(clipEnd) && window.impactNormalized >= clipEnd)
                     return "Parry Impact must be before the animation's authored End event.";
                 if (!window.IsValid) return "Parry windows need valid 0 <= Start <= End <= 1 and non-negative Hitbox Steps.";
-                if (i > 0 && StartAt(i) <= EndAt(i - 1)) return "Parry windows must be ordered with a gap between them.";
+                if (i > 0 && (window.PhaseOrder < windows[i - 1].PhaseOrder ||
+                    (window.phase == windows[i - 1].phase && StartAt(i) <= EndAt(i - 1)))) return "Parry windows must be ordered with a gap between them.";
                 foreach (int step in window.hitboxSteps.Distinct())
                     if (!steps.Add(step)) return "Each Hitbox Step must belong to only one Parry window.";
             }
@@ -203,7 +318,8 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
         target.cooperative = cooperative?.Copy() ?? new CooperativeParrySettings();
         target.windowStartNormalized = start;
         target.windowEndNormalized = end;
-        if (windows.Count > 1 || target.HasMultipleWindowData || windows[0].useImpactMarker || windows[0].onSuccess != DefensiveParryOutcome.InterruptSkill)
+        if (destination.UsesTargetRush || windows.Count > 1 || target.HasMultipleWindowData || windows[0].useImpactMarker ||
+            windows[0].UsesCustomTiming || windows[0].onSuccess != DefensiveParryOutcome.InterruptSkill)
         {
             target.windows = windows.Select(w => w.Copy()).ToArray();
             target.windows[0].startNormalized = start; target.windows[0].endNormalized = end;

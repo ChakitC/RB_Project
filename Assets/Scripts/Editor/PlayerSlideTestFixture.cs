@@ -21,6 +21,8 @@ public sealed class PlayerSlideTestFixture
     TimeSlowManager oldSlow;
     Keyboard keyboard;
     InputSettings oldInputSettings;
+    InputSettings.BackgroundBehavior oldBackground;
+    InputSettings.EditorInputBehaviorInPlayMode oldEditorInput;
     float originalTimeScale;
     const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
     T Own<T>(T value) where T : Object { owned.Add(value); return value; }
@@ -44,10 +46,11 @@ public sealed class PlayerSlideTestFixture
         if (production)
         {
             oldInputSettings = InputSystem.settings;
-            var testInputSettings = Own(Object.Instantiate(oldInputSettings));
-            testInputSettings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-            testInputSettings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
-            InputSystem.settings = testInputSettings;
+            oldBackground = oldInputSettings.backgroundBehavior;
+            oldEditorInput = oldInputSettings.editorInputBehaviorInPlayMode;
+            // Replacing temporary InputSettings destroys the old object in InputManager.
+            oldInputSettings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            oldInputSettings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             root = Object.Instantiate(UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
                 "Assets/Prefab/Player/Player.prefab"), parent.transform);
             ctx = root.GetComponentInChildren<PlayerContext>(true);
@@ -134,7 +137,7 @@ public sealed class PlayerSlideTestFixture
     {
         yield return Setup(scenario == "NestedPeers" || scenario == "DashEntryNested" || scenario == "StaminaRates",
             scenario == "RomaPrefab" || scenario == "DashEntryRoma" || scenario == "StaminaRoma" ||
-            scenario == "ReloadRoma" || scenario == "ReloadEntryRoma");
+            scenario == "ReloadRoma" || scenario == "ReloadEntryRoma" || scenario == "AimFacingRoma");
         if (scenario == "ReloadRoma" || scenario == "ReloadEntryRoma")
         {
             var weapon = ctx.WeaponSystem;
@@ -393,8 +396,56 @@ public sealed class PlayerSlideTestFixture
         {
             camera.transform.rotation = Quaternion.Euler(40, 90, 0);
             yield return new WaitForSeconds(0.25f);
+            Assert.That(movement.IsSliding, Is.True);
             Assert.That(Vector3.Angle(heading, movement.PlanarVelocityWorld), Is.LessThan(0.5f));
             Assert.That(movement.PlanarVelocityWorld.magnitude, Is.LessThan(startSpeed));
+            Assert.That(Vector3.Angle(root.transform.forward, Vector3.right), Is.LessThan(6f),
+                "Slide must face camera Aim even without a weapon or gameplay camera controller.");
+            camera.transform.rotation = Quaternion.Euler(-35, -45, 0);
+            yield return new WaitForSeconds(0.25f);
+            Vector3 aim = Vector3.ProjectOnPlane(camera.transform.forward, Vector3.up);
+            Assert.That(movement.IsSliding, Is.True);
+            Assert.That(Vector3.Angle(root.transform.forward, aim), Is.LessThan(6f));
+            Assert.That(Vector3.Angle(root.transform.up, Vector3.up), Is.LessThan(0.01f));
+            Assert.That(Vector3.Angle(heading, movement.PlanarVelocityWorld), Is.LessThan(0.5f));
+        }
+        else if (scenario == "AimFacingRoma")
+        {
+            var previousCamera = GameplayCameraController.Instance;
+            var instance = typeof(GameplayCameraController).GetProperty("Instance");
+            var cameraRoot = Own(new GameObject("Slide Aim camera"));
+            cameraRoot.SetActive(false);
+            var gameplayCamera = cameraRoot.AddComponent<GameplayCameraController>();
+            typeof(GameplayCameraController).GetField("playerContext", Hidden).SetValue(gameplayCamera, ctx);
+            instance.SetValue(null, gameplayCamera);
+            try
+            {
+                foreach (float yaw in new[] { 90f, -30f, 60f })
+                {
+                    ctx.WeaponSystem.OnAim(yaw == -30f);
+                    Assert.That(gameplayCamera.HasCombatAlignment, Is.EqualTo(yaw == -30f));
+                    typeof(GameplayCameraController).GetField("yaw", Hidden).SetValue(gameplayCamera, yaw);
+                    yield return new WaitForSeconds(0.25f);
+                    Assert.That(movement.IsSliding, Is.True);
+                    Assert.That(Vector3.Angle(root.transform.forward, gameplayCamera.PlanarForward), Is.LessThan(6f));
+                    Assert.That(Vector3.Angle(heading, movement.PlanarVelocityWorld), Is.LessThan(0.5f),
+                        "Turning Aim must not steer slide momentum.");
+                    Assert.That(ctx.Visual.animancer.Layers[0].CurrentState.Clip.name, Is.EqualTo("Roma_Slide"));
+                }
+                ctx.stateHub.SetStatusEffectControlState(ControlBlockFlags.Rotate, false);
+                Quaternion lockedRotation = root.transform.rotation;
+                typeof(GameplayCameraController).GetField("yaw", Hidden).SetValue(gameplayCamera, -90f);
+                yield return new WaitForSeconds(0.1f);
+                Assert.That(movement.IsSliding, Is.True);
+                Assert.That(Quaternion.Angle(root.transform.rotation, lockedRotation), Is.LessThan(0.01f),
+                    "Slide Aim must respect an explicit rotation lock.");
+            }
+            finally
+            {
+                ctx.stateHub.SetStatusEffectControlState(ControlBlockFlags.None, false);
+                ctx.WeaponSystem.OnAim(false);
+                instance.SetValue(null, previousCamera);
+            }
         }
         else if (scenario == "Steer" || scenario == "Brake" || scenario == "Diagonal")
         {
@@ -551,7 +602,11 @@ public sealed class PlayerSlideTestFixture
     public void TearDown()
     {
         if (keyboard != null) InputSystem.RemoveDevice(keyboard);
-        if (oldInputSettings != null) InputSystem.settings = oldInputSettings;
+        if (oldInputSettings != null)
+        {
+            oldInputSettings.backgroundBehavior = oldBackground;
+            oldInputSettings.editorInputBehaviorInPlayMode = oldEditorInput;
+        }
         if (camera) camera.transform.rotation = oldCameraRotation;
         for (int i = owned.Count - 1; i >= 0; i--) if (owned[i]) Object.DestroyImmediate(owned[i]);
         if (!oldTime)

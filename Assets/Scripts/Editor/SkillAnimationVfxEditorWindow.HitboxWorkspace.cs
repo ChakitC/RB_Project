@@ -21,6 +21,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         hitboxPanel.SnapTime = value => SnapTime(source, value);
         hitboxPanel.Viewport = viewport;
         hitboxPanel.PreviewEvents = source.Transition?.SerializedEvents;
+        hitboxPanel.TimingGuide = hitboxTimingGuide;
         int control = GUIUtility.GetControlID("HitboxWorkspaceSplitter".GetHashCode(), FocusType.Passive);
         HandleHitboxSplitter(control);
         bool wide = position.width >= 1200;
@@ -36,20 +37,23 @@ public sealed partial class SkillAnimationVfxEditorWindow
                     hitboxPanel.SetBrowserFocus(browser.rect);
                     hitboxPanel.DrawHitBrowser(hitboxSession);
                 }
+                SyncHitboxParrySelection();
                 if (wide) DrawHitboxSplitter(control, 1, false);
                 using (new EditorGUILayout.VerticalScope(GUILayout.MinWidth(400), GUILayout.MaxWidth(10000), GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true)))
                 {
                     DrawHitboxTransport(source);
                     hitboxWorkspace.timelineScroll = EditorGUILayout.BeginScrollView(hitboxWorkspace.timelineScroll);
-                    var rect = GUILayoutUtility.GetRect(400, 10000, hitboxPanel.TimelineHeight(hitboxSession), 10000, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+                    float parryHeight = parrySession != null ? HitboxParryTrackHeight : 0;
+                    BuildCameraShakeRows(source);
+                    hitboxPanel.DrawHitCameraShake = DrawHitboxCameraShakeTrack;
+                    float headerHeight = parryHeight;
+                    var rect = GUILayoutUtility.GetRect(400, 10000, hitboxPanel.TimelineHeight(hitboxSession, headerHeight), 10000, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
                     BeginSpaceScrub(new Rect(rect.x + 100, rect.y, Mathf.Max(1, rect.width - 112), rect.height));
-                    if (Event.current.type == EventType.ScrollWheel && Event.current.control && rect.Contains(Event.current.mousePosition))
+                    HandleTimelineWheelZoom(new Rect(rect.x + 100, rect.y, Mathf.Max(1, rect.width - 112), rect.height), viewport);
+                    hitboxPanel.DrawTimeline(hitboxSession, rect, normalizedTime, ScrubTo, headerHeight, row =>
                     {
-                        var content = new Rect(rect.x + 100, rect.y, Mathf.Max(1, rect.width - 112), rect.height);
-                        viewport.SetZoom(viewport.zoom * Mathf.Pow(1.15f, -Event.current.delta.y), viewport.ToTime(content, Event.current.mousePosition.x));
-                        Event.current.Use();
-                    }
-                    hitboxPanel.DrawTimeline(hitboxSession, rect, normalizedTime, ScrubTo);
+                        if (parryHeight > 0) DrawHitboxParryTrack(new Rect(row.x, row.y, row.width, parryHeight), source);
+                    });
                     if (hitboxPanel.IsDragging && isPlaying) PausePreview();
                     EditorGUILayout.EndScrollView();
                     viewport.start = GUILayout.HorizontalScrollbar(viewport.start, viewport.Span, 0, 1);
@@ -70,7 +74,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
             wide ? GUILayout.Width(hitboxWorkspace.detailsWidth) : GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true)))
         {
             if (Event.current.type == EventType.Repaint) hitboxDetailsRect = details.rect;
-            hitboxPanel.DrawWorkspaceDetails(hitboxSession, authoringTarget, wide ? hitboxWorkspace.detailsWidth : position.width);
+            hitboxPanel.DrawWorkspaceDetails(hitboxSession, authoringTarget, wide ? hitboxWorkspace.detailsWidth : position.width, DrawHitboxParryDetails);
         }
     }
     void HandleHitboxSplitter(int control)
@@ -115,13 +119,15 @@ public sealed partial class SkillAnimationVfxEditorWindow
             using (new EditorGUI.DisabledScope(clip == null || animator == null || !animator.gameObject.activeInHierarchy))
             {
                 if (GUILayout.Button(isPlaying ? "Pause" : "Play", EditorStyles.toolbarButton, GUILayout.Width(45))) { if (isPlaying) PausePreview(); else PlayPreview(animator, clip); }
+                RememberTimelinePlayButton();
                 if (GUILayout.Button("Stop", EditorStyles.toolbarButton, GUILayout.Width(40))) StopPreview(true);
             }
             var draft = hitboxPanel.Selected(hitboxSession);
             using (new EditorGUI.DisabledScope(draft?.source == null || clip == null || clip.length <= 0))
-                if (GUILayout.Button(new GUIContent("+ Hit", "Add a Hit at the playhead using the selected group, if any."), EditorStyles.toolbarButton, GUILayout.Width(48)))
+                if (GUILayout.Button(new GUIContent("+ Hit", "Add a Hit at the playhead using the selected group. The new range must fit in a free gap; use multiple Groups in one Hit for simultaneous hitboxes."), EditorStyles.toolbarButton, GUILayout.Width(48)))
                 { hitboxPanel.AddHit(hitboxSession, draft, SnapTime(source, normalizedTime)); GUIUtility.ExitGUI(); }
             loopPlayback = GUILayout.Toggle(loopPlayback, "Loop", EditorStyles.toolbarButton, GUILayout.Width(42));
+            DrawTimelineCameraToggle();
             GUILayout.Label("Speed", GUILayout.Width(38)); playbackSpeed = Mathf.Clamp(EditorGUILayout.FloatField(playbackSpeed, GUILayout.Width(42)), .1f, 2);
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("⋯", EditorStyles.toolbarButton, GUILayout.Width(28))) ShowHitboxWorkspaceMenu(source);
@@ -140,7 +146,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
                 if (EditorGUI.EndChangeCheck() && clip != null && clip.length > 0 && float.IsFinite(seconds)) ScrubTo(SnapTime(source, seconds / clip.length));
             }
             GUILayout.Label("s", GUILayout.Width(10));
-            using (new EditorGUI.DisabledScope(!frames)) viewport.snap = GUILayout.Toggle(viewport.snap, new GUIContent("Snap", "Snap to Frame; hold Alt to bypass."), EditorStyles.toolbarButton, GUILayout.Width(45));
+            using (new EditorGUI.DisabledScope(!frames)) viewport.snap = GUILayout.Toggle(viewport.snap, new GUIContent("Snap", "Snap to Frame; hold Alt to bypass. Shift + drag a Hit edge adjusts 10x finer and bypasses snap."), EditorStyles.toolbarButton, GUILayout.Width(45));
             viewport.frames = GUILayout.Toggle(viewport.frames, "Frames", EditorStyles.toolbarButton, GUILayout.Width(54));
         }
         using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))

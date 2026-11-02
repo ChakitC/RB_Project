@@ -3,8 +3,12 @@ using UnityEngine.AI;
 
 /// <summary>Applies collision-constrained displacement. Gameplay timing stays with the caller.</summary>
 [DisallowMultipleComponent]
-public sealed class CharacterMovementMotor : MonoBehaviour
+public sealed partial class CharacterMovementMotor : MonoBehaviour
 {
+    [SerializeField, Tooltip("Resolve character bodies on XZ while the controller/sweep handles the world.")]
+    private bool planarCharacterCollision;
+    [SerializeField, Tooltip("Optional movement body outside the animated model. Model hit zones remain unchanged.")]
+    private Collider authoredBody;
     private CharacteContext ctx;
     private Transform boundRoot;
     private CharacterController boundController;
@@ -16,6 +20,15 @@ public sealed class CharacterMovementMotor : MonoBehaviour
     public Transform ActorRoot => boundRoot ? boundRoot : ctx ? ctx.transform : transform;
     private CharacterController Controller => ctx && ctx.cc ? ctx.cc : boundController;
     private NavMeshAgent Agent => ctx && ctx.NavigationAgent ? ctx.NavigationAgent : boundAgent;
+
+    public bool UsesPlanarCharacterCollision => planarCharacterCollision;
+
+    public void BindModelColliders(CharacterColliderRefs references)
+    {
+        if (!authoredBody || references == null || references.CharacterPositionCollider == authoredBody) return;
+        if (references.CharacterPositionCollider) references.CharacterPositionCollider.enabled = false;
+        references.CharacterPositionCollider = authoredBody;
+    }
 
     public bool IsAgentTransformSuspended => navigation.OwnsPosition;
     public bool RootMotionOwnsY
@@ -80,7 +93,22 @@ public sealed class CharacterMovementMotor : MonoBehaviour
     }
 
     public Vector3 Move(Vector3 delta, CharacterMovementSettings settings)
-        => ApplyMovement(delta, settings, ActorRoot, Controller, Agent);
+        => MoveWithCharacters(delta, settings, 0);
+
+    private Vector3 MoveWithCharacters(Vector3 delta, CharacterMovementSettings settings, int pushDepth)
+    {
+        if (planarCharacterCollision && TryGetPlanarBody(out var body))
+        {
+            int mask = settings.CollisionMask & CharacterLayers & ~settings.IgnoreLayers;
+            if (Controller) mask &= ~Controller.excludeLayers.value;
+            if (mask != 0)
+                delta = ResolveCharacterMotion(body, delta, settings, mask, pushDepth);
+            // Character blocking has already been resolved on XZ. Native capsule contacts
+            // must not add a step/depenetration lift from another actor.
+            settings.IgnoreLayers |= CharacterLayers;
+        }
+        return ApplyMovement(delta, settings, ActorRoot, Controller, Agent);
+    }
 
     private Vector3 ApplyMovement(Vector3 delta, CharacterMovementSettings settings,
         Transform root, CharacterController controller, NavMeshAgent agent)
@@ -143,7 +171,7 @@ public sealed class CharacterMovementMotor : MonoBehaviour
     private bool TryResolveBodyShape(CharacterMovementSettings settings, Transform root,
         NavMeshAgent agent, out Collider body, out CharacterBodySweepShape shape)
     {
-        body = ctx && ctx.ColliderRefs ? ctx.ColliderRefs.CharacterPositionCollider : null;
+        body = authoredBody ? authoredBody : ctx && ctx.ColliderRefs ? ctx.ColliderRefs.CharacterPositionCollider : null;
         if (!CharacterBodySweepUtility.IsUsableBody(body)) body = settings.FallbackBody;
         if (CharacterBodySweepUtility.TryResolveShape(body, out shape)) return true;
         if (!settings.AllowAgentShape || !agent || !agent.enabled) return false;

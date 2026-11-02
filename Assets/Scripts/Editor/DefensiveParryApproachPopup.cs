@@ -18,16 +18,38 @@ public sealed class DefensiveParryApproachPopup : PopupWindowContent
             new DefensiveParryApproachPopup(draft, changed));
     }
 
-    public override Vector2 GetWindowSize() => new Vector2(390, draft.mode == DefensiveParryMode.Cooperative ? 420 : 202);
+    public override Vector2 GetWindowSize() => new Vector2(390, draft.mode == DefensiveParryMode.Cooperative ? 420 : 330);
+
+    public static bool DrawWindowTiming(DefensiveParryTimelineSession draft, int index)
+    {
+        if (draft.mode != DefensiveParryMode.TimedApproach) return false;
+        var window = draft.windows[index];
+        EditorGUI.BeginChangeCheck();
+        var mode = (DefensiveParryTimingMode)EditorGUILayout.EnumPopup("Timing Mode", window.timingMode);
+        float duration = window.approachDuration;
+        if (mode == DefensiveParryTimingMode.Custom)
+            duration = EditorGUILayout.FloatField("Approach Duration (s)", duration);
+        bool changed = EditorGUI.EndChangeCheck();
+        if (changed) draft.SetWindowTiming(index, mode, duration);
+        string hint = mode == DefensiveParryTimingMode.Custom
+            ? "Uses the full duration once the approach starts. Start-to-Loop waits for Start to finish first."
+            : draft.skill != null && draft.skill.UsesTargetRush && window.phase != SkillAnimationPhase.Hit
+                ? "Uses Skill Travel Duration. A command during Loop uses the remaining travel time."
+                : "Uses the Skill's Timed Approach duration.";
+        EditorGUILayout.HelpBox(hint, MessageType.Info);
+        return changed;
+    }
 
     public override void OnGUI(Rect rect)
     {
         if (draft == null || Application.isPlaying) { editorWindow.Close(); return; }
         GUILayout.Label(draft.mode == DefensiveParryMode.Cooperative ? "Cooperative Parry" : "Timed Approach", EditorStyles.boldLabel);
-        EditorGUI.BeginChangeCheck();
-        float duration = EditorGUILayout.FloatField("Duration (seconds)", draft.timedApproachSeconds);
-        float distance = EditorGUILayout.FloatField("Stand-off distance", draft.approachStandOff);
         int selected = Mathf.Clamp(draft.selectedWindow, 0, draft.WindowCount - 1);
+        if (DrawWindowTiming(draft, selected)) changed?.Invoke();
+        EditorGUI.BeginChangeCheck();
+        float duration = EditorGUILayout.FloatField(new GUIContent("Skill Duration (seconds)",
+            "Inherited duration for non-Rush skills and Rush Hit. Custom windows use their own Approach Duration."), draft.timedApproachSeconds);
+        float distance = EditorGUILayout.FloatField("Stand-off distance", draft.approachStandOff);
         var window = draft.windows[selected];
         bool useImpact = EditorGUILayout.Toggle($"Window {selected + 1} Impact", window.useImpactMarker);
         float impact = window.impactNormalized;

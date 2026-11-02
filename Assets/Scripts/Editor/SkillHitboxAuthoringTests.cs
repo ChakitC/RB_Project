@@ -288,6 +288,137 @@ public sealed class SkillHitboxAuthoringTests
         }
     }
 
+    [Test] public void CameraShakeEditsUndoDuplicateAndSavePerHit()
+    {
+        var skill = Skill();
+        string path = "Assets/__HitCameraShake_" + Guid.NewGuid().ToString("N") + ".asset"; assets.Add(path);
+        AssetDatabase.CreateAsset(skill, path); AssetDatabase.AddObjectToAsset(skill.payload, skill);
+        AssetDatabase.AddObjectToAsset(skill.skillClip.Clip, skill);
+        EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
+        var session = Session(skill);
+        Assert.That(session.payloads[0].steps[0].CameraShakeStrength, Is.Zero);
+        Undo.IncrementCurrentGroup();
+        using (var so = new SerializedObject(session))
+        {
+            so.FindProperty("payloads").GetArrayElementAtIndex(0).FindPropertyRelative("steps")
+                .GetArrayElementAtIndex(0).FindPropertyRelative("cameraShakeStrength").floatValue = 1.25f;
+            so.FindProperty("payloads").GetArrayElementAtIndex(0).FindPropertyRelative("steps")
+                .GetArrayElementAtIndex(0).FindPropertyRelative("cameraShakeDuration").floatValue = .65f;
+            so.FindProperty("payloads").GetArrayElementAtIndex(0).FindPropertyRelative("steps")
+                .GetArrayElementAtIndex(0).FindPropertyRelative("cameraShakeDisabled").boolValue = true;
+            var step = so.FindProperty("payloads").GetArrayElementAtIndex(0).FindPropertyRelative("steps").GetArrayElementAtIndex(0);
+            step.FindPropertyRelative("cameraShakeFrequency").floatValue = 8f;
+            step.FindPropertyRelative("cameraShakeStrengthMode").enumValueIndex = (int)CameraShakeStrengthMode.Curve;
+            step.FindPropertyRelative("cameraShakeStrengthCurve").animationCurveValue = AnimationCurve.Linear(0, 1, 1, 0);
+            so.ApplyModifiedProperties();
+        }
+        Undo.FlushUndoRecordObjects();
+        Assert.That(((PrefabHitboxSkillPayloadDef)skill.payload).Steps[0].CameraShakeStrength, Is.Zero);
+        Undo.PerformUndo(); Assert.That(session.payloads[0].steps[0].CameraShakeStrength, Is.Zero);
+        Assert.That(session.payloads[0].steps[0].CameraShakeDuration, Is.EqualTo(.2f));
+        Undo.PerformRedo(); Assert.That(session.payloads[0].steps[0].CameraShakeStrength, Is.EqualTo(1.25f));
+        Assert.That(session.payloads[0].steps[0].CameraShakeDuration, Is.EqualTo(.65f));
+        Assert.That(session.payloads[0].steps[0].CameraShakeFrequency, Is.EqualTo(8f));
+        Assert.That(session.payloads[0].steps[0].CameraShakeStrengthMode, Is.EqualTo(CameraShakeStrengthMode.Curve));
+        Assert.That(session.payloads[0].steps[0].CameraShakeStrengthCurve.Evaluate(.25f), Is.EqualTo(.75f).Within(.0001f));
+        Assert.That(session.payloads[0].steps[0].CameraShakeEnabled, Is.False);
+        var first = session.Windows(session.payloads[0])[0];
+        string duplicate = session.DuplicateWindow(first);
+        Assert.That(duplicate, Is.Not.Null);
+        Assert.That(session.payloads[0].steps[session.payloads[0].startIds.IndexOf(duplicate)].CameraShakeStrength, Is.EqualTo(1.25f));
+        Assert.That(session.payloads[0].steps[session.payloads[0].startIds.IndexOf(duplicate)].CameraShakeEnabled, Is.False);
+        Assert.That(session.payloads[0].steps[0].CameraShakeStrengthCurve, Is.Not.SameAs(session.payloads[0].steps[1].CameraShakeStrengthCurve));
+        Assert.That(session.Save(out var error), Is.True, error);
+        Assert.That(session.payloads[0].steps[1].CameraShakeFrequency, Is.EqualTo(8f));
+        CollectionAssert.AreEqual(new[] { 1.25f, 1.25f, 0f }, session.payloads[0].steps.Select(s => s.CameraShakeStrength));
+        CollectionAssert.AreEqual(new[] { .65f, .65f, .2f }, session.payloads[0].steps.Select(s => s.CameraShakeDuration));
+        Assert.That(session.IsDirty, Is.False);
+        StringAssert.Contains("cameraShakeStrength: 1.25", File.ReadAllText(path));
+        StringAssert.Contains("cameraShakeDisabled: 1", File.ReadAllText(path));
+        session.Reload();
+        Assert.That(session.payloads[0].steps[0].CameraShakeStrength, Is.EqualTo(1.25f));
+        Assert.That(session.payloads[0].steps[0].CameraShakeDuration, Is.EqualTo(.65f));
+        Assert.That(session.payloads[0].steps[0].CameraShakeFrequency, Is.EqualTo(8f));
+        Assert.That(session.payloads[0].steps[0].CameraShakeStrengthMode, Is.EqualTo(CameraShakeStrengthMode.Curve));
+        Assert.That(session.payloads[0].steps[0].CameraShakeStrengthCurve.Evaluate(.25f), Is.EqualTo(.75f).Within(.0001f));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void CameraShakeSchemaUpgradePreservesOpenDrafts(bool edited)
+    {
+        var skill = Skill(); var session = Session(skill);
+        string StripNewSettings(string json)
+        {
+            var defaults = Newtonsoft.Json.Linq.JObject.Parse(JsonUtility.ToJson(new PrefabHitboxSkillPayloadDef.HitboxStep()));
+            foreach (string name in new[] { "cameraShakeFrequency", "cameraShakeStrengthMode", "cameraShakeStrengthCurve" })
+            {
+                string field = ",\"" + name + "\":" + defaults[name].ToString(Newtonsoft.Json.Formatting.None);
+                json = json.Replace(field, "").Replace(field.Replace("\"", "\\\""), "");
+            }
+            return json;
+        }
+        var baseline = typeof(SkillHitboxAuthoringSession).GetField("baselineDraft", Hidden);
+        baseline.SetValue(session, StripNewSettings((string)baseline.GetValue(session)));
+        session.payloads[0].baseline = StripNewSettings(session.payloads[0].baseline);
+        baseline.SetValue(session, ((string)baseline.GetValue(session))
+            .Replace(",\"cameraShakeStrength\":0.0", "").Replace(",\\\"cameraShakeStrength\\\":0.0", ""));
+        baseline.SetValue(session, ((string)baseline.GetValue(session))
+            .Replace(",\"cameraShakeDuration\":0.0", "").Replace(",\\\"cameraShakeDuration\\\":0.0", ""));
+        baseline.SetValue(session, ((string)baseline.GetValue(session))
+            .Replace(",\"cameraShakeDisabled\":false", "").Replace(",\\\"cameraShakeDisabled\\\":false", ""));
+        session.payloads[0].baseline = session.payloads[0].baseline.Replace(",\"cameraShakeStrength\":0.0", "");
+        session.payloads[0].baseline = session.payloads[0].baseline.Replace(",\"cameraShakeDuration\":0.0", "");
+        session.payloads[0].baseline = session.payloads[0].baseline.Replace(",\"cameraShakeDisabled\":false", "");
+        if (edited) session.payloads[0].hitboxLayout.Groups[0].Shapes[0].Radius = .83f;
+        typeof(SkillHitboxAuthoringSession).GetMethod("OnEnable", Hidden).Invoke(session, null);
+        Assert.That(session.HasConflict(), Is.False);
+        Assert.That(session.IsDirty, Is.EqualTo(edited));
+        if (edited) Assert.That(session.payloads[0].hitboxLayout.Groups[0].Shapes[0].Radius, Is.EqualTo(.83f));
+
+        var timeline = Track(AnimationTimelineDraftSession.Create(skill, "main"));
+        using (var so = new SerializedObject(timeline))
+        {
+            var owners = so.FindProperty("owners");
+            for (int i = 0; i < owners.arraySize; i++)
+            {
+                var owner = owners.GetArrayElementAtIndex(i);
+                var snapshot = owner.FindPropertyRelative("baseline");
+                snapshot.stringValue = StripNewSettings(snapshot.stringValue);
+                snapshot.stringValue = snapshot.stringValue.Replace(",\"cameraShakeStrength\":0.0", "");
+                snapshot.stringValue = snapshot.stringValue.Replace(",\"cameraShakeDuration\":0.0", "");
+                snapshot.stringValue = snapshot.stringValue.Replace(",\"cameraShakeDisabled\":false", "");
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+        var working = timeline.Working((PrefabHitboxSkillPayloadDef)skill.payload);
+        if (edited) working.HitboxLayout.Groups[0].Shapes[0].Radius = .83f;
+        typeof(AnimationTimelineDraftSession).GetMethod("OnEnable", Hidden).Invoke(timeline, null);
+        Assert.That(timeline.HasConflict, Is.False);
+        Assert.That(timeline.IsDirty, Is.EqualTo(edited));
+        using (var so = new SerializedObject(skill.payload))
+        {
+            so.FindProperty("steps").GetArrayElementAtIndex(0).FindPropertyRelative("cameraShakeStrength").floatValue = 2f;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+        Assert.That(timeline.HasConflict, Is.True, "An actual external strength change must still conflict.");
+        Assert.That(session.HasConflict(), Is.True);
+    }
+
+    [Test] public void CameraShakeStrengthDefaultsOffAndSanitizesInvalidValues()
+    {
+        var step = new PrefabHitboxSkillPayloadDef.HitboxStep();
+        Assert.That(step.CameraShakeStrength, Is.Zero);
+        var field = step.GetType().GetField("cameraShakeStrength", Hidden);
+        foreach (float invalid in new[] { -1f, float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+        { field.SetValue(step, invalid); Assert.That(step.CameraShakeStrength, Is.Zero); }
+        field.SetValue(step, 2.5f); Assert.That(step.CameraShakeStrength, Is.EqualTo(2.5f));
+        field = step.GetType().GetField("cameraShakeDuration", Hidden);
+        foreach (float invalid in new[] { 0f, -1f, float.NaN, float.PositiveInfinity })
+        { field.SetValue(step, invalid); Assert.That(step.CameraShakeDuration, Is.EqualTo(.2f)); }
+        field.SetValue(step, .7f); Assert.That(step.CameraShakeDuration, Is.EqualTo(.7f));
+    }
+
     [Test] public void DraftEditsNeverMutateSourceBeforeSave()
     {
         var skill = Skill(); string before = JsonUtility.ToJson(skill.payload), clip = JsonUtility.ToJson(skill.skillClip);
@@ -565,6 +696,7 @@ public sealed class SkillHitboxAuthoringTests
     [Test] public void BoneDropPreservesWorldPoseAndSupportsUndoRedoWithoutChangingSource()
     {
         var actor = Track(new GameObject("Bone drop actor"));
+        actor.SetActive(false); actor.AddComponent<PlayerContext>();
         var target = actor.AddComponent<SetAnimationVfxData>();
         var bone = new GameObject("Hand"); bone.transform.SetParent(actor.transform, false);
         bone.transform.localPosition = new Vector3(1, 2, 3);
@@ -606,6 +738,7 @@ public sealed class SkillHitboxAuthoringTests
     [Test] public void BonePickerAppliesOnlyOnConfirmationAndRejectsStaleDraft()
     {
         var root = Track(new GameObject("Picker actor"));
+        root.SetActive(false); root.AddComponent<PlayerContext>();
         var target = root.AddComponent<SetAnimationVfxData>();
         var bone = new GameObject("Hand"); bone.transform.SetParent(root.transform, false);
         var session = Session(Skill()); var draft = session.payloads[0]; var group = draft.hitboxLayout.Groups[0];

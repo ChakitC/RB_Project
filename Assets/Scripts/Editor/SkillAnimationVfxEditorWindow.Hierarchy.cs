@@ -9,7 +9,32 @@ public sealed partial class SkillAnimationVfxEditorWindow
     bool hierarchyStatusDirty = true;
     string hierarchyRepairError;
 
-    void HierarchyChanged() { hierarchyStatusDirty = true; Repaint(); }
+    void HierarchyChanged() { InvalidateAuthoringStatus(); ClearDestroyedAuthoringTarget(); hierarchyStatusDirty = true; Repaint(); }
+
+    bool TryRebindMissingAuthoringTarget(SetAnimationVfxData target)
+    {
+        if (authoringTarget != null || target == null || EditorUtility.IsPersistent(target) ||
+            EditorApplication.isPlayingOrWillChangePlaymode || timelineDraft == null ||
+            timelineDraft.root != target.TimelineSourceAsset || timelineDraft.entry != target.TimelineEntryId)
+            return false;
+        var source = timelineDraft.Source();
+        var selectedSource = AnimationVfxTimelineSourceFactory.Create(target.TimelineSourceAsset, target.TimelineEntryId);
+        if (source == null || selectedSource?.SourceAsset != source.SourceAsset ||
+            (hitboxSession != null && hitboxSession.skill != source.SourceAsset) ||
+            (parrySession != null && parrySession.skill != source.SourceAsset)) return false;
+
+        // A lost scene reference is not a source switch. Saving before rebinding
+        // cannot work without a target, and releasing sessions would discard drafts.
+        StopPreview(true);
+        authoringTarget = target;
+        EnsureTimelineDraft();
+        BuildTimelineEvents(GetSource());
+        hitboxValidationDirty = true;
+        hierarchyStatusDirty = true;
+        UpdateAuthoringDirtyState();
+        Repaint();
+        return true;
+    }
 
     void SetSelectionLocked(bool locked)
     {

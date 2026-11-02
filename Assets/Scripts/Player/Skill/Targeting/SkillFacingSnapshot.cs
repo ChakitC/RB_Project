@@ -17,6 +17,9 @@ public readonly struct SkillFacingSnapshot
 
     public bool IsRequested => State != SkillFacingAssistState.NotRequested;
 
+    public static SkillFacingSnapshot ForDirection(Vector3 direction) =>
+        new(SkillFacingAssistState.FallbackDirection, SkillTargetHandle.None, direction, 0f);
+
     SkillFacingSnapshot(
         SkillFacingAssistState state,
         SkillTargetHandle target,

@@ -4,7 +4,7 @@ using Animancer;
 using UnityEditor;
 using UnityEngine;
 
-public sealed class SkillVfxTimelineSource : IAnimationVfxTimelineSource
+public sealed class SkillVfxTimelineSource : IAnimationVfxTimelineSource, IAnimationAudioTimelineSource
 {
     static readonly AnimationVfxTimelineLane[] BaseLanes =
     {
@@ -63,6 +63,7 @@ public sealed class SkillVfxTimelineSource : IAnimationVfxTimelineSource
     }
 
     public ScriptableObject SourceAsset => skill;
+    public AnimationAudioTrack AudioTrack => skill?.SkillAudio;
     public string EntryId => "main";
     public string DisplayName => skill != null ? skill.name : "Skill";
     public ClipTransition Transition => skill != null ? skill.skillClip : null;
@@ -138,6 +139,12 @@ public sealed class SkillVfxTimelineSource : IAnimationVfxTimelineSource
                     extraLife = cue.extraLife,
                     allowParticlesToFinish = cue.allowParticlesToFinish,
                     animClip = cue.animClip,
+                    cameraShakeStrength = cue.cameraShakeStrength,
+                    cameraShakeDuration = cue.cameraShakeDuration,
+                    cameraShakeDisabled = cue.cameraShakeDisabled,
+                    cameraShakeFrequency = cue.cameraShakeFrequency,
+                    cameraShakeStrengthMode = cue.cameraShakeStrengthMode,
+                    cameraShakeStrengthCurve = CameraShakeImpulseSignal.CloneCurve(cue.cameraShakeStrengthCurve),
                 });
             }
         }
@@ -161,7 +168,7 @@ public sealed class SkillVfxTimelineSource : IAnimationVfxTimelineSource
         ReplaceCues(track.Cues);
     }
 
-    public void CollectValidationIssues(List<string> issues) { }
+    public void CollectValidationIssues(List<string> issues) { AudioTrack?.CollectValidationIssues(issues); }
 
     public void Save()
     {

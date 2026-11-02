@@ -15,6 +15,8 @@ public sealed partial class CharacterAnimBrain
         ? parryState.RecoveryDuration : 0f;
 
     internal bool TryBeginParry(int requestId) => TryBeginParryPlayback(requestId, ParryAnimation);
+    internal bool CanPrepareMeleeParry => IsMeleePlaybackActive && !IsDowned && ParryAnimation != null &&
+        ParryAnimation.IsConfigured && TryInitialize();
 
     bool TryBeginParryPlayback(int requestId, ParryAnimationSettings profile)
     {

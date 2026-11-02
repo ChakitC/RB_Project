@@ -37,6 +37,7 @@ public readonly struct SkillCastRequest
     public readonly int CombatDepth;
     public readonly FollowUpExecutionProvenance FollowUpProvenance;
     public readonly SkillFacingSnapshot FacingSnapshot;
+    public readonly bool AllowTargetRush;
 
     public SkillCastRequest(
         SkillInstance runtimeSkill,
@@ -64,7 +65,8 @@ public readonly struct SkillCastRequest
         SkillExecutionKind executionKind = SkillExecutionKind.StandardSkill,
         MeleeType meleeType = MeleeType.Light,
         Vector2 meleeChainWindow = default,
-        Action onAccepted = null)
+        Action onAccepted = null,
+        bool allowTargetRush = false)
     {
         ExecutionKind = executionKind;
         MeleeType = meleeType;
@@ -98,6 +100,7 @@ public readonly struct SkillCastRequest
         CombatDepth = Mathf.Max(0, combatDepth);
         FollowUpProvenance = followUpProvenance;
         FacingSnapshot = facingSnapshot;
+        AllowTargetRush = allowTargetRush;
     }
 }
 

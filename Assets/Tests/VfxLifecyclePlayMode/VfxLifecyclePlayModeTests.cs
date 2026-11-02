@@ -6,6 +6,18 @@ using UnityEngine.TestTools;
 public sealed class VfxLifecyclePlayModeTests
 {
     [UnityTest]
+    public IEnumerator CameraShakeFollowsSuccessfulSpawnsAndSessionLifetime()
+    {
+        var type = Type.GetType("VfxLifecycleTestFixture, Assembly-CSharp-Editor", true);
+        var fixture = Activator.CreateInstance(type);
+        try
+        {
+            type.GetMethod("SetUp").Invoke(fixture, null);
+            yield return (IEnumerator)type.GetMethod("CameraShakeFollowsSuccessfulSpawnsAndSessionLifetime").Invoke(fixture, null);
+        }
+        finally { type.GetMethod("TearDown").Invoke(fixture, null); }
+    }
+    [UnityTest]
     public IEnumerator RuntimeProductionEffects()
     {
         var type = Type.GetType("VfxLifecycleTestFixture, Assembly-CSharp-Editor", true);

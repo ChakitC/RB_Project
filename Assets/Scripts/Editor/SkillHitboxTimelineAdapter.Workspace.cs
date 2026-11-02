@@ -79,6 +79,7 @@ public sealed partial class SkillHitboxTimelineAdapter
         var draft = Selected(session);
         if (draft?.source == null) { EditorGUILayout.HelpBox("Hitbox payload is missing. Revert All to reload the source.", MessageType.Error); return; }
         Workspace.browserScroll = EditorGUILayout.BeginScrollView(Workspace.browserScroll);
+        DrawUnpairedMarkers(session, draft);
         // miniButton has a fixed single-line height, including when GUILayout.Height
         // reserves more space. Clear it so both the background and label use the row.
         hitRowStyle ??= new GUIStyle(EditorStyles.miniButton)
@@ -103,7 +104,7 @@ public sealed partial class SkillHitboxTimelineAdapter
             {
                 int groupIndex = draft.hitboxLayout.Groups.ToList().FindIndex(g => g != null && SameKey(g.GroupKey, key));
                 if (groupIndex < 0) { GUILayout.Label("Missing group: " + key, EditorStyles.miniLabel); continue; }
-                DrawWorkspaceGroup(session, draft, groupIndex);
+                DrawWorkspaceGroup(session, draft, groupIndex, hit.Start.id);
             }
         }
         if (windows.Count == 0) EditorGUILayout.HelpBox("Use + Hit above the timeline to add a hit at the playhead.", MessageType.Info);
@@ -111,10 +112,33 @@ public sealed partial class SkillHitboxTimelineAdapter
         if (Workspace.unusedExpanded)
             for (int g = 0; g < draft.hitboxLayout.Groups.Count; g++)
                 if (draft.hitboxLayout.Groups[g] is { } group && !draft.steps.Any(s => s.GroupKeys.Any(k => SameKey(k, group.GroupKey))))
-                    DrawWorkspaceGroup(session, draft, g);
+                    DrawWorkspaceGroup(session, draft, g, null);
         EditorGUILayout.EndScrollView();
         if (HandleHitDelete(session, Event.current, browserFocused && GUI.enabled, EditorGUIUtility.editingTextField)) GUIUtility.ExitGUI();
         CaptureWorkspace(session);
+    }
+
+    void DrawUnpairedMarkers(SkillHitboxAuthoringSession session, SkillHitboxAuthoringSession.PayloadDraft draft)
+    {
+        var unpaired = session.UnpairedMarkers(draft);
+        if (unpaired.Count == 0) return;
+        EditorGUILayout.HelpBox($"{unpaired.Count} unpaired marker(s) are not drawn as Hit bars and block Save. Select a marker to seek; delete unwanted markers or edit them under Advanced > Repair markers. Shared payloads are affected.", MessageType.Error);
+        var clip = session.skill.skillClip?.Clip;
+        foreach (var marker in unpaired)
+        {
+            float seconds = marker.time * (clip != null ? clip.length : 0);
+            string label = clip != null ? $"{marker.name} · {seconds:0.###}s (frame {seconds * clip.frameRate:0.##})" : $"{marker.name} · normalized {marker.time:0.###}";
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button(new GUIContent(label, label), EditorStyles.miniButton, GUILayout.MinWidth(0)))
+                { PreviewTime?.Invoke(marker.time); Repaint?.Invoke(); }
+                if (GUILayout.Button("Delete", GUILayout.Width(48)))
+                {
+                    Undo.IncrementCurrentGroup(); session.RemoveMarker(marker.id);
+                    Repaint?.Invoke(); SceneView.RepaintAll(); GUIUtility.ExitGUI();
+                }
+            }
+        }
     }
     internal void SetBrowserFocus(Rect bounds)
     {
@@ -124,7 +148,7 @@ public sealed partial class SkillHitboxTimelineAdapter
             if (browserFocused) { GUI.FocusControl(null); EditorGUIUtility.editingTextField = false; }
         }
     }
-    void DrawWorkspaceGroup(SkillHitboxAuthoringSession session, SkillHitboxAuthoringSession.PayloadDraft draft, int index)
+    void DrawWorkspaceGroup(SkillHitboxAuthoringSession session, SkillHitboxAuthoringSession.PayloadDraft draft, int index, string hitId)
     {
         var group = draft.hitboxLayout.Groups[index];
         using (new EditorGUILayout.HorizontalScope())
@@ -132,7 +156,7 @@ public sealed partial class SkillHitboxTimelineAdapter
             GUILayout.Space(8);
             if (GUILayout.Toggle(GroupIndex == index, new GUIContent(group.GroupKey, group.GroupKey), EditorStyles.miniButton, GUILayout.MinWidth(0)))
             { if (GroupIndex != index) { GroupIndex = index; ShapeIndex = group.Shapes.Count > 0 ? 0 : -1; } }
-            if (GUILayout.Button("…", GUILayout.Width(24))) ShowGroupMenu(session, draft, index);
+            if (GUILayout.Button("…", GUILayout.Width(24))) ShowGroupMenu(session, draft, index, hitId);
         }
         if (GroupIndex != index) return;
         for (int s = 0; s < group.Shapes.Count; s++)

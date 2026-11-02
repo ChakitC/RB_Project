@@ -5,7 +5,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
-// A schematic picker bound to real transforms. No preview models or animation player.
+// A schematic picker bound to the Timeline character or an explicit runtime actor.
 public sealed class SkillHitboxBonePickerWindow : EditorWindow
 {
     SkillHitboxAuthoringSession session;
@@ -13,6 +13,15 @@ public sealed class SkillHitboxBonePickerWindow : EditorWindow
     SkillHitboxAuthoringSession.PayloadDraft draft;
     SkillHitboxLayoutData.HitBoxGroupData group;
     SkillHitboxLayoutData.AnchorSpace anchor;
+    SkillHitboxLayoutData.AnchorSpace originalAnchor;
+    CharacteContext character;
+    CharacteContext automaticCharacter;
+    bool useTimelineCharacter;
+    List<CharacteContext> characters = new();
+    GameObject explicitCharacter;
+    Func<GameObject> currentCharacter;
+    Action<GameObject> characterSelected;
+    string rootError;
     Transform root, selected;
     Transform[] bones = Array.Empty<Transform>();
     Action applied;
@@ -21,15 +30,43 @@ public sealed class SkillHitboxBonePickerWindow : EditorWindow
     float yaw, pitch, zoom = 1f;
     bool allTransforms, names, modelPose;
     int dragControl;
+    bool vfxMode;
+    Func<bool> vfxBindingValid;
+    Func<string, bool> vfxSelected;
+
+    internal static SkillHitboxBonePickerWindow OpenForVfx(SetAnimationVfxData target,
+        string path, Func<bool> bindingValid, Func<string, bool> selected)
+    {
+        foreach (var existing in Resources.FindObjectsOfTypeAll<SkillHitboxBonePickerWindow>()) existing.Close();
+        var window = CreateInstance<SkillHitboxBonePickerWindow>();
+        window.target = target; window.vfxMode = true;
+        window.vfxBindingValid = bindingValid; window.vfxSelected = selected;
+        window.anchor = SkillHitboxLayoutData.AnchorSpace.AnimatorRoot;
+        window.root = target != null ? target.PreviewAnimator?.transform : null;
+        window.selected = window.root != null && !string.IsNullOrEmpty(path) ? window.root.Find(path) : null;
+        window.titleContent = new GUIContent("Bone Picker — VFX");
+        window.minSize = new Vector2(740, 520);
+        window.Rebuild(); window.ShowUtility(); window.position = new Rect(150, 100, 980, 720);
+        return window;
+    }
 
     public static SkillHitboxBonePickerWindow Open(SkillHitboxAuthoringSession session, SetAnimationVfxData target,
-        SkillHitboxAuthoringSession.PayloadDraft draft, SkillHitboxLayoutData.HitBoxGroupData group, Action applied)
+        SkillHitboxAuthoringSession.PayloadDraft draft, SkillHitboxLayoutData.HitBoxGroupData group, Action applied,
+        GameObject runtimeCharacter = null, Action<GameObject> characterSelected = null, Func<GameObject> currentCharacter = null)
     {
         foreach (var existing in Resources.FindObjectsOfTypeAll<SkillHitboxBonePickerWindow>()) existing.Close();
         var window = CreateInstance<SkillHitboxBonePickerWindow>();
         window.session = session; window.target = target; window.draft = draft; window.group = group;
-        window.anchor = group.Anchor; window.root = SkillHitboxSceneHandles.AnchorRoot(target, group.Anchor);
-        window.selected = window.root != null ? (string.IsNullOrEmpty(group.AnchorPath) ? window.root : window.root.Find(group.AnchorPath)) : null;
+        window.originalAnchor = group.Anchor;
+        window.explicitCharacter = runtimeCharacter; window.currentCharacter = currentCharacter; window.characterSelected = characterSelected;
+        var issues = new List<string>();
+        window.characters = SkillHitboxRuntimeAnchorValidation.FindCharacters(session.skill, target, runtimeCharacter, issues)
+            .OrderBy(SkillHitboxRuntimeAnchorValidation.Label, StringComparer.Ordinal).ToList();
+        var preferred = SkillHitboxRuntimeAnchorValidation.PreferredCharacter(session.skill, target, runtimeCharacter);
+        window.automaticCharacter = preferred;
+        if (preferred == null && runtimeCharacter == null && window.characters.Count == 1) preferred = window.characters[0];
+        if (runtimeCharacter == null && window.TimelineRoot != null) window.SelectTimelineCharacter();
+        else window.SelectCharacter(preferred);
         window.applied = applied; window.titleContent = new GUIContent("Bone Picker");
         window.minSize = new Vector2(740, 520);
         window.Rebuild(); window.ShowUtility(); window.position = new Rect(150, 100, 980, 720); return window;
@@ -47,14 +84,62 @@ public sealed class SkillHitboxBonePickerWindow : EditorWindow
         AssemblyReloadEvents.beforeAssemblyReload -= Close;
         EditorApplication.playModeStateChanged -= PlayModeChanged;
         if (dragControl != 0 && GUIUtility.hotControl == dragControl) GUIUtility.hotControl = 0;
-        applied = null;
+        applied = null; currentCharacter = null; characterSelected = null;
+        vfxBindingValid = null; vfxSelected = null;
     }
 
     void PlayModeChanged(PlayModeStateChange state) { if (state != PlayModeStateChange.EnteredEditMode) Close(); }
     void OnInspectorUpdate() { if (!ValidBinding()) Close(); else Repaint(); }
-    bool ValidBinding() => !EditorApplication.isPlayingOrWillChangePlaymode && session != null && target != null && root != null &&
-        session.payloads.Contains(draft) && draft.hitboxLayout.Groups.Contains(group) && group.Anchor == anchor &&
-        SkillHitboxSceneHandles.AnchorRoot(target, anchor) == root;
+    bool ValidBinding() => vfxMode
+        ? !EditorApplication.isPlayingOrWillChangePlaymode && target != null && root != null &&
+            target.PreviewAnimator?.transform == root && vfxBindingValid?.Invoke() == true
+        : !EditorApplication.isPlayingOrWillChangePlaymode && session != null && target != null &&
+        session.payloads.Contains(draft) && draft.hitboxLayout.Groups.Contains(group) && group.Anchor == originalAnchor &&
+        (currentCharacter == null || currentCharacter() == explicitCharacter) &&
+        (useTimelineCharacter || explicitCharacter != null || automaticCharacter == null ||
+            SkillHitboxRuntimeAnchorValidation.PreferredCharacter(session.skill, target, null) == automaticCharacter) &&
+        (root == null || TryGetSelectedRoot(out var actual, out _) && actual == root);
+
+    Transform TimelineRoot => SkillHitboxSceneHandles.AnchorRoot(target, SkillHitboxLayoutData.AnchorSpace.AnimatorRoot);
+
+    void SelectTimelineCharacter()
+    {
+        useTimelineCharacter = true; character = null;
+        anchor = SkillHitboxLayoutData.AnchorSpace.AnimatorRoot;
+        SetRoot();
+    }
+
+    bool TryGetSelectedRoot(out Transform selectedRoot, out string reason)
+    {
+        if (!useTimelineCharacter) return SkillHitboxRuntimeAnchorValidation.TryGetRoot(character, anchor, out selectedRoot, out reason);
+        selectedRoot = TimelineRoot;
+        reason = selectedRoot == null ? "The Timeline Character has no Animator. Assign its model in the Timeline." : null;
+        return selectedRoot != null;
+    }
+
+    internal void SelectCharacter(CharacteContext next)
+    {
+        useTimelineCharacter = false;
+        character = next;
+        if (character != null && !characters.Contains(character)) characters.Add(character);
+        // Bone selection defaults to the actual model, even when the existing
+        // group has an incorrect CasterRoot path. Nothing changes until confirmation.
+        anchor = SkillHitboxRuntimeAnchorValidation.TryGetRoot(character, SkillHitboxLayoutData.AnchorSpace.AnimatorRoot, out _, out _)
+            ? SkillHitboxLayoutData.AnchorSpace.AnimatorRoot : SkillHitboxLayoutData.AnchorSpace.CasterRoot;
+        SetRoot();
+    }
+
+    void SetRoot()
+    {
+        TryGetSelectedRoot(out root, out rootError);
+        selected = root != null ? (string.IsNullOrEmpty(group.AnchorPath) ? root : root.Find(group.AnchorPath.Trim())) : null;
+        listScroll = pan = Vector2.zero; zoom = 1; Rebuild();
+    }
+
+    bool CanSelect(Transform bone) => SkillHitboxTimelineAdapter.TryBoneDropPath(root, new UnityEngine.Object[] { bone }, out var path) &&
+        (!vfxMode || bone != root) &&
+        (anchor == SkillHitboxLayoutData.AnchorSpace.AnimatorRoot || SkillHitboxRuntimeAnchorValidation.TryResolve(character,
+            new SkillHitboxLayoutData.HitBoxGroupData { Anchor = anchor, AnchorPath = path }, out _));
 
     internal static Transform[] CollectBones(Transform root, bool allTransforms, Transform current)
     {
@@ -82,14 +167,53 @@ public sealed class SkillHitboxBonePickerWindow : EditorWindow
 
     internal bool ApplySelection()
     {
-        if (!ValidBinding() || !SkillHitboxTimelineAdapter.AssignDroppedBone(session, target, draft, group, new UnityEngine.Object[] { selected })) return false;
+        if (!ValidBinding()) return false;
+        if (vfxMode)
+            return CanSelect(selected) && vfxSelected?.Invoke(AnimationUtility.CalculateTransformPath(selected, root)) == true;
+        var selection = new UnityEngine.Object[] { selected };
+        bool assigned = useTimelineCharacter
+            ? SkillHitboxTimelineAdapter.AssignTimelineBone(session, target, draft, group, selection)
+            : SkillHitboxTimelineAdapter.AssignRuntimeBone(session, target, draft, group, character, anchor, selection);
+        if (!assigned) return false;
+        characterSelected?.Invoke(useTimelineCharacter ? null : character.gameObject);
         applied?.Invoke(); return true;
     }
 
     void OnGUI()
     {
-        if (!ValidBinding()) { EditorGUILayout.HelpBox("The source or model changed. Reopen Bone Picker from the Hitbox tool.", MessageType.Info); return; }
+        if (!ValidBinding()) { EditorGUILayout.HelpBox("The source or model changed. Reopen Bone Picker from the Timeline.", MessageType.Info); return; }
         if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Escape) { Event.current.Use(); Close(); return; }
+        if (vfxMode)
+        {
+            using (new EditorGUI.DisabledScope(true))
+                EditorGUILayout.ObjectField("Timeline Character", target.CharacterRoot, typeof(Transform), true);
+            EditorGUILayout.LabelField("On confirm", "VFX Bone / Socket — keep event pose");
+        }
+        else
+        {
+        var choices = new[] { "Timeline Character — " + target.name, "Choose runtime character…" }.Concat(characters.Select(SkillHitboxRuntimeAnchorValidation.Label)).ToArray();
+        int index = useTimelineCharacter ? 0 : character == null ? 1 : characters.IndexOf(character) + 2;
+        int nextIndex = EditorGUILayout.Popup("Character", index, choices);
+        if (nextIndex != index)
+        {
+            if (nextIndex == 0) SelectTimelineCharacter();
+            else SelectCharacter(nextIndex == 1 ? null : characters[nextIndex - 2]);
+        }
+        if (!useTimelineCharacter)
+        {
+            var actor = (GameObject)EditorGUILayout.ObjectField("Actor prefab / scene", character != null ? character.gameObject : null, typeof(GameObject), true);
+            if (actor != (character != null ? character.gameObject : null)) SelectCharacter(SkillHitboxCharacterSetup.ResolveCharacter(actor));
+        }
+        int follow = anchor == SkillHitboxLayoutData.AnchorSpace.AnimatorRoot ? 0 : 1;
+        using (new EditorGUI.DisabledScope(useTimelineCharacter))
+        {
+            int nextFollow = EditorGUILayout.Popup("Follow on confirm", follow, new[] { "AnimatorRoot — Model Bones", "CasterRoot — Actor hierarchy" });
+            if (nextFollow != follow) { anchor = nextFollow == 0 ? SkillHitboxLayoutData.AnchorSpace.AnimatorRoot : SkillHitboxLayoutData.AnchorSpace.CasterRoot; SetRoot(); }
+        }
+        }
+        if (root == null)
+        { EditorGUILayout.HelpBox(rootError ?? "Choose a Timeline Character or runtime actor.", MessageType.Warning); return; }
+        using (new EditorGUI.DisabledScope(true)) EditorGUILayout.ObjectField("Model / Root", root, typeof(Transform), true);
         using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
         {
             GUILayout.Label(root.name + " · " + anchor, EditorStyles.boldLabel);
@@ -117,11 +241,11 @@ public sealed class SkillHitboxBonePickerWindow : EditorWindow
                     if (bone == null) continue;
                     string path = AnimationUtility.CalculateTransformPath(bone, root);
                     if (!Matches(bone, path)) continue;
-                    bool valid = SkillHitboxTimelineAdapter.TryBoneDropPath(root, new UnityEngine.Object[] { bone }, out _);
+                    bool valid = CanSelect(bone);
                     using (new EditorGUI.DisabledScope(!valid))
                     {
                         if (GUILayout.Button(new GUIContent(bone == root ? "(root) " + bone.name : bone.name,
-                            valid ? path : "This hierarchy path is ambiguous."), selected == bone ? EditorStyles.miniButton : EditorStyles.label))
+                            valid ? path : "This path is ambiguous or unavailable on the runtime character."), selected == bone ? EditorStyles.miniButton : EditorStyles.label))
                         { selected = bone; Repaint(); if (Event.current.clickCount == 2 && ApplySelection()) { Close(); GUIUtility.ExitGUI(); } }
                     }
                 }
@@ -138,7 +262,7 @@ public sealed class SkillHitboxBonePickerWindow : EditorWindow
             GUILayout.Label(new GUIContent(selected != null ? (string.IsNullOrEmpty(path) ? "(root)" : path) : "Choose a bone", path), EditorStyles.wordWrappedLabel);
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("Cancel", GUILayout.Width(75))) { Close(); GUIUtility.ExitGUI(); }
-            using (new EditorGUI.DisabledScope(!SkillHitboxTimelineAdapter.TryBoneDropPath(root, new UnityEngine.Object[] { selected }, out _)))
+            using (new EditorGUI.DisabledScope(!CanSelect(selected)))
                 if (GUILayout.Button("Select Bone", GUILayout.Width(110)) && ApplySelection()) { Close(); GUIUtility.ExitGUI(); }
         }
     }
@@ -250,11 +374,11 @@ public sealed class SkillHitboxBonePickerWindow : EditorWindow
         {
             string path = AnimationUtility.CalculateTransformPath(bone, root);
             string label = bone.name + " — " + (string.IsNullOrEmpty(path) ? "(root)" : path.Replace("/", " › "));
-            if (!SkillHitboxTimelineAdapter.TryBoneDropPath(root, new UnityEngine.Object[] { bone }, out _))
+            if (!CanSelect(bone))
                 menu.AddDisabledItem(new GUIContent(label + " (ambiguous path)"));
             else menu.AddItem(new GUIContent(label), selected == bone, () =>
             {
-                if (!ValidBinding() || !SkillHitboxTimelineAdapter.TryBoneDropPath(root, new UnityEngine.Object[] { bone }, out _)) return;
+                if (!ValidBinding() || !CanSelect(bone)) return;
                 selected = bone; Repaint();
             });
         }

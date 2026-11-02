@@ -18,6 +18,9 @@ public sealed class CooperativeParryHud : MonoBehaviour
     InterruptionCommandController command;
     CooperativeParrySession session;
     float feedbackRemaining, resultRemaining, blinkElapsed;
+    RectTransform sideLayout;
+    Vector2 normalAnchorMin, normalAnchorMax, normalPosition, normalPivot;
+    bool layoutMirrored;
 
     public static CooperativeParryHud Ensure(PlayerContext player, InterruptionCommandController command)
     {
@@ -86,6 +89,9 @@ public sealed class CooperativeParryHud : MonoBehaviour
     }
     void Refresh()
     {
+        var camera = GameplayCameraController.Instance;
+        SetMirroredLayout(session != null && session.State == CooperativeParryState.Struggling &&
+            camera != null && camera.IsCooperativeParryShotMirrored(session));
         if (group == null) return;
         group.alpha = session != null && (struggleOnly
             ? session.State == CooperativeParryState.Struggling
@@ -117,6 +123,27 @@ public sealed class CooperativeParryHud : MonoBehaviour
         foreach (var item in artwork)
             if (item != null && item.activeSelf != active) item.SetActive(active);
     }
+    void SetMirroredLayout(bool mirrored)
+    {
+        mirrored &= struggleOnly;
+        if (mirrored == layoutMirrored) return;
+        if (sideLayout == null)
+        {
+            sideLayout = transform as RectTransform;
+            if (sideLayout == null) return;
+            normalAnchorMin = sideLayout.anchorMin;
+            normalAnchorMax = sideLayout.anchorMax;
+            normalPosition = sideLayout.anchoredPosition;
+            normalPivot = sideLayout.pivot;
+        }
+        // The left camera frames the pair on the right. Move the authored banner
+        // to the upper left, clear of the lower-left vitals, without flipping text.
+        sideLayout.anchorMin = mirrored ? new Vector2(1f - normalAnchorMax.x, normalAnchorMin.y) : normalAnchorMin;
+        sideLayout.anchorMax = mirrored ? new Vector2(1f - normalAnchorMin.x, normalAnchorMax.y) : normalAnchorMax;
+        sideLayout.pivot = mirrored ? new Vector2(1f - normalPivot.x, normalPivot.y) : normalPivot;
+        sideLayout.anchoredPosition = mirrored ? -normalPosition : normalPosition;
+        layoutMirrored = mirrored;
+    }
     void DetachSession()
     {
         if (session != null) { session.PressAccepted -= OnPress; session.Ended -= OnEnd; }
@@ -124,6 +151,7 @@ public sealed class CooperativeParryHud : MonoBehaviour
     }
     void Unbind()
     {
+        SetMirroredLayout(false);
         if (command != null) command.CooperativeParryStarted -= Show;
         DetachSession(); command = null;
         resultRemaining = feedbackRemaining = blinkElapsed = 0f;
@@ -131,5 +159,6 @@ public sealed class CooperativeParryHud : MonoBehaviour
         SetArtwork(pressedArtwork, false);
         if (group != null) group.alpha = 0f;
     }
+    void OnDisable() => SetMirroredLayout(false);
     void OnDestroy() => Unbind();
 }

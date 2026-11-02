@@ -366,6 +366,17 @@ PlayerContext movement binding and the Dash action's performed/canceled events.
 Shift is the authored keyboard Dash binding. Tap to dash; hold through completion
 to sprint; release to resume ordinary directional movement.
 
+Release and press Shift again after at least 60% of the current Dash's movement
+duration to restart it before completion. Earlier presses are discarded without
+spending stamina or queuing another Dash. The 60% threshold is fixed in
+DashSystem and follows the actor's movement clock, including slow motion/pause.
+One chain accepts at most two dashes, each with its own stamina cost and i-frame
+window. A third press is discarded without spending stamina. The chain resets
+after `DashSetting.dashChainResetDelay` seconds without an active Dash (default
+0.3 seconds in `Assets/Data/Combat/DashSetting_Player.asset`). This actor-time
+delay starts when Dash ends or is interrupted; pause freezes it. The maximum
+of two is fixed in DashSystem; the recovery delay is tunable on DashSetting.
+
 During Sprint, rotate the camera to steer. `sprintTurnSmoothTime` defaults to
 0.25 seconds (larger values respond more slowly), and `sprintMaxTurnSpeed` defaults
 to 360 degrees/second. The smoothed heading controls both travel and body yaw;
@@ -583,6 +594,13 @@ and `Remaining` TMP label intact. An incomplete replacement retains the old
 view. UI prefabs without `PartyHudPresenter` retain their legacy Combo UI.
 Command, energy, cast feedback, and fullscreen effects retain their existing
 controllers.
+Autonomous Heal, Perfect Dodge and Screen Wind effects keep their fade/cleanup
+clock on the camera effect instance (`PlayerScreenEffectLifetime`). Their
+`PlayerFullscreenEffectController` may remain on an inactive legacy `PlayerHUD`;
+showing feedback does not activate that HUD. Hiding the HUD after playback starts
+also leaves effect cleanup running. The existing scaled/unscaled time setting,
+prefab references, opacity and lifetime settings still apply. Cooperative Parry's
+explicitly advanced `PlayerScreenEffectHandle` remains session-owned.
 The circular minimap remains placeholder art until a map source is authored.
 The runtime instance inherits the current `UI_Manager` CanvasScaler, which
 uses Constant Pixel Size, so check this composition at each target resolution.
@@ -604,6 +622,27 @@ outside Play mode. Validate the Player Status position and unchanged surrounding
 panels at 1280 x 720 and 1920 x 1080 after changing these settings.
 
 ## Character Prefab Context
+
+### Stable movement bodies and planar contact
+
+`CharacterMovementMotor.planarCharacterCollision` enables XZ character blocking
+and optional root-motion pushing. It is enabled on Player.prefab and
+GRS02_Skill1_Test.prefab. Keep locomotion bodies on Player/Enemy/Ally layers;
+animated damage hit zones retain their existing hit-zone layers/triggers.
+World floors, walls and slopes must remain on environment layers.
+
+For a body that must not follow the animated model, assign the motor's
+`authoredBody` to a collider under the actor root, outside the animated hierarchy.
+GRS02 uses `LocomotionBody`: upright capsule, radius .35, height 2, center (0,1,0).
+CharacterVisualController replaces only the model's CharacterPositionCollider
+binding with this explicit body and disables the superseded model collider.
+It preserves the model's CharacterColliderRefs and hit-zone list. Do not add a
+second context or move the animated hurtboxes to the actor root.
+
+RootMotionNavMeshDriver's existing `pushLayers` controls which character layers
+can be pushed in planar mode; GRS02 enables Player. An unpushable body or a
+recipient blocked by world geometry blocks the source. To use this mode during
+a Skill, disable that Skill's Ignore Character Collision During Root Motion.
 
 ### Companion formation task bindings
 
@@ -889,6 +928,14 @@ On the character **visual** prefab (under `ModelRoot`):
   or `Update`, so it costs nothing at runtime. Every prefab under `Prefab/Charactor` has one.
 - ZLZ materials on every renderer that should take part; a renderer whose material
   has no `_DitherAlpha` is skipped silently.
+
+Camera occlusion uses the same `ctx.Visibility` binding and requires ZLZ
+materials with `_DitherOcclusionAlpha` on body/accessories/weapons. Dither must
+remain enabled. `Receive Occlusion Fade` is the opt-in for ZLZ's standalone
+occlusion manager; it does not gate explicit gameplay camera requests.
+`SetCameraOcclusion(owner, alpha)` keeps camera requests independent of
+teleport/appear/disappear, and `0` releases only the specified owner. Model binds
+and renderer refreshes preserve active camera fade; disabling/pooling clears it.
 
 The controller never disables the actor. Sequence owners subscribe to `Disappeared`
 and do the `SetActive(false)` themselves — that is where helper protection rollback
@@ -1997,13 +2044,25 @@ empty/unknown uses white. Keep non-Color artwork, icons and text out of this arr
 `iconFrameLighten` defaults to 0.55, blending the category color toward white.
 The dotted `Icon Fame_Color` and description/arrow accent keep the base color.
 
-Item artwork now hosts a nested `Assets/Resources/UI/ItemIconView.prefab`.
-Its non-raycast Art Deco overlay is independent of category colors; keep it out
-of `categoryColorImages`. `BasementAccessorySlotView.Bind` uses the same
-`ItemIconView` API as inventory, weapon, Supply and shop icons. Edit frame
-sprites/layout on the shared prefab, not individual screen instances. Keep its
-zero-offset stretch under the original icon Image so the frame follows the
-rotated artwork. Dynamically created icons acquire that same prefab on first bind.
+Item artwork hosts a nested `Assets/Resources/UI/ItemIconView.prefab`.
+Its children render `Background` below `Artwork`; keep both out of
+`categoryColorImages` and keep their raycast targets disabled. The shared root
+retains its legacy Art Deco Image for generic items. `BasementAccessorySlotView`
+uses the same binding API as inventory, weapon, Supply and shop icons. Edit the
+four Common/Rare/Epic/Legendary background sets on the shared prefab. Offensive
+uses the supplied orange set, Defensive its green subfolder, Utility its blue
+subfolder, and weapons use `BgWepon`. `Rear` and `Legennary` are the existing Rare
+and Legendary filenames. Background Image tint must remain white.
+
+Keep the shared root's zero-offset stretch under the original host Image so all
+layers follow its rotation. Background fills that rect; Artwork uses a 4% inset,
+preserves aspect and references the transparent `Cutout` sprite. The host still
+owns interaction and the item sprite, with alpha zero during layered rendering.
+Do not disable the host Image to hide it: drag/hover and Supply use its state.
+Dynamic icons acquire this prefab on first bind. Set accessory `category` and
+`rarity` on its `AccessoryDefinition`; all existing accessories default to Common.
+The repeatable scoped migration is `AgentScripts/LayeredItemIconAuthoring.cs`,
+run through Unity MCP `run_script` with entry `LayeredItemIconAuthoring.Apply`.
 
 `BasementAccessoryReferenceFrame` keeps a fixed 1920×1080 design rectangle and
 uniformly fits it to its parent. Do not add a LayoutGroup/AspectRatioFitter to
@@ -2520,6 +2579,43 @@ Assign the component directly or select it in the Hierarchy and press
 `Use Selection`. The window reads the Skill Definition and Animator from that
 component; it does not keep a separate preview-character reference.
 
+If that reference is lost after scene recreation or deleting a character,
+`Use Selection` can reconnect an existing authoring component with the same
+source asset and entry. This retains the Timeline, Hitbox and Parry drafts without
+requiring Save/Discard first, and keeps the selected character's existing VFX
+hierarchy. Choosing a different source/entry or changing a live target still uses
+the usual pending-change confirmation.
+
+In Hitbox mode, the attack picker includes Start, Loop and Hit for the directly
+assigned Target Rush skill, even on a model with no Character Stats binding.
+Choose the entry labelled `— Hit` to edit its hitbox payload and gameplay markers.
+Switching these phases retains the skill's pending drafts; refreshing the picker
+does not change the selected phase.
+
+Hitbox mode also shows a gold **Parry** lane above Hit 1, on the same ruler and
+zoom. Each range is labelled `P1 → Hit 1` (or several numbered Hits); selecting a
+Hit highlights its bound window and dims the others. Pink **Impact** markers use
+their own vertical hit area, so Impact and Close remain separately draggable at
+the same time. A disabled Impact marker is not inferred from the Hit start.
+Rush windows owned by Start/Loop show only their Impact on the Hit timeline when
+that Impact belongs to Hit; their Open/Close fields retain the owning phase's
+seconds and frames.
+
+The **PARRY** foldout in Hit details edits Open, Close and enabled Impact in
+seconds or frames. Drags and seconds fields use the toolbar's frame Snap; frame
+fields select an exact frame. **Edit Hit bindings...** supports several Hits per
+window, with each numbered step belonging to at most one window. Step numbers
+apply across the skill's Hitbox payloads. **+ Parry for this Hit** adds a window
+in an available gap near an unbound Hit; **Enable Parry** restores a disabled
+profile without replacing its stored ranges. Use **Parry settings...** for mode,
+outcome, approach settings and cross-phase Impact settings.
+
+These controls edit the same Parry draft as Animation / VFX, use Undo and **Save
+All**, and preserve pending Timing/Hitbox edits when switching pages. Moving a
+Parry boundary never moves a Hit boundary or vice versa; Close is the end of the
+input window, while Impact is a separate approach-completion marker. Invalid
+window ordering remains visible with the existing validation message.
+
 Use Play, Pause, Stop, Loop, Speed, or drag the red playhead to inspect the
 animation in the Scene view. The lower timeline separates animation, cast point,
 hitbox, VFX, and other Animancer events. Timeline VFX state is sampled from the
@@ -2529,6 +2625,15 @@ finish. StartLoop/StopLoop groups are reconstructed from preceding markers,
 including graceful emission stop and `Extra Life`. Pause freezes both animation
 and particles; scrubbing backward or jumping time restarts simulation at that
 position; Stop clears all timeline playback instances.
+
+Audio Pause retains the preview session and pauses its active voices at their
+current playback positions. Resume continues those voices and fires only cues
+that have not already played, including in Entry All; it does not replay earlier
+one-shots or restart an active loop. Phase changes still stop that phase's loops.
+Scrubbing stays silent and clears the paused audio session. Stop, closing the
+window and deleting its authoring character release the temporary audio scene
+and any Animation Mode owned by the Timeline. Deleting the character preserves
+the asset drafts so they can be resolved after choosing an authoring target.
 
 ---
 
@@ -2650,6 +2755,12 @@ and changes in scale. Status loops and graceful pre-cast loops use the same appr
 schedule `Destroy` on a pooled instance. Retain `VfxLease` for delayed cleanup; an old
 lease cannot stop a later rental of the same object. `SpawnVfxEnabled` gates new
 spawns (and damage numbers), not already active effects or gameplay execution.
+
+`Assets/Tests/DefensiveParry/TestSkill.unity` binds its scene `VfxSpawner.numberPrefab`
+to `Assets/Prefab/User Interface/DamageNumber/Damage Number (Mesh).prefab`, with
+`Spawn Vfx` enabled. Hitbox payloads must retain `Show Damage Numbers` for real
+hits to display their applied damage. Player/companion damage numbers remain
+controlled separately by the spawner's existing opt-in flag.
 
 The pool owns ParticleSystem stop actions and Cartoon FX clear behavior on clones;
 source prefabs stay unchanged. Custom scripts that modify material/property blocks,
@@ -4217,6 +4328,16 @@ entry 0.16 s, hold 0.12 s and exit 0.4 s. Each shot snapshots the SO at entry;
 these fields can be tuned for the next shot without respawning. The production
 Cinemachine extension still handles collision, priority and return to live follow.
 The camera controller's old settings are hidden compatibility fields.
+**Camera Side** selects Right / Left / Auto; production `GuardSetting.asset` uses
+Auto. Author local position/rotation for the right side (positive X); Left mirrors
+position X and rotation Y/Z. Auto selects a clear side, or the nearest camera
+transition when clearance is similar, once at shot entry. The same side persists
+through Cooperative struggle and return. Both Camera and Cooperative Struggle
+Camera poses are mirrored together; FOV and timings remain the authored values.
+Existing profiles default to Right. No prefab or extra camera binding is required.
+The authored struggle-only Spacebar HUD moves to the upper left for a mirrored
+Cooperative shot, without flipping its artwork, and restores its authored layout
+when the struggle ends or the HUD is unbound/disabled.
 For Contact and Timed Approach, tune **Normal Parry Camera Shake** on that same
 actor profile: `normalImpactShakeDegrees` = 1.2, `normalImpactShakeSeconds` = 0.15,
 and `normalImpactShakeFrequency` = 20 Hz. Set degrees to zero to disable the kick.
@@ -4236,16 +4357,65 @@ and updates bindings in place. `Configure Production Assets` sets up the product
 profiles/prefabs. Historical copied test assets are no longer runtime dependencies.
 See [Defensive Parry](SYSTEMS/DEFENSIVE_PARRY_TEST.md) for lifecycle and validation.
 
+## Perfect Dodge presentation
+
+The player uses a compact success cue inspired by ZZZ's visual rhythm. The tuned
+values are this project's own, not measured ZZZ timings: world slow lasts 1 s
+at an initial scale of 0.18, then smoothly recovers to 1 throughout that second
+with no initial hold. Dimming and vignette follow the same slow blend. Its dedicated
+`Assets/Data/Combat/PerfectDodgeFeedback/PerfectDodge_PostFx.asset` sets saturation
+to -25, dimming to 32%, vignette to 32%, and a short 0.025 s visual attack.
+This preserves scene color while darkening the surroundings. The supplied visual
+reference guided these values; its green environment is not a global tint.
+`WorldSlowPostFx_Default.asset` remains available to other slow sources.
+
+`DashSetting.perfectDodgeBurstPrefab` optionally spawns a pooled, actor-following
+burst at the actor root; author the height in the prefab's child transforms. The
+player's `PerfectDodge_Burst.prefab` uses a 0.65 s thin blue-violet streak, 0.2 s
+compact core, and 32 blue/violet glints lasting 0.85-1 s. Alpha fades throughout
+their lifetime; the strongest flash stays at the onset. The streak/core follow
+the actor; glints simulate in world space so they remain briefly along the dodge
+path. Material tint supplies the brightness instead of multiplying strong HDR
+particle and material colors into a white flash. The spark shape has a soft core
+so small glints remain visible. Its local additive shader reads particle color/alpha,
+ignores depth to keep the confirmation readable over the actor, and has no
+fullscreen quad. `VfxSpawner` owns recycling; particles/lifetime ignore world
+slow but follow ordinary game pause.
+
+`playsPerfectDodgeFullscreenEffect` defaults to true for existing settings. The
+player sets it false so the burst does not also trigger the fullscreen wind
+handler/fallback. Heal and cooperative/ordinary Screen Wind keep their own APIs
+and assets. `playsPerfectDodgeFeedback = false` suppresses sound, burst, slow and
+fullscreen presentation together; the personal free-ammo reward is independent.
+
+Production `CameraHolder` already enables URP post-processing and includes
+`WorldSlowPostFx`. Custom scenes need both, with the effect's layer included in
+the camera's Volume Layer Mask. `TestSkill` now enables post-processing on Main
+Camera and has a `World Slow Feedback` object; the test scene builder creates
+equivalent wiring for newly generated test rooms.
+
 ## Perfect Dash success sound
 
+Perfect Dodge accepts attacks throughout `DashSetting.dashInvincibleTime`.
+With the current player settings, this covers the full 0.4-second i-frame within
+the 0.5-second dash movement. The old `perfectDodgeWindow` field is retained for
+serialized/API compatibility, hidden in the Inspector and ignored at runtime;
+existing assets need no migration. Tune `dashInvincibleTime` to change both damage
+immunity and Perfect Dodge eligibility. The existing threat layers/padding still
+control the supplemental scan when dash collision exclusions prevent hit callbacks.
+
 `Assets/Data/Combat/DashSetting_Player.asset > Perfect Dodge > Perfect Dash Cue`
-references `Assets/Data/Combat/PerfectDash.asset` (AudioCue), using
-`Assets/AudioResult/Sfx/BattleSystem/RB_Project_PrefectDash_SFX.mp3`.
+references `PerfectDodgeFeedback/PerfectDodge_Confirm.asset` (AudioCue), using the
+original synthesized `PerfectDodge_Confirm.wav` in that folder. It combines a short
+airy transient with a descending bright tone, lasts 0.32 s, and plays at Base
+Volume 0.7. The previous `PerfectDash.asset` and its 4.632 s MP3 are retained.
 `DashSystem` plays it once per confirmed perfect dodge, alongside its existing
 feedback, including when a custom PerfectDodgeHandler handles the screen effect.
 Ordinary dash does not play it. `playsPerfectDodgeFeedback = false` suppresses it
 for actors configured without player feedback; a null cue disables only this sound.
 The cue is a global 2D Sfx one-shot. Tune Base Volume on the cue or the Sfx mix.
+The compact cue has a 0.08 s safety cooldown and two-instance cap; DashSystem's
+once-per-dash confirmation gate remains the primary deduplication rule.
 ## Shared Melee Skill Authoring
 
 - Each combo step references an execution `SkillDefinition`. Edit animation,
@@ -4272,8 +4442,11 @@ The cue is a global 2D Sfx one-shot. Tune Base Volume on the cue or the Sfx mix.
   Author new combos as SkillDefinition assets and assign the profile's
   `meleeSkill`, `lightMeleeSkill`, or `heavyMeleeSkill` slot. Legacy combo assets
   and profile fields were archived outside Assets and removed after reference checks.
-- Roma/Milano's generic combos now have starter front-facing Box layouts. Their
-  current dimensions are placeholders for tuning through the same authoring tool.
+- Roma's Light slot uses `Roma_AutoAttack_Test_Combo` with three imported Actions;
+  Milano retains the generic two-step combo. Their front-facing Box layouts are
+  starter dimensions for tuning through the same authoring tool. See
+  [Melee Combo](SYSTEMS/MELEE_COMBO.md#roma-three-action-trial) for frame ranges,
+  trial hit timing and continuation windows.
 
 
 ## Hitbox mode in Animation/VFX Timeline (2026-09-19)
@@ -4403,6 +4576,21 @@ collider-based import/export workflows.
    Navigation and window closing offer Save/Discard/Cancel when the draft is dirty.
    Source changes made elsewhere block Save; use Revert to reload before editing.
 
+Rush skills also show an always-visible **Hit timing** guide above the Hitbox
+workspace. Yellow marks arrival during Play Hit pre-blend; orange marks Cast
+Point. Hitboxes authored inside the Play Hit blend run automatically, with no
+additional per-skill option. Yellow arrival is informational. The red timeline
+region precedes Cast Point; HitStart must be at or after that orange boundary.
+An early window turns red and displays **Too early**;
+the error notice appears immediately from the current draft, without opening a
+validation foldout or saving. Move the window later or edit **Cast Point (s)**.
+Use **Blend Lead (s)** to control the blend duration. Cast Point uses Hit clip seconds; Blend Lead
+uses actor-clock seconds and respects Hit speed and the Travel Duration clamp.
+These edits support Undo/Redo and require Save All. Save is rejected atomically
+while these timing errors remain; all draft shapes and markers are retained.
+The guide applies to Rush, whose standard cast arms its hitbox at Cast Point;
+Basic Melee retains its existing before-playback arming behavior.
+
 Save validates duplicate/empty groups, missing bones, invalid shape dimensions or
 scale, missing step references and incomplete/overlapping windows. It writes only
 layout/step fields and the owned hit events in the selected Skill asset, preserving
@@ -4443,6 +4631,31 @@ so the command is included in the right-click menu as well as GameObject.
 
 ### Defensive Parry timing in the Animation / VFX view
 
+Click a Parry window's colored range or one of its Open/Close/Impact markers to
+select that window in the right-hand details panel. Clicking the range also scrubs
+the preview; only dragging its boundary markers changes its timing. Clicking a
+gap scrubs without changing the selected window. The Parry lane label reopens
+details for the current selection. This works for both ordinary Single skills
+and Target Rush skills. The panel exposes window selection, Open/Close seconds and
+frames, outcome, mode, impact timing and the settings popup. Ordinary skills offer
+Contact, Timed Approach and Cooperative; Rush offers Contact and Timed Approach.
+Edits remain in the shared Parry draft with Undo until **Save All**.
+
+Invalid Parry drafts keep their timeline markers visible and draggable; an invalid
+Impact is red and identifies the affected window in its tooltip/details warning.
+Drag its short upper marker horizontally to repair it, or enter its seconds/frame
+in the details panel. Same-phase Impact dragging stays at or after Close and before the next
+window's Open (and the clip End). Open/Close handles use the lower part of the row
+when any Impact is present, including when an invalid Impact overlaps another
+window's boundary. Enabling **Use Impact marker** retains a valid stored time;
+an out-of-range stored default starts at Close instead. Existing enabled values
+are never retimed just by repainting. Invalid drafts still block **Save All**.
+
+Hitbox conflict checks ignore Animancer's removal of trailing empty callbacks
+after serialization/reload. This does not require reverting pending Timing,
+Hitbox or Parry edits. Changes to actual callbacks, their indices/data, event
+timings/names, clip settings or payload data still block saving as an external edit.
+
 `Assets/Prefab/GameEnemy/Enemy_Base.prefab` owns one enabled
 `DefensiveParryAttack` in Combat_System and binds the Context's shared
 `DefensiveParryAttack` reference. Enemy variants inherit this component, including
@@ -4478,8 +4691,15 @@ The row shows an asterisk for unsaved changes. The draft supports Undo/Redo, and
 closing the window prompts for pending edits. Each Skill stores its own inline
 **Defensive Parry** settings. Add enables **Can Be Blocked** only when saved; no
 sub-asset is created. **Parry > Disable Parry** retains the authored windows and
-settings. The Skill Inspector edits non-timing parameters directly; changes there
-cause a conflict for any open Timeline draft, which must be reverted before saving.
+settings. The Skill Inspector can edit values while the Timeline has no pending
+Timing/Audio, Hitbox, Parry or scene VFX edits. Clean Timeline working copies refresh
+automatically from the source, including Inspector Undo/Redo and Undo after Save All;
+the refresh does not save assets or add scene Undo operations. Preview stops and
+stale marker selection clears while the selected entry and view are retained.
+Actual pending drafts still block Inspector edits and retain their source-conflict
+protection. Changes to loaded VFX cue data, marker counts or source bindings that
+no longer match the scene hierarchy require explicit Resolve/Revert; the refresh
+does not rebuild or overwrite that hierarchy automatically.
 Duplicating the Skill copies independent settings. Defender profiles remain on
 Character Stats and continue to own animation, guard geometry, recoil and feedback.
 See [Defensive Parry authoring](SYSTEMS/DEFENSIVE_PARRY_TEST.md#editing-block-timing-in-animationvfx-timeline)
@@ -4968,3 +5188,9 @@ outside the room/UI hierarchy so it can finish transitions while those are hidde
 and refuses an existing room. Subsequent edits should target the existing prefab
 and bindings rather than rebuilding. This production integration supersedes the
 earlier preview-only note that Basement's SHOP route was unchanged.
+
+## GRS02 definition and animation profile
+
+`Assets/Character/GRS_02/ChaDef.GRS02.asset` uses character ID `GRS02` and copies the existing `Stats_NB_GRS_02` stats, prefab, avatar, and controller. Its `animProfile` references `GRS02_AnimProfile.asset` in the same folder. The legacy stats asset and its consumers remain unchanged; assign the new definition explicitly where needed.
+
+The profile uses GRS02 Idle, Move_Forward, Stund, knockBack, and Dead clips. All eight movement directions currently reuse Move_Forward because separate directional clips are unavailable. Mini-stun uses knockBack. Optional actions remain unassigned; Skill01 Start/Loop/Hit and HavyknockBack are not mapped to unrelated profile slots. Skill animations require separate skill authoring.

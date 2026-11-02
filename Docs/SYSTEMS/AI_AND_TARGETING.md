@@ -149,17 +149,26 @@ without fighting over one boolean field.
 
 ## Player Soft Target
 
-`PlayerTargetingController` is the only selector for player commands that derive an enemy from
-the centre-screen Aim. It enumerates `CharacterContextRegistry.ActiveContexts` rather than
+`PlayerTargetingController` is the only shared enemy selector for player commands.
+It enumerates `CharacterContextRegistry.ActiveContexts` rather than
 colliders, keeps only active living hostile `CharacteContext` actors, and commits at most one
 `CurrentTarget` after Cinemachine finishes updating the gameplay camera. Repeated reads through
 `CurrentTarget` or `TryGetTarget` validate the committed actor but never scan or retarget.
 
-Selection uses distance from the centre reticle in screen pixels divided by screen height. World
-distance is a range gate and a tie-break only. The authored defaults are 30 m maximum range,
+Without active `WeaponSystem.IsAiming`, selection picks the nearest eligible enemy
+by 3D distance between context positions, regardless of screen position, using LOS
+from the player's scoring point. A closer enemy wins on the next commit; equal
+distances keep the current target. With right-mouse Aim accepted, selection uses
+distance from the centre reticle in screen pixels divided by screen height, with
+camera LOS; world distance is a range gate and tie-break in that mode.
+The authored defaults are 30 m maximum range,
 0.15 acquire radius, 0.18 release radius, 0.015 switch advantage, and 0.10 seconds of unscaled
-switch stability. LOS uses a non-alloc raycast and fails closed if its buffer fills. Gameplay
-pause/menu/cinematic input gates clear selection; normal projectile direction continues to use
+switch stability (screen hysteresis/delay apply only while aiming). LOS uses a
+non-alloc raycast and fails closed if its buffer fills. Gameplay pause/menu/cinematic
+input gates hide selection. An active melee combo retains its original target
+across all Actions and skips both selection modes until completion/interruption;
+losing that actor leaves the combo targetless rather than choosing another enemy.
+Outside melee, input suppression clears selection. Normal projectile direction continues to use
 `PlayerContext.aimTarget` and is not magnetized toward `CurrentTarget`.
 
 `PlayerTargetIndicatorView` listens to the same post-camera commit and renders one non-raycastable

@@ -139,6 +139,19 @@ public sealed class SkillHitboxGroup : MonoBehaviour
         QueryTriggerInteraction queryTriggers,
         Action<Collider> onContact)
     {
+        if (onContact == null) return;
+        SampleContactPairs(overlapBuffer, seenColliderIds, targetMask, queryTriggers, (_, other) => onContact(other));
+    }
+
+    // Preserve the detecting shape so impact placement uses its height/center,
+    // rather than the payload object's origin at the actor's feet.
+    public void SampleContactPairs(
+        Collider[] overlapBuffer,
+        HashSet<int> seenColliderIds,
+        LayerMask targetMask,
+        QueryTriggerInteraction queryTriggers,
+        Action<Collider, Collider> onContact)
+    {
         if (colliders == null || overlapBuffer == null || overlapBuffer.Length == 0 || onContact == null)
             return;
 
@@ -158,7 +171,7 @@ public sealed class SkillHitboxGroup : MonoBehaviour
                 if (seenColliderIds != null && !seenColliderIds.Add(other.GetInstanceID()))
                     continue;
 
-                onContact(other);
+                onContact(hitbox, other);
             }
         }
     }

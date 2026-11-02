@@ -11,6 +11,14 @@ public sealed class CharacterControlLocks
     public ControlBlockFlags Flags { get; private set; }
     public bool Stunned { get; private set; }
 
+    internal ControlBlockFlags FlagsExcept(int token)
+    {
+        var flags = ControlBlockFlags.None;
+        foreach (var value in sources.Values) flags |= value.flags;
+        foreach (var pair in tokens) if (pair.Key != token) flags |= pair.Value.flags;
+        return flags;
+    }
+
     public bool Set(CharacterControlSource source, ControlBlockFlags flags, bool stunned)
     {
         if (sources.TryGetValue(source, out var old) && old.flags == flags && old.stunned == stunned) return false;

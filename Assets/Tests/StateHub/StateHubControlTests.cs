@@ -5,8 +5,10 @@ using NUnit.Framework;
 public sealed class StateHubControlTests
 {
     [TestCase("AdmissionMatrix")]
+    [TestCase("MeleeParryCommandAdmission")]
     [TestCase("UnifiedPolicyGlobalsAndContinuation")]
     [TestCase("UnifiedReloadCancellationMatrix")]
+    [TestCase("DashChainAdmission")]
     [TestCase("TokensBeforeAwakeAndIndependentSources")]
     [TestCase("ReadOnlyViewsAndQueriesHaveNoSideEffects")]
     [TestCase("LifeCommandsPublishOnceBeforeReturning")]

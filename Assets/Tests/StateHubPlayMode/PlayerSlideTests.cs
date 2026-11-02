@@ -18,6 +18,7 @@ public sealed class PlayerSlideTests
     [UnityTest] public IEnumerator DashEntryAir() => PlayerLocomotionTestRunner.Run("DashEntryAir");
     [UnityTest] public IEnumerator DashEntryWall() => PlayerLocomotionTestRunner.Run("DashEntryWall");
     [UnityTest] public IEnumerator Heading() => PlayerLocomotionTestRunner.Run("Heading");
+    [UnityTest] public IEnumerator AimFacingRoma() => PlayerLocomotionTestRunner.Run("AimFacingRoma");
     [UnityTest] public IEnumerator NestedPeers() => PlayerLocomotionTestRunner.Run("NestedPeers");
     [UnityTest] public IEnumerator Steer() => PlayerLocomotionTestRunner.Run("Steer");
     [UnityTest] public IEnumerator Brake() => PlayerLocomotionTestRunner.Run("Brake");

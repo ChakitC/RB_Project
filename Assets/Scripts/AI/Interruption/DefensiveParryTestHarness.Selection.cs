@@ -81,17 +81,23 @@ public sealed partial class DefensiveParryTestHarness
 
     void DrawTrialPanel()
     {
+        var rush = GetComponent<TargetRushTestController>();
+        if (rush != null && rush.isActiveAndEnabled && rush.showRushPanel) { rush.DrawPanel(); return; }
         var threeBeat = GetComponent<ThreeBeatParryTestController>();
         if (threeBeat != null && threeBeat.isActiveAndEnabled) { threeBeat.DrawPanel(); return; }
-        GUILayout.BeginArea(new Rect(15, 15, Mathf.Min(460, Screen.width - 30), Mathf.Min(620, Screen.height - 30)), GUI.skin.box);
+        float panelWidth = Mathf.Min(460, Screen.width - 30);
+        GUILayout.BeginArea(new Rect(Screen.width - panelWidth - 15, 15, panelWidth, Mathf.Min(620, Screen.height - 30)), GUI.skin.box);
         panelScroll = GUILayout.BeginScrollView(panelScroll);
         GUILayout.Label("DEFENSIVE PARRY TEST");
+        if (rush != null && rush.isActiveAndEnabled && GUILayout.Button("Target Rush tests"))
+        { rush.showRushPanel = true; ResetTrial(); }
         if (GUILayout.Button(TestControlsOpen ? "F1: Resume character control" : "F1: Release mouse for test controls"))
             SetTestControlsOpen(!TestControlsOpen);
         GUILayout.Label("C: Cast skill    Space: Parry    Shift: Dash    R: Reset");
         bool wasEnabled = GUI.enabled;
         GUI.enabled = wasEnabled && validation == null && TestControlsOpen;
         DrawSelection();
+        DrawTestFacingControls();
         GUILayout.Label($"Start distance: {startDistance:0.##} m");
         GUILayout.BeginHorizontal();
         foreach (float distance in new[] { 1.5f, 2f, 4f, 6f, 8f, 10f })

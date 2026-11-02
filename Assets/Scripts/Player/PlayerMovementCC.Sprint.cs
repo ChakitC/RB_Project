@@ -24,6 +24,7 @@ public partial class PlayerMovementCC
 
     void OnDisable()
     {
+        meleeFacingTarget = SkillTargetHandle.None;
         CancelSprint();
         ResetCrouchInput();
         UnbindSprintDash();

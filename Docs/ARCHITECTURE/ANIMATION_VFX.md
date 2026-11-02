@@ -1,5 +1,485 @@
 # Animation VFX
 
+## Timeline editor performance (2026-10-30)
+
+The Save bar and unsaved-window indicator share a display snapshot, refreshed
+at most every 100 ms while drawing. Timeline input, explicit edits, Undo/Redo
+and authored VFX placement notifications invalidate it immediately. The bounded
+refresh also catches script edits without notifications. Save All, source-switch
+confirmation and Inspector edit guards continue reading the current data and
+performing full validation; a cached Saved state cannot authorize a write.
+
+VFX snapshots reuse ownership validation and entry/slot discovery within each
+read, and resolve the common anchor context once. Cue comparisons read all
+serialized settings directly, retaining the existing transform round-off
+tolerance. Hierarchy/anchor validation is still fresh on every Save.
+
+Read-only GUI and Scene passes, and each preview update, reuse their single-mode
+source adapter within that pass. Cache identity includes target, draft, root,
+entry, all-entry phase and mode, so switching any of them fetches fresh data. Main/Cutscene
+adapters remain independent because their mode is mutable; adapters are not
+retained across input events or GUI passes. Animation and particles retain the
+75 Hz preview scheduler. Only the Timeline window redraw is capped at 30 Hz;
+Scene view, event crossings, seeking and final transport updates keep their
+existing behavior. Idle previews still unsubscribe from Editor updates.
+
+During Hitbox dragging, forward VFX samples advance the existing preview only
+when cue settings/placement, VFX marker times, clip/revision, source/entry, motion
+mode and vertical root-motion policy match the previous sample. Reverse seeks,
+changed inputs and mouse release perform a full sample; release also flushes
+after an incremental sample when no throttled request is pending. Undo, authored
+VFX component edits, project changes and Stop invalidate reuse.
+
+Hit/Shape/Advanced details share one SerializedObject within the panel pass,
+applying edits before refreshing it for the next section. This preserves direct
+group/anchor edits and Undo without rebuilding separate serialized views for
+each subsection. Scene preview builds activity and geometry once per pass, keeps
+interactive controls in stable order, and draws each outline once in ascending
+priority: inactive gray, selected inactive yellow, active green.
+
+CPU Profiler markers: `RB.Timeline.AuthoringStatus`, `RB.Timeline.Source`,
+`RB.Timeline.Tracks`, and `RB.Timeline.Preview`. Profile idle, playback, marker
+dragging and VFX placement separately. Display caching does not change the
+serialized Timeline data or runtime event dispatch.
+
+## Multiple combo action windows (2026-10-30)
+
+Dash intervals share one range lane and I-frame intervals share another. Range
+lanes expose a count and indexed get/set/remove callbacks alongside add; existing
+single-range APIs still address index zero. The editor tracks selected and dragged
+interval indices separately from the row index. The details selector, overlap menu,
+handles and context commands all address that interval on the working combo owner.
+Adding selects the new interval; deleting selects the next available interval.
+The original range fields remain the first interval; deleting it promotes the
+next one without modifying its timing. See MELEE_COMBO.md for runtime semantics.
+
+## Combo I-frame Window (2026-10-30)
+
+The **I-frame Window** range lane uses the same independent range binding and
+Undo/Save All workflow as Dash Window. It writes `iFrameWindowN` on the combo
+step, never VFX markers or the execution Skill's clip. Existing assets and older
+open draft snapshots default to a disabled 0/0 range. Configure each Action's
+Open/Close to enable it; see MELEE_COMBO.md for damage-time behavior.
+
+## Combo Dash Window (2026-10-30)
+
+Combo entries expose independent Chain Window and Dash Window range lanes.
+`AnimationVfxTimelineLane` now supports optional range getters/setters, mirroring
+its existing point bindings; drag handles, context-menu commands and the details
+panel all use the selected lane's binding. Existing single-range sources retain
+their original source-level binding. Dash timing uses the same draft/Undo/Save All
+flow and persists to the combo step rather than its execution Skill or VFX markers.
+Equal Open/Close disables Dash cancellation. See MELEE_COMBO.md for runtime rules.
+
+## Hit Start: On Damage → Impact VFX (2026-10-30)
+
+Select a **HitStart** marker in Animation / VFX to edit **On Damage → Impact VFX**.
+The same controls appear in the selected Hit's HIT details in the Hitbox workspace.
+Prefab, Scale and Spawn Policy edit the existing payload step's `impactVfx` through
+the shared Hitbox draft, with Undo/Redo, Revert and Save All. Shared HitStart markers
+show each affected payload separately. HitEnd has no duplicate impact settings.
+
+These are damage-confirmed effects, not timed VFX events: the existing
+`SkillHitboxSequenceRuntime` spawns them at the contact point only after
+`DamageResult.Applied`. EveryHit emits for each successful damage application;
+FirstHitPerStep emits once across all targets during that step activation;
+Disabled emits none. Timeline playback alone does not simulate a damage hit.
+On first prefab assignment, legacy zero scale becomes 1 and a disabled policy
+becomes EveryHit. Merely viewing the controls does not modify saved settings.
+
+## Per-Hit Camera Shake (2026-10-31)
+
+Select **HitStart → On Damage → Camera Shake → Enable Camera Shake** in
+Animation / VFX, or select a Hit in the Hitbox workspace. The same field is also
+available in the payload step Inspector. Each Hit stores its own nonnegative
+`cameraShakeStrength`; **0 disables shake** and larger values produce stronger
+impulses. Existing assets default to 0. Changes participate in the shared draft's
+Undo/Redo, duplicate/reorder, Revert and Save All.
+
+The **Enable Camera Shake** checkbox controls both the gameplay impulse and the
+timeline marker. Unchecking hides the marker and the strength/duration controls,
+but retains their values; checking again restores them. First enabling an
+unconfigured/zero-strength entry sets strength to **1**, retaining duration 0's
+0.2-second default. Existing positive-strength settings remain enabled on load.
+The serialized `cameraShakeDisabled` flag defaults to false for backward
+compatibility, so older assets and unsaved drafts keep their existing behavior.
+
+`SkillHitboxSequenceRuntime` requests `GameplayCameraController.AddImpulse` only
+after `DamageResult.Applied`, once across all targets and shapes in that Hit's
+activation. Misses, prevented damage and interrupted/inactive hits do not shake.
+Later Hits and a new cast can shake again with their own strength. Shake works
+without an Impact VFX prefab and independently of its Spawn Policy. The existing
+camera's aiming multiplier still applies. Timeline preview does not apply damage
+or shake the gameplay camera; its temporary preview camera can simulate these
+Hits at HitStart. Timed `ShakeCamera` markers remain independent and can add an
+additional impulse if authored alongside a damage-confirmed shake.
+
+Open authoring sessions upgrade older zero-shake snapshots on domain reload,
+preserving unsaved edits without introducing false source conflicts.
+
+Each Hit also stores **Shake Duration (s)** (`cameraShakeDuration`). A positive
+value sets that impulse's duration; **0 uses the existing 0.2-second default**.
+Strength 0 still disables shake. Durations belong to individual signals, so a
+later short Hit cannot shorten an earlier long shake that is still playing.
+
+Both Hit and VFX also expose **Frequency (Hz)**, **Strength Mode**, and (in Curve
+mode) **Strength Curve** beneath their shake duration. Positive frequency repeats
+the existing Bump waveform that many times per second without changing duration;
+**0 retains the original single pulse across the full duration**. For example,
+10 Hz over 0.6 seconds produces six cycles. Constant mode keeps the authored
+strength as the waveform's multiplier. Curve mode multiplies it by a normalized
+curve: **X = elapsed time / duration (0–1), Y = strength multiplier**. Thus a
+1-to-0 curve fades from full strength to zero; a 0-to-1 curve builds up. Empty
+curves use a 1-to-0 fade, and selecting Curve in the Timeline initializes that
+editable ramp. Negative/non-finite sampled multipliers become zero. The existing
+camera aiming multiplier still applies.
+
+These settings are stored separately per Hit/effect as `cameraShakeFrequency`,
+`cameraShakeStrengthMode` (Constant = 0, Curve = 1), and
+`cameraShakeStrengthCurve`. Old assets retain frequency 0 and Constant mode.
+Disabling shake or switching to Constant retains the authored curve. Duration
+handle edits stretch the envelope over the new duration while Hz stays fixed.
+Curve keys, tangents, weights and wrap modes are copied through cue conversions;
+each runtime impulse owns a curve snapshot, so later edits and overlapping hits
+cannot alter a running shake. Frequency/mode/curve-only changes enable Save All
+and participate in Undo/Redo, duplicate and reload just like strength/duration.
+
+Camera Shake uses small duration endpoints in the **upper strip of its owning
+track**, like Parry Impact: Hit shakes above Hitbox, and VFX shakes above VFX.
+Enabled endpoints are visible without selecting an event; there is no separate
+Camera Shake track. Labels identify the Hit/VFX number, effect/payload number
+when needed, and duration in seconds. Drag the endpoint to resize the duration.
+The start stays attached to the event; resizing does not move HitStart/HitEnd or
+VFX spawn timing. Clicking an endpoint selects its owning event's details.
+The Hitbox workspace places each endpoint above its own Hit row; Rush **All**
+keeps endpoints above the Hitbox/VFX lanes in their respective phases.
+Coincident endpoints offer a selection menu before dragging. Disabled or
+zero-strength entries have no marker. Frame snap and Alt bypass,
+zoom, Undo/Redo and Save All apply. A click preserves duration 0/default; a drag
+stores a positive duration (at least one frame with snap, or 0.001 s without).
+An arrow at the right edge indicates a duration extending beyond the visible
+timeline. Its handle remains reachable and adjusts the full duration relatively,
+without clipping the stored value. For Hits the endpoint is an authoring guide from
+HitStart: the runtime impulse still starts only when damage succeeds.
+
+## VFX Camera Shake (2026-10-31)
+
+Select a **VFX** marker, then configure **On Spawn → Camera Shake** on the desired
+effect: check **Enable Camera Shake**, then set **Strength**, **Duration (s)**,
+**Frequency (Hz)** and **Strength Mode / Strength Curve**. These settings also
+appear on `SkillVfxAuthoringEntry` and survive Undo/Redo, cloning, Save All and
+conversion between skill and shared animation VFX cues. Strength defaults to 0/off;
+duration 0 uses 0.2 seconds. Existing VFX therefore keep their current behavior.
+
+`AnimationVfxPresenter` shakes once after a One Shot or Start Loop successfully
+spawns during gameplay. Stop Loop, missing prefabs and ended sessions do not shake.
+Loop playback does not keep generating impulses. Editor preview/scrubbing does
+not shake the gameplay camera. Multiple effects at one marker can each emit their
+own configured impulse, and VFX shake is independent of damage-confirmed Hit shake.
+Disabling only camera shake still spawns the VFX normally and preserves its shake
+settings through cue conversion, duplication and Save All.
+VFX dirty detection compares strength, duration and the disabled flag explicitly.
+Changing only one of these settings on an already saved effect enables **Save All**
+and writes the updated cue; transform round-off tolerance does not apply to shake
+settings. Undoing the sole edit returns the entry to Saved.
+
+## Player Parry Window (2026-11-01)
+
+Each Combo Action has a **Player Parry Window** row beside its Dash/I-frame
+windows. This is the defender's manual Parry input timing; the existing **Parry
+Window** row continues to describe an attack that can be intercepted by the
+command-based Defensive Parry system.
+
+Click **Enable Player Parry…** on the new row, then check **Enable Player Parry**
+in Event Details. The first enabled range defaults to normalized 0.1–0.3. Drag
+Open/Close to resize, or drag the middle to move the whole range while preserving
+its duration. Frame snap, zoom, undo, multiple ranges and Save All use the existing
+Timeline draft workflow. Disabling preserves authored ranges and hides their
+markers. The bar turns green while the preview playhead is inside; preview does
+not perform damage or start a gameplay Parry.
+
+Press the existing **Parry** input (currently Space on keyboard) inside a range
+to request the existing Defensive Parry command. The enemy must also have an open,
+valid Parry offer and a ready defender with a safe approach. Holding a rejected
+press through Open does not retry; release and press again. Open is inclusive and
+Close exclusive. Outside melee, the existing command behavior is unchanged.
+
+Acceptance cancels melee and its hitboxes immediately and clears the queued combo.
+The same command-owned guard then uses the enemy's Approach, Impact marker, recoil
+and On Success settings. Impact occurs at the existing contact/approach milestone,
+not at button press. **Interrupt Skill** ends the enemy's animation/root motion
+and remaining hits; **Continue Skill** suppresses only the accepted strike.
+A fresh attack after recovery starts at Action 1. Rejected commands preserve
+melee. The window alone never prevents damage and creates no separate guard or
+Impact session. The feature defaults off.
+
+## Per-Hit Hit Lag (2026-11-01)
+
+Select a HitStart in Animation / VFX, or a Hit in the Hitbox workspace, and
+expand **Hit Lag** below Camera Shake. Enable, Duration (real seconds), Time
+Scale, Constant / Curve mode, and Curve are stored on each HitboxStep. Enabling
+an unconfigured step initializes 0.06 seconds and 0.05 Time Scale. Disabled
+settings are retained. Numeric edits commit on Enter or focus loss. Curve X is
+normalized real time; Y blends from normal speed (0) to the configured Time Scale
+(1). Empty curves use constant slowdown. Zero duration produces no lag.
+
+Hit lag fires once per activation on successful damage, including ordinary melee
+combos; misses and prevented damage do nothing. The yellow `Lag 0.06s` indicator
+appears above its Hit only when enabled with positive duration. It marks the
+trigger, not an animation-time duration: resize Duration in the details because
+its units are unscaled seconds. Camera Shake's pink duration handles remain
+independent. Multi-event selection adds **Hit Lag · Selected Hits** with mixed
+values and single-operation Undo; HitStart/HitEnd for the same step count once.
+VFX entries are not assigned Hit Lag. Save All persists the Hit draft as usual.
+
+**Preview Hit Lag** starts Timeline playback just before that Hit. Timeline Play
+also simulates a successful impact at HitStart. Preview has separate animation
+and impulse clocks: the pose/playhead slows, while shake age advances without
+the lag multiplier. The Camera toggle controls the companion view, not whether
+lag is previewed. Pause freezes both preview clocks, Stop/scrub clears the
+simulation, and subsequent loops restart it. No Editor global time scale or
+gameplay damage is changed. Runtime Cinemachine impulses also use unscaled time,
+so a Hit Lag never freezes or stretches camera shake.
+
+## Camera Shake Preview (2026-11-01)
+
+The Timeline toolbar's **Camera** toggle is on by default in Animation / VFX,
+Hitbox and Rush All. Pressing **Play** opens the companion camera and plays all
+enabled Hit/VFX shakes against the Timeline clock, without selecting an event
+first. The camera follows the current authoring character over the shoulder.
+The Timeline keeps keyboard focus, including its Space shortcut.
+
+**Pause** freezes the shake at the current Timeline time. **Stop**, natural
+completion, scrubbing, source changes and closing the Timeline remove its shake
+offset. Normal Loop/Repeat All restarts the schedule; Rush Loop media cues run
+once across its pose cycles, matching VFX preview. Playback Speed scales both
+animation and shake time. Overlapping authored shakes add together. A Hit
+simulates successful damage at HitStart; VFX requires an assigned prefab and
+a One Shot/Start Loop action. Disabled/zero-strength events and Stop Loop are
+excluded. Draft settings are snapshotted on each Play/resume, including unsaved
+Hit timing and VFX settings. Turning **Camera** off stops linking without stopping
+the animation. Closing the companion window does not reopen it until Play again.
+
+For a single event without playing the Timeline:
+Open the **Camera Shake** category for a Hit or VFX, enable shake, then click
+**Preview Shake**. The companion **Camera Shake Preview** window creates a
+temporary **Over Shoulder** camera following the Timeline character's position
+and planar facing. No camera needs to be placed in the scene. Hit and VFX panels
+pass their own authoring character explicitly, so the view does not depend on
+the current Hierarchy selection or another Timeline window.
+
+The preview reads the actor context's `baseStats.thirdPersonProfile` when present.
+For standalone authoring models it resolves a unique `CharacterStats.CharacterPrefab`
+reference to the model prefab (for example, Roma uses `ChaDef.Roma`). Ambiguous
+matches never select the first asset; **Shoulder Camera Settings → Camera Profile**
+allows an explicit preview-only selection. Without a profile, the game's default
+third-person profile is used. The preview uses pivot/shoulder offsets, side,
+vertical arm length and free-look distance from that profile, the scene's unique
+GameplayCameraController initial pitch, and the current gameplay FOV preference.
+It does not write those settings. The pivot follows the actor root, not an animated
+shoulder bone. For nested actor/model layouts, the context root owns the pivot.
+
+- **Preview Once** plays the current draft's Strength, Duration, Frequency and
+  Strength Mode/Curve. **Loop Preview** re-reads the draft each cycle, with a
+  0.25-second rest between cycles. Saving the skill is not required.
+- **Stop** removes shake while the shoulder camera continues following the
+  character. **Match Scene View** switches to a fixed copy of the current Scene
+  View angle. **Over Shoulder** reattaches the view to the character.
+  **Reset Camera** restores the opening view mode (normally Over Shoulder).
+  In Scene View mode, moving Scene View does not change the preview until
+  Match Scene View is pressed again.
+- The camera renders the existing scene and any current animation/VFX preview.
+  Per-event Preview Once/Loop is independent of Timeline playback; it does not
+  trigger damage or spawn an effect. Timeline Play uses the existing animation
+  and VFX preview alongside the camera schedule. A Hit preview assumes a
+  successful hit. Disabled shake and Stop Loop VFX cannot start a shake preview.
+- Preview uses the same Bump waveform and `CameraShakeImpulseSignal` modulation
+  as gameplay at its baseline strength; the gameplay aiming multiplier and
+  concurrent combat impulses are not simulated. The shoulder pose matches the
+  undamped, unobstructed Cinemachine rig; gameplay collision avoidance, follow
+  damping, aim zoom, recoil and cinematic overrides are not simulated.
+  Parity tests guard both the native shoulder geometry and the native
+  Cinemachine waveform/velocity against the editor sampler. Preview samples
+  locally without publishing to the global impulse manager.
+
+The disabled, hidden camera lives in a private preview scene and renders to a
+temporary texture in the window. Closing the window, entering Play Mode, or
+reloading scripts releases both resources and the preview scene. Preview does
+not change the scene's camera, source assets, draft values or dirty status.
+Hit bindings follow the Hit's stable ID so deleting/reordering Hits cannot
+silently switch the preview to a neighboring Hit.
+
+## Live placement edits in Timeline preview (2026-10-30)
+
+**Select VFX Pivot** selects the authored prefab placement for a single-effect
+marker. Each effect also has a **Pivot** button when a marker contains several
+prefabs; **Select Slot (whole group)** selects their shared container. The slot
+origin can be at the character's motion bone while effects have individual
+offsets, so it must not be presented as the effect's own pivot. Selection uses
+Unity's Pivot mode and does not move the slot or rewrite saved effect offsets.
+
+Moving, rotating or scaling an authored VFX entry or slot with Scene handles or
+the Transform Inspector now queues a fresh sample at the current Timeline time.
+Undo/Redo also refreshes an active animation preview. Requests are coalesced by
+the existing preview update throttle, without resetting the playhead or playback.
+Particles are resimulated from their event pose, including world-space particles,
+so an already emitted burst reflects the new placement without pressing Play.
+Only transforms inside this Character's authored VFX slots trigger the refresh;
+animated bones and detached playback objects do not. Runtime After Spawn behavior
+and serialized VFX settings are unchanged.
+
+## Prevent Preview/game VFX anchor drift (2026-10-29)
+
+The Timeline's Anchor Point, Bone/Socket and Motion Bone controls evaluate the
+selected VFX event's own frame before changing its anchor. They preserve the
+effect's world position, rotation, scale and After Spawn mode in one Undo group.
+The authoring slot follows the selected anchor while WorldSpace playback still
+detaches the burst at its event time. If a marker contains several entries, the
+changed entry is moved to its own marker at the same time, so the other effects
+keep their anchors. Invalid anchors, zero scale, cycles and anchors outside the
+recorded authoring root are rejected without changing the anchor data.
+
+Use **Choose Bone / Socket…** for weapon attachments and
+**Use Motion Bone (keep event pose)** for effects positioned around the body.
+The VFX control reuses the existing Hitbox Bone Picker diagram, search, model-pose
+view and weapon/socket display. It opens on the active Timeline Character's model
+Animator and fills the read-only Animator path on confirmation. Cancel leaves the
+VFX unchanged; changing the Timeline source, model or draft invalidates the picker.
+Changing an anchor no longer automatically enables Follow Anchor. The full
+event-frame conversion belongs to these Timeline controls; raw Inspector fields
+remain low-level authoring fields.
+
+Generic FBX preview reads the explicitly imported motion bone and RootT/RootQ
+curves. It removes the absolute motion-bone pose and applies only displacement
+from the clip origin through the existing Full Clip / Party Command / In Place
+policy. Party Command retains its planar/vertical setting. Bone identity must
+resolve uniquely; unsupported/non-FBX clips retain the existing sampling path.
+The extracted bone's rest pose is restored relative to the model, not copied
+as a prefab-local rotation: FBX clips can animate the parent axis conversion
+differently from the prefab, which otherwise tips the character by 90 degrees.
+This mirrors the Generic root-motion extraction used by Animator, but does not
+simulate runtime collision, aim/IK, animation blending or target-dependent motion.
+
+Save All reports non-blocking warnings for CasterRoot cues on root-motion clips
+and unresolved preview anchors such as a CastOrigin with no real cast point.
+Each VFX entry offers pose-preserving Bone/Socket controls next to its warning.
+Intentional actor-origin/world effects can still be saved. Warnings never perform
+bulk conversion of existing assets, and normal missing-data validation still
+blocks invalid saves. Previously authored raw-root offsets need review; Roma
+Action 2 was migrated separately before this prevention workflow was added.
+
+## Runtime model Animator for VFX anchors (2026-10-29)
+
+Skill VFX anchor contexts use `ctx.AnimBrain.BoundAnimator`, then
+`ctx.Visual.ModelAnimator`, before an unambiguous single-Animator fallback.
+The Timeline's authoring anchor context uses the same resolver. A controller
+Animator on the Player root must not hide Roma's model Animator when resolving
+GenericBone/HumanoidBone cues. No new context bindings are introduced.
+
+On load/duplicate, a slot whose cues all use the same GenericBone is parented
+under that bone when it is inside the slot's recorded authoring root. This keeps
+the authoring placement and saved bone offset stable while scrubbing. WorldSpace
+bursts still detach at their event pose during playback. Mixed-anchor slots and
+model bones outside the entry's authoring root retain their existing hierarchy.
+
+## Duplicate VFX from the Timeline (2026-10-29)
+
+Right-click a VFX event marker and choose **Duplicate VFX**. For overlapping
+markers, choose the intended event in the Duplicate VFX submenu. The new marker
+stays in the same entry/phase, one clip frame later (clamped to the event limit).
+Every authored cue in that slot is copied from the current draft, including
+prefab, action/loop settings, attachment and pose. The copy has independent
+authoring entries and is selected after insertion. Empty slots can also be copied.
+Duplication is one Undo operation and remains unsaved until Save All; it is
+disabled in Play Mode. `SetAnimationVfxData.CopyTimelineVfxSlotEntries` populates
+the empty destination slot from a cue snapshot without replacing existing entries.
+
+## Hit insertion and unpaired markers (2026-10-29)
+
+`+ Hit` and `Add Hit Here` reject ranges that overlap or touch an existing Hit,
+including payloads connected through shared Start/End event names. The session
+guards `AddWindow` too: a rejected insertion creates no markers, steps or Undo
+entry. The UI explains the rejection without moving existing Hits. The default
+new range remains 10% of the clip (clipped at its end); it must fit in a free gap.
+Simultaneous hitboxes belong to multiple Groups in a single Hit.
+
+Malformed or legacy drafts retain their data. The HITS browser now lists every
+unpaired marker omitted from the Hit bars, with seconds and clip-relative frames.
+Clicking it seeks to its time; Delete removes that marker with Undo. Advanced >
+Repair markers still edits raw normalized timing. Save continues rejecting invalid
+event sequences; no markers are silently discarded on load or Save.
+
+## Save-time runtime Hitbox Bones (2026-10-28)
+
+The Hitbox Group's **Bone** button defaults to **Timeline Character**, using the
+same Animator root as the active Character's Hitbox preview (2026-10-29). A
+standalone authoring model does not need a CharacteContext to list its bones.
+An explicit Runtime Character override still takes precedence; the picker also
+offers discovered runtime owners and an actor prefab/scene field. Select
+Timeline Character in that list to return to the current Timeline model.
+
+Model bones default to **Follow on confirm: AnimatorRoot**; **CasterRoot — Actor
+hierarchy** remains available for actor sockets. Confirmation sets Follow and the
+relative Bone path together in one Undo and remembers the chosen runtime actor
+(or clears the override for Timeline Character). Timeline model selection always
+uses AnimatorRoot; actor sockets under CasterRoot require a runtime actor.
+Selecting/browsing or cancelling does not change the
+Hitbox draft. A changed runtime model, source draft or explicit character
+invalidates the open picker. Prefab/model asset transforms are read-only.
+
+Dragging a Bone accepts the Timeline model when no runtime override is assigned,
+or the runtime owner's model/hierarchy. Model bone selection switches a CasterRoot
+group to AnimatorRoot; foreign and ambiguous paths are rejected. Only a relative
+path is stored, never a reference to a preview Transform. Shape rebasing uses the preview's current
+pose when both anchor bases are available. Save uses the same Character scope
+as Bone Picker: the active Timeline Character when Runtime Character is empty.
+
+Timeline Save All validates bone anchors against the selected Character before
+writing any asset, including Timing-only edits and Rush Start/Loop edits made
+before opening the Hitbox session. It checks all groups, including unused groups,
+because the runtime prepares every group before executing a payload. A failed
+preflight reports the skill/payload/group, actor prefab or scene character,
+anchor space and path; drafts remain available for correction.
+
+With Runtime Character empty, Save validates the active Timeline Character. If
+that Character has a context, its actual runtime model/hierarchy is checked;
+otherwise AnimatorRoot paths are checked on the Timeline model. Other discovered
+loadouts do not block this authoring save (for example, Enemy_Base cannot reject
+a Roma bone). This does not certify compatibility with other character models.
+
+Explicit runtime-owner validation discovers owners from the authoring context, loaded character loadouts,
+the Test room's selected enemy and catalog skill overrides, and prefab loadouts
+(including variants/nested prefabs). `Runtime Character` beneath the Save bar
+adds an explicit actor for unbound prototypes; choose its CharacteContext owner,
+not the standalone preview model. It supplements automatically discovered users.
+With that explicit override, Save checks every discovered owner's actual model.
+Nonempty CasterRoot paths still require an actor. An invalid explicit actor never
+falls back silently. Empty CasterRoot paths and Payload-local groups do not
+require model discovery.
+
+Prefab dependency discovery uses `SkillHitboxPrefabDependencyIndex`. It builds a
+reverse dependency graph in short Editor-update slices and reuses it across
+Save All / Bone Picker requests. Asset imports, moves and deletions invalidate
+the changed entries and their dependent prefabs, including variants and nested
+prefabs. The postprocessor updates the graph incrementally; ordinary Skill saves
+do not rescan every prefab. A query finishes pending work synchronously, so an
+immediate first Save after a domain reload can still wait for the initial scan.
+Only the asset dependency graph is cached: loaded actors, CharacterStats skill
+bindings, prefab contexts, current runtime models and Bone paths are read and
+validated on each runtime-owner Save. Timeline Character saves read the current
+character's roots and paths directly. A previous successful Save cannot hide a missing Bone.
+
+The preflight reads context Visual/AnimBrain bindings without spawning actors or
+modifying their references. Automatically built visuals validate against
+CharacterStats.CharacterPrefab (or the slot loader's current stats), not a
+placeholder Animator on the actor. CasterRoot starts at the context; AnimatorRoot
+starts at the model Animator. Replaced preview children cannot satisfy paths
+under a dynamic ModelRoot. Preplaced models use the runtime anchor resolver.
+For GRS02 Skill_2, `root/c_traj` belongs to AnimatorRoot.
+
+This validates the discovered/explicit bindings and their configured models;
+arbitrary runtime reassignment or form overrides still need runtime testing.
+
 ## Opening from a Skill Inspector (2026-10-21)
 
 SkillAnimationVfxEditorWindow.OpenForSkill(skill, entryId) is the Editor entry point
@@ -72,11 +552,38 @@ sources use their selected entry even when the preview's main-mode flag is activ
 
 ### Hitbox workspace
 
+In Animation / VFX, paired HitStart and HitEnd markers have a translucent green
+connector behind them, matching the height of other range lanes. Endpoint colors
+remain green/red. Connectors follow previewed marker drags and viewport zoom;
+unpaired or reversed intervals have no connector. Main and Cutscene pair
+independently. The connector is visual only; existing marker editing and
+background scrubbing are unchanged.
+
 In the Hitbox tab, start with a Hit in the left browser, choose its Group/Shape,
 then edit geometry and timing in the details panel. Clicking a Hit in the browser,
 timeline, or selecting its shape in Scene View uses the same selection path and
 seeks to the middle of the Hit. Clicking never changes timing or Hierarchy selection.
-Dragging begins after four pixels and previews the edited time until release.
+Moving a whole Hit begins after four pixels. Resizing an edge begins after more
+than one horizontal pixel and follows mouse displacement from the original edge,
+so grabbing the wider edge hit area does not jump the time to the pointer.
+Hold Shift while dragging either edge for 10x finer adjustment and temporary
+frame-snap bypass; changing Shift mid-drag preserves accumulated movement.
+Both operations preview the edited time until release.
+During Hitbox timeline dragging, animation poses and hitbox anchors keep following
+the latest playhead; expensive VFX restarts are coalesced to at most 15 updates
+per second, with a breathing interval after each restart. Releasing the mouse
+flushes VFX to the final time on the next Editor update, including backward seeks.
+Full Hitbox validation runs after the drag; Save still performs fresh validation.
+Repeated moves to an unchanged snapped time do not add redundant Undo snapshots.
+
+A yellow outline marks the Hit selected for editing; green fill independently
+marks a Hit active at the playhead. A selected active Hit has both. In Scene View,
+active shapes always have green wireframes, including when selected and using
+Resize Collider. A selected inactive shape is yellow; other inactive shapes are
+gray. The SELECTED label and edit handles still identify the selected shape.
+Overlapping copies cannot cover active green: selected inactive outlines are
+drawn after inactive geometry, then active outlines are drawn last. This affects only
+Repaint; picking and transform controls retain their original order.
 
 At 1200 pixels or wider, the browser, timeline and details are three columns.
 The browser starts at 240 pixels (200–360), details at 360 (320–520), and the
@@ -99,14 +606,42 @@ that group. `Make Group Unique for This Hit` copies its anchor and shapes, gives
 it a new key, and rewires only the selected Hit in one Undo. `Duplicate Hit`
 continues to share groups. Unassigned groups remain under `Unused Groups`.
 
+`Copy Group` is available in the Group's `…` menu and GROUP details. Select a
+destination Hit (including one in another Hitbox payload or Skill), then use
+`Paste Group` in HIT details or the Hit/Group menu. Paste appends an independent
+group with a unique `_Copy`, `_Copy2`, etc. key and assigns it only to that Hit.
+It copies Follow/Bone and every shape's type, transform and collider settings;
+the destination Hit retains its timing, damage, knockback and existing groups.
+Each paste is one Undo operation and remains a draft until Save All. Repeated
+pastes do not share shape data with one another or the original. The clipboard
+keeps the values from Copy across source switches and script reloads during the
+current Editor session. Bone paths keep their original anchor-relative meaning;
+when pasting onto a different rig, choose its Bone if the path does not match.
+Existing Save validation still rejects unresolved anchors.
+
+The Group menu beneath a Hit uses `Remove Group from This Hit`: it removes only
+that Hit's assignment, keeping the group's geometry and all other Hits. The menu
+captures the clicked Hit, even if selection changes before its callback runs.
+Removing the last assignment keeps the geometry in `Unused Groups`, where
+`Delete Unused Group` permanently deletes it only if it is still unassigned.
+Both operations support Undo/Redo. A Hit with no groups needs a new assignment
+through `Add Existing Group` / `Create Group`, or deletion with `Delete Hit`,
+before saving. Removing an assignment does not remove the Hit or its timing.
+
 Hit details contain seconds, frames, duration, affected payloads, assignments,
-damage and basic knockback. Group details contain Follow/Bone, shared Hit names,
+damage and all knockback settings. Enabling `Knockback` in `HIT` reveals Distance,
+Duration, Progress curve, Reaction and Interrupt actions together for the selected
+Hit. Group details contain Follow/Bone, shared Hit names,
 `Solo Group` and `Focus Shape in Scene`. Shape details expose type, transform and
 collider dimensions. `Resize Collider` changes collider geometry; Transform Scale,
-Collider Center, policy, knockback curves/reactions and `Repair markers` are under
+Collider Center, hit policy, hit-cache reset and `Repair markers` are under
 the initially collapsed `Advanced` section.
 
 Transport, frame stepping, playhead, Snap, Zoom and Fit sit above the timeline.
+When Hit timing changes, merging markers back into the working sequence reuses
+their existing StringAsset name references. Only a previously unbound event kind
+falls back to an AssetDatabase lookup, once per kind in that merge. Marker IDs,
+original callbacks and unrelated draft events remain attached during reordering.
 The overflow menu contains other Event commands and `Revert Hitbox Changes`.
 Reverting Hitbox discards shapes, group assignments/settings and Hit timing while
 keeping VFX and other timing drafts. The global Save All/Revert All/status bar is
@@ -117,10 +652,10 @@ window bound when another Hierarchy object is selected.
 
 ### Animation and VFX editing
 
-Hitbox Scene preview uses green for active groups and gray for inactive groups,
-including the selected group. Selection is indicated by edit handles and a
+Hitbox Scene preview uses green for active groups, yellow for a selected inactive
+shape, and gray for other inactive shapes. Selection is also indicated by edit handles and a
 `SELECTED` label with the group name, currently active hit numbers, and
-`ACTIVE` / `INACTIVE` status; selection never overrides the activity color.
+`ACTIVE` / `INACTIVE` status; selection never overrides active green.
 
 Timeline authoring uses `+ Add Event` beside playback controls, or the same
 commands in the right-click menu. Events are added at the playhead. The VFX lane
@@ -132,6 +667,55 @@ Details shows seconds/frames and every attached effect: Prefab, Action, Anchor P
 Transform and action-specific fields. `Select in Hierarchy` is explicit. The
 panel starts at 320 pixels, has a draggable divider, and moves below the timeline
 under 1000 pixels. Source summary and preview diagnostics are collapsible.
+
+In Animation / VFX, Ctrl/Command-click or Shift-click toggles multiple editable
+event markers (including VFX and HitStart/HitEnd) in one clip/phase. Selected
+markers have white outlines. Drag any selected marker to translate the group;
+plain-clicking another marker starts a new selection, and Escape clears it.
+Select both Hit endpoints to move a complete Hit. The same event selection works
+in Rush All within one phase; switching phase or Main/Cutscene starts a new group.
+AudioCue, Parry, range-lane handles and the dedicated Hitbox workspace retain
+their existing individual/window controls. For multiple selected event markers,
+Event Details presents **Edit Selected · Camera Shake** with event, Hit and VFX
+effect counts. **Edit Active Event Only** returns to individual details.
+
+The shared panel edits **Enable, Strength, Duration, Frequency, Strength Mode,
+and Curve** across the selected Hit/VFX settings. Values that differ display
+Mixed (`—`); only the edited field is written, and each edit is one Undo operation
+across every owner. Numeric fields commit on Enter or focus loss, so typing `0.x`
+does not apply an intermediate zero. Fields remain editable when shake is off or
+Strength Modes differ. Mode changes preserve existing curves; empty Curve mode
+retains the runtime's default 1 → 0 fade. Turning Enable off preserves settings;
+turning it on initializes only zero/invalid strengths to 1, matching individual
+authoring. Curves are copied per target, including key weights and wrap modes.
+
+Every spawn effect in a selected VFX event is included. Stop Loop effects,
+read-only events and events without shake settings are skipped. HitStart and
+HitEnd resolve to their owning Hit step and count once when both are selected.
+Bindings are resolved again from the current stable event IDs before writing,
+and edits remain confined to the selected Main/Cutscene/Rush phase. Source assets
+are unchanged until Save All. Other event properties still use individual editing.
+
+Group dragging snapshots stable event IDs and initial times. Frame snap applies
+to the dragged anchor; one shared delta is clamped at the clip/phase boundaries,
+preserving all internal spacing, including off-frame offsets. VFX slot data is
+reordered with its event. `SkillHitboxAuthoringSession.MoveMarkers` moves selected
+Hit endpoints atomically before reconciling steps, preserving per-Hit settings
+when an entire Hit crosses another. A drag is one Undo operation and remains a
+draft until Save All.
+
+The **Select** toolbar toggle enables box selection in Animation / VFX and Rush
+All. It defaults off, preserving drag-to-scrub, and is a window preference rather
+than authored data. With Select on, drag empty event-lane space to display a
+translucent blue rectangle and select intersecting editable markers. Ctrl/Command
+or Shift adds to the existing selection; a plain box replaces it. A plain empty
+click clears selection without seeking. Dragging a marker still moves the
+selected group. The ruler and animation strip always scrub in either mode.
+Box selection is confined to the clip/phase where the gesture begins; read-only
+markers and AudioCue/Parry/range controls keep their existing behavior. Escape,
+focus loss, Stop, closing the window or switching source releases the box's mouse
+capture. Selection itself never retimes events, moves the playhead, or dirties
+the authored data.
 
 Changes to Anchor Point, its bone/path, After Spawn and the other serialized effect
 fields in Event Details resample the preview on the next editor tick at the
@@ -196,8 +780,19 @@ its effects unless a text field is active. Undo/Redo preserves event ownership.
 `Snap to Frame` defaults on and uses the active clip's frame rate. Alt temporarily
 bypasses snapping. Enabling snap never retimes existing data. Left/Right arrows
 or frame buttons step the playhead; the time field seeks directly. `Frames`
-changes ruler labels, Ctrl+wheel zooms around the cursor, and `Fit` restores the
-complete range. Horizontal scrolling and zoom share coordinate conversion for
+changes ruler labels, the mouse wheel zooms around the cursor without Ctrl, and
+`Fit` restores the complete range. Wheel up zooms in and wheel down zooms out
+over the Timeline ruler/event area in Animation / VFX, Hitbox and Rush All.
+Details and browser panels retain ordinary scrolling; row labels remain available
+for vertical timeline scrolling. Zoom limits match the sliders (64x for Main/Hitbox,
+32x for Rush All). Zoom does not seek, edit events, or change the selection.
+Hold the middle mouse button over the Timeline and drag to pan its viewport.
+The content follows the hand horizontally, clamped to the clip range; at Fit
+there is no horizontal range to pan. Animation / VFX and Hitbox also scroll
+overflowing rows vertically. Panning does not seek the playhead, move events,
+change zoom or pause playback. Middle-button release (including outside the
+Timeline), Escape, focus loss, Stop or closing the window releases capture.
+Horizontal scrolling and zoom share coordinate conversion for
 markers, ruler, playhead, context insertion and Hitbox. Main and Cutscene use
 their own rates. Invalid duration/rate disables frame controls with a reason.
 
@@ -264,6 +859,34 @@ bottom layout on narrow windows. Long effect lists scroll independently of the
 timeline, down to the final effect and Add/Revert controls. The 110-pixel minimum
 is a lower bound, not a fixed viewport height.
 
+Each VFX effect has its own collapsible header, with Pivot and Remove remaining
+accessible while collapsed. Expanded effects show Prefab and Action directly;
+other settings start in closed foldouts: **Attachment / Anchor** (anchor paths,
+preview resolution and After Spawn), **Camera Shake**, **Playback / Lifetime**
+(animation clip, loop key and lifetime/stop options), and **Transform** (local
+position, rotation and scale). The Camera Shake header shows On/Off even when
+closed. Header and category expansion are shared across VFX events in window
+state, so switching events retains the open sections. Folding changes only presentation:
+it does not enable/disable effects or shake, hide Timeline shake markers, edit
+asset data, or add pending Save changes.
+
+Hit details use the same foldout approach. The Hitbox workspace separates
+**Timing**, **Assigned Groups**, **Damage / Hit Policy**, **Knockback**,
+**On Damage / Impact VFX**, and **Camera Shake**. Timing starts open; the other
+categories start closed. Hit Policy and Clear Hit Cache are under Damage / Hit
+Policy rather than Advanced. Duplicate/Delete Hit stay available below the
+categories. Knockback and Camera Shake show On/Off in their headers. The
+Animation / VFX HitStart panel groups its existing Impact VFX and Camera Shake
+controls into the same foldouts. Expansion is shared across Hits in window
+preferences and between both workspaces, independently of the VFX lane.
+Collapsing a category preserves its settings and leaves enabled shake markers
+visible; it never enables/disables knockback, effects, damage, or shake.
+
+Hit and VFX Camera Shake Strength fields commit on Enter or when focus leaves
+the field. Typing the initial `0` in `0.6` retains the previous strength and
+enabled checkbox until confirmation. Confirming exactly zero disables shake
+and hides its marker; Undo/Redo retains the normal serialized-property behavior.
+
 `SetAnimationVfxData` is the only scene authoring component. It owns generic
 source/entry selection, hierarchy placement, preview state, validation, and
 save/load actions. Skill, Melee, and Character Profile data all flow through
@@ -308,6 +931,15 @@ touching any source. Hitbox markers merge with other draft events. Callbacks and
 the End Event stay intact. Only changed owners are saved with SaveAssetIfDirty,
 including combo owner/execution skill when needed. External edits block Save All
 and retain the draft; Revert All explicitly reloads current source values.
+
+Timeline dirty/conflict checks and Hitbox clip checks share
+`AnimationTimelineSnapshotComparer`. It treats only trailing null Animancer
+callbacks and Unity's empty null-reference record as equivalent serialization,
+including Main, Rush Start/Loop and Cutscene clips. This compaction does not create
+Unsaved changes, block Save All, or trigger an otherwise unnecessary write.
+Real callback data/indices, event times/names, clip settings, payload bindings and
+other asset fields still detect external edits. Comparisons cache unchanged input
+pairs and never rewrite the retained draft or its baseline during validation.
 
 Animation/VFX-Hitbox and Main-Cutscene switches retain the session. Changing the
 character, Source or Entry, or closing the window, resolves pending edits with

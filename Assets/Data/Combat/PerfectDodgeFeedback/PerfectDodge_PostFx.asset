@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: da550000000000000000000000000004, type: 3}
+  m_Name: PerfectDodge_PostFx
+  m_EditorClassIdentifier: Assembly-CSharp::WorldSlowPostFxSetting
+  dimPercent: 32
+  saturation: -25
+  vignettePercent: 32
+  vignetteSmoothness: 0.65
+  vignetteColor: {r: 0.025, g: 0.045, b: 0.08, a: 1}
+  vignetteRounded: 0
+  vignetteCenter: {x: 0.5, y: 0.5}
+  dimFadeInTime: 0.025
+  dimFadeOutTime: 0.08
+  bloomIntensity: 0.3
+  bloomThreshold: 1.1
+  bloomScatter: 0.6
+  bloomTint: {r: 0.7, g: 0.85, b: 1, a: 1}
+  volumePriority: 100

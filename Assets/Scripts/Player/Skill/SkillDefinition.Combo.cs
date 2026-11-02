@@ -32,6 +32,64 @@ public partial class SkillDefinition
         return true;
     }
 
+    public bool SetComboDashWindow(string id, Vector2 value)
+        => SetComboActionWindow(id, false, 0, value);
+
+    public bool SetComboIFrameWindow(string id, Vector2 value)
+        => SetComboActionWindow(id, true, 0, value);
+
+    public bool SetComboActionWindow(string id, bool iFrame, int windowIndex, Vector2 value)
+    {
+        if (!float.IsFinite(value.x) || !float.IsFinite(value.y) || !TryGetComboStep(id, out var step, out int index)) return false;
+        if (windowIndex < 0 || windowIndex >= step.ActionWindowCount(iFrame)) return false;
+        float start = Mathf.Clamp01(value.x), end = Mathf.Clamp01(value.y);
+        value = new Vector2(Mathf.Min(start, end), Mathf.Max(start, end));
+        if (windowIndex == 0)
+        {
+            if (iFrame) step.iFrameWindowN = value;
+            else step.dashWindowN = value;
+        }
+        else
+        {
+            var ranges = (Vector2[])(iFrame ? step.additionalIFrameWindowsN : step.additionalDashWindowsN).Clone();
+            ranges[windowIndex - 1] = value;
+            if (iFrame) step.additionalIFrameWindowsN = ranges;
+            else step.additionalDashWindowsN = ranges;
+        }
+        comboSteps[index] = step;
+        return true;
+    }
+
+    public bool AddComboActionWindow(string id, bool iFrame, Vector2 value)
+    {
+        if (!float.IsFinite(value.x) || !float.IsFinite(value.y) || !TryGetComboStep(id, out var step, out int index)) return false;
+        var ranges = new List<Vector2>((iFrame ? step.additionalIFrameWindowsN : step.additionalDashWindowsN) ?? Array.Empty<Vector2>());
+        float start = Mathf.Clamp01(value.x), end = Mathf.Clamp01(value.y);
+        ranges.Add(new Vector2(Mathf.Min(start, end), Mathf.Max(start, end)));
+        if (iFrame) step.additionalIFrameWindowsN = ranges.ToArray();
+        else step.additionalDashWindowsN = ranges.ToArray();
+        comboSteps[index] = step;
+        return true;
+    }
+
+    public bool RemoveComboActionWindow(string id, bool iFrame, int windowIndex)
+    {
+        if (!TryGetComboStep(id, out var step, out int index) || windowIndex < 0 || windowIndex >= step.ActionWindowCount(iFrame)) return false;
+        var ranges = new List<Vector2>((iFrame ? step.additionalIFrameWindowsN : step.additionalDashWindowsN) ?? Array.Empty<Vector2>());
+        if (windowIndex == 0)
+        {
+            var first = ranges.Count > 0 ? ranges[0] : Vector2.zero;
+            if (iFrame) step.iFrameWindowN = first;
+            else step.dashWindowN = first;
+            if (ranges.Count > 0) ranges.RemoveAt(0);
+        }
+        else ranges.RemoveAt(windowIndex - 1);
+        if (iFrame) step.additionalIFrameWindowsN = ranges.ToArray();
+        else step.additionalDashWindowsN = ranges.ToArray();
+        comboSteps[index] = step;
+        return true;
+    }
+
     public bool ValidateMelee(out string reason)
     {
         var issues = new List<SkillValidationIssue>();
@@ -52,7 +110,13 @@ public partial class SkillDefinition
             var step = comboSteps[i];
             if (!string.IsNullOrWhiteSpace(step.EntryId) && ids.Add(step.EntryId)) continue;
             string id = Guid.NewGuid().ToString("N"); ids.Add(id);
-            comboSteps[i] = new SkillComboStep(step.executionSkill, id, step.chainWindowN, step.dropBufferOnWindowExpire);
+            comboSteps[i] = new SkillComboStep(step.executionSkill, id, step.chainWindowN, step.dropBufferOnWindowExpire, step.dashWindowN, step.iFrameWindowN)
+            {
+                additionalDashWindowsN = step.additionalDashWindowsN,
+                additionalIFrameWindowsN = step.additionalIFrameWindowsN,
+                playerParryEnabled = step.playerParryEnabled,
+                playerParryWindowsN = step.playerParryWindowsN
+            };
             changed = true;
         }
         if (changed) UnityEditor.EditorUtility.SetDirty(this);

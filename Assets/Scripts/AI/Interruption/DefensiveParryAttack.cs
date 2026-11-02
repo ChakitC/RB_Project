@@ -39,10 +39,8 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
     Vector3 previousPlayerRoot;
     public CharacteContext CasterContext => ctx;
     public int RequestId => requestId;
-    public int WindowIndex => OwnsCurrentSkill &&
-        ctx.AnimBrain.TryGetActiveSkillNormalizedTime(requestId, out float time)
-        ? (profile.HasMultipleWindowData ? profile.FindWindow(time) :
-            time >= windowStartNormalized && time <= windowEndNormalized ? 0 : -1) : -1;
+    public int WindowIndex => OwnsCurrentSkill && TryGetParryTime(out var phase, out float time)
+        ? profile.FindWindow(phase, time) : -1;
     float CurrentWindowEnd => profile.HasMultipleWindowData ? profile.WindowEnd(WindowIndex) : windowEndNormalized;
     public string LastResult { get; private set; } = "Idle";
     public string LastProbe { get; private set; } = "No probe";
@@ -52,6 +50,11 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         !consumedWindows.Contains(WindowIndex) && !resolved && !IsTimedApproach && !HasCooperativeSession;
     public bool OwnsCurrentSkill => isActiveAndEnabled && profile != null && ctx != null && ctx.LifeGeneration == life &&
         requestId > 0 && ctx.AnimBrain != null && ctx.AnimBrain.TryGetActiveSkillNormalizedTime(requestId, out _);
+
+    internal bool CanChainRecovery(DefensiveParryController guard, PlayerContext issuer) =>
+        guard != null && defender == guard && protectedPlayer == issuer && WindowOpen &&
+        acceptedWindow >= 0 && WindowIndex > acceptedWindow && ContinueAfterParry &&
+        consumedWindows.Contains(acceptedWindow);
 
     void Awake()
     {
@@ -142,12 +145,23 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         var eligibility = EvaluateParryReadiness(player, out var selected, out _, out _, out string reason);
         if (eligibility != InterruptionCommandResult.Success) return Result(eligibility, reason);
         if (IsCooperative) return RequestCooperativeParry(player);
-        float duration = profile.ApproachDuration;
+        if (!TryGetApproachDuration(out float duration))
+            return Result(InterruptionCommandResult.SkillRejected, "Rush travel time is no longer available");
         Vector3 guardPosition = default, destination = default;
         Quaternion guardRotation = Quaternion.identity;
         CharacterPlacementFootprint footprint = default;
         if (duration > 0f && !TryPlanApproach(player, selected, out guardPosition, out guardRotation, out destination, out footprint))
             return Result(InterruptionCommandResult.TeleportFailed, "No safe timed approach");
+        // Readiness never mutates recovery. Release its animation, recoil and reservation only
+        // after the next window has a valid defender and approach, before binding the new guard.
+        if (defender != null && defender.CanYieldRecoveryFor(player, this))
+        {
+            int previousRequest = requestId, previousLife = life, nextWindow = WindowIndex;
+            defender.Cancel();
+            if (requestId != previousRequest || life != previousLife || WindowIndex != nextWindow ||
+                !HasParryOfferFor(player, requestId, life))
+                return Result(InterruptionCommandResult.TargetWindowClosed, "Parry offer changed during recovery handoff");
+        }
         protectedPlayer = player;
         previousPlayerRoot = player.transform.position;
         player.GetComponentsInChildren(true, playerColliders);
@@ -168,6 +182,9 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
             selected.CancelFor(this, requestId);
             return Result(InterruptionCommandResult.SkillRejected, "Approach playback unavailable");
         }
+        if (skill.UsesTargetRush) ctx.AnimDriver?.CancelTargetRushHitPreblend(requestId);
+        // Direct callers use the same accepted-command handoff as Player input.
+        player.MeleeController?.InterruptMelee();
         if (selected.ActorContext != player)
         {
             Vector3 facing = ctx.transform.position - player.transform.position;
@@ -219,7 +236,8 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         if (profile.mode != DefensiveParryMode.Contact)
         {
             float scale = ctx.UsesWorldSlow ? TimeSlowManager.Instance.WorldTimeScale : 1f;
-            contactSeconds = scale > 0f ? profile.ApproachDuration / scale : float.PositiveInfinity;
+            if (!TryGetApproachDuration(out float duration)) return false;
+            contactSeconds = scale > 0f ? duration / scale : float.PositiveInfinity;
             return true;
         }
         return TryPredictContactThreat(player, out contactSeconds);
@@ -254,7 +272,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         reason = "Charge window closed";
         if (!WindowOpen || ctx.LifeGeneration != life)
             return InterruptionCommandResult.TargetWindowClosed;
-        if (defender != null && defender.IsExecuting)
+        if (defender != null && defender.IsExecuting && !defender.CanYieldRecoveryFor(player, this))
         { reason = "Defender already parrying this attack"; return InterruptionCommandResult.SkillRejected; }
         if (IsCooperative && !TryCaptureCooperativeDamage(out _, previewOnly: true))
         { reason = "Waiting for bound hitbox damage snapshot"; return InterruptionCommandResult.SkillRejected; }
@@ -271,7 +289,8 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
             return InterruptionCommandResult.SkillRejected;
         reason = "Player contacted before guard";
         if (HasPassedTarget(player)) return InterruptionCommandResult.TargetWindowClosed;
-        if (player.DefensiveParry != null && player.DefensiveParry.IsExecuting)
+        if (player.DefensiveParry != null && player.DefensiveParry.IsExecuting &&
+            !player.DefensiveParry.CanYieldRecoveryFor(player, this))
         { reason = "Player already parrying"; return InterruptionCommandResult.SkillRejected; }
         Vector3 delta = ctx.transform.position - player.transform.position;
         reason = "Different floor";
@@ -398,6 +417,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         {
             SuppressAcceptedWindow();
             ctx.AnimDriver?.TryEndSkillApproach(requestId);
+            ResumeRushAfterParry();
         }
         else
         {
@@ -422,7 +442,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
     {
         if (ctx == null) return;
         RefreshParryOffer();
-        if (approach != null) TickApproach();
+        if (IsTimedApproach) TickApproach();
         if (Time.deltaTime > 0f)
         {
             Vector3 movement = ctx.transform.position - previousRoot;
@@ -430,12 +450,13 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
             observedChargeSpeed = Mathf.Max(0f, Vector3.Dot(movement, ctx.transform.forward) / Time.deltaTime);
         }
         if (execution != null) TryIntercept(execution);
+        TryInterceptRushBody();
         previousRoot = ctx.transform.position;
         if (protectedPlayer != null) previousPlayerRoot = protectedPlayer.transform.position;
     }
     public bool Matches(int request) => isActiveAndEnabled && !resolved && OwnsCurrentSkill &&
         request == requestId && ctx != null && ctx.LifeGeneration == life && ctx.HealthSystem != null && ctx.HealthSystem.IsAlive &&
-        (acceptedWindow < 0 || approach != null || acceptedWindow == WindowIndex);
+        (acceptedWindow < 0 || IsTimedApproach || acceptedWindow == WindowIndex);
     public void ResetExecution()
     {
         EndParryOffer();
@@ -446,7 +467,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         CooperativeSession = null;
         TraceParry("Execution reset/ended");
         ReleaseWindup();
-        if (approach != null) { ReleaseApproach(); StopOwnedSkill(); }
+        if (IsTimedApproach) { ReleaseApproach(); StopOwnedSkill(); }
         if (ctx != null && ctx.LifeGeneration == life)
         {
             execution?.StopExecution(requestId);
@@ -470,7 +491,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
     {
         if (requestId == id && defender == released)
         {
-            if (approach != null) CancelApproachPlayback();
+            if (IsTimedApproach) CancelApproachPlayback();
             ally = null; defender = null; acceptedWindow = -1;
         }
     }

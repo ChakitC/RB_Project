@@ -38,6 +38,9 @@ public sealed class AnimationVfxPresenter : MonoBehaviour
         public readonly AnimationVfxAnchorContext Anchors;
         public readonly int LayerOverride;
         public readonly bool UseWorldTimeScale;
+        public readonly bool TrackOneShots;
+        public bool PhaseEnded;
+        public readonly List<VfxLease> OwnedEffects = new();
         public readonly Dictionary<string, List<ActiveLoop>> ActiveLoops =
             new Dictionary<string, List<ActiveLoop>>(StringComparer.Ordinal);
 
@@ -45,12 +48,13 @@ public sealed class AnimationVfxPresenter : MonoBehaviour
             IAnimationVfxCueSource source,
             AnimationVfxAnchorContext anchors,
             int layerOverride = -1,
-            bool useWorldTimeScale = true)
+            bool useWorldTimeScale = true, bool trackOneShots = false)
         {
             Source = source;
             Anchors = anchors;
             LayerOverride = layerOverride;
             UseWorldTimeScale = useWorldTimeScale;
+            TrackOneShots = trackOneShots;
         }
     }
 
@@ -63,19 +67,19 @@ public sealed class AnimationVfxPresenter : MonoBehaviour
         IAnimationVfxCueSource source,
         AnimationVfxAnchorContext anchors,
         int layerOverride = -1,
-        bool useWorldTimeScale = true)
+        bool useWorldTimeScale = true, bool trackOneShots = false)
     {
         if (source == null)
             return default;
 
         AnimationVfxSessionToken token = CreateToken();
-        _sessions.Add(token, new Session(source, anchors.WithFallbackRoot(transform), layerOverride, useWorldTimeScale));
+        _sessions.Add(token, new Session(source, anchors.WithFallbackRoot(transform), layerOverride, useWorldTimeScale, trackOneShots));
         return token;
     }
 
     public void HandleCue(AnimationVfxSessionToken token, int cueIndex)
     {
-        if (!token.IsValid || cueIndex < 0 || !_sessions.TryGetValue(token, out Session session))
+        if (!token.IsValid || cueIndex < 0 || !_sessions.TryGetValue(token, out Session session) || session.PhaseEnded)
             return;
 
         var replacedLoopKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -101,13 +105,21 @@ public sealed class AnimationVfxPresenter : MonoBehaviour
         }
     }
 
-    public void EndSession(AnimationVfxSessionToken token)
+    public void EndPhase(AnimationVfxSessionToken token)
+    {
+        if (!_sessions.TryGetValue(token, out var session)) return;
+        session.PhaseEnded = true;
+        StopAllLoops(session);
+    }
+
+    public void EndSession(AnimationVfxSessionToken token, bool interrupted = false)
     {
         if (!token.IsValid || !_sessions.TryGetValue(token, out Session session))
             return;
 
         _sessions.Remove(token);
         StopAllLoops(session);
+        if (interrupted) foreach (var lease in session.OwnedEffects) lease.Stop(false);
     }
 
     public void EndAllSessions()
@@ -118,7 +130,10 @@ public sealed class AnimationVfxPresenter : MonoBehaviour
         var sessions = new List<Session>(_sessions.Values);
         _sessions.Clear();
         for (int i = 0; i < sessions.Count; i++)
+        {
             StopAllLoops(sessions[i]);
+            foreach (var lease in sessions[i].OwnedEffects) lease.Stop(false);
+        }
     }
 
     void OnDisable()
@@ -175,6 +190,8 @@ public sealed class AnimationVfxPresenter : MonoBehaviour
             useWorldTimeScale: session.UseWorldTimeScale,
             configure: spawned => ConfigureInstance(spawned, session, anchor, cue));
         PlayAnimClip(instance, cue.AnimClip);
+        if (session.TrackOneShots && instance != null) session.OwnedEffects.Add(new VfxLease(instance));
+        if (instance != null) PlayCameraShake(cue);
     }
 
     static void ConfigureInstance(GameObject instance, Session session, Transform anchor, IAnimationVfxCue cue)
@@ -210,6 +227,8 @@ public sealed class AnimationVfxPresenter : MonoBehaviour
         if (instance == null) return;
         PlayAnimClip(instance, cue.AnimClip);
 
+        PlayCameraShake(cue);
+
         if (!session.ActiveLoops.TryGetValue(key, out List<ActiveLoop> instances))
         {
             instances = new List<ActiveLoop>();
@@ -217,6 +236,14 @@ public sealed class AnimationVfxPresenter : MonoBehaviour
         }
 
         instances.Add(new ActiveLoop(instance, cue));
+        if (session.TrackOneShots) session.OwnedEffects.Add(new VfxLease(instance));
+    }
+
+    static void PlayCameraShake(IAnimationVfxCue cue)
+    {
+        if (Application.isPlaying && !cue.CameraShakeDisabled && cue.CameraShakeStrength > 0f)
+            GameplayCameraController.Instance?.AddImpulse(cue.CameraShakeStrength, cue.CameraShakeDuration,
+                cue.CameraShakeFrequency, cue.CameraShakeStrengthMode, cue.CameraShakeStrengthCurve);
     }
 
     void StopLoop(Session session, string loopKey, bool allowParticlesToFinish, float extraLife)

@@ -14,6 +14,8 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
 
     readonly Dictionary<CharacteContext, float> fadeAmounts = new();
     readonly Dictionary<CharacteContext, Renderer[]> rendererCache = new();
+    readonly Dictionary<CharacteContext, CharacterVisibilityController> visibilityBindings = new();
+    readonly List<CharacteContext> staleActors = new();
     readonly Dictionary<Renderer, MaterialPropertyBlock> originalPropertyBlocks = new();
     readonly HashSet<Renderer> unsupportedRenderers = new();
     readonly HashSet<CharacteContext> desiredFades = new();
@@ -44,7 +46,8 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
     void LateUpdate()
     {
         cameraController = GameplayCameraController.Instance;
-        if (cameraController == null || !cameraController.isActiveAndEnabled)
+        if (cameraController == null || !cameraController.isActiveAndEnabled ||
+            CutsceneDirector.IsCinematicPlaying || NpcPresentationController.IsActive)
         {
             ReleaseAllFades();
             nextActorRefresh = 0f;
@@ -54,7 +57,10 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
         if (gameplayCamera == null)
             gameplayCamera = Camera.main;
         if (gameplayCamera == null)
+        {
+            ReleaseAllFades();
             return;
+        }
 
         RefreshActors();
         ResolveDesiredFades();
@@ -80,6 +86,7 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
         nextActorRefresh = Time.unscaledTime + 0.5f;
         if (playerContext == null)
         {
+            ReleaseAllFades();
             fadeActors.Clear();
             return;
         }
@@ -87,10 +94,8 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
         fadeActors.Clear();
         AddFadeActor(playerContext);
 
-        CharacteContext[] contexts = FindObjectsByType<CharacteContext>(
-            FindObjectsInactive.Exclude,
-            FindObjectsSortMode.None);
-        for (int i = 0; i < contexts.Length; i++)
+        var contexts = CharacterContextRegistry.ActiveContexts;
+        for (int i = 0; i < contexts.Count; i++)
         {
             CharacteContext context = contexts[i];
             if (context == null ||
@@ -102,13 +107,32 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
 
             AddFadeActor(context);
         }
+        staleActors.Clear();
+        foreach (var pair in rendererCache)
+            if (pair.Key == null || !fadeActors.Contains(pair.Key)) staleActors.Add(pair.Key);
+        foreach (var actor in staleActors)
+        {
+            if (visibilityBindings.TryGetValue(actor, out var visibility) && visibility != null)
+                visibility.SetCameraOcclusion(this, 0f);
+            foreach (var renderer in rendererCache[actor])
+                if (renderer != null) RestorePropertyBlock(renderer);
+            visibilityBindings.Remove(actor);
+            rendererCache.Remove(actor);
+            fadeAmounts.Remove(actor);
+        }
     }
 
     void AddFadeActor(CharacteContext actor)
     {
         fadeActors.Add(actor);
-        rendererCache[actor] =
-            actor.GetComponentsInChildren<Renderer>(true);
+        Transform visualRoot = actor.Visual != null ? actor.Visual.ModelRoot : null;
+        Renderer[] renderers = visualRoot != null
+            ? visualRoot.GetComponentsInChildren<Renderer>(true) : actor.GetComponentsInChildren<Renderer>(true);
+        if (rendererCache.TryGetValue(actor, out var previous))
+            foreach (var renderer in previous)
+                if (renderer != null && System.Array.IndexOf(renderers, renderer) < 0)
+                { RestorePropertyBlock(renderer); unsupportedRenderers.Remove(renderer); }
+        rendererCache[actor] = renderers;
     }
 
     void ResolveDesiredFades()
@@ -161,7 +185,7 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
             CharacteContext actor =
                 hit.GetComponentInParent<CharacteContext>();
             if (actor != null &&
-                actor.TargetIdentity == AITargetIdentity.Companion)
+                actor.TargetIdentity == AITargetIdentity.Companion && !KeepParryCompanionVisible(actor))
             {
                 if (!fadeActors.Contains(actor))
                     AddFadeActor(actor);
@@ -170,8 +194,8 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
             }
         }
 
-        if (playerContext.WeaponSystem != null &&
-            playerContext.WeaponSystem.IsAiming)
+        if (cameraController.IsDefensiveParryShotActive ||
+            (playerContext.WeaponSystem != null && playerContext.WeaponSystem.IsAiming))
         {
             ResolveCompanionVisualFades(
                 cameraPosition,
@@ -201,6 +225,7 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
             if (actor == null ||
                 actor == playerContext ||
                 actor.TargetIdentity != AITargetIdentity.Companion ||
+                KeepParryCompanionVisible(actor) ||
                 desiredFades.Contains(actor))
             {
                 continue;
@@ -250,13 +275,41 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
         }
     }
 
+    bool KeepParryCompanionVisible(CharacteContext actor)
+    {
+        // Camera ownership ends before the guard's Impact/Exit recovery does.
+        // Keep that actor visible for its whole execution, including shots that cannot start.
+        return actor.TargetIdentity == AITargetIdentity.Companion &&
+            ((actor.DefensiveParry != null && actor.DefensiveParry.IsExecuting) ||
+             (cameraController != null && cameraController.IsDefensiveParryParticipant(actor)));
+    }
+
     void ApplyFades()
     {
         for (int i = 0; i < fadeActors.Count; i++)
         {
             CharacteContext actor = fadeActors[i];
-            if (actor == null)
+            if (actor == null || !actor.isActiveAndEnabled)
+            {
+                if (ReferenceEquals(actor, null))
+                    continue;
+                if (visibilityBindings.TryGetValue(actor, out var inactive) && inactive != null)
+                    inactive.SetCameraOcclusion(this, 0f);
+                if (rendererCache.TryGetValue(actor, out var inactiveRenderers))
+                    foreach (var renderer in inactiveRenderers)
+                        if (renderer != null) RestorePropertyBlock(renderer);
+                fadeAmounts.Remove(actor);
                 continue;
+            }
+
+            if (KeepParryCompanionVisible(actor))
+            {
+                // A nearby ally may already be fully faded when its guard starts.
+                // Release the camera contribution immediately; warp alpha stays independent.
+                fadeAmounts[actor] = 0f;
+                ApplyDithering(actor, 0f);
+                continue;
+            }
 
             float current = fadeAmounts.TryGetValue(actor, out float value) ? value : 0f;
             float target = desiredFades.Contains(actor) ? 1f : 0f;
@@ -290,6 +343,13 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
     {
         if (actor == null)
             return;
+
+        var visibility = actor.Visibility;
+        if (visibilityBindings.TryGetValue(actor, out var previous) && previous != visibility && previous != null)
+            previous.SetCameraOcclusion(this, 0f);
+        visibilityBindings[actor] = visibility;
+        if (visibility != null)
+            visibility.SetCameraOcclusion(this, value);
 
         if (propertyBlock == null)
             propertyBlock = new MaterialPropertyBlock();
@@ -349,6 +409,9 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
 
     void ReleaseAllFades()
     {
+        foreach (var visibility in visibilityBindings.Values)
+            if (visibility != null) visibility.SetCameraOcclusion(this, 0f);
+        visibilityBindings.Clear();
         foreach (KeyValuePair<Renderer, MaterialPropertyBlock> pair in originalPropertyBlocks)
         {
             if (pair.Key != null)
@@ -358,6 +421,7 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
         originalPropertyBlocks.Clear();
         fadeAmounts.Clear();
         desiredFades.Clear();
+        unsupportedRenderers.Clear();
     }
 
     void RestorePropertyBlock(Renderer renderer)

@@ -63,6 +63,13 @@ public sealed partial class DefensiveParryController : MonoBehaviour
         ActorTransform.forward * (active && arrived ? activeGuardForwardOffset : guardForwardOffset);
     public bool IsExecuting => active;
     public bool HasArrived => active && arrived;
+    internal bool CanYieldRecoveryFor(PlayerContext issuer, DefensiveParryAttack source) =>
+        active && impact && !restoring && cooperativeSession == null && attack == source && player == issuer &&
+        source != null && request == source.RequestId && source.CanChainRecovery(this, issuer) &&
+        ctx != null && ctx.LifeGeneration == life && ctx.baseStats == sessionDefinition &&
+        issuer != null && issuer.LifeGeneration == playerLife && member != null && member.OwnsReservation(this) &&
+        ctx.AnimBrain != null && !ctx.AnimBrain.IsDowned &&
+        ctx.AnimBrain.CurrentAnimationMode == CharacterAnimationMode.Parry;
     float ActorDeltaTime => ctx == null || ctx.UsesWorldSlow
         ? TimeSlowManager.Instance.WorldDeltaTime
         : Time.deltaTime;
@@ -137,8 +144,18 @@ public sealed partial class DefensiveParryController : MonoBehaviour
     // Player-only entry point. Shared presentation, contact and reactions still belong here.
     public bool CanBeginSelf(PlayerContext issuer, DefensiveParryAttack source)
     {
-        if (ctx != issuer || !CanStartGuard(issuer, source) ||
-            (ctx.stateHub != null && (!ctx.stateHub.CanUseSkill() || !ctx.stateHub.CanMove()))) return false;
+        if (ctx != issuer || !CanStartGuard(issuer, source)) return false;
+        if (ctx.stateHub != null)
+        {
+            if (CanYieldRecoveryFor(issuer, source) || CanYieldMeleeFor(issuer))
+            {
+                // Only the old guard's own locks are replaceable; roots, silence and other
+                // owners' locks still prevent self guard. This query does not release them.
+                if ((ctx.stateHub.ControlFlagsExcept(active ? selfControlToken : 0) &
+                    (ControlBlockFlags.Move | ControlBlockFlags.Skill)) != 0) return false;
+            }
+            else if (!ctx.stateHub.CanUseSkill() || !ctx.stateHub.CanMove()) return false;
+        }
         return TryGetFootprint(out _);
     }
 
@@ -147,14 +164,21 @@ public sealed partial class DefensiveParryController : MonoBehaviour
         if (ctx != null && ctx.stateHub != null && !ctx.stateHub.GetAdmission(CharacterAction.Parry).Allowed) return false;
         if (!ResolveProfile()) return false;
         if (member == null && ctx != null) member = ctx.FieldAllyMember;
-        return isActiveAndEnabled && !active && issuer != null && source != null && ctx != null &&
+        bool recovery = CanYieldRecoveryFor(issuer, source);
+        bool melee = CanYieldMeleeFor(issuer);
+        return isActiveAndEnabled && (!active || recovery) && issuer != null && source != null && ctx != null &&
             ctx.isActiveAndEnabled && ctx.HealthSystem != null && ctx.HealthSystem.IsAlive &&
             (ctx.stateHub == null || ctx.stateHub.LifeSM.CurrentId == LifeStateId.Alive) &&
-            member != null && !member.IsBusy && !member.IsReserved && !member.IsInKnockback &&
+            member != null && (recovery || ((!member.IsBusy || melee) && !member.IsReserved)) && !member.IsInKnockback &&
             ctx.AnimDriver != null && ctx.AnimBrain != null && AnimationSettings != null && AnimationSettings.IsConfigured &&
-            CharacterAnimationTransitionPolicy.CanStart(ctx.AnimBrain.CurrentAnimationMode, CharacterAnimationMode.Parry,
-                CharacterAnimationTransitionReason.NormalCommand, ctx.AnimBrain.IsDowned);
+            (recovery || melee || CharacterAnimationTransitionPolicy.CanStart(ctx.AnimBrain.CurrentAnimationMode, CharacterAnimationMode.Parry,
+                CharacterAnimationTransitionReason.NormalCommand, ctx.AnimBrain.IsDowned));
     }
+
+    // Readiness may inspect a cancellable melee without changing its playback or hitboxes.
+    bool CanYieldMeleeFor(PlayerContext issuer) => ctx == issuer && ctx != null &&
+        ctx.MeleeController != null && ctx.MeleeController.IsPlayerParryWindowOpen &&
+        ctx.AnimBrain != null && ctx.AnimBrain.CanPrepareMeleeParry;
 
     Collider ResolvePlacementBody()
     {
@@ -179,6 +203,8 @@ public sealed partial class DefensiveParryController : MonoBehaviour
         if (direction.sqrMagnitude < .01f || !TryGetFootprint(out var footprint)) return false;
         bool movementWasEnabled = issuer.movement != null && issuer.movement.enabled;
         if (!member.TryBeginTransientExecution(this, protectActor: false, allowCollisionOverride: false)) return false;
+        // Preflight and reservation succeeded. End melee before entering the normal Parry state.
+        issuer.MeleeController?.InterruptMelee();
         attack = source; player = issuer; request = id; life = ctx.LifeGeneration;
         CaptureRecoil(source);
         playerLife = player.LifeGeneration; sessionDefinition = ctx.baseStats;
@@ -410,7 +436,7 @@ public sealed partial class DefensiveParryController : MonoBehaviour
         if (ctx == null || ctx.LifeGeneration != life || ctx.HealthSystem == null || !ctx.HealthSystem.IsAlive ||
             ctx.baseStats != sessionDefinition || player == null || !player.isActiveAndEnabled ||
             player.LifeGeneration != playerLife || player.HealthSystem == null || !player.HealthSystem.IsAlive ||
-            player.interruptionCommand == null || !player.interruptionCommand.defensiveParryEnabled ||
+            (player.interruptionCommand == null || !player.interruptionCommand.defensiveParryEnabled) ||
             CutsceneDirector.IsCinematicPlaying || NpcPresentationController.IsActive ||
             (!impact && cooperativeSession == null && (attack == null || !attack.Matches(request))))
         { TraceGuard("Cancelled: actor/player/request invalid, profile changed or cinematic active"); Cancel(); return; }

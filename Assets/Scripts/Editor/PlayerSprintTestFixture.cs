@@ -219,7 +219,99 @@ public sealed class PlayerSprintTestFixture
         Assert.That(movement.IsSprinting, Is.False, "Interruption cannot auto-resume while still held.");
     }
 
-    public IEnumerator RomaPrefab()
+    public IEnumerator DashChain(bool nested)
+    {
+        yield return Setup(nested);
+        settings.dashDuration = .4f; settings.dashInvincibleTime = .35f;
+        settings.dashChainResetDelay = .3f; settings.dashCost = 10f;
+        ctx.StaminaSystem.RecalculateMaximumStamina(true);
+        float stamina = ctx.StaminaSystem.Current;
+        int starts = 0, completed = 0;
+        ctx.stateHub.DashStarted += (_, _) => starts++;
+        ctx.DashSystem.DashCompleted += _ => completed++;
+        movement.SetDashHeld(true);
+        ulong first = ctx.DashSystem.ExecutionId;
+        yield return new WaitForSeconds(.15f);
+        Assert.That(ctx.DashSystem.IsDashing, Is.True);
+        Assert.That(ctx.stateHub.CanDash(), Is.True);
+        movement.SetDashHeld(false); ctx.moveInput = Vector2.right; movement.SetDashHeld(true);
+        ulong second = ctx.DashSystem.ExecutionId;
+        Vector3 secondStart = ctx.transform.position;
+        Assert.That(second, Is.Not.EqualTo(first));
+        Assert.That(ctx.StaminaSystem.Current, Is.EqualTo(stamina - 20f).Within(.01));
+        Assert.That(completed, Is.Zero, "Restarting must not hand locomotion to Sprint.");
+        Assert.That(movement.IsSprinting, Is.False);
+        Assert.That(ctx.stateHub.CanDash(), Is.False);
+        movement.SetDashHeld(false); movement.SetDashHeld(true);
+        Assert.That(ctx.DashSystem.ExecutionId, Is.EqualTo(second));
+        Assert.That(ctx.StaminaSystem.Current, Is.EqualTo(stamina - 20f).Within(.01));
+        yield return new WaitForSeconds(.28f);
+        Assert.That(ctx.DashSystem.IsDashing, Is.True, "The first Dash's movement timer cannot end the second.");
+        Assert.That(ctx.HealthSystem.IsInvincible, Is.True, "The first Dash's i-frame timer cannot release the second token.");
+        Assert.That(ctx.transform.position.x, Is.GreaterThan(secondStart.x));
+        Assert.That(ctx.transform.position.z, Is.EqualTo(secondStart.z).Within(.02), "Only the new direction may move the actor.");
+        Assert.That(completed, Is.Zero);
+        yield return WaitForDash();
+        Assert.That(starts, Is.EqualTo(2)); Assert.That(completed, Is.EqualTo(1));
+        Assert.That(movement.IsSprinting, Is.True, "Holding the second Dash still hands off to Sprint.");
+        Assert.That(ctx.DashSystem.TryDash(), Is.False, "The third cannot sneak in on the completion frame.");
+        movement.SetDashHeld(false);
+        yield return new WaitForSeconds(.35f);
+        Assert.That(ctx.DashSystem.TryDash(), Is.True); Assert.That(ctx.DashSystem.TryDash(), Is.True);
+        Assert.That(ctx.DashSystem.TryDash(), Is.False, "The next chain also has exactly two accepted Dashes.");
+    }
+
+    public IEnumerator DashChainRejectedFollowup(string reason)
+    {
+        yield return Setup(false);
+        settings.dashDuration = .4f; settings.dashInvincibleTime = .35f; settings.dashCost = 10;
+        ctx.StaminaSystem.RecalculateMaximumStamina(true);
+        movement.SetDashHeld(true);
+        ulong first = ctx.DashSystem.ExecutionId;
+        float stamina = ctx.StaminaSystem.Current;
+        if (reason == "stamina") settings.dashCost = 10000;
+        else settings.dashDistance = 0;
+        movement.SetDashHeld(false); movement.SetDashHeld(true);
+        Assert.That(ctx.DashSystem.ExecutionId, Is.EqualTo(first));
+        Assert.That(ctx.DashSystem.IsDashing, Is.True); Assert.That(ctx.HealthSystem.IsInvincible, Is.True);
+        Assert.That(ctx.StaminaSystem.Current, Is.EqualTo(stamina));
+        Assert.That(ctx.DashSystem.IsDashChainBlocked, Is.False, "Rejected input cannot consume the follow-up.");
+        settings.dashCost = 10; settings.dashDistance = .25f;
+        movement.SetDashHeld(false); movement.SetDashHeld(true);
+        Assert.That(ctx.DashSystem.ExecutionId, Is.Not.EqualTo(first));
+        Assert.That(ctx.StaminaSystem.Current, Is.EqualTo(stamina - 10f).Within(.01));
+        Assert.That(ctx.DashSystem.IsDashChainBlocked, Is.True);
+    }
+
+    public IEnumerator DashChainCancellationAndPause()
+    {
+        yield return Setup(false);
+        settings.dashDuration = .4f; settings.dashChainResetDelay = .15f;
+        Assert.That(ctx.DashSystem.TryDash(), Is.True);
+        Assert.That(ctx.DashSystem.TryDash(), Is.True);
+        ctx.DashSystem.CancelDash();
+        Assert.That(ctx.HealthSystem.IsInvincible, Is.False);
+        Assert.That(ctx.DashSystem.TryDash(), Is.False, "Cancel/Slide cannot bypass the two-Dash budget.");
+        float scale = Time.timeScale;
+        try
+        {
+            Time.timeScale = 0;
+            yield return new WaitForSecondsRealtime(.2f);
+            Assert.That(ctx.DashSystem.IsDashChainBlocked, Is.True, "Recovery pauses with the actor's movement clock.");
+        }
+        finally { Time.timeScale = scale; }
+        yield return new WaitForSeconds(.1f);
+        ctx.DashSystem.CancelDash(); // No active Dash: must not extend recovery.
+        yield return new WaitForSeconds(.1f);
+        Assert.That(ctx.DashSystem.TryDash(), Is.True);
+        Assert.That(ctx.DashSystem.TryDash(), Is.True);
+        ctx.DashSystem.enabled = false;
+        Assert.That(ctx.DashSystem.TryDash(), Is.False);
+        ctx.DashSystem.enabled = true;
+        Assert.That(ctx.DashSystem.TryDash(), Is.True, "A new enabled lifetime starts a fresh chain.");
+    }
+
+    IEnumerator SetupRoma()
     {
         oldTime = Object.FindAnyObjectByType<GlobalTimeScaleManager>();
         oldSlow = Object.FindAnyObjectByType<TimeSlowManager>();
@@ -254,13 +346,47 @@ public sealed class PlayerSprintTestFixture
         Assert.That(ctx.Visual.animancer.Animator, Is.Not.Null);
         ctx.StaminaSystem.RecalculateMaximumStamina(true);
         ctx.moveInput = Vector2.up;
+    }
+
+    public IEnumerator RomaDashChain()
+    {
+        yield return SetupRoma();
+        var dashClip = ctx.baseStats.animProfile.dashF.Clip;
+        float stamina = ctx.StaminaSystem.Current;
+        movement.SetDashHeld(true);
+        ulong first = ctx.DashSystem.ExecutionId;
+        yield return new WaitForSeconds(.2f);
+        var oldState = ctx.Visual.animancer.Layers[0].CurrentState;
+        Assert.That(oldState.Clip, Is.EqualTo(dashClip));
+        float oldTime = oldState.NormalizedTime;
+        Assert.That(ctx.DashSystem.IsDashing, Is.True);
+        movement.SetDashHeld(false); movement.SetDashHeld(true);
+        ulong second = ctx.DashSystem.ExecutionId;
+        Assert.That(second, Is.Not.EqualTo(first));
+        Assert.That(ctx.Visual.animancer.Layers[0].CurrentState.Clip, Is.EqualTo(dashClip));
+        Assert.That(ctx.Visual.animancer.Layers[0].CurrentState.NormalizedTime, Is.LessThan(oldTime), "The accepted follow-up restarts the real Roma clip.");
+        Assert.That(ctx.StaminaSystem.Current, Is.EqualTo(stamina - 20f).Within(.01));
+        movement.SetDashHeld(false); movement.SetDashHeld(true);
+        Assert.That(ctx.DashSystem.ExecutionId, Is.EqualTo(second));
+        yield return new WaitForSeconds(.35f);
+        Assert.That(ctx.DashSystem.IsDashing, Is.True);
+        Assert.That(ctx.Visual.animancer.Layers[0].CurrentState.Clip, Is.EqualTo(dashClip), "The old animation callback cannot end the replacement.");
+        yield return WaitForDash();
+        Assert.That(movement.IsSprinting, Is.True);
+        Assert.That(ctx.DashSystem.TryDash(), Is.False);
+        movement.SetDashHeld(false);
+    }
+
+    public IEnumerator RomaPrefab()
+    {
+        yield return SetupRoma();
         movement.SetDashHeld(true);
         Assert.That(ctx.DashSystem.IsDashing, Is.True);
         yield return WaitForDash();
         float until = Time.time + 0.25f;
         while (Time.time < until) yield return null;
         Assert.That(movement.IsSprinting, Is.True);
-        Assert.That(ctx.Visual.animancer.Layers[0].CurrentState.Clip, Is.EqualTo(roma.animProfile.sprint.Clip));
+        Assert.That(ctx.Visual.animancer.Layers[0].CurrentState.Clip, Is.EqualTo(ctx.baseStats.animProfile.sprint.Clip));
         Assert.That(ctx.AnimBrain.RootMotionActive, Is.False);
         float start = ctx.Visual.animancer.Layers[0].CurrentState.Time;
         yield return new WaitForSeconds(0.6f);

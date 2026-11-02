@@ -8,7 +8,7 @@ using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-public sealed class MeleeSkillIntegrationTests
+public sealed partial class MeleeSkillIntegrationTests
 {
     const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
     readonly List<Object> objects = new();
@@ -196,6 +196,8 @@ public sealed class MeleeSkillIntegrationTests
         Assert.That(block.WindowOpen, Is.False);
         context.MeleeController.PressMelee(MeleeType.Light);
         animancer.Evaluate(.4f); animancer.Evaluate(.01f);
+        Assert.That(context.AnimBrain.CurrentMeleeStepIndex, Is.Zero);
+        animancer.Evaluate(.6f); animancer.Evaluate(.01f);
         Assert.That(context.AnimBrain.CurrentMeleeStepIndex, Is.EqualTo(1));
         Assert.That(context.MeleeController.IsComboActive, Is.True);
         Assert.That(block.Matches(request), Is.False, "Old Parry requests must not affect the new combo step.");
@@ -252,6 +254,12 @@ public sealed class MeleeSkillIntegrationTests
         int first = RequestId(context.AnimBrain);
         context.stateHub.RequestMeleePress(MeleeType.Light);
         Call(context.AnimBrain, "RaiseMeleeChainWindow", first, true);
+        Assert.That(context.AnimBrain.CurrentMeleeStepIndex, Is.Zero, "Chain windows must not cut playback short.");
+        Assert.That(RequestId(context.AnimBrain), Is.EqualTo(first));
+        var animancer = context.GetComponent<AnimancerComponent>();
+        // Evaluate the new graph before crossing its end time so events have a prior sample.
+        animancer.Evaluate(.01f); animancer.Evaluate(.01f);
+        animancer.Evaluate(1f); animancer.Evaluate(.01f);
         Assert.That(context.AnimBrain.CurrentMeleeStepIndex, Is.EqualTo(1));
         Assert.That(RequestId(context.AnimBrain), Is.Not.EqualTo(first));
         Assert.That(melee.GetComponentsInChildren<SkillHitboxSequenceRuntime>(true).Length, Is.EqualTo(2));
@@ -259,6 +267,10 @@ public sealed class MeleeSkillIntegrationTests
         int second = RequestId(context.AnimBrain);
         context.stateHub.RequestMeleePress(MeleeType.Light);
         Call(context.AnimBrain, "RaiseMeleeChainWindow", second, true);
+        Assert.That(RequestId(context.AnimBrain), Is.EqualTo(second));
+        animancer.Evaluate(.01f); animancer.Evaluate(.01f);
+        animancer.Evaluate(1f); animancer.Evaluate(.01f);
+        Assert.That(RequestId(context.AnimBrain), Is.Not.EqualTo(second));
         Assert.That(melee.GetComponentsInChildren<SkillHitboxSequenceRuntime>(true).Length, Is.EqualTo(2), "Repeating a payload must reuse its collider host.");
         Call(context.AnimBrain, "RaiseMeleeChainWindow", first, true);
         Assert.That(context.AnimBrain.CurrentMeleeStepIndex, Is.EqualTo(1), "Old request callbacks must not advance a new step.");
@@ -326,6 +338,101 @@ public sealed class MeleeSkillIntegrationTests
         Assert.That(context.MeleeController.IsComboActive, Is.False);
         Assert.That(context.stateHub.WeaponSM.CurrentId, Is.EqualTo(WeaponStateId.Ready));
         Assert.That(context.GetComponentInChildren<SkillHitboxGroup>().Colliders[0].enabled, Is.False);
+    }
+
+    [TestCase(0f)]
+    [TestCase(.5f)]
+    [TestCase(2f)]
+    public void CameraShakeRequiresDamageAndUsesEachHitStrength(float strength)
+    {
+        var instance = typeof(GameplayCameraController).GetProperty("Instance");
+        var previousCamera = GameplayCameraController.Instance;
+        var manager = Unity.Cinemachine.CinemachineImpulseManager.Instance;
+        var eventsField = manager.GetType().GetField("m_ActiveEvents", Hidden);
+        var previousEvents = eventsField.GetValue(manager);
+        var impulses = new List<Unity.Cinemachine.CinemachineImpulseManager.ImpulseEvent>();
+        var cameraObject = Track(new GameObject("Hit camera shake test")); cameraObject.SetActive(false);
+        var camera = cameraObject.AddComponent<GameplayCameraController>();
+        var source = cameraObject.AddComponent<Unity.Cinemachine.CinemachineImpulseSource>();
+        source.ImpulseDefinition.ImpulseShape = Unity.Cinemachine.CinemachineImpulseDefinition.ImpulseShapes.Bump;
+        source.ImpulseDefinition.ImpulseType = Unity.Cinemachine.CinemachineImpulseDefinition.ImpulseTypes.Uniform;
+        source.ImpulseDefinition.ImpulseDuration = .2f;
+        source.ImpulseDefinition.DissipationDistance = 100f;
+        Set(camera, "impulseSource", source);
+        instance.SetValue(null, camera); eventsField.SetValue(manager, impulses);
+        try
+        {
+            var caster = MakeRig(false);
+            var target = MakeRig(true); var other = MakeRig(false); var blocked = MakeRig(false);
+            caster.transform.position = Vector3.up * 10000f;
+            target.transform.position = caster.transform.position + Vector3.right * 100f;
+            other.transform.position = target.transform.position + Vector3.right * 10f;
+            blocked.transform.position = other.transform.position + Vector3.right * 10f;
+            blocked.HealthSystem.SetInvincible(true);
+            var blockedCollider = blocked.gameObject.AddComponent<BoxCollider>();
+            var collider = target.gameObject.AddComponent<BoxCollider>();
+            var secondCollider = target.gameObject.AddComponent<SphereCollider>();
+            var otherCollider = other.gameObject.AddComponent<BoxCollider>();
+            var combo = MakeCombo(1, twoWindows: true);
+            var payload = (PrefabHitboxSkillPayloadDef)combo.ComboSteps[0].executionSkill.payload;
+            Set(payload.Steps[0], "cameraShakeStrength", strength);
+            Set(payload.Steps[1], "cameraShakeStrength", strength * 3f);
+            Set(payload.Steps[0], "cameraShakeDuration", .1f);
+            Set(payload.Steps[1], "cameraShakeDuration", .6f);
+            Set(payload.Steps[0], "cameraShakeFrequency", 20f);
+            Set(payload.Steps[1], "cameraShakeFrequency", 20f / 6f);
+            foreach (var step in payload.Steps)
+            {
+                Set(step, "cameraShakeStrengthMode", CameraShakeStrengthMode.Curve);
+                Set(step, "cameraShakeStrengthCurve", AnimationCurve.Linear(0, .5f, 1, .5f));
+            }
+            Assert.That(payload.Steps[0].ImpactVfx.IsEnabled, Is.False, "Shake must not require a VFX prefab.");
+            caster.baseStats.animProfile.lightMeleeSkill = combo;
+            for (int cast = 0; cast < 3; cast++)
+            {
+                bool enabled = cast != 0;
+                Set(payload.Steps[0], "cameraShakeDisabled", !enabled);
+                Set(payload.Steps[1], "cameraShakeDisabled", !enabled);
+                Assert.That(payload.Steps[0].CameraShakeStrength, Is.EqualTo(strength), "Disabling preserves strength.");
+                impulses.Clear();
+                Assert.That(caster.MeleeController.TryStartMelee(MeleeType.Light), Is.True);
+                var runtime = caster.GetComponentInChildren<SkillHitboxSequenceRuntime>();
+                int request = RequestId(caster.AnimBrain);
+                Call(runtime, "OnSkillTimelineEventRaised", request, CombatTimelineEventName.HitStart);
+                Assert.That(impulses, Is.Empty, "Opening a Hit without damage must not shake.");
+                float health = target.HealthSystem.currentHealth;
+                Call(runtime, "ProcessContact", blockedCollider);
+                Assert.That(blocked.HealthSystem.currentHealth, Is.EqualTo(1000f));
+                Assert.That(target.HealthSystem.currentHealth, Is.EqualTo(health));
+                Assert.That(impulses, Is.Empty, "Prevented damage must not consume the shake.");
+                Call(runtime, "ProcessContact", collider);
+                Assert.That(target.HealthSystem.currentHealth, Is.LessThan(health));
+                Call(runtime, "ProcessContact", collider);
+                Call(runtime, "ProcessContact", secondCollider);
+                Call(runtime, "ProcessContact", otherCollider);
+                Assert.That(impulses.Count, Is.EqualTo(enabled && strength > 0f ? 1 : 0), "Disabled hits still damage but do not shake; enabled Hits shake once.");
+                Call(runtime, "OnSkillTimelineEventRaised", request, CombatTimelineEventName.HitEnd);
+                Call(runtime, "OnSkillTimelineEventRaised", request, CombatTimelineEventName.HitStart);
+                Call(runtime, "ProcessContact", collider);
+                Assert.That(impulses.Count, Is.EqualTo(enabled && strength > 0f ? 2 : 0));
+                if (enabled && strength > 0f)
+                {
+                    Assert.That(impulses[0].SignalSource.SignalDuration, Is.EqualTo(.1f));
+                    Assert.That(impulses[1].SignalSource.SignalDuration, Is.EqualTo(.6f));
+                    Assert.That(impulses[0].SignalSource, Is.TypeOf<CameraShakeImpulseSignal>());
+                    Assert.That(impulses[1].SignalSource, Is.TypeOf<CameraShakeImpulseSignal>());
+                    impulses[0].SignalSource.GetSignal(.015f, out var first, out _);
+                    impulses[1].SignalSource.GetSignal(.09f, out var second, out _);
+                    Assert.That(first.magnitude, Is.GreaterThan(0));
+                    Assert.That(second.magnitude, Is.EqualTo(first.magnitude * 3f).Within(.00001f));
+                }
+                caster.MeleeController.InterruptMelee();
+                int count = impulses.Count;
+                Call(runtime, "ProcessContact", collider);
+                Assert.That(impulses.Count, Is.EqualTo(count), "An interrupted Hit must not shake.");
+            }
+        }
+        finally { instance.SetValue(null, previousCamera); eventsField.SetValue(manager, previousEvents); }
     }
 
     [Test]
@@ -571,14 +678,46 @@ public sealed class MeleeSkillIntegrationTests
         var session = Activator.CreateInstance(type, true);
         CallPublic(session, "Start", combo);
         Assert.That(CallPublic(session, "QueuePress").ToString(), Is.EqualTo("Continue"));
-        Assert.That(CallPublic(session, "NotifyChainWindowOpened").ToString(), Is.EqualTo("Advance"));
+        Assert.That(CallPublic(session, "NotifyChainWindowOpened").ToString(), Is.EqualTo("Continue"));
+        CallPublic(session, "NotifyChainWindowClosed");
+        Assert.That(CallPublic(session, "NotifyStepCompleted").ToString(), Is.EqualTo("Advance"));
         Assert.That(CallPublic(session, "QueuePress").ToString(), Is.EqualTo("Continue"));
-        Assert.That(CallPublic(session, "NotifyChainWindowOpened").ToString(), Is.EqualTo("Advance"));
+        Assert.That(CallPublic(session, "NotifyChainWindowOpened").ToString(), Is.EqualTo("Continue"));
+        CallPublic(session, "NotifyChainWindowClosed");
+        Assert.That(CallPublic(session, "NotifyStepCompleted").ToString(), Is.EqualTo("Advance"));
         Assert.That(type.GetProperty("CurrentStepIndex").GetValue(session), Is.EqualTo(1));
         CallPublic(session, "Start", combo);
         CallPublic(session, "NotifyChainWindowClosed");
         CallPublic(session, "QueuePress");
         Assert.That(CallPublic(session, "NotifyStepCompleted").ToString(), Is.EqualTo("Complete"));
+    }
+
+    [Test]
+    public void RapidPressesBufferOnlyOneStepUntilCompletion()
+    {
+        var combo = MakeCombo(3);
+        Type type = typeof(MeleeController).Assembly.GetType("MeleeComboSession");
+        var session = Activator.CreateInstance(type, true);
+        CallPublic(session, "Start", combo);
+        for (int i = 0; i < 20; i++)
+            Assert.That(CallPublic(session, "QueuePress").ToString(), Is.EqualTo("Continue"));
+        Assert.That(CallPublic(session, "NotifyChainWindowOpened").ToString(), Is.EqualTo("Continue"));
+        for (int i = 0; i < 20; i++)
+            Assert.That(CallPublic(session, "QueuePress").ToString(), Is.EqualTo("Continue"));
+        Assert.That(type.GetProperty("CurrentStepIndex").GetValue(session), Is.Zero);
+        CallPublic(session, "NotifyChainWindowClosed");
+        Assert.That(CallPublic(session, "NotifyStepCompleted").ToString(), Is.EqualTo("Advance"));
+        Assert.That(type.GetProperty("CurrentStepIndex").GetValue(session), Is.EqualTo(1));
+        CallPublic(session, "NotifyChainWindowOpened");
+        CallPublic(session, "NotifyChainWindowClosed");
+        Assert.That(CallPublic(session, "NotifyStepCompleted").ToString(), Is.EqualTo("Complete"),
+            "Clicks during Action 1 must not carry over into an Action 3 request.");
+        CallPublic(session, "Start", combo);
+        CallPublic(session, "QueuePress");
+        CallPublic(session, "Clear");
+        CallPublic(session, "Start", combo);
+        Assert.That(CallPublic(session, "NotifyStepCompleted").ToString(), Is.EqualTo("Complete"),
+            "Interrupt/restart must clear the pending action.");
     }
 
     [Test]

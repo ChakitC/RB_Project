@@ -20,10 +20,15 @@ public sealed partial class SkillHitboxTimelineAdapter
     internal void AddHit(SkillHitboxAuthoringSession session, SkillHitboxAuthoringSession.PayloadDraft draft, float time)
     {
         if (session == null || !session.payloads.Contains(draft)) return;
+        float start = Mathf.Min(time, .998f), end = Mathf.Min(1, start + .1f);
+        if (!session.CanAddWindow(draft, start, end, out var reason))
+        {
+            EditorWindow.focusedWindow?.ShowNotification(new GUIContent(reason), 6);
+            Repaint?.Invoke(); return;
+        }
         Undo.IncrementCurrentGroup(); int undo = Undo.GetCurrentGroup();
         var before = session.markers.Select(m => m.id).ToArray();
-        float start = Mathf.Min(time, .998f);
-        session.AddWindow(draft, start, Mathf.Min(1, start + .1f));
+        session.AddWindow(draft, start, end);
         string id = session.markers.First(m => !before.Contains(m.id) && m.name == draft.source.HitboxStartEventName).id;
         if (GroupIndex >= 0 && GroupIndex < draft.hitboxLayout.Groups.Count && draft.hitboxLayout.Groups[GroupIndex] != null)
             ToggleWindowGroup(session, draft, id, draft.hitboxLayout.Groups[GroupIndex].GroupKey);
@@ -69,6 +74,8 @@ public sealed partial class SkillHitboxTimelineAdapter
         var menu = new GenericMenu();
         var window = session.Windows(draft).Find(w => w.Start.id == id);
         if (window.Start == null) return menu;
+        AddPasteGroupItem(menu, session, draft, id);
+        menu.AddSeparator("");
         if (session.TryDuplicatePlacement(window, out _))
             menu.AddItem(new GUIContent("Duplicate Hit"), false, () => DuplicateHit(session, draft, id));
         else menu.AddDisabledItem(new GUIContent("Duplicate Hit (no free space or invalid timing)"));
@@ -101,6 +108,84 @@ public sealed partial class SkillHitboxTimelineAdapter
             .GetArrayElementAtIndex(session.payloads.IndexOf(draft)).FindPropertyRelative("steps").GetArrayElementAtIndex(index) : null;
     }
 
+    internal void DrawImpactVfxForStart(SkillHitboxAuthoringSession session, string startId, SetAnimationVfxData target = null)
+    {
+        if (session == null) return;
+        var drafts = session.payloads.Where(p => p.startIds.Contains(startId)).ToArray();
+        using var so = new SerializedObject(session);
+        so.Update();
+        foreach (var draft in drafts)
+        {
+            var step = SerializedStep(so, session, draft, startId);
+            if (step == null) continue;
+            if (drafts.Length > 1) GUILayout.Label(draft.source.name, EditorStyles.boldLabel);
+            DrawHitFeedbackSettings(step, Workspace.DetailsFor(draft.source, startId), target);
+        }
+        if (so.ApplyModifiedProperties()) Repaint?.Invoke();
+    }
+
+    internal Rect CameraShakeToggleRect { get; private set; }
+
+    bool DrawHitCategory(bool expanded, string label, string rectKey)
+    {
+        bool next = EditorGUILayout.Foldout(expanded, label, true, EditorStyles.foldoutHeader);
+        Remember(rectKey);
+        return next;
+    }
+
+    void DrawHitFeedbackSettings(SerializedProperty step, SkillHitboxWorkspaceState.HitDetails state, SetAnimationVfxData target)
+    {
+        state.impactVfx = DrawHitCategory(state.impactVfx, "On Damage / Impact VFX", "hitImpactVfx");
+        if (state.impactVfx) DrawImpactVfxSettings(step);
+        bool enabled = CameraShakeAuthoringGUI.IsEnabled(step.FindPropertyRelative("cameraShakeStrength"), step.FindPropertyRelative("cameraShakeDisabled"));
+        state.cameraShake = DrawHitCategory(state.cameraShake, "Camera Shake (" + (enabled ? "On" : "Off") + ")", "hitCameraShake");
+        if (Event.current.type == EventType.Repaint) CameraShakeToggleRect = default;
+        if (state.cameraShake) DrawCameraShakeSettings(step, target);
+        state.hitLag = DrawHitCategory(state.hitLag, "Hit Lag (" + (step.FindPropertyRelative("hitLagEnabled").boolValue ? "On" : "Off") + ")", "hitLag");
+        if (state.hitLag) HitLagAuthoringGUI.Draw(step, () => PreviewHitLag?.Invoke(step.propertyPath));
+    }
+
+    internal Action<string> PreviewHitLag;
+
+    void DrawCameraShakeSettings(SerializedProperty step, SetAnimationVfxData target)
+    {
+        var rect = CameraShakeAuthoringGUI.DrawLayout(step.FindPropertyRelative("cameraShakeStrength"),
+            step.FindPropertyRelative("cameraShakeDuration"), step.FindPropertyRelative("cameraShakeDisabled"),
+            step.FindPropertyRelative("cameraShakeFrequency"), step.FindPropertyRelative("cameraShakeStrengthMode"),
+            step.FindPropertyRelative("cameraShakeStrengthCurve"), "Camera Shake Strength", "Shake Duration (s)", target);
+        if (Event.current.type == EventType.Repaint)
+            CameraShakeToggleRect = new Rect(GUIUtility.GUIToScreenPoint(rect.position), rect.size);
+    }
+
+    static void DrawImpactVfxSettings(SerializedProperty step)
+    {
+        var settings = step.FindPropertyRelative("impactVfx");
+        if (settings == null) return;
+        GUILayout.Label("Spawns at the contact point only when this Hit successfully applies damage.", EditorStyles.wordWrappedMiniLabel);
+        var prefab = settings.FindPropertyRelative("prefab");
+        var scale = settings.FindPropertyRelative("scale");
+        var policy = settings.FindPropertyRelative("spawnPolicy");
+        EditorGUI.BeginChangeCheck();
+        var next = (GameObject)EditorGUILayout.ObjectField("Prefab", prefab.objectReferenceValue, typeof(GameObject), false);
+        if (EditorGUI.EndChangeCheck())
+        {
+            // Older unconfigured steps serialized zero values. Make the first
+            // assignment usable without changing already configured effects.
+            if (prefab.objectReferenceValue == null && next != null)
+            {
+                if (scale.floatValue <= 0f) scale.floatValue = 1f;
+                if (policy.intValue == (int)PrefabHitboxSkillPayloadDef.ImpactSpawnPolicy.Disabled)
+                    policy.intValue = (int)PrefabHitboxSkillPayloadDef.ImpactSpawnPolicy.EveryHit;
+            }
+            prefab.objectReferenceValue = next;
+        }
+        EditorGUILayout.PropertyField(scale, new GUIContent("Scale"));
+        EditorGUILayout.PropertyField(policy, new GUIContent("Spawn Policy",
+            "Every Hit: every successful damage application. First Hit Per Step: only the first successful hit across all targets in this activation. Disabled: no impact effect."));
+        if (prefab.objectReferenceValue != null && policy.intValue == (int)PrefabHitboxSkillPayloadDef.ImpactSpawnPolicy.Disabled)
+            EditorGUILayout.HelpBox("Impact VFX is disabled by Spawn Policy.", MessageType.Info);
+    }
+
     void DrawHitSummary(SkillHitboxAuthoringSession session, SkillHitboxAuthoringSession.PayloadDraft draft, string id)
     {
         var so = new SerializedObject(session); var step = SerializedStep(so, session, draft, id);
@@ -129,18 +214,18 @@ public sealed partial class SkillHitboxTimelineAdapter
     void DrawHitDetails(SkillHitboxAuthoringSession session)
     {
         if (!showHitDetails) return;
+        using var so = new SerializedObject(session);
+        DrawHitDetailsProperties(session, so);
+    }
+
+    void DrawHitDetailsProperties(SkillHitboxAuthoringSession session, SerializedObject so)
+    {
         var draft = Selected(session); if (draft == null) return;
-        var so = new SerializedObject(session); var step = SerializedStep(so, session, draft, selectedWindow);
+        var step = SerializedStep(so, session, draft, selectedWindow);
         if (step == null) return;
         GUILayout.Label(new GUIContent("SELECTED HIT · " + draft.source.name, draft.source.name), EditorStyles.boldLabel, GUILayout.MinWidth(0));
         EditorGUILayout.PropertyField(step.FindPropertyRelative("hitPolicy"));
         EditorGUILayout.PropertyField(step.FindPropertyRelative("clearHitCacheOnEnter"));
-        using (new EditorGUI.DisabledScope(!step.FindPropertyRelative("overrideKnockback").boolValue))
-        {
-            EditorGUILayout.PropertyField(step.FindPropertyRelative("knockbackProgressCurve"), new GUIContent("Progress curve"));
-            EditorGUILayout.PropertyField(step.FindPropertyRelative("knockbackReaction"), new GUIContent("Reaction"));
-            EditorGUILayout.PropertyField(step.FindPropertyRelative("knockbackInterruptsActions"), new GUIContent("Interrupt actions"));
-        }
         GUILayout.Label("These values apply only to this payload's selected Hit.", EditorStyles.wordWrappedMiniLabel);
         so.ApplyModifiedProperties(); GUILayout.Space(12);
     }

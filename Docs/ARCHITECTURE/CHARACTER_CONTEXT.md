@@ -113,6 +113,14 @@ the new life.
 
 ### `cc` Is Optional
 
+CharacterMovementMotor can author an explicit root-level `authoredBody` outside
+the animated model. During model binding, CharacterVisualController asks the
+context-bound motor to bind that body into the model's existing
+CharacterColliderRefs.CharacterPositionCollider and disable the superseded model
+body. Hit-zone references remain owned by the model. All other modules continue
+reading the same context hub; no second collider-reference component is selected
+by hierarchy order. This is currently authored on the GRS02 trial actor.
+
 `ctx.cc` is **required by the current Player movement stack only**.
 `PlayerMovementCC`, `DashSystem`, and `RootMotionCCDriver` all move the Player
 through `CharacterController.Move()`, so removing it from `Player.prefab` would
@@ -158,6 +166,16 @@ Two rules follow from where the state actually lives:
 The controller therefore re-pushes the desired value for a couple of `LateUpdate`s
 after a bind or re-activation, and warns once (never per frame) when the bound
 visual has no `ZLZ_CharacterVFX` or has Dither switched off.
+
+Camera occlusion also resolves through `ctx.Visibility`, using
+`SetCameraOcclusion(owner, alpha)` (0 releases only that owner's request).
+The controller composes requests and forwards them to the current model's
+`ZLZ_CharacterVFX.SetOcclusionAlpha` as an independent owner. This writes
+`_DitherOcclusionAlpha` on instanced materials, separate from gameplay
+`_DitherAlpha`; clearing camera fade cannot reveal a teleported/hidden actor.
+Rebinding releases the old model and transfers the current request, and renderer
+refresh preserves it for newly mounted weapons. Disable/pooling clears camera
+owners, while the existing gameplay visibility state remains intact.
 
 Animation commands resolve through `ctx.AnimDriver`. Direct `ctx.AnimBrain`
 access is reserved for state queries, sampling, and event subscriptions. See

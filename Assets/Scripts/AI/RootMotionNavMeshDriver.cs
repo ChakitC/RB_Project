@@ -279,7 +279,8 @@ public class RootMotionNavMeshDriver : MonoBehaviour
             actorRoot.rotation *= Quaternion.AngleAxis(yawDelta, Vector3.up);
         }
 
-        if (pushLayers != 0 && !_policy.IgnoreCharacterCollision)
+        if (pushLayers != 0 && !_policy.IgnoreCharacterCollision &&
+            (!_movementMotor || !_movementMotor.UsesPlanarCharacterCollision))
             PushOverlappingCharacters();
     }
 
@@ -290,6 +291,8 @@ public class RootMotionNavMeshDriver : MonoBehaviour
         settings.Padding = environmentCollisionPadding;
         settings.Slide = true;
         settings.IgnoreLayers = _policy.IgnoreCharacterCollision ? _characterLayers : 0;
+        settings.PushCharacters = pushLayers != 0 && !_policy.IgnoreCharacterCollision;
+        settings.CharacterPushLayers = pushLayers;
         if (_movementMotor) _movementMotor.Move(delta, settings);
     }
     /// <summary>

@@ -1,7 +1,7 @@
 {
     "maxSlotCount": 0,
-    "gold": 960938,
-    "scrap": 3035,
+    "gold": 961183,
+    "scrap": 3043,
     "slots": [
         {
             "itemId": "SMG_GR01",
@@ -29,8 +29,8 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 28,
-                "currentReserveAmmo": 144,
+                "currentMagazine": 26,
+                "currentReserveAmmo": 176,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 17,
                 "upgradeTier": 1,
@@ -45,8 +45,8 @@
                         "entries": [
                             {
                                 "key": "progress",
-                                "intValue": 2,
-                                "floatValue": 2.0,
+                                "intValue": 9,
+                                "floatValue": 9.0,
                                 "boolValue": false,
                                 "stringValue": ""
                             }
@@ -257,8 +257,8 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 16,
-                "currentReserveAmmo": 0,
+                "currentMagazine": 30,
+                "currentReserveAmmo": 373,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 6,
                 "upgradeTier": 0,
@@ -495,7 +495,7 @@
                 "rarity": 1,
                 "mainAffix": {
                     "affixId": "weapon.main.blood_magazine.v1",
-                    "grantId": "",
+                    "grantId": "main:weapon.main.blood_magazine.v1",
                     "hasPrimaryValue": true,
                     "primaryValue": 16.342361450195314,
                     "hasSecondaryValue": false,
@@ -504,7 +504,7 @@
                 "subAffixes": [
                     {
                         "affixId": "weapon.sub.bullet_speed.v1",
-                        "grantId": "",
+                        "grantId": "sub:0:weapon.sub.bullet_speed.v1",
                         "hasPrimaryValue": true,
                         "primaryValue": 17.955284118652345,
                         "hasSecondaryValue": false,
@@ -512,8 +512,8 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 88,
-                "currentReserveAmmo": 249,
+                "currentMagazine": 85,
+                "currentReserveAmmo": 250,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 9,
                 "upgradeTier": 0,
@@ -521,12 +521,12 @@
                 "unlockedUpgradeMilestoneIds": [],
                 "affixRuntimeStates": [
                     {
-                        "affixId": "weapon.main.blood_magazine.v1",
+                        "affixId": "main:weapon.main.blood_magazine.v1",
                         "schemaVersion": 1,
                         "entries": []
                     },
                     {
-                        "affixId": "weapon.sub.bullet_speed.v1",
+                        "affixId": "sub:0:weapon.sub.bullet_speed.v1",
                         "schemaVersion": 1,
                         "entries": []
                     }
@@ -1134,7 +1134,7 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 91,
+                "currentMagazine": 84,
                 "currentReserveAmmo": 200,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 2,
@@ -1428,7 +1428,7 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 27,
+                "currentMagazine": 14,
                 "currentReserveAmmo": 0,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 2,
@@ -1442,8 +1442,8 @@
                         "entries": [
                             {
                                 "key": "progress",
-                                "intValue": 4,
-                                "floatValue": 4.0,
+                                "intValue": 3,
+                                "floatValue": 3.0,
                                 "boolValue": false,
                                 "stringValue": ""
                             }

@@ -1,0 +1,269 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4908a749936f00646bc80d640180d618, type: 3}
+  m_Name: GRS02_AnimProfile
+  m_EditorClassIdentifier: Assembly-CSharp::CharacterAnimProfileSO
+  upperBodyMask: {fileID: 0}
+  actionFadeIn: 0.06
+  actionFadeOut: 0.08
+  sprint:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  crouchIdle:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  crouchMove:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  slide:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  locomotionDirectionalClips:
+    idle: {fileID: 8993679140854673469, guid: e2101343865a127438f81e6d37a732b5, type: 3}
+    forward: {fileID: -3743493222179519504, guid: f2cfc99e22f11ab42ab4e9f73ff988f1, type: 3}
+    backward: {fileID: -3743493222179519504, guid: f2cfc99e22f11ab42ab4e9f73ff988f1, type: 3}
+    left: {fileID: -3743493222179519504, guid: f2cfc99e22f11ab42ab4e9f73ff988f1, type: 3}
+    right: {fileID: -3743493222179519504, guid: f2cfc99e22f11ab42ab4e9f73ff988f1, type: 3}
+    forwardLeft: {fileID: -3743493222179519504, guid: f2cfc99e22f11ab42ab4e9f73ff988f1, type: 3}
+    forwardRight: {fileID: -3743493222179519504, guid: f2cfc99e22f11ab42ab4e9f73ff988f1, type: 3}
+    backwardLeft: {fileID: -3743493222179519504, guid: f2cfc99e22f11ab42ab4e9f73ff988f1, type: 3}
+    backwardRight: {fileID: -3743493222179519504, guid: f2cfc99e22f11ab42ab4e9f73ff988f1, type: 3}
+  locomotionParamLerp: 14
+  snapTo8Directions: 1
+  locomotionFadeDuration: 0.25
+  locomotionPlaybackSpeed: 1
+  stageIntroClip:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  parry:
+    beginClip: {fileID: 0}
+    loopClip: {fileID: 0}
+    impactClip: {fileID: 0}
+    exitClip: {fileID: 0}
+    cooperativeStruggleClip: {fileID: 0}
+    beginStartNormalized: 0
+    guardPoseNormalized: 0.35
+    impactStartNormalized: 0
+    impactEndNormalized: 1
+    beginSeconds: 0.12
+    impactSeconds: 0.35
+    exitSeconds: 0.12
+    fadeSeconds: 0.06
+  commanParry:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  miniStune:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 6509129555949330071, guid: 65b61ee67adb8da4ea91e8860cd0f278, type: 3}
+    _NormalizedStartTime: NaN
+  stune:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: -8750923636698448316, guid: 1afed0c9381edd04d8ceba2a598bf6c9, type: 3}
+    _NormalizedStartTime: NaN
+  root:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  freez:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  chainReady:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  knockback:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 6509129555949330071, guid: 65b61ee67adb8da4ea91e8860cd0f278, type: 3}
+    _NormalizedStartTime: NaN
+  dashF:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  dashForwardVfxTrack:
+    cues: []
+  dashB:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  dashBackwardVfxTrack:
+    cues: []
+  dead:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 7632071417410254180, guid: 7cca2a52883f11b4994564c7b68e0b60, type: 3}
+    _NormalizedStartTime: NaN
+  shootPulse:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  shootHoldLoop:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  holdPulseMinInterval: 0.08
+  pairOffsetProfiles: {fileID: 0}
+  reload:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  reloadVfxTrack:
+    cues: []
+  reloadBodyMode: 0
+  meleeSkill: {fileID: 0}
+  lightMeleeSkill: {fileID: 0}
+  heavyMeleeSkill: {fileID: 0}
+  meleeCanInterruptReload: 1
+  crawling:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  crawlMixer:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Animations: []
+    _Speeds: []
+    _SynchronizeChildren: 
+    _Thresholds: []
+    _DefaultParameter: {x: 0, y: 0}
+    _Type: 0
+    _ParameterNameX: {fileID: 0}
+    _ParameterNameY: {fileID: 0}
+  crawlParamLerp: 10
+  crawlSpeedMultiplier01: 0.35
+  utilityWarpOutClip:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  utilityWarpOutCastPointNormalized: 0.35
+  utilityWarpInClip:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  utilityWarpInCastPointNormalized: 0.35
+  references:
+    version: 2
+    RefIds: []

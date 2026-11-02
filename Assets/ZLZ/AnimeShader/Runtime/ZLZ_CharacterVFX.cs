@@ -96,6 +96,9 @@ namespace ZLZ.AnimeShader
         // _DitherCameraEnable exactly once when camera fade (or all of Dither) turns off.
         // Without it a stale / baked _DitherCameraEnable would keep the character fading.
         bool _camFadeActive;
+        readonly Dictionary<object, float> _occlusionOwners = new Dictionary<object, float>();
+        float _legacyOcclusionAlpha;
+        float _appliedOcclusionAlpha = float.NaN;
 
         public ZLZ_UpgradeFX   Upgrade   = new ZLZ_UpgradeFX();
         public ZLZ_GetHitFX    GetHit    = new ZLZ_GetHitFX();
@@ -126,10 +129,15 @@ namespace ZLZ.AnimeShader
             // the source material (e.g. a leaked _DitherCameraEnable=1) would otherwise make
             // the character dither even when Dither is disabled.
             Dither.ResetRuntimeState(_mats);
+            _appliedOcclusionAlpha = float.NaN;
+            ApplyOcclusionAlpha();
         }
 
         void OnDisable()
         {
+            _occlusionOwners.Clear();
+            _legacyOcclusionAlpha = 0f;
+            ApplyOcclusionAlpha();
             Upgrade  .OnHostDisable();
             GetHit   .OnHostDisable();
             Indicator.OnHostDisable();
@@ -155,6 +163,7 @@ namespace ZLZ.AnimeShader
         void LateUpdate()
         {
             if (_mats == null) return;                                   // Play-only
+            ApplyOcclusionAlpha();
 
             bool active = Dither.Enabled && Dither.EnableCameraNearFade;
             if (active)
@@ -208,6 +217,8 @@ namespace ZLZ.AnimeShader
             Dither   .Init(this, _mats);
             Darken   .Init(_mats);
             Dither.ResetRuntimeState(_mats);   // clean "off" baseline (see Awake)
+            _appliedOcclusionAlpha = float.NaN;
+            ApplyOcclusionAlpha();
         }
 
         /// <summary>
@@ -217,7 +228,30 @@ namespace ZLZ.AnimeShader
         /// </summary>
         public void WriteOcclusionAlpha(float alpha)
         {
-            _mats?.SetFloat(ZLZ_DitherFX.OcclusionAlphaShaderId, alpha);
+            _legacyOcclusionAlpha = Mathf.Clamp01(alpha);
+            ApplyOcclusionAlpha();
+        }
+
+        /// <summary>Independent occlusion contribution; zero releases only this owner.</summary>
+        public void SetOcclusionAlpha(object owner, float alpha)
+        {
+            if (owner == null) return;
+            alpha = Mathf.Clamp01(alpha);
+            if (alpha > 0f) _occlusionOwners[owner] = alpha;
+            else _occlusionOwners.Remove(owner);
+            ApplyOcclusionAlpha();
+        }
+
+        void ApplyOcclusionAlpha()
+        {
+            if (_mats == null) return;
+            float alpha = _legacyOcclusionAlpha;
+            foreach (float contribution in _occlusionOwners.Values)
+                alpha = Mathf.Max(alpha, contribution);
+            if (!isActiveAndEnabled || !Dither.Enabled) alpha = 0f;
+            if (alpha == _appliedOcclusionAlpha) return;
+            _mats.SetFloat(ZLZ_DitherFX.OcclusionAlphaShaderId, alpha);
+            _appliedOcclusionAlpha = alpha;
         }
     }
 

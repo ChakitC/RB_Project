@@ -29,8 +29,8 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 26,
-                "currentReserveAmmo": 176,
+                "currentMagazine": 27,
+                "currentReserveAmmo": 16,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 17,
                 "upgradeTier": 1,
@@ -45,8 +45,8 @@
                         "entries": [
                             {
                                 "key": "progress",
-                                "intValue": 9,
-                                "floatValue": 9.0,
+                                "intValue": 6,
+                                "floatValue": 6.0,
                                 "boolValue": false,
                                 "stringValue": ""
                             }
@@ -258,7 +258,7 @@
                 ],
                 "shotCounter": 0,
                 "currentMagazine": 30,
-                "currentReserveAmmo": 373,
+                "currentReserveAmmo": 335,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 6,
                 "upgradeTier": 0,
@@ -512,7 +512,7 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 85,
+                "currentMagazine": 93,
                 "currentReserveAmmo": 250,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 9,
@@ -581,7 +581,7 @@
                 "rarity": 1,
                 "mainAffix": {
                     "affixId": "weapon.main.marked_quarry.v1",
-                    "grantId": "",
+                    "grantId": "main:weapon.main.marked_quarry.v1",
                     "hasPrimaryValue": true,
                     "primaryValue": 29.309350967407228,
                     "hasSecondaryValue": false,
@@ -590,7 +590,7 @@
                 "subAffixes": [
                     {
                         "affixId": "weapon.sub.crit_rate.v1",
-                        "grantId": "",
+                        "grantId": "sub:0:weapon.sub.crit_rate.v1",
                         "hasPrimaryValue": true,
                         "primaryValue": 2.8012804985046388,
                         "hasSecondaryValue": false,
@@ -599,7 +599,7 @@
                 ],
                 "shotCounter": 0,
                 "currentMagazine": 30,
-                "currentReserveAmmo": 240,
+                "currentReserveAmmo": 252,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 0,
                 "upgradeTier": 0,
@@ -623,7 +623,7 @@
                 "rarity": 2,
                 "mainAffix": {
                     "affixId": "weapon.main.blood_magazine.v1",
-                    "grantId": "",
+                    "grantId": "main:weapon.main.blood_magazine.v1",
                     "hasPrimaryValue": true,
                     "primaryValue": 24.093088150024415,
                     "hasSecondaryValue": false,
@@ -632,7 +632,7 @@
                 "subAffixes": [
                     {
                         "affixId": "weapon.sub.max_reserve_ammo.v1",
-                        "grantId": "",
+                        "grantId": "sub:0:weapon.sub.max_reserve_ammo.v1",
                         "hasPrimaryValue": true,
                         "primaryValue": 24.726560592651368,
                         "hasSecondaryValue": false,
@@ -640,7 +640,7 @@
                     },
                     {
                         "affixId": "weapon.sub.max_magazine.v1",
-                        "grantId": "",
+                        "grantId": "sub:1:weapon.sub.max_magazine.v1",
                         "hasPrimaryValue": true,
                         "primaryValue": 9.272256851196289,
                         "hasSecondaryValue": false,
@@ -648,7 +648,7 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 0,
+                "currentMagazine": 8,
                 "currentReserveAmmo": 0,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 30,
@@ -661,17 +661,17 @@
                 ],
                 "affixRuntimeStates": [
                     {
-                        "affixId": "weapon.main.blood_magazine.v1",
+                        "affixId": "main:weapon.main.blood_magazine.v1",
                         "schemaVersion": 1,
                         "entries": []
                     },
                     {
-                        "affixId": "weapon.sub.max_reserve_ammo.v1",
+                        "affixId": "sub:0:weapon.sub.max_reserve_ammo.v1",
                         "schemaVersion": 1,
                         "entries": []
                     },
                     {
-                        "affixId": "weapon.sub.max_magazine.v1",
+                        "affixId": "sub:1:weapon.sub.max_magazine.v1",
                         "schemaVersion": 1,
                         "entries": []
                     }
@@ -1134,7 +1134,7 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 84,
+                "currentMagazine": 96,
                 "currentReserveAmmo": 200,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 2,

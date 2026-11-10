@@ -8,6 +8,10 @@ namespace bl4st.TimeScaleToolbar
     [InitializeOnLoad]
     public class TimeScaleToolbar
     {
+        // The project registers its runtime clock owner without an assembly dependency here.
+        public static Func<bool> IsTimeScaleControlledExternally { get; set; }
+        static bool RuntimeOwnsTimeScale => IsTimeScaleControlledExternally?.Invoke() == true;
+
         static readonly string key_enabled = "TimeScaleToolbar_Enabled";
         static readonly string key_forcedOverride = "TimeScaleToolbar_ForcedOverride";
         static readonly string key_timeScale = "TimeScaleToolbar_TimeScale";
@@ -143,14 +147,27 @@ namespace bl4st.TimeScaleToolbar
         {
             if (state == PlayModeStateChange.EnteredPlayMode)
             {
-                if (enabled)
-                    Time.timeScale = timeScale;
-                else
-                    Time.timeScale = 1f;
+                ApplyTimeScale(enabled ? timeScale : 1f);
             }
         }
 
-        static GUIContent forcedOverrideToggleContent = new GUIContent("", "Toggles forced timeScale override");
+        static void ApplyTimeScale(float value)
+        {
+            if (!RuntimeOwnsTimeScale)
+                Time.timeScale = value;
+        }
+
+        static void SynchronizeTimeScale()
+        {
+            // Preserve the user's speed while gameplay temporarily owns the clock.
+            if (RuntimeOwnsTimeScale || Time.timeScale == timeScale) return;
+            if (forcedOverride)
+                ApplyTimeScale(timeScale);
+            else
+                timeScale = Time.timeScale;
+        }
+
+        static GUIContent forcedOverrideToggleContent = new GUIContent("", "Toggles forced timeScale override; gameplay HitLag and pause take priority");
         static void OnToolbarGUI()
         {
             GUILayout.Space(toolbarOffset);
@@ -158,36 +175,32 @@ namespace bl4st.TimeScaleToolbar
 
             GUILayout.Label("TimeScale", GUILayout.Width(70));
 
-            if (Time.timeScale != timeScale)
-            {
-                if (forcedOverride)
-                    Time.timeScale = timeScale;
-                else
-                    timeScale = Time.timeScale;
-            }
-
-
-
-            timeScale = GUILayout.HorizontalSlider(timeScale, 0f, maxScale, GUILayout.Width(_sliderWidth));
+            SynchronizeTimeScale();
+            bool runtimeOwnsTimeScale = RuntimeOwnsTimeScale;
+            EditorGUI.BeginDisabledGroup(runtimeOwnsTimeScale);
+            float displayedScale = runtimeOwnsTimeScale ? Time.timeScale : timeScale;
+            float selectedScale = GUILayout.HorizontalSlider(displayedScale, 0f, maxScale, GUILayout.Width(_sliderWidth));
+            if (!runtimeOwnsTimeScale) timeScale = selectedScale;
 
             GUILayout.Space(4);
-            GUILayout.Label(timeScale.ToString("F2"), GUILayout.Width(45));
+            GUILayout.Label(displayedScale.ToString("F2"), GUILayout.Width(45));
             GUILayout.Space(-12);
             forcedOverride = GUILayout.Toggle(forcedOverride, forcedOverrideToggleContent);
 
             if (GUILayout.Button("Reset", GUILayout.Width(50)))
             {
                 timeScale = 1f;
-                Time.timeScale = timeScale;
+                ApplyTimeScale(timeScale);
             }
+            EditorGUI.EndDisabledGroup();
 
             GUILayout.EndHorizontal();
 
             if (Time.timeScale != timeScale)
-                Time.timeScale = timeScale;
+                ApplyTimeScale(timeScale);
         }
 
-        static GUIContent forcedOverrideSettingsContent = new GUIContent("Forced Override", "Toggles forced timeScale override");
+        static GUIContent forcedOverrideSettingsContent = new GUIContent("Forced Override", "Toggles forced timeScale override; gameplay HitLag and pause take priority");
         static GUIContent enabledSettingsContent = new GUIContent("Enabled", "Toggles toolbar visibility and behaviour");
 
         [SettingsProvider]
@@ -205,10 +218,7 @@ namespace bl4st.TimeScaleToolbar
                     {
                         SetVisibility();
                         EditorPrefs.SetBool(key_enabled, enabled);
-                        if(!enabled)
-                            Time.timeScale = 1f;
-                        else
-                            Time.timeScale = timeScale;
+                        ApplyTimeScale(enabled ? timeScale : 1f);
                     }
 
 

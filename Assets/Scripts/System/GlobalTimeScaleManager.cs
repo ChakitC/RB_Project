@@ -7,6 +7,9 @@ public sealed class GlobalTimeScaleManager : MonoBehaviour
 {
     static GlobalTimeScaleManager _instance;
     public static bool IsCurrentlyPaused => _instance != null && _instance.IsPaused;
+    // Read-only query for editor controls; never creates a manager just to inspect ownership.
+    public static bool HasActiveTimeScaleOverride => _instance != null &&
+        (_instance.IsPaused || _instance._requests.Count > 0);
 
     [SerializeField] AnimationCurve _defaultHitLagShape;
 

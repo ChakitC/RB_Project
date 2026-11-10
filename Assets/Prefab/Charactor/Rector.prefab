@@ -796,6 +796,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -7224990625606753463, guid: 923ac931b03d81b4aae7d5a66ec1d199, type: 3}
+      propertyPath: m_Layer
+      value: 16
+      objectReference: {fileID: 0}
     - target: {fileID: -7025010400360381114, guid: 923ac931b03d81b4aae7d5a66ec1d199, type: 3}
       propertyPath: m_RenderingLayerMask
       value: 4294967295

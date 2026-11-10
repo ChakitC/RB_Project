@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
+using Unity.Cinemachine;
 using UnityEngine;
 using ZLZ.AnimeShader;
 
@@ -142,6 +143,49 @@ public sealed class CameraOcclusionFadeTests
         yield return null;
         Assert.That(Occlusion(body), Is.Zero, "A pooled life needs a new camera request.");
         Assert.That(Manual(body), Is.EqualTo(1f), "Existing gameplay concealment is separate.");
+    }
+
+    public IEnumerator FollowCameraPassesEnemyButStopsAtWall()
+    {
+        var player = Root("Orbit pivot").transform;
+        var rig = Root("Orbit rig");
+        var controller = rig.AddComponent<GameplayCameraController>();
+        var shot = Root("Orbit camera");
+        var vcam = shot.AddComponent<CinemachineCamera>();
+        var follow = shot.AddComponent<CinemachineThirdPersonFollow>();
+        var aim = shot.AddComponent<CinemachineThirdPersonAim>();
+        vcam.Follow = player;
+        Set(controller, "profile", ThirdPersonCharacterProfile.CreateDefault());
+        Set(controller, "thirdPersonFollow", follow);
+        Set(controller, "thirdPersonAim", aim);
+        Set(controller, "virtualCamera", vcam);
+        Call(controller, "TickCameraProperties");
+        shot.SetActive(true);
+        yield return null;
+
+        player.rotation = Quaternion.Euler(0f, 180f, 0f);
+        vcam.InternalUpdateCameraState(Vector3.up, -1f);
+        var clearPosition = vcam.State.RawPosition;
+        Assert.That(clearPosition.z - player.position.z, Is.GreaterThan(3f));
+        var blocker = Root("Collider on the orbit path");
+        blocker.transform.position = (player.position + clearPosition) * .5f;
+        blocker.AddComponent<BoxCollider>().size = new Vector3(2f, 2f, .25f);
+        blocker.SetActive(true);
+
+        foreach (string layer in new[] { "Enemy", "EnemyHitbox", "Ally" })
+        {
+            blocker.layer = LayerMask.NameToLayer(layer);
+            Physics.SyncTransforms();
+            vcam.InternalUpdateCameraState(Vector3.up, -1f);
+            Assert.That(Vector3.Distance(vcam.State.RawPosition, clearPosition), Is.LessThan(.01f), layer);
+            Assert.That(aim.AimCollisionFilter.value & (1 << blocker.layer), Is.Not.Zero, layer);
+        }
+
+        blocker.layer = LayerMask.NameToLayer("Default");
+        Physics.SyncTransforms();
+        vcam.InternalUpdateCameraState(Vector3.up, -1f);
+        Assert.That(follow.CurrentObstacle, Is.SameAs(blocker.GetComponent<BoxCollider>()));
+        Assert.That(vcam.State.RawPosition.z, Is.LessThan(blocker.transform.position.z));
     }
 
     public IEnumerator CameraPipelineFadesBystandersAndProtectsParryParticipants()

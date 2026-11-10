@@ -7,8 +7,20 @@ using NUnit.Framework;
 // Test-assembly bridge for the editor tool living in Unity's default Editor assembly.
 public sealed class TimelineAuthoringRunnerTests
 {
+    [UnityEngine.TestTools.UnityTest]
+    public IEnumerator VfxPivotSelectionClickAndDragKeepsTimelineFocus() => CameraShakeRoutine("VfxPivotSelectionClickAndDragKeepsTimelineFocus");
+
+    [UnityEngine.TestTools.UnityTest]
+    public IEnumerator AddHitToolbarSelectsNewShapeOnEveryClick() => CameraShakeRoutine("AddHitToolbarSelectsNewShapeOnEveryClick");
+    [UnityEngine.TestTools.UnityTest]
+    public IEnumerator HitCopyButtonsCreateIndependentHits() => CameraShakeRoutine("HitCopyButtonsCreateIndependentHits");
+    [UnityEngine.TestTools.UnityTest]
+    public IEnumerator FirstHitboxEmptyStateButtonCreatesEditableShape() => CameraShakeRoutine("FirstHitboxEmptyStateButtonCreatesEditableShape");
+    [Test] public void RevertVfxRestoresCompleteCueWithoutAliasing() => CameraShakePreview("RevertVfxRestoresCompleteCueWithoutAliasing");
     static Type Fixture => Type.GetType("AnimationTimelineAuthoringTests, Assembly-CSharp-Editor", true);
     [Test] public void PlayerParryWindowAuthoring() => CameraShakePreview("PlayerParryWindowAuthoring");
+    [Test] public void MeleeApproachDraft() => CameraShakePreview("MeleeApproachDraft");
+    [UnityEngine.TestTools.UnityTest] public IEnumerator MeleeApproachFields() => CameraShakeRoutine("MeleeApproachFields");
     [UnityEngine.TestTools.UnityTest] public IEnumerator PlayerParryWindowLayout() => CameraShakeRoutine("PlayerParryWindowLayout");
 
     [Test] public void HitLagBatchSaveUndoAndPreviewClocks() => CameraShakePreview("HitLagBatchSaveUndoAndPreviewClocks");

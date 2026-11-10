@@ -6,7 +6,7 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedReceiver
 {
-    const string AllyLayerName = "Ally";
+    static int? cameraPassThroughLayers;
 
     public static GameplayCameraController Instance { get; private set; }
 
@@ -563,12 +563,8 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
 
     LayerMask ResolveCameraObstacleMask()
     {
-        LayerMask obstacleMask = cameraCollisionMask;
-        int allyLayer = LayerMask.NameToLayer(AllyLayerName);
-        if (allyLayer >= 0)
-            obstacleMask.value &= ~(1 << allyLayer);
-
-        return obstacleMask;
+        int passThrough = cameraPassThroughLayers ??= LayerMask.GetMask("Ally", "Enemy", "EnemyHitbox");
+        return cameraCollisionMask.value & ~passThrough;
     }
 
     bool IsBlockingUiOpen()

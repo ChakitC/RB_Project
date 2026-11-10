@@ -68,17 +68,7 @@ public abstract class CutsceneVfxTimelineSourceBase : IAnimationVfxTimelineSourc
         AssetDatabase.SaveAssetIfDirty(Owner);
     }
 
-    void ReloadCues(IReadOnlyList<AnimationVfxCue> values)
-    {
-        _cues.Clear();
-        if (values == null)
-            return;
-        for (int i = 0; i < values.Count; i++)
-        {
-            AnimationVfxCue cue = AnimationVfxTimelineSourceFactory.CopyCue(values[i]);
-            if (cue != null)
-                _cues.Add(cue);
-        }
-    }
+    void ReloadCues(IReadOnlyList<AnimationVfxCue> values) =>
+        AnimationVfxTimelineSourceFactory.CopyCuesTo(values, _cues);
 }
 #endif

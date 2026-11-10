@@ -326,18 +326,7 @@ public partial class SkillDefinition : SkillDefinitionBase
             if (cue == null)
                 continue;
 
-            if (cue.cueIndex == oldCueIndex)
-            {
-                cue.cueIndex = newCueIndex;
-            }
-            else if (oldCueIndex < newCueIndex && cue.cueIndex > oldCueIndex && cue.cueIndex <= newCueIndex)
-            {
-                cue.cueIndex--;
-            }
-            else if (oldCueIndex > newCueIndex && cue.cueIndex >= newCueIndex && cue.cueIndex < oldCueIndex)
-            {
-                cue.cueIndex++;
-            }
+            cue.cueIndex = AnimationVfxCueIndexUtility.AfterMove(cue.cueIndex, oldCueIndex, newCueIndex);
         }
     }
 
@@ -350,8 +339,8 @@ public partial class SkillDefinition : SkillDefinitionBase
         for (int i = 0; i < skillVfxEvents.Count; i++)
         {
             SkillVfxEvent cue = skillVfxEvents[i];
-            if (cue != null && cue.cueIndex > cueIndex)
-                cue.cueIndex--;
+            if (cue != null)
+                cue.cueIndex = AnimationVfxCueIndexUtility.AfterRemoval(cue.cueIndex, cueIndex);
         }
     }
 

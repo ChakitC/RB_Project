@@ -172,6 +172,7 @@ public sealed partial class SkillHitboxTimelineAdapter
             if (SnapTime != null) at = SnapTime(at);
             var menu = new GenericMenu();
             menu.AddItem(new GUIContent("Add Hit Here"), false, () => AddHit(session, draft, at));
+            AddPasteHitItem(menu, session, draft, at, "Paste Hit Here");
             menu.ShowAsContext(); current.Use();
         }
         if (GUI.enabled && current.type == EventType.MouseDown && current.button == 0 && area.Contains(current.mousePosition))

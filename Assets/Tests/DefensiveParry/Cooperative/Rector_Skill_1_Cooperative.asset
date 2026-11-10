@@ -33,25 +33,25 @@ MonoBehaviour:
     windupSeconds: 0
     windowStartNormalized: 0.005996003
     windowEndNormalized: 0.23451033
-    hitboxSteps: 0000000001000000
+    hitboxSteps: 00000000
     windows:
     - startNormalized: 0.005996003
       endNormalized: 0.23451033
       useImpactMarker: 0
       impactNormalized: 0.7
-      hitboxSteps: 0000000001000000
+      hitboxSteps: 00000000
       onSuccess: 0
     - startNormalized: 0.27294305
       endNormalized: 0.497002
       useImpactMarker: 0
       impactNormalized: 0.7
-      hitboxSteps: 02000000
+      hitboxSteps: 01000000
       onSuccess: 0
     - startNormalized: 0.5363924
       endNormalized: 0.7613924
       useImpactMarker: 0
       impactNormalized: 0.7
-      hitboxSteps: 03000000
+      hitboxSteps: 02000000
       onSuccess: 0
     approachStandOff: 1.6
     threatHalfWidth: 1.5

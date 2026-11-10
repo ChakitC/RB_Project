@@ -13,6 +13,7 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
     public sealed class PayloadDraft
     {
         public PrefabHitboxSkillPayloadDef source;
+        public bool isNew;
         public SkillHitboxLayoutData hitboxLayout = new();
         public List<PrefabHitboxSkillPayloadDef.HitboxStep> steps = new();
         public List<string> startIds = new();
@@ -59,7 +60,7 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
         if (!string.IsNullOrEmpty(baselineDraft) &&
             (!baselineDraft.Contains("\"cameraShakeStrength\":") || !baselineDraft.Contains("\"cameraShakeDuration\":") ||
              !baselineDraft.Contains("\"cameraShakeDisabled\":") || !baselineDraft.Contains("\"cameraShakeFrequency\":") ||
-             !baselineDraft.Contains("\"hitLagEnabled\":")))
+             !baselineDraft.Contains("\"hitLagEnabled\":") || !baselineDraft.Contains("\"isNew\":")))
         {
             // Re-serialize the baseline, not the working draft: preserve unsaved edits.
             var snapshot = JsonUtility.FromJson<DraftSnapshot>(UpgradeCameraShakeSnapshot(baselineDraft));
@@ -267,7 +268,7 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
         ReconcileSteps();
     }
 
-    HashSet<PayloadDraft> SharedTimingPayloads(PayloadDraft selected)
+    internal HashSet<PayloadDraft> SharedTimingPayloads(PayloadDraft selected)
     {
         var affected = new HashSet<PayloadDraft> { selected };
         bool changed;
@@ -326,7 +327,7 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
         markers.RemoveAll(m => removed.Contains(m.id)); ReconcileSteps();
     }
 
-    HashSet<string> ConnectedWindowMarkers(Window window)
+    internal HashSet<string> ConnectedWindowMarkers(Window window)
     {
         var ids = new HashSet<string> { window.Start.id, window.End.id };
         bool changed;
@@ -416,8 +417,8 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
 
     [NonSerialized] AnimationTimelineSnapshotComparer.Cache clipComparison;
     public bool HasConflict() => skill == null || !(clipComparison ??= new()).Matches(baselineClip, JsonUtility.ToJson(skill.skillClip)) ||
-        !FindPayloads(skill.payload).SequenceEqual(payloads.Select(p => p.source)) ||
-        payloads.Any(p => p.source == null || !(p.sourceComparison ??= new()).Matches(p.baseline, JsonUtility.ToJson(p.source)));
+        !FindPayloads(skill.payload).SequenceEqual(payloads.Where(p => !p.isNew).Select(p => p.source)) ||
+        payloads.Any(p => p.source == null || !p.isNew && !(p.sourceComparison ??= new()).Matches(p.baseline, JsonUtility.ToJson(p.source)));
 
     public List<string> Validate(Func<PayloadDraft, SkillHitboxLayoutData.HitBoxGroupData, bool> anchorExists = null)
     {
@@ -467,7 +468,7 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
     {
         var issues = Validate(anchorExists);
         string path = skill != null ? AssetDatabase.GetAssetPath(skill) : null;
-        if (string.IsNullOrEmpty(path) || payloads.Any(p => AssetDatabase.GetAssetPath(p.source) != path))
+        if (string.IsNullOrEmpty(path) || payloads.Any(p => !p.isNew && AssetDatabase.GetAssetPath(p.source) != path))
             issues.Add("Save requires hitbox payloads embedded in the selected skill asset.");
         foreach (var marker in markers)
             if (StringAsset.Find(CombatTimelineEventNames.ToStringReference(marker.name), out _) == null)
@@ -477,6 +478,7 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
 
     public bool Save(out string error, Func<PayloadDraft, SkillHitboxLayoutData.HitBoxGroupData, bool> anchorExists = null)
     {
+        if (payloads.Any(p => p.isNew)) { error = "Use Save All to save the new Hitbox with its owning skill."; return false; }
         var issues = ValidateSave(anchorExists);
         if (issues.Count > 0) { error = string.Join("\n", issues); return false; }
         // Name assets must already exist; opening or validating the tool never creates assets.

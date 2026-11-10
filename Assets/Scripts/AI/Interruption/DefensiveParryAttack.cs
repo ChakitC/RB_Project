@@ -372,7 +372,9 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
             defender.transform.forward, defender.guardHalfWidth, defender.guardHalfDepth);
     }
 
-    public bool TryIntercept(SkillHitboxSequenceRuntime runtime)
+    public bool TryIntercept(SkillHitboxSequenceRuntime runtime) => TryIntercept(runtime, openingStep: false);
+
+    internal bool TryIntercept(SkillHitboxSequenceRuntime runtime, bool openingStep)
     {
         if (!isActiveAndEnabled || resolved || runtime != execution || ctx == null || !WindowOpen ||
             ctx.HealthSystem == null || !ctx.HealthSystem.IsAlive ||
@@ -393,7 +395,10 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         float playerFraction = PlayerContactFraction(runtime, previous, bounds, forward, out float playerFront);
         float guardLead = Vector3.Dot(guard.GuardCenter, forward) + guard.guardHalfDepth - playerFront;
         LastProbe += $" guardT={guardFraction:F3} playerT={playerFraction:F3} guardLead={guardLead:F3}";
-        if (!DefensiveParryGeometry.GuardContactWins(guardFraction, playerFraction, guardLead))
+        // At point-blank range the player's own hurtbox can extend past the raised guard.
+        // If the hitbox opens on both, neither was hit before that self guard.
+        bool simultaneousSelfContact = openingStep && guard.IsSelfGuard && guardFraction == 0f && playerFraction == 0f;
+        if (!simultaneousSelfContact && !DefensiveParryGeometry.GuardContactWins(guardFraction, playerFraction, guardLead))
         {
             RejectLateGuard();
             return false;

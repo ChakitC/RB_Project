@@ -607,14 +607,7 @@ public class SetAnimationVfxData : MonoBehaviour
             if (slot == null)
                 continue;
 
-            int value = slot.CueIndex;
-            if (value == oldCueIndex)
-                value = newCueIndex;
-            else if (oldCueIndex < newCueIndex && value > oldCueIndex && value <= newCueIndex)
-                value--;
-            else if (newCueIndex < oldCueIndex && value >= newCueIndex && value < oldCueIndex)
-                value++;
-            slot.SetCueIndex(value);
+            slot.SetCueIndex(AnimationVfxCueIndexUtility.AfterMove(slot.CueIndex, oldCueIndex, newCueIndex));
         }
 
         IAnimationVfxTimelineSource source = CreateTimelineSource();
@@ -642,7 +635,7 @@ public class SetAnimationVfxData : MonoBehaviour
             else if (slot.CueIndex > cueIndex)
             {
                 Undo.RecordObject(slot, "Remove Animation VFX Cue");
-                slot.SetCueIndex(slot.CueIndex - 1);
+                slot.SetCueIndex(AnimationVfxCueIndexUtility.AfterRemoval(slot.CueIndex, cueIndex));
             }
         }
 

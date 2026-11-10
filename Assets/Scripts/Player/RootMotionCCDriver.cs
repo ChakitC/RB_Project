@@ -206,6 +206,9 @@ public class RootMotionCCDriver : MonoBehaviour
         if (ctx != null && ctx.DefensiveParryAttack != null)
             delta = ctx.DefensiveParryAttack.ConstrainContactRootMotion(cc.transform.position, delta);
 
+        if (ctx is PlayerContext player && player.movement)
+            delta = player.movement.ConstrainMeleeRootMotion(delta);
+
         Transform movementRoot = ctx ? ctx.transform : cc.transform;
         if (_movementMotor) _movementMotor.Move(delta, CharacterMovementSettings.Default);
 

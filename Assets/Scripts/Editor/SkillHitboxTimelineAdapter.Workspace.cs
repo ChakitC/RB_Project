@@ -9,6 +9,7 @@ public sealed partial class SkillHitboxTimelineAdapter
 {
     internal SkillHitboxWorkspaceState Workspace = new();
     public Action<float> PreviewTime;
+    internal Action CreateFirstHitbox;
     internal readonly Dictionary<string, Rect> WorkspaceRects = new();
     bool browserFocused;
     GUIStyle hitRowStyle;
@@ -70,7 +71,16 @@ public sealed partial class SkillHitboxTimelineAdapter
     {
         NormalizeWorkspace(session);
         GUILayout.Label("HITS", EditorStyles.boldLabel);
-        if (session.payloads.Count == 0) { EditorGUILayout.HelpBox("No Hitbox payload. Select the source to add one in Skill Designer.", MessageType.Info); return; }
+        if (session.payloads.Count == 0)
+        {
+            EditorGUILayout.HelpBox("This attack has no Hitbox yet. Create its first Hit, group and shape at the playhead.", MessageType.Info);
+            if (session.skill?.payload != null)
+                EditorGUILayout.HelpBox("Adds Hitbox execution alongside the existing payload in a Composite. Existing execution is preserved.", MessageType.Info);
+            using (new EditorGUI.DisabledScope(CreateFirstHitbox == null || session.skill?.skillClip?.Clip == null))
+                if (GUILayout.Button("+ Create First Hitbox")) { CreateFirstHitbox?.Invoke(); GUIUtility.ExitGUI(); }
+            Remember("createFirstHitbox");
+            return;
+        }
         float labelWidth = EditorGUIUtility.labelWidth; EditorGUIUtility.labelWidth = 48;
         int next = EditorGUILayout.Popup("Hitbox", Mathf.Max(0, PayloadIndex), session.payloads.Select(p => p.source != null ? p.source.name : "Missing payload").ToArray());
         EditorGUIUtility.labelWidth = labelWidth;

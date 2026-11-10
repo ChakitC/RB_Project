@@ -98,6 +98,20 @@ public partial class SkillDefinition
     }
 
 #if UNITY_EDITOR
+    internal bool SetComboApproach(string id, Vector2 window, float maxDistance, float stopDistance)
+    {
+        if (!TryGetComboStep(id, out var step, out int index) ||
+            !float.IsFinite(window.x) || !float.IsFinite(window.y) ||
+            !float.IsFinite(maxDistance) || !float.IsFinite(stopDistance)) return false;
+
+        step.approachWindowN = new Vector2(Mathf.Clamp01(Mathf.Min(window.x, window.y)),
+            Mathf.Clamp01(Mathf.Max(window.x, window.y)));
+        step.approachMaxDistance = Mathf.Max(0f, maxDistance);
+        step.approachStopDistance = Mathf.Max(0f, stopDistance);
+        comboSteps[index] = step;
+        return true;
+    }
+
     [FoldoutGroup("Combo"), ShowIf(nameof(comboEnabled)), Button("Assign Missing Step IDs")]
     public void EnsureComboStepIds()
     {
@@ -110,13 +124,8 @@ public partial class SkillDefinition
             var step = comboSteps[i];
             if (!string.IsNullOrWhiteSpace(step.EntryId) && ids.Add(step.EntryId)) continue;
             string id = Guid.NewGuid().ToString("N"); ids.Add(id);
-            comboSteps[i] = new SkillComboStep(step.executionSkill, id, step.chainWindowN, step.dropBufferOnWindowExpire, step.dashWindowN, step.iFrameWindowN)
-            {
-                additionalDashWindowsN = step.additionalDashWindowsN,
-                additionalIFrameWindowsN = step.additionalIFrameWindowsN,
-                playerParryEnabled = step.playerParryEnabled,
-                playerParryWindowsN = step.playerParryWindowsN
-            };
+            step.AssignEntryId(id);
+            comboSteps[i] = step;
             changed = true;
         }
         if (changed) UnityEditor.EditorUtility.SetDirty(this);

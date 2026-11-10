@@ -271,33 +271,7 @@ public sealed class SkillVfxAuthoringEntry : MonoBehaviour
         };
     }
 
-    public SkillVfxEvent CreateData()
-    {
-        return new SkillVfxEvent
-        {
-            cueIndex = CueIndex,
-            action = (SkillVfxAction)action,
-            prefab = ResolvePrefabAsset(),
-            anchor = (SkillVfxAnchor)anchor,
-            customAnchorPath = customAnchorPath,
-            humanoidBone = humanoidBone,
-            parentToAnchor = parentToAnchor,
-            loopKey = loopKey,
-            lifetimeMode = lifetimeMode,
-            explicitLifetime = explicitLifetime,
-            sessionEndMode = sessionEndMode,
-            extraLife = extraLife,
-            allowParticlesToFinish = allowParticlesToFinish,
-            animClip = animClip,
-            cameraShakeStrength = cameraShakeStrength,
-            cameraShakeDuration = cameraShakeDuration,
-            cameraShakeDisabled = cameraShakeDisabled,
-            cameraShakeFrequency = cameraShakeFrequency,
-            cameraShakeStrengthMode = cameraShakeStrengthMode,
-            cameraShakeStrengthCurve = CameraShakeImpulseSignal.CloneCurve(cameraShakeStrengthCurve),
-            localScale = Vector3.one,
-        };
-    }
+    public SkillVfxEvent CreateData() => AnimationVfxCueUtility.ToSkillEvent(CreateAnimationData());
 
     public Transform GetPlacementTransform()
     {

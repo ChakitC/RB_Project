@@ -8,11 +8,12 @@ using UnityEngine;
 
 // Working copies never enter the AssetDatabase. Original identities are exposed to
 // authoring/preview; only Commit writes the original objects after all preflight checks.
-public sealed class AnimationTimelineDraftSession : ScriptableObject
+public sealed partial class AnimationTimelineDraftSession : ScriptableObject
 {
     [Serializable] public sealed class Owner
     {
         public ScriptableObject original, working;
+        public SkillDefinition embedOnSave;
         public string baseline;
         [NonSerialized] public string cachedInput, cachedSnapshot;
         [NonSerialized] AnimationTimelineSnapshotComparer.Cache originalComparison, workingComparison;
@@ -28,8 +29,8 @@ public sealed class AnimationTimelineDraftSession : ScriptableObject
     [SerializeField] List<SequenceIds> sequences = new();
     public ScriptableObject root;
     public string entry;
-    public bool IsDirty => owners.Any(o => o.original != null && !o.WorkingMatches(Snapshot(o)));
-    public bool HasConflict => owners.Any(o => o.original == null || !o.OriginalMatches(EditorJsonUtility.ToJson(o.original)));
+    public bool IsDirty => owners.Any(o => o.embedOnSave != null || o.original != null && !o.WorkingMatches(Snapshot(o)));
+    public bool HasConflict => owners.Any(o => o.original == null || o.embedOnSave == null && !o.OriginalMatches(EditorJsonUtility.ToJson(o.original)));
 
     void OnEnable()
     {
@@ -169,10 +170,10 @@ public sealed class AnimationTimelineDraftSession : ScriptableObject
         var events = source.Transition.SerializedEvents ?? new AnimancerEvent.Sequence.Serializable();
         // The hitbox session is the owner of hit marker IDs and step associations.
         var original = hitbox.skill.skillClip.SerializedEvents;
-        var existing = new List<(string id, float time, CombatTimelineEventName name)>();
+        var existing = new List<(string id, float time, CombatTimelineEventName name, IInvokable callback)>();
         for (int i = 0; i < ids.Count; i++)
             if (Enum.TryParse<CombatTimelineEventName>(NameAt(events, i), true, out var name) && hitbox.Owns(name))
-                existing.Add((ids[i], events.NormalizedTimes[i], name));
+                existing.Add((ids[i], events.NormalizedTimes[i], name, events.Callbacks != null && i < events.Callbacks.Length ? events.Callbacks[i] : null));
         var wanted = hitbox.markers.OrderBy(m => m.time).ToArray();
         if (existing.Count == wanted.Length && existing.Select((v, i) => v.time == wanted[i].time && v.name == wanted[i].name).All(v => v))
         {
@@ -205,7 +206,9 @@ public sealed class AnimationTimelineDraftSession : ScriptableObject
                 }
             }
             if (name == null) continue;
-            var callback = original?.Callbacks != null && marker.originalIndex >= 0 && marker.originalIndex < original.Callbacks.Length ? original.Callbacks[marker.originalIndex] : null;
+            var previous = existing.FindIndex(e => e.id == "hit:" + marker.id || e.id == marker.id);
+            var callback = previous >= 0 ? existing[previous].callback :
+                original?.Callbacks != null && marker.originalIndex >= 0 && marker.originalIndex < original.Callbacks.Length ? original.Callbacks[marker.originalIndex] : null;
             int index = events.AddEvent(marker.time, callback, name); ids.Insert(index, "hit:" + marker.id);
         }
         events.Events = null; source.Transition.SerializedEvents = events;
@@ -215,9 +218,7 @@ public sealed class AnimationTimelineDraftSession : ScriptableObject
     public void RevertVfx(IAnimationVfxTimelineSource source)
     {
         Record(source, "Revert VFX Changes");
-        var saved = AnimationVfxTimelineSourceFactory.Create(root, entry);
-        if (saved is IAnimationVfxTimelineMultiMode mode) mode.SetMode(source.EntryId == "cutscene");
-        if (saved.EntryId != source.EntryId) saved = AnimationVfxTimelineSourceFactory.Create(root, source.EntryId);
+        var saved = SavedSource(source);
         var ids = Ids(source).ids; var events = source.Transition.SerializedEvents ?? new AnimancerEvent.Sequence.Serializable();
         for (int i = ids.Count - 1; i >= 0; i--)
             if (NameAt(events, i) == "Vfx") { events.RemoveEvent(i); ids.RemoveAt(i); }
@@ -229,23 +230,17 @@ public sealed class AnimationTimelineDraftSession : ScriptableObject
                 ids.Insert(at, Guid.NewGuid().ToString("N"));
             }
         events.Events = null; source.Transition.SerializedEvents = events;
-        source.ReplaceCues(Enumerable.Range(0, saved.CueCount).Select(i => CopyCue(saved.GetCue(i))).ToList());
+        source.ReplaceCues(Enumerable.Range(0, saved.CueCount).Select(i => AnimationVfxCueUtility.Clone(saved.GetCue(i))).ToList());
     }
-    static AnimationVfxCue CopyCue(IAnimationVfxCue cue) => cue == null ? null : new AnimationVfxCue
-    {
-        cueIndex = cue.CueIndex, action = cue.Action, prefab = cue.Prefab,
-        anchor = cue.Anchor, anchorMode = cue.AnchorMode, customAnchorPath = cue.CustomAnchorPath,
-        humanoidBone = cue.HumanoidBone, localPosition = cue.LocalPosition,
-        localEulerAngles = cue.LocalEulerAngles, localScale = cue.LocalScale,
-        loopKey = cue.LoopKey, lifetimeMode = cue.LifetimeMode, explicitLifetime = cue.ExplicitLifetime,
-        sessionEndMode = cue.SessionEndMode, extraLife = cue.ExtraLife,
-        allowParticlesToFinish = cue.AllowParticlesToFinish, animClip = cue.AnimClip
-    };
-    public bool VfxTimingChanged(IAnimationVfxTimelineSource source)
+    IAnimationVfxTimelineSource SavedSource(IAnimationVfxTimelineSource source)
     {
         var saved = AnimationVfxTimelineSourceFactory.Create(root, entry);
-        if (saved is IAnimationVfxTimelineMultiMode multi) multi.SetMode(source.EntryId == "cutscene");
-        if (saved.EntryId != source.EntryId) saved = AnimationVfxTimelineSourceFactory.Create(root, source.EntryId);
+        if (saved is IAnimationVfxTimelineMultiMode mode) mode.SetMode(source.EntryId == "cutscene");
+        return saved.EntryId == source.EntryId ? saved : AnimationVfxTimelineSourceFactory.Create(root, source.EntryId);
+    }
+    public bool VfxTimingChanged(IAnimationVfxTimelineSource source)
+    {
+        var saved = SavedSource(source);
         string Times(IAnimationVfxTimelineSource s)
         {
             var e = s?.Transition?.SerializedEvents;
@@ -258,6 +253,12 @@ public sealed class AnimationTimelineDraftSession : ScriptableObject
         var issues = new List<string>();
         foreach (var owner in owners)
         {
+            if (owner.embedOnSave != null)
+            {
+                if (!AssetDatabase.Contains(owner.embedOnSave) || owner.original == null || owner.working == null)
+                    issues.Add("The new Hitbox requires a saved owning skill and a valid draft.");
+                continue;
+            }
             if (owner.original == null || !AssetDatabase.Contains(owner.original)) issues.Add("Source asset is missing or has not been saved.");
             else if (!owner.OriginalMatches(EditorJsonUtility.ToJson(owner.original))) issues.Add(owner.original.name + ": changed outside this Timeline. Revert All to reload before saving.");
         }
@@ -272,11 +273,26 @@ public sealed class AnimationTimelineDraftSession : ScriptableObject
             if (owner.working is SkillDefinition skill && skill.UsesTargetRush)
                 SkillHitboxTimingGuide.CollectIssues(skill, issues);
         if (issues.Count > 0) { error = string.Join("\n", issues); return false; }
-        var changes = owners.Select(o => (owner:o, json:Snapshot(o))).Where(v => !v.owner.WorkingMatches(v.json)).ToArray();
+        foreach (var skill in owners.Where(o => o.embedOnSave != null).Select(o => o.embedOnSave).Distinct())
+            Working(skill).payload?.CollectValidationIssues(issues);
+        if (issues.Count > 0) { error = string.Join("\n", issues); return false; }
+        var pending = owners.Where(o => o.embedOnSave != null).Select(o => (owner: o, prototype: o.original, skill: o.embedOnSave)).ToArray();
+        var created = new List<ScriptableObject>();
         Undo.IncrementCurrentGroup(); int group = Undo.GetCurrentGroup();
         Undo.SetCurrentGroupName("Save All Timeline Changes");
         try
         {
+            // Allocate every persistent identity before remapping references between them.
+            foreach (var item in pending)
+            {
+                var asset = Instantiate(item.prototype); asset.name = item.prototype.name; asset.hideFlags = HideFlags.None;
+                Undo.RegisterCreatedObjectUndo(asset, "Create Timeline Payload");
+                created.Add(asset); AssetDatabase.AddObjectToAsset(asset, item.skill);
+                item.owner.original = asset;
+            }
+            foreach (var owner in owners) owner.cachedInput = null;
+            var changes = owners.Select(o => (owner:o, json:Snapshot(o)))
+                .Where(v => v.owner.embedOnSave != null || !v.owner.WorkingMatches(v.json)).ToArray();
             foreach (var change in changes)
             {
                 Undo.RegisterCompleteObjectUndo(change.owner.original, "Save All Timeline Changes");
@@ -286,12 +302,17 @@ public sealed class AnimationTimelineDraftSession : ScriptableObject
                 InvalidateEvents(change.owner.original);
             }
             foreach (var asset in changes.Select(c => c.owner.original)) AssetDatabase.SaveAssetIfDirty(asset);
-            foreach (var owner in owners) { owner.baseline = EditorJsonUtility.ToJson(owner.original); owner.cachedInput = null; }
+            foreach (var owner in owners) { owner.embedOnSave = null; owner.baseline = EditorJsonUtility.ToJson(owner.original); owner.cachedInput = null; }
+            foreach (var item in pending) DestroyImmediate(item.prototype);
             Undo.CollapseUndoOperations(group); error = null; return true;
         }
         catch (Exception ex)
         {
-            Undo.RevertAllDownToGroup(group); error = "Save failed; the draft is retained. " + ex.Message; return false;
+            Undo.RevertAllDownToGroup(group);
+            foreach (var item in pending) { item.owner.original = item.prototype; item.owner.embedOnSave = item.skill; }
+            foreach (var asset in created) if (asset != null) DestroyImmediate(asset, true);
+            foreach (var owner in owners) owner.cachedInput = null;
+            error = "Save failed; the draft is retained. " + ex.Message; return false;
         }
     }
     string Snapshot(Owner owner)
@@ -318,10 +339,22 @@ public sealed class AnimationTimelineDraftSession : ScriptableObject
                     { property.objectReferenceValue = toOriginal ? owner.original : owner.working; break; }
         so.ApplyModifiedPropertiesWithoutUndo();
     }
-    void OnDestroy() { foreach (var owner in owners) if (owner.working != null) DestroyImmediate(owner.working); }
+    void OnDestroy()
+    {
+        foreach (var obj in pendingObjects) if (obj != null) DestroyImmediate(obj);
+        foreach (var owner in owners)
+        {
+            if (owner.working != null) DestroyImmediate(owner.working);
+            if (owner.embedOnSave != null && owner.original != null) DestroyImmediate(owner.original);
+        }
+    }
+
+    internal static SkillComboVfxTimelineSource GetComboSource(IAnimationVfxTimelineSource source) =>
+        source is DraftSource draft ? draft.ComboSource : source as SkillComboVfxTimelineSource;
 
     class DraftSource : IAnimationVfxTimelineSource, IAnimationAudioTimelineSource, IPlayerParryTimelineSource
     {
+        public SkillComboVfxTimelineSource ComboSource => inner as SkillComboVfxTimelineSource;
         public bool PlayerParryEnabled => (inner as IPlayerParryTimelineSource)?.PlayerParryEnabled ?? false;
         public void SetPlayerParryEnabled(bool enabled) => (inner as IPlayerParryTimelineSource)?.SetPlayerParryEnabled(enabled);
         protected readonly AnimationTimelineDraftSession session;

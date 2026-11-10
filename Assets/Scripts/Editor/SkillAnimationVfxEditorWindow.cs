@@ -545,6 +545,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
                 CaptureMarkerGroup(selectedSource);
             }
             if (cutscene) ScrubToCutscene(item.NormalizedTime); else ScrubTo(item.NormalizedTime);
+            SelectTimelineVfxPivot(selectedSource, item.SerializedIndex);
             Repaint();
         }
         if (current.type == EventType.MouseDown && current.button == 0 && hits.Count > 0)
@@ -1643,7 +1644,13 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         timelineEvents.Clear();
     }
 
-    void OnSelectionChanged() => TryUseCurrentSelection();
+    void OnSelectionChanged()
+    {
+        bool fromTimeline = pendingVfxPlacementSelection != null &&
+            Selection.activeGameObject == pendingVfxPlacementSelection && Selection.objects.Length == 1;
+        pendingVfxPlacementSelection = null;
+        if (!fromTimeline) TryUseCurrentSelection();
+    }
     void OnPreviewActivityChanged() { UpdateEditorUpdateSubscription(); Repaint(); }
     void OnPlayModeStateChanged(PlayModeStateChange state)
     {

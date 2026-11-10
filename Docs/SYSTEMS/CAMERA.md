@@ -161,9 +161,11 @@ The bindings are resolved again whenever a character model is swapped.
 ## Collision and Occlusion
 
 `CinemachineThirdPersonFollow.AvoidObstacles` pushes the camera inward for world
-geometry. The `Ally` layer is excluded from only this follow-obstacle filter, so
-companions do not push the camera toward the player; the Aim Point collision
-filter remains unchanged. The old world-geometry cutout component is disabled
+geometry. The follow camera and Defensive Parry shots ignore colliders on
+`Ally`, `Enemy`, and `EnemyHitbox` when checking for obstacles. Free Look can
+therefore orbit behind a nearby enemy while a wall still shortens the camera
+distance. Aiming uses its own filter and can still hit the enemy.
+The old world-geometry cutout component is disabled
 at runtime; levels are not modified for the camera.
 
 When pushed very close, the local character fades through

@@ -16,7 +16,7 @@ public sealed partial class SkillHitboxTimelineAdapter
         using var detailsObject = new SerializedObject(session);
         try
         {
-            if (draft?.source == null) { EditorGUILayout.HelpBox("Choose a Hitbox payload to begin.", MessageType.Info); return; }
+            if (draft?.source == null) { EditorGUILayout.HelpBox("Use Create First Hitbox or + Hit to begin. Then adjust the shape, attachment and timing here.", MessageType.Info); return; }
             var window = session.Windows(draft).Find(w => w.Start.id == selectedWindow);
             Workspace.hitExpanded = EditorGUILayout.Foldout(Workspace.hitExpanded, "HIT", true, EditorStyles.foldoutHeader);
             if (Workspace.hitExpanded)
@@ -122,6 +122,21 @@ public sealed partial class SkillHitboxTimelineAdapter
             }
             DrawHitFeedbackSettings(step, state, target);
             so.ApplyModifiedProperties();
+        }
+        using (new EditorGUI.DisabledScope(!session.TryDuplicatePlacement(window, out _)))
+        {
+            if (GUILayout.Button(new GUIContent("Copy as New Hit", "Create a new Hit in the next free gap, with independent copies of every assigned group and shape, and all Hit settings.")))
+            { CopyAsNewHit(session, draft, window.Start.id); GUIUtility.ExitGUI(); }
+            Remember("copyAsNewHit");
+        }
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            if (GUILayout.Button("Copy Hit")) CopyHit(session, draft, window.Start.id);
+            Remember("copyHit");
+            using (new EditorGUI.DisabledScope(!HasCopiedHit || CurrentTime == null))
+                if (GUILayout.Button(new GUIContent("Paste Hit", "Create an independent Hit at the playhead, keeping its copied duration in seconds. Choose a free gap first.")))
+                { PasteHitWithNotice(session, draft, CurrentTime()); GUIUtility.ExitGUI(); }
+            Remember("pasteHit");
         }
         using (new EditorGUILayout.HorizontalScope())
         {

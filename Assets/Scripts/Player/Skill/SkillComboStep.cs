@@ -16,7 +16,16 @@ public struct SkillComboStep
     public bool dropBufferOnWindowExpire;
     public bool playerParryEnabled;
     public Vector2[] playerParryWindowsN;
+    [Tooltip("Player approach timing in normalized Action time (0 to 1). Equal endpoints disable it.")]
+    public Vector2 approachWindowN;
+    [Min(0), Tooltip("Maximum extra planar travel in metres. A larger missing distance receives no assist.")]
+    public float approachMaxDistance;
+    [Min(0), Tooltip("Minimum distance in metres from the player root to the target body's near edge. Limits inward root motion throughout this Action, even with extra slide disabled. Already-closer actors are not pushed back.")]
+    public float approachStopDistance;
     public string EntryId => entryId;
+#if UNITY_EDITOR
+    internal void AssignEntryId(string id) => entryId = id;
+#endif
 
     public SkillComboStep(SkillDefinition skill, string id, Vector2 chainWindow, bool dropBuffer, Vector2 dashWindow = default, Vector2 iFrameWindow = default)
     {
@@ -30,6 +39,8 @@ public struct SkillComboStep
         dropBufferOnWindowExpire = dropBuffer;
         playerParryEnabled = false;
         playerParryWindowsN = Array.Empty<Vector2>();
+        approachWindowN = Vector2.zero;
+        approachMaxDistance = approachStopDistance = 0f;
     }
 
     public bool IsPlayerParryWindowOpen(float time)

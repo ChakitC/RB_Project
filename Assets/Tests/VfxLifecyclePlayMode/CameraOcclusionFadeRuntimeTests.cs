@@ -16,6 +16,7 @@ public sealed class CameraOcclusionFadeRuntimeTests
     [UnityTest] public IEnumerator ModelAndWeaponChanges() => Run("ModelReplacementAndWeaponRefreshRetainOnlyCurrentModelFade");
     [UnityTest] public IEnumerator DitherDisableAndPooling() => Run("DisabledDitherAndPooledActorsCannotKeepAStaleCameraFade");
     [UnityTest] public IEnumerator ParryLensAndParticipants() => Run("CameraPipelineFadesBystandersAndProtectsParryParticipants");
+    [UnityTest] public IEnumerator OrbitPastEnemyAndWall() => Run("FollowCameraPassesEnemyButStopsAtWall");
     [UnityTest] public IEnumerator ReplacedVisibilityBinding() => Run("ReplacedVisibilityBindingReleasesThePreviousController");
     [UnityTest] public IEnumerator CloseAllyGuardRoot() => Run("CloseAllyStaysVisibleThroughGuardRecovery", false);
     [UnityTest] public IEnumerator CloseAllyGuardNested() => Run("CloseAllyStaysVisibleThroughGuardRecovery", true);

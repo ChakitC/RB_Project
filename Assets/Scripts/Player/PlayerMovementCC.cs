@@ -38,6 +38,7 @@ public partial class PlayerMovementCC : MonoBehaviour
     public void PrepareMeleeFacing(float actionRange)
     {
         meleeFacingTarget = SkillTargetHandle.None;
+        meleeFacingHeld = false;
         if (_characteContext == null) return;
 
         var targeting = _characteContext.Targeting;
@@ -58,22 +59,29 @@ public partial class PlayerMovementCC : MonoBehaviour
         if (!HasMeleeFacing)
         {
             meleeFacingTarget = SkillTargetHandle.None;
+            meleeFacingHeld = false;
             return;
         }
         if (stateHub == null || !stateHub.CanRotate()) return;
 
-        if (!meleeFacingTarget.TryResolveEffectTarget(out CharacteContext target) ||
-            !CharacterFactionUtility.AreHostile(_characteContext, target) ||
-            (target.TargetInfo != null && (!target.TargetInfo.IsAlive || !target.TargetInfo.IsTargetable)))
-        {
-            // Losing the original target never hands an active attack back to camera yaw.
-            meleeFacingTarget = SkillTargetHandle.None;
-            return;
-        }
+        if (!TryGetMeleeFacingTarget(out var target)) return;
+        if (HoldMeleeFacingAtCloseRange()) return;
         Transform rotateRoot = actorRoot ? actorRoot : transform;
         Vector3 facing = Vector3.ProjectOnPlane(target.transform.position - rotateRoot.position, Vector3.up);
         if (facing.sqrMagnitude > 0.0001f)
             rotateRoot.rotation = Quaternion.LookRotation(facing.normalized, Vector3.up);
+    }
+
+    bool TryGetMeleeFacingTarget(out CharacteContext target)
+    {
+        if (meleeFacingTarget.TryResolveEffectTarget(out target) &&
+            CharacterFactionUtility.AreHostile(_characteContext, target) &&
+            (target.TargetInfo == null || (target.TargetInfo.IsAlive && target.TargetInfo.IsTargetable)))
+            return true;
+
+        meleeFacingTarget = SkillTargetHandle.None;
+        target = null;
+        return false;
     }
 
     void ApplyMovement(Vector3 delta)

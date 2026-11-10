@@ -1,5 +1,56 @@
 # Animation VFX
 
+## VFX marker selection selects placement (2026-11-07)
+
+Clicking a VFX event marker now selects its existing authoring placement in the
+Hierarchy, using the same selection path as **Select VFX Pivot**. One effect
+selects its placement transform (the authored prefab instance when present);
+zero or multiple effects select the whole Slot. Inactive slots/effects are
+included. Individual effects in a group still have their **Pivot** buttons.
+
+Selection resolves the VFX cue ordinal within the event's owning entry, including
+Main, Cutscene, Combo and Rush All View. The temporary active authoring entry is
+restored. Timeline-originated Hierarchy notifications are consumed so they do
+not switch source/phase, seek again, or interrupt a marker drag. Timeline keyboard
+focus stays in the window. Multi-marker selections, other event kinds, missing
+slots and Play Mode do not trigger automatic pivot selection. Selection never
+creates slots or saves data; normal external Hierarchy selection following remains.
+
+## Shared cue conversion and Timeline cleanup (2026-11-02)
+
+`AnimationVfxCueUtility.Clone(IAnimationVfxCue)` and
+`ToSkillEvent(IAnimationVfxCue)` are the shared, runtime-safe value conversions.
+They retain asset references and every cue setting, including Camera Shake, but
+copy mutable curves with their keys, tangents, weights and wrap modes. Null cues
+and null curves remain null. Authoring `CreateData()` converts the result of
+`CreateAnimationData()`, preserving prefab resolution and placement defaults.
+The Timeline factory and draft Revert use the same conversion; Revert VFX now
+restores saved shake settings instead of resetting them to defaults.
+
+Skill and Cutscene adapters share cue-list copying. The input is read before
+clearing the destination, including when a reorder passes the adapter's own
+list. This fixes Cutscene adapter cues disappearing after MoveCueIndex. Storage
+and Undo remain owned by each adapter; no serialized layout or asset migration
+is involved.
+
+`AnimationVfxCueIndexUtility` owns only move/removal index arithmetic, shared by
+AnimationVfxTrack, SkillDefinition and hierarchy slots. Owners still decide
+which entries to delete, how null entries behave, and when to record Undo or
+save. In particular, track removal discards null entries while Skill removal
+retains them. Multiple effects on the same cue move together.
+
+Draft Revert and timing comparison share saved-source selection for Main,
+Cutscene, Rush and Combo entries. Combo Chain Window edits use the existing
+action-window conflict/Undo/snapshot path. Save All preflight, event identities,
+callbacks, snapshot comparison and display/preview caches retain their rules.
+
+The cleanup review retains separate Hitbox, Parry, Rush, Audio and Camera Shake
+lifecycles. Hitbox/Hit shake depend on confirmed damage, VFX shake on spawning,
+Hit Lag uses real time, Rush markers belong to phases, and Audio scrubbing is
+silent with phase-owned loop cleanup. Their similar-looking preview and runtime
+paths are not interchangeable. No character-reference resolution or gameplay
+dispatch changes are part of this cleanup.
+
 ## Timeline editor performance (2026-10-30)
 
 The Save bar and unsaved-window indicator share a display snapshot, refreshed
@@ -43,6 +94,17 @@ dragging and VFX placement separately. Display caching does not change the
 serialized Timeline data or runtime event dispatch.
 
 ## Multiple combo action windows (2026-10-30)
+
+Every combo entry exposes a **Melee Approach** range. Selecting its row opens
+the maximum slide distance and stopping distance in metres and the start and end
+frames of the selected clip. The handles edit the same normalized window as the
+frame fields. The draft records edits against the step's stable entry ID on the
+combo root, including when two Actions use the same execution Skill.
+Stop Distance constrains inward player Root Motion throughout the selected Action
+as well as its extra slide. Start/End Frame and Max Slide Distance only control
+the extra slide; an empty window does not disable the Root Motion stop. Distance
+is measured from the player root to the target body's near edge. A close-range
+facing hold prevents sudden reversal; see `SYSTEMS/MELEE_COMBO.md`.
 
 Dash intervals share one range lane and I-frame intervals share another. Range
 lanes expose a count and indexed get/set/remove callbacks alongside add; existing
@@ -520,6 +582,15 @@ so the same cue contract works with Generic rigs as well as Humanoid rigs.
 without parenting the VFX to the bone, so animated or non-uniform bone scale is
 not inherited. Other anchor modes retain their existing parenting behavior.
 
+After melee approach applies its late displacement, `PlayerMovementCC` requests
+`AnimationVfxFollowAnchor.RefreshAfterActorMovement(actorRoot)`. This resamples
+only active followers whose anchors are beneath that actor root, including
+effects first spawned or re-enabled from the pool earlier in the same LateUpdate
+phase. Their normal LateUpdate alone may not run until the next frame. Followers
+register on configure/enable and unregister on disable or clear; pool reuse as
+World Space therefore cannot retain a previous actor binding. Cue timing, particle
+simulation, world-space effects and the authored Follow settings are unchanged.
+
 ## Timeline Binding
 
 ### Hierarchy selection and slot ownership
@@ -599,12 +670,42 @@ absent from Character Stats. Its cache refreshes after target rebinding or sourc
 changes without reloading the draft. Hit rows reserve enough height for their two
 lines, using a style without the mini button's fixed single-line height.
 
-`+ Hit` inserts at the playhead and uses the selected group when available.
+`+ Hit` inserts at the playhead and always creates a uniquely named group with
+a default Capsule at local (0, 1, 1), following Caster Root. The new group is
+assigned only to the new Hit; existing geometry and assignments remain unchanged.
+The new Hit, group and shape are selected, with GROUP and SHAPE expanded for
+editing. This also applies to `Add Hit Here` and `+ Hit at Playhead`. Payloads
+sharing the timing each get their own new group and shape. The entire addition
+is one Undo operation and stays in the draft until Save All. An overlapping or
+invalid range creates nothing. Use `Add Existing Group` to opt into shared geometry.
 `Add Existing Group` toggles assignments; `Create Group` creates a Box, Sphere or
 Capsule and assigns it in one Undo. Group edits affect every listed Hit sharing
 that group. `Make Group Unique for This Hit` copies its anchor and shapes, gives
 it a new key, and rewires only the selected Hit in one Undo. `Duplicate Hit`
 continues to share groups. Unassigned groups remain under `Unused Groups`.
+
+`Copy as New Hit` in HIT details or a Hit's context menu creates a new Hit in
+the next free gap (wrapping to an earlier gap if needed). It keeps the duration
+and all per-Hit damage, hit-policy, knockback, Hit Lag, Camera Shake, curves and
+VFX settings. Every assigned group, its Follow/Bone and all shapes are copied
+with unique keys, so editing the new geometry or curves leaves the original
+untouched. Shared timing duplicates all connected payload steps together and
+copies each payload's own assigned groups. The new Hit and its first shape are
+selected automatically. No free gap or invalid assignments means no change.
+
+`Copy Hit` snapshots the selected Hit; `Paste Hit` in HIT details or `Paste Hit
+at Playhead` in its context menu places an independent new Hit at the playhead.
+Right-click an empty timeline area for `Paste Hit Here`. Paste preserves duration
+in **seconds**, including across animation clips, and refuses overlaps, touching
+endpoints or ranges outside the destination clip without shifting or shortening
+the copied Hit. Cross-source paste into a payload with shared timing is rejected;
+use `Copy as New Hit` there to preserve all connected payload settings. Copy
+does not edit the draft. Each creation is one Undo and stays pending until Save
+All. The Hit clipboard survives source changes and script reloads within the
+Editor session; VFX prefab references use persistent asset IDs. A missing copied
+VFX asset blocks paste. Copied bone paths retain their original meaning, so check
+the attachment when pasting to a different rig. Parry timing, animation/VFX lanes
+and payload-level defaults are not part of a per-Hit copy.
 
 `Copy Group` is available in the Group's `…` menu and GROUP details. Select a
 destination Hit (including one in another Hitbox payload or Skill), then use
@@ -881,6 +982,29 @@ controls into the same foldouts. Expansion is shared across Hits in window
 preferences and between both workspaces, independently of the VFX lane.
 Collapsing a category preserves its settings and leaves enabled shake markers
 visible; it never enables/disables knockback, effects, damage, or shake.
+
+An attack with no Hitbox payload shows **+ Create First Hitbox**. This button and
+the toolbar's **+ Hit** create a draft payload, a Hit at the playhead, `Group01`
+and one Capsule, selected for editing. The initial shape uses CasterRoot with no
+bone path and a local offset of (0, 1, 1); adjust its attachment and dimensions for
+the attack. The initial window spans 0.1 normalized time, clipped to the animation
+end. Existing windows must leave a free gap; invalid or overlapping markers block
+creation without changing the source. Existing unassigned HitStart/HitEnd pairs
+are retained with their callbacks and receive steps in the new payload.
+
+If a Hitbox payload already exists, **+ Hit** reuses the payload and adds a new
+group/shape for the new Hit, including when unused groups already exist. For
+other payload types, creation appends to an existing
+Composite or wraps the previous root, preserving its execution settings and child
+bindings. The Composite validator still rejects incompatible combinations such as
+Projectile plus Hitbox sharing the same stat channel. No runtime rule is relaxed.
+
+First creation is one Undo operation. The payload and any new Composite remain
+transient until **Save All**, which embeds them in the owning execution Skill
+(including the selected melee combo step). **Revert All** discards the addition;
+**Revert Hitbox Changes** also removes it while preserving other timeline drafts.
+Save validates the complete pending graph before creating any sub-assets. Failed
+validation retains the draft and leaves the saved skill unchanged.
 
 Hit and VFX Camera Shake Strength fields commit on Enter or when focus leaves
 the field. Typing the initial `0` in `0.6` retains the previous strength and

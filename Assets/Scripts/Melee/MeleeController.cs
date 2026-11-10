@@ -90,6 +90,8 @@ public sealed class MeleeController : MonoBehaviour
             SkillCastStartResult result = ctx.SkillManager.TryStartMeleeStep(_session.CurrentStep, CurrentMeleeType);
             if (!result.Started) { FinishCombo(); return false; }
             _requestId = result.RequestId;
+            if (ctx is PlayerContext player && player.movement)
+                player.movement.BeginMeleeStepAssist(_requestId, _session.CurrentStep);
             return true;
         }
         finally { _changingStep = false; }

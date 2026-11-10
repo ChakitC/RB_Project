@@ -4,11 +4,23 @@ using UnityEngine.TestTools;
 
 public sealed class PlayerNormalAttackTests
 {
+    object activeFixture;
+
+    // Unity can abort a nested IEnumerator without disposing the outer iterator's finally.
+    [NUnit.Framework.TearDown]
+    public void Cleanup()
+    {
+        var fixture = activeFixture;
+        activeFixture = null;
+        fixture?.GetType().GetMethod("TearDown").Invoke(fixture, null);
+    }
+
+    [UnityTest] public IEnumerator RectorHeavyOpensOnPointBlankSelfGuard() => Run("RectorHeavyOpensOnPointBlankSelfGuard");
     [UnityTest] public IEnumerator RectorHeavyKnockbackDuringRomaHitOneFront() => Run("RectorHeavyKnockbackDuringRomaHitOne", 0f);
     [UnityTest] public IEnumerator RectorHeavyKnockbackDuringRomaHitOneOffset() => Run("RectorHeavyKnockbackDuringRomaHitOne", -.45f);
-    [UnityTest] public IEnumerator MeleeCollisionIgnoresCharactersUntilCompletion() => Run("MeleeCollisionPolicy", true, true);
-    [UnityTest] public IEnumerator MeleeCollisionIgnoresCharactersUntilInterrupt() => Run("MeleeCollisionPolicy", true, false);
-    [UnityTest] public IEnumerator MeleeCollisionCanKeepCharacterBlocking() => Run("MeleeCollisionPolicy", false, false);
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator MeleeCollisionIgnoresCharactersUntilCompletion() => Run("MeleeCollisionPolicy", true, true);
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator MeleeCollisionIgnoresCharactersUntilInterrupt() => Run("MeleeCollisionPolicy", true, false);
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator MeleeCollisionCanKeepCharacterBlocking() => Run("MeleeCollisionPolicy", false, false);
     [UnityTest] public IEnumerator RomaAirborneMeleeIgnoresGrs02Body() => Run("RomaAirborneMeleeIgnoresGrs02Body");
     [UnityTest] public IEnumerator RomaAirborneMeleeBlocksGrs02Body() => Run("RomaAirborneMeleeBlocksGrs02Body");
     [UnityTest] public IEnumerator RomaAirborneWallBlocksGrs02Push() => Run("RomaAirborneWallBlocksGrs02Push");
@@ -56,7 +68,21 @@ public sealed class PlayerNormalAttackTests
     [UnityTest] public IEnumerator HoldingDoesNotQueueAnotherStep() => Run("HoldingDoesNotQueueAnotherStep");
     [UnityTest] public IEnumerator RapidClicksWaitForFullActions() => Run("RapidClicksRespectFullActions", false);
     [UnityTest] public IEnumerator BurstQueuesOnlyOneFollowingAction() => Run("RapidClicksRespectFullActions", true);
-    [UnityTest] public IEnumerator RomaThreeActionCombo() => Run("RomaThreeActionCombo");
+    [UnityTest] public IEnumerator RomaFourActionCombo() => Run("RomaFourActionCombo");
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator RomaVfxFollowsAssistOnSpawnFrame() => Run("MeleeVfxFollowsAssistOnSpawnFrame");
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator RomaStopDistanceNestedBody() => Run("MeleeRootMotionStopContract", false);
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator RomaStopDistanceControllerBody() => Run("MeleeRootMotionStopContract", true);
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator RomaCloseFacingDoesNotReverse() => Run("MeleeCloseFacingDoesNotReverse");
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator RomaStopDistancePointBlankCombo() => Run("MeleeRootMotionStopsDuringWholeCombo", .85f);
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator RomaStopDistanceApproachingCombo() => Run("MeleeRootMotionStopsDuringWholeCombo", 2.5f);
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator RomaAssistsEachAcceptedAction() => Run("MeleeStepAssist");
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator RomaApproachesDuringPlayback() => Run("MeleeAssistDuringPlayback");
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator RomaAssistDoesNotChaseOrRetarget() => Run("MeleeAssistLimits", "Retreat");
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator RomaAssistStopsAtWalls() => Run("MeleeAssistLimits", "Wall");
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator RomaAssistStopsOnInterrupt() => Run("MeleeAssistLimits", "Interrupt");
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator RomaAssistStopsOnTargetLoss() => Run("MeleeAssistLimits", "Lost");
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator RomaAssistSkipsFarTargets() => Run("MeleeAssistLimits", "Far");
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator RomaAssistSkipsTargetsInRange() => Run("MeleeAssistLimits", "Close");
     [UnityTest] public IEnumerator RomaAction1ReturnsAboveFloor() => Run("RomaReturnsToIdleWithoutSinking", 1);
     [UnityTest] public IEnumerator RomaAction2ReturnsAboveFloor() => Run("RomaReturnsToIdleWithoutSinking", 2);
     [UnityTest] public IEnumerator RomaAction3ReturnsAboveFloor() => Run("RomaReturnsToIdleWithoutSinking", 3);
@@ -80,13 +106,13 @@ public sealed class PlayerNormalAttackTests
     [UnityTest] public IEnumerator SoftTargetNested() => Run("SoftTarget", "Nested");
     [UnityTest] public IEnumerator SoftTargetOutOfRange() => Run("SoftTarget", "Range");
     [UnityTest] public IEnumerator SoftTargetBehindWall() => Run("SoftTarget", "Wall");
-    [UnityTest] public IEnumerator LightFacesOriginalTarget() => Run("MeleeFacingTracksOriginalTarget", false);
-    [UnityTest] public IEnumerator HeavyFacesOriginalTarget() => Run("MeleeFacingTracksOriginalTarget", true);
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator LightFacesOriginalTarget() => Run("MeleeFacingTracksOriginalTarget", false);
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator HeavyFacesOriginalTarget() => Run("MeleeFacingTracksOriginalTarget", true);
     [UnityTest] public IEnumerator NoTargetKeepsMeleeHeading() => Run("MeleeFacingWithoutTarget");
     [UnityTest] public IEnumerator DeadTargetKeepsMeleeHeading() => Run("MeleeFacingLosesTarget", "Dead");
     [UnityTest] public IEnumerator DisabledTargetKeepsMeleeHeading() => Run("MeleeFacingLosesTarget", "Disabled");
     [UnityTest] public IEnumerator DestroyedTargetCannotRetargetCombo() => Run("MeleeFacingLosesTarget", "Destroyed");
-    [UnityTest] public IEnumerator SameTargetThroughThreeActions() => Run("SameTargetThroughThreeActions");
+    [UnityTest, NUnit.Framework.Category("MeleeApproach")] public IEnumerator SameTargetThroughThreeActions() => Run("SameTargetThroughThreeActions");
     [UnityTest] public IEnumerator ComboTargetSurvivesCameraGap() => Run("ComboTargetSurvivesCameraGap");
     [UnityTest] public IEnumerator NearestTargetAroundPlayer() => Run("NearestTargetAroundPlayer");
     [UnityTest] public IEnumerator AimChangesTargetSelectionMode() => Run("AimChangesTargetSelectionMode");
@@ -99,7 +125,8 @@ public sealed class PlayerNormalAttackTests
     {
         var type = Type.GetType("PlayerNormalAttackTestFixture, Assembly-CSharp-Editor", true);
         var fixture = Activator.CreateInstance(type);
+        activeFixture = fixture;
         try { yield return (IEnumerator)type.GetMethod(method).Invoke(fixture, arguments); }
-        finally { type.GetMethod("TearDown").Invoke(fixture, null); }
+        finally { Cleanup(); }
     }
 }

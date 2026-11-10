@@ -74,36 +74,20 @@ public static class AnimationVfxTimelineSourceFactory
             CharacterAnimProfileVfxTimelineSource.GetEntryLabel(entryId, transition)));
     }
 
-    internal static AnimationVfxCue CopyCue(IAnimationVfxCue cue)
+    internal static AnimationVfxCue CopyCue(IAnimationVfxCue cue) => AnimationVfxCueUtility.Clone(cue);
+
+    internal static void CopyCuesTo(IReadOnlyList<IAnimationVfxCue> values, List<AnimationVfxCue> destination)
     {
-        if (cue == null)
-            return null;
-        return new AnimationVfxCue
-        {
-            cueIndex = cue.CueIndex,
-            action = cue.Action,
-            prefab = cue.Prefab,
-            anchor = cue.Anchor,
-            anchorMode = cue.AnchorMode,
-            customAnchorPath = cue.CustomAnchorPath,
-            humanoidBone = cue.HumanoidBone,
-            localPosition = cue.LocalPosition,
-            localEulerAngles = cue.LocalEulerAngles,
-            localScale = cue.LocalScale,
-            loopKey = cue.LoopKey,
-            lifetimeMode = cue.LifetimeMode,
-            explicitLifetime = cue.ExplicitLifetime,
-            sessionEndMode = cue.SessionEndMode,
-            extraLife = cue.ExtraLife,
-            allowParticlesToFinish = cue.AllowParticlesToFinish,
-            animClip = cue.AnimClip,
-            cameraShakeStrength = cue.CameraShakeStrength,
-            cameraShakeDuration = cue.CameraShakeDuration,
-            cameraShakeDisabled = cue.CameraShakeDisabled,
-            cameraShakeFrequency = cue.CameraShakeFrequency,
-            cameraShakeStrengthMode = cue.CameraShakeStrengthMode,
-            cameraShakeStrengthCurve = CameraShakeImpulseSignal.CloneCurve(cue.CameraShakeStrengthCurve),
-        };
+        // Snapshot before clearing: MoveCueIndex can pass the adapter's own list.
+        var copies = new List<AnimationVfxCue>();
+        if (values != null)
+            for (int i = 0; i < values.Count; i++)
+            {
+                var copy = CopyCue(values[i]);
+                if (copy != null) copies.Add(copy);
+            }
+        destination.Clear();
+        destination.AddRange(copies);
     }
 
     internal static int CountMarkers(ClipTransition transition)

@@ -29,10 +29,21 @@ public sealed partial class SkillHitboxTimelineAdapter
         Undo.IncrementCurrentGroup(); int undo = Undo.GetCurrentGroup();
         var before = session.markers.Select(m => m.id).ToArray();
         session.AddWindow(draft, start, end);
+        // AddWindow also creates steps for payloads sharing these event names.
+        // Give every new step its own geometry instead of reusing the selection.
+        foreach (var affected in session.SharedTimingPayloads(draft))
+        {
+            var group = new SkillHitboxLayoutData.HitBoxGroupData { GroupKey = UniqueKey(affected), Anchor = SkillHitboxLayoutData.AnchorSpace.CasterRoot };
+            group.Shapes.Add(new SkillHitboxLayoutData.HitBoxShapeData { LocalPosition = new Vector3(0, 1, 1) });
+            var groups = affected.hitboxLayout.Groups.ToList(); groups.Add(group); affected.hitboxLayout.ReplaceGroups(groups);
+            string newId = session.markers.First(m => !before.Contains(m.id) && m.name == affected.source.HitboxStartEventName).id;
+            ToggleWindowGroup(session, affected, newId, group.GroupKey);
+            if (affected == draft) { GroupIndex = groups.Count - 1; ShapeIndex = 0; }
+        }
         string id = session.markers.First(m => !before.Contains(m.id) && m.name == draft.source.HitboxStartEventName).id;
-        if (GroupIndex >= 0 && GroupIndex < draft.hitboxLayout.Groups.Count && draft.hitboxLayout.Groups[GroupIndex] != null)
-            ToggleWindowGroup(session, draft, id, draft.hitboxLayout.Groups[GroupIndex].GroupKey);
         Undo.CollapseUndoOperations(undo);
+        PayloadIndex = session.payloads.IndexOf(draft);
+        Workspace.groupExpanded = Workspace.shapeExpanded = true;
         SelectWindow(session, id);
     }
 
@@ -74,6 +85,12 @@ public sealed partial class SkillHitboxTimelineAdapter
         var menu = new GenericMenu();
         var window = session.Windows(draft).Find(w => w.Start.id == id);
         if (window.Start == null) return menu;
+        menu.AddItem(new GUIContent("Copy Hit"), false, () => CopyHit(session, draft, id));
+        AddPasteHitItem(menu, session, draft, CurrentTime?.Invoke() ?? 0, "Paste Hit at Playhead");
+        if (session.TryDuplicatePlacement(window, out _))
+            menu.AddItem(new GUIContent("Copy as New Hit"), false, () => CopyAsNewHit(session, draft, id));
+        else menu.AddDisabledItem(new GUIContent("Copy as New Hit (no free space or invalid timing)"));
+        menu.AddSeparator("");
         AddPasteGroupItem(menu, session, draft, id);
         menu.AddSeparator("");
         if (session.TryDuplicatePlacement(window, out _))

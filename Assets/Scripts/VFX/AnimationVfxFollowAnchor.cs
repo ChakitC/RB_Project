@@ -3,11 +3,28 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class AnimationVfxFollowAnchor : MonoBehaviour
 {
+    static readonly System.Collections.Generic.HashSet<AnimationVfxFollowAnchor> active = new();
     Transform anchor;
     Vector3 localPosition;
     Quaternion localRotation = Quaternion.identity;
     bool inheritScale;
     Vector3 anchorScale;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetActive() => active.Clear();
+
+    void OnEnable() { if (anchor != null) active.Add(this); }
+    void OnDisable() => active.Remove(this);
+
+    // A cue can enable a pooled follower during LateUpdate, after its own update slot.
+    // Refresh explicitly after late actor displacement so even that first frame is aligned.
+    internal static void RefreshAfterActorMovement(Transform actorRoot)
+    {
+        if (actorRoot == null) return;
+        foreach (var follower in active)
+            if (follower != null && follower.anchor != null && follower.anchor.IsChildOf(actorRoot))
+                follower.ApplyNow();
+    }
 
     public void Configure(Transform target, Vector3 position, Quaternion rotation, bool followScale = false)
     {
@@ -17,11 +34,13 @@ public sealed class AnimationVfxFollowAnchor : MonoBehaviour
         inheritScale = followScale;
         anchorScale = target != null ? target.lossyScale : Vector3.one;
         enabled = anchor != null;
+        if (isActiveAndEnabled) active.Add(this);
         ApplyNow();
     }
 
     public void ClearAnchor()
     {
+        active.Remove(this);
         anchor = null;
         localPosition = Vector3.zero;
         localRotation = Quaternion.identity;

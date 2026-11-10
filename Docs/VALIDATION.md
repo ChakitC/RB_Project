@@ -1,5 +1,293 @@
 # Validation
 
+## TimeScale Toolbar preserves Parry HitLag (2026-11-08)
+
+- Reproduced Forced Override at 1.0 overwriting a live GuardSetting HitLag
+  request at 0.1 on toolbar repaint, even while the Editor was paused and the
+  request remained pending. The toolbar now yields to active HitLag and pause
+  ownership through `GameplayTimeScaleToolbarBridge`, retaining its debug speed.
+- Compilation: `CheckAssemblyBuild.ps1` passed with 0 errors / 110 warnings.
+  Unity compiled the runtime query, Editor bridge, toolbar assembly and tests
+  without compilation errors.
+- Automated EditMode: `TimeScaleToolbarTests` **7/7 passed**, covering forced
+  and passive sync, preservation of selected speed/preferences, overlapping pause
+  tokens, pause release during HitLag, pending requests at scale 1, reset/release,
+  and querying ownership without creating a manager.
+- Automated PlayMode with Forced Override enabled at 1.0: **3/3 passed**,
+  `PlayerNormalAttackTests.HitLagRequiresSuccessfulDamageOncePerActivation`,
+  `HitLagKeepsCameraShakeRealTime`, and `PlayerParryWindowSuccess`.
+- Live TestSkill GRS02 Skill_2 auto-parry with Forced Override enabled: one
+  successful parry, 21 Editor-update samples during HitLag, minimum scale 0.1,
+  zero overwritten samples, then scale 1. The sampled active interval was
+  approximately 0.436 s (sampling starts after impact, not at request creation).
+  The authoring scene was returned to GameSetup in Edit Mode, toolbar Forced
+  Override restored to off and debug speed to 1; no production asset was saved.
+- Exiting the original MapRun session before compilation logged separate
+  Projectile collision-cleanup, disposed BehaviorDesigner/Entities world and
+  transform-parent assertion errors. These teardown paths were not changed;
+  this fix and the focused tests do not validate those issues or a Player build.
+- Updated the HitLag section in `SYSTEMS/SKILL_SYSTEM.md`.
+
+## Same-frame VFX follow after melee approach (2026-11-07)
+
+- Fixed only the initial Follow alignment defect described below. After applying
+  late approach movement, the actor resamples its active VFX followers, including
+  newly enabled pooled instances. Cue timing and all authored Follow settings,
+  including Action 3's stationary sword effects, were retained.
+- Compilation: `CheckAssemblyBuild.ps1` passed, 0 errors / 110 warnings. Unity
+  runtime, Editor fixtures and test bridges compiled without errors.
+- Automated PlayMode: **26/26 passed** (MeleeApproach 20/20 and VfxLifecyclePlayModeTests
+  6/6). The production-combo regression checks the rendered-frame anchor position
+  through all four Actions on two passes, requires actual Assist displacement,
+  and includes new/reused VFX. The lifecycle regression checks actor ownership,
+  nested anchors, disable/re-enable, stationary effects, and pool reuse as World
+  Space without a stale follow binding.
+- Automated EditMode: VfxLifecycleTests **11/11 passed**.
+- Live TestSkill, Roma against GRS02 at 60 Hz: repeated close, 6 m approach and
+  no-Assist trials with the current authored combo. All four Actions and all 35
+  effects were observed in each trial. Maximum measured Follow error was
+  **0.000000 m** in all three, compared with 0.114906 m before this fix. The
+  approach trial retained 2.22738 m of extra movement over 24 observed frames;
+  alignment was not obtained by disabling Assist. The 29 stationary effects
+  retained zero world-transform drift; the other 6 followed. Runtime settings
+  were restored after the probe and the Editor returned to its original stopped
+  state. No production asset was saved.
+- Updated `ARCHITECTURE/ANIMATION_VFX.md`. Evidence, tests and build log:
+  `P:/Game_RB_Project/BuildArtifacts/RomaVfxMovementFix/`.
+
+## Roma combo VFX versus melee approach investigation (2026-11-07)
+
+- Investigation only: no runtime source, production cue, particle prefab or
+  Follow setting changed. `AgentScripts/RomaVfxMovementProbe.cs` runs outside
+  Assets using runtime config copies and restores player settings/position,
+  harness state, target invincibility and capture timing afterward.
+- Live TestSkill/Roma/GRS02 at 60 Hz, all four Actions: compared point-blank
+  (0.83 m between roots), approach (6 m), and the same approach with extra slide
+  disabled. Each trial observed all 35 authored effects: 6 follow, 29 stationary.
+  Action breakdown (follow/stationary): 1 = 2/2, 2 = 2/10, 3 = 0/12, 4 = 2/5.
+- All three Action 3 sword trails (cue indices 1, 3, 5) have
+  `parentToAnchor=false`, so remaining at spawn is their configured behavior.
+  They use GenericBone `root/c_traj`. Sword-trail particle simulation is Local,
+  so World simulation is not the explanation for these stationary trails.
+- A separate Follow defect was reproduced on initial spawn frames. In the 6 m
+  trial, Action 1 frame 4 had 0.114906 m positional error; Assist consumed
+  0.11491 m in that frame. Action 4 frame 203 had 0.007955 m error in both
+  assisted trials. Each was correct on the immediately following frame.
+  The no-Assist trial had zero Follow error. Existing stationary effects had
+  zero world-transform drift in every trial, as configured.
+- The movement assist and bone follower both use LateUpdate with execution
+  order 0. VFX is configured from its current anchor during event dispatch;
+  late assistance can then move the anchor after the new effect sampled it.
+  Follow synchronization needs to include that final same-frame displacement.
+  This investigation did not change event timing or automatically enable Follow
+  on world-space impacts/ground effects.
+- No Assembly build or Test Runner run was needed for this read-only runtime
+  investigation. Existing Console entries about missing status-effect animation
+  clips predate the probe. Evidence is in
+  `P:/Game_RB_Project/BuildArtifacts/RomaVfxMovement/summary.txt` and `trace.csv`.
+
+## VFX event selects its placement pivot (2026-11-07)
+
+- Compilation: Unity MCP recompile completed with no errors; final Console error
+  query returned zero. Only Editor code and its test bridge changed, so the
+  default-assembly CheckAssemblyBuild check was not required.
+- Automated EditMode: `VfxPivotSelection` **17/17 passed** (eight parameterized/
+  synchronous cases through both fixture and bridge, plus one UI coroutine).
+  Covers Main/Cutscene/Combo/Rush ownership, inactive slots, one/many/no effects,
+  prefab placement, non-VFX event indexing, missing slots, multi-selection,
+  delayed Hierarchy notifications, draft preservation, Rush All View, and actual
+  marker mouse-down/drag/release without losing Timeline focus.
+  `TimelineAuthoringRunnerTests.TimelineMultiEventSelectionAndDrag` **1/1 passed**.
+- Editor check: the existing Roma Action 2 selected event resolved to the authored
+  `CFXR4 Sword Trail PLAIN (180 Spiral)` placement through the new selection path.
+  The existing draft matched its pre-change JSON snapshot after the tests and
+  after rebinding the reloaded Roma target. Runtime/PlayMode tests were not run;
+  this change only affects Editor selection.
+- Test Runner saved/reloaded the open TestSkill scene during the run (its initial
+  dirty flag became clean and its disk timestamp changed). The runner uses
+  `SaveCurrentModifiedScenesIfUserWantsTo`; no scene save was issued through eval.
+  Its reload invalidated scene instance IDs, so the Timeline target and selected
+  event were rebound to Roma and the corresponding placement was selected.
+  The pre-run window/draft snapshots and source-file backups are under
+  `P:/Game_RB_Project/BuildArtifacts/TimelineVfxPivotSelection/`.
+  Native computer-use access was denied, so there was no separate screenshot
+  inspection; UI event assertions and live selection were checked through MCP.
+
+## Combo Stop Distance controls native Root Motion (2026-11-07)
+
+- Compilation: `CheckAssemblyBuild.ps1` passed with 0 errors and 110 warnings.
+  Unity compiled the runtime, Editor tooltip, and PlayMode bridge without errors.
+- Automated PlayMode: final `MeleeApproach` category **19/19 passed**. Includes
+  all four production Actions at point-blank and approach distances; per-Action
+  stops with empty slide windows/zero allowance; nested body and controller
+  targets; airborne stopping; preserving vertical/retreating travel; shortening
+  diagonal inward travel without sideways deflection; close target crossing;
+  target loss/interruption; existing Assist, facing and collision behavior.
+  The four Stop Distance cases also passed a final rerun after adding a live
+  first-Action assertion against sideways jumps over 0.2 m per 60 Hz frame.
+- Automated EditMode: `RootMotionCollisionTests` **32/32 passed**.
+- Broader PlayMode suite: **73/82 passed** before the final diagonal-path
+  refinement. HoldingFireBeforeAimShootsAfterCombo passed its isolated rerun
+  (it also passed the initial broad run). Eight remaining failures concern
+  existing authoring expectations: two Rector/Roma tests require the former
+  Action 1 display name, three airborne tests require the former collision-ignore
+  setting, and three return-to-Idle tests fail on current raw Test02 clips. No
+  production animation assets or their settings were changed for this fix.
+  The runner now always tears down its fixture after a nested coroutine failure,
+  avoiding leaked actors influencing later tests. Assist tests use runtime config
+  copies instead of assuming that the user's Timeline values remain at defaults.
+- Live PlayMode: TestSkill, Roma versus GRS02, body gap 0.03 m, all four Actions,
+  authored settings and actual Root Motion at 60 Hz. Action 1's peak planar step
+  fell from 0.96025 m to 0.12600 m; maximum yaw was 0 degrees. Across all four
+  Actions maximum yaw fell from 177.76 to 7.82 degrees. The selected target was
+  temporarily invincible to isolate movement. Runtime copies/settings were
+  restored, Console contained no errors after the final run, and Roma was left
+  beside GRS02 in Play Mode. Authored retreat/sideways motion is still allowed;
+  this is not a global animation speed cap. Already-closer starts are not pushed
+  backward to the configured stop distance.
+- Docs updated: `SYSTEMS/MELEE_COMBO.md` and `ARCHITECTURE/ANIMATION_VFX.md`.
+  The project-wide metadata checker inspected 34,360 files and reported 64 errors
+  and 13 warnings, including missing scripts in existing third-party demo scenes;
+  it is not a clean repository-wide audit. The new test partial's `.meta` was
+  generated by Unity and imported successfully. Unrelated demo/reference cleanup
+  was not performed. See `project-check.json` for the checker's capped report.
+  Evidence: `P:/Game_RB_Project/BuildArtifacts/RomaPointBlankFix/` (build log,
+  test results, per-frame CSV and live summary). Original reproduction remains
+  in `P:/Game_RB_Project/BuildArtifacts/RomaPointBlankProbe/`.
+
+## Add Hit always creates editable geometry (2026-11-03)
+
+- Compilation: Unity compiled the changed Editor sources and test bridge with
+  no errors. Console inspection found no new errors. No default Assembly-CSharp
+  source changed, so CheckAssemblyBuild was not required.
+- Automated EditMode: AddHit **12/12**, FirstHitbox **17/17**, HitCopy **11/11**;
+  **40/40 total executions passed**. AddHit covers an existing selected group,
+  no selected group, repeated additions, independent default Capsules, preserving
+  unused groups on the first window, selection and expanded GROUP/SHAPE panels,
+  overlap rejection without mutation, shared-timing payloads, one-step Undo/Redo,
+  Save/reopen, and two actual toolbar clicks. Updated the old shared-timing test
+  that intentionally expected the other payload to receive an unassigned Hit.
+- Live Editor: Roma Action2's four existing Hits, Hitbox/Timeline draft JSON and
+  source asset JSON matched the pre-test snapshots. The detached scene target was
+  rebound without replacing the draft. The active scene remained clean; no
+  production skill or scene was saved as part of validation.
+- Runtime: this changes Editor authoring only. Saved groups, shape data and
+  references were verified by reopening assets in EditMode; no new PlayMode
+  run, manual combat tuning or standalone build was performed.
+- Updated ARCHITECTURE/ANIMATION_VFX.md. Test and live-state results are under
+  `P:/Game_RB_Project/BuildArtifacts/AddHitGroups/`.
+
+## Independent Hit copy in Timeline (2026-11-03)
+
+- Compilation: native Unity compiled the Editor feature and test bridge with
+  no errors. This task changes only Editor/test sources, so the default
+  Assembly-CSharp build check does not apply.
+- New EditMode coverage: **11/11 passed** (five cases directly and through the
+  runner bridge, plus an actual IMGUI button test). Covers complete Hit settings,
+  multiple assigned groups, Follow/Bone, independent shapes and curves,
+  shared-timing payload copies, duration in seconds across clips, VFX references
+  restored through persistent IDs, clipboard snapshots after source disposal,
+  unique repeated pastes, stale menus, overlap/out-of-range rejection, one-step
+  Undo/Redo, Save All and reopening serialized data. Shared-timing clipboard
+  paste is rejected without mutation; Copy as New Hit handles that case.
+- EditMode regressions: HitboxGroupClipboard **11/11**, FirstHitbox **17/17**.
+  Total for the three final filters: **39/39 executions**, with no failed tests.
+- Live state: the user's Roma Action2 Hitbox draft, Timeline draft and source
+  asset JSON remained identical to the pre-test snapshots, with two Hits and
+  no pending changes. The test runner detached the scene target; the existing
+  draft was rebound to Roma. The active scene remained clean and was not saved.
+  A Unity Editor screen capture (`HitCopy/timeline.png` below) confirms all three
+  new buttons are visible in the existing HIT details panel without overlap.
+- Runtime: no runtime code or production assets changed. This task validates
+  authoring and saved data; no new PlayMode run, manual combat tuning or player
+  build was performed. Earlier first-Hitbox runtime checks below are separate.
+- Updated ARCHITECTURE/ANIMATION_VFX.md. Full test results are under
+  `P:/Game_RB_Project/BuildArtifacts/HitCopy/`.
+
+## Create the first Hitbox from Timeline (2026-11-03)
+
+- Compilation: Unity compiled the Editor sources and test bridge with no errors.
+  No default Assembly-CSharp source changed in this task, so CheckAssemblyBuild
+  was not required. No runtime schema, prefab or production skill was changed.
+- Feature tests: **17/17 EditMode executions passed** (eight fixture cases both
+  directly and through the runner bridge, plus one actual IMGUI button test).
+  Covers empty creation, first Hit on an existing empty payload, group/shape
+  selection, one-step Undo/Redo, Save/reopen and Save Undo/Redo, no sub-assets
+  before Save, full/Hitbox-only Revert, VFX and callback preservation, invalid
+  saves, external conflicts, incompatible payload rejection, Composite conversion
+  and append, and ownership by the selected combo execution skill only.
+- Broader Hitbox filter: **146/151 passed**. Four existing-fixture failures remain
+  outside the changed behavior: DuplicateHitRefusesNoSpaceOrIncompleteTimingWithoutChangingDraft
+  assumes an overlapping AddWindow is accepted (the existing guard rejects it);
+  RealCharacterLayoutsResolveAndValidate encounters an empty execution skill on
+  Enemy_Base; TimelineHidesEmptyOptionalRowsAndKeepsUnmatchedEvents and
+  TimelineParryRowFollowsDraftAndRectorComboKeepsRequiredRows expect older lane
+  lists without current AudioCue/Dash rows. These tests/data were not changed.
+  The fifth failure was a tool timeout log injected during the running test;
+  RushAllHitboxDragSavesPayloadAndNeverWritesPrefixMarkers passed **2/2** on a
+  quiet rerun. Avoid eval calls while the runner owns the main-thread gate.
+- The broad Commit filter passed **44/46**. Its two unrelated MapSystem failures
+  (FirstStartWarpFailureCommitsNoRoom and RepeatedInteractionsNeverCommitTheRunTwice)
+  are unexpected error logs from failed warp/missing SaveManager fixtures.
+  Their implementation and fixtures were not modified.
+- Automated PlayMode regression: SavedDraftRunsThroughRuntimeBinderAndPresenter
+  and HitboxDamagesOnlyInHit each passed **1/1**. These cover the shared saved
+  draft/runtime event path and hitbox damage timing, not manual tuning of the
+  new default Capsule against Roma's attack animation.
+- Live authoring smoke check: the currently selected Roma Test02 Action2, which
+  had no payload, created a draft with one group and one shape; the source JSON
+  remained identical. The probe was discarded and the previously clean TestSkill
+  scene reloaded to remove authoring-preview dirtiness. The Timeline was rebound
+  to Roma, with no pending draft and no scene save. The IMGUI test covers the
+  empty-state button; no separate desktop screenshot was obtained.
+- Updated ARCHITECTURE/ANIMATION_VFX.md. Full results are under
+  `P:/Game_RB_Project/BuildArtifacts/FirstHitbox/`; counts across filters overlap.
+
+## Timeline duplicate-code cleanup and complete cue revert (2026-11-02)
+
+- Shared runtime-safe cue cloning/conversion, cue-index arithmetic, alias-safe
+  Skill/Cutscene adapter loading, saved-source lookup and Combo edit guards.
+  No serialized fields, asset GUIDs, public APIs or runtime event dispatch were
+  removed or renamed. Updated ARCHITECTURE/ANIMATION_VFX.md with ownership rules
+  and the reviewed lifecycle paths that intentionally remain separate.
+- Before the production fix, the new Revert regression failed **1/1**: saved
+  Camera Shake Strength **2.5** became **0**. Artifact: `before.xml` below.
+  Revert now copies all shake values and owns a separate curve. Another new
+  case covers Cutscene reorder retaining the adapter's cue list.
+- Compilation: native Unity **6000.3.25f1** compiled runtime, Editor and test
+  assemblies successfully. Required `CheckAssemblyBuild.ps1` passed with
+  **0 errors / 111 warnings** (9m 0.90s, cold external artifact directory; 973
+  default-assembly source files). Warnings include package assembly-version
+  conflicts and existing source warnings; none name the new cue utilities or
+  changed adapter/conversion files. Build artifacts remain outside Assets.
+- Automated EditMode: **300/300 passed**, 227.20 seconds:
+  TimelineAuthoringRunnerTests **245/245**, TargetRushRunnerTests **52/52**,
+  AnimationVfxSourceSelectionTests **3/3**. New coverage checks complete cue
+  conversion (including curve keys/weights/tangents/wraps and independent copies),
+  forward/backward/no-op/invalid reorder, duplicate cue indices, owner-specific
+  null removal, inactive-slot reorder/remove/Undo/Redo, retained unrelated timing
+  and End Event, source isolation, and Cutscene adapter self-list copying.
+- Automated PlayMode: **7/7 passed**, 6.29 seconds:
+  TimelineDraftRuntimeTests **2/2**, VfxLifecyclePlayModeTests **5/5**. Covers saved
+  drafts through the actual runtime binder/presenter, production effects, shake
+  on successful spawn, lifetime, pause/world slow, scene cleanup and reuse.
+- Editor/runtime checks use temporary test assets and programmatic IMGUI input
+  from the existing suite, including dragging, clipboard, source switches,
+  Save/Revert, Undo/Redo and preview transport. No physical-input or visual
+  screenshot acceptance, standalone player build or manual encounter is claimed.
+  The configured Unity MCP endpoint was unavailable (connection refused), so
+  validation used hidden Unity batch Test Runner processes. This project had no
+  running Editor at the start; other open projects were left alone.
+- PlayMode cleanup reset three head-vector shader properties on six production
+  materials. Restored only those test-generated changes to the verified clean
+  pre-test revision. No scene, prefab, data, material, package or project-setting
+  content change remains, and temporary Timeline test folders were cleaned up.
+- Logs/results: `P:/Game_RB_Project/BuildArtifacts/TimelineCleanup/` contains
+  `before.xml`, `editmode.xml`, `playmode.xml`, their Unity logs, and `assembly.log`.
+  Native runs contain existing package/reference warnings and an Editor shutdown
+  PlayableGraph warning; they are not claimed to be warning-free. No C# compile
+  errors or exception headlines appeared in the final PlayMode log.
+
 ## Knockback faces the attack source during melee (2026-11-01)
 
 - `KnockbackData` now retains an optional attack origin, supplied by the factory

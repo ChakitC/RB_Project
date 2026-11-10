@@ -168,9 +168,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root/c_traj
     humanoidBone: 18
-    localPosition: {x: 0.47722363, y: 1.8456593, z: 1.0896086}
-    localEulerAngles: {x: 270, y: 180, z: 0}
-    localScale: {x: 3.81867, y: 3.8186653, z: 3.818665}
+    localPosition: {x: 0.47722295, y: 1.8456602, z: 1.0896089}
+    localEulerAngles: {x: 270.01978, y: 180, z: 0}
+    localScale: {x: 3.8186727, y: 3.8186662, z: 3.818668}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -196,9 +196,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root/c_traj
     humanoidBone: 18
-    localPosition: {x: -0.08157129, y: 1.3722835, z: 1.2240013}
-    localEulerAngles: {x: 270, y: 180, z: 0}
-    localScale: {x: 3.8186686, y: 3.8186653, z: 3.818665}
+    localPosition: {x: -0.081572115, y: 1.3722839, z: 1.2240019}
+    localEulerAngles: {x: 270.01978, y: 180, z: 0}
+    localScale: {x: 3.8186712, y: 3.8186662, z: 3.818668}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -224,9 +224,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root/c_traj
     humanoidBone: 18
-    localPosition: {x: 0.4786769, y: 1.5860842, z: 1.0896088}
-    localEulerAngles: {x: 270, y: 180, z: 0}
-    localScale: {x: 2.8518047, y: 2.8518033, z: 2.8518016}
+    localPosition: {x: 0.4786763, y: 1.5860854, z: 1.0896091}
+    localEulerAngles: {x: 270.01978, y: 180, z: 0}
+    localScale: {x: 2.8518066, y: 2.8518038, z: 2.8518035}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -252,9 +252,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root/c_traj
     humanoidBone: 18
-    localPosition: {x: -0.00000313417, y: 1.7200034, z: 1.3399997}
-    localEulerAngles: {x: 270, y: 180, z: 0}
-    localScale: {x: 2.7441106, y: 2.7441065, z: 2.7441072}
+    localPosition: {x: -0.0000037322477, y: 1.7200046, z: 1.3400002}
+    localEulerAngles: {x: 270.01978, y: 180, z: 0}
+    localScale: {x: 2.7441125, y: 2.744107, z: 2.744109}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -280,9 +280,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root/c_traj
     humanoidBone: 18
-    localPosition: {x: -0.0000033593797, y: 1.6600033, z: 1.2799996}
-    localEulerAngles: {x: 270, y: 180, z: 0}
-    localScale: {x: 2.5799387, y: 2.5799341, z: 2.5799348}
+    localPosition: {x: -0.00000399563, y: 1.6600044, z: 1.2800001}
+    localEulerAngles: {x: 270.01978, y: 180, z: 0}
+    localScale: {x: 2.5799408, y: 2.5799346, z: 2.5799365}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -308,9 +308,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root/c_traj
     humanoidBone: 18
-    localPosition: {x: -0.0000026157634, y: 2.1700041, z: 1.3600003}
-    localEulerAngles: {x: 270, y: 180, z: 0}
-    localScale: {x: 2.5841928, y: 2.5841894, z: 2.5841901}
+    localPosition: {x: -0.0000032138414, y: 2.1700053, z: 1.3600008}
+    localEulerAngles: {x: 270.01978, y: 180, z: 0}
+    localScale: {x: 2.5841947, y: 2.58419, z: 2.5841918}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0

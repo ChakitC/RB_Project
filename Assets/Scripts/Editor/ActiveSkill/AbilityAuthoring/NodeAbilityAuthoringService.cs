@@ -463,7 +463,7 @@ internal static class NodeAbilityAuthoringService
     // The three root-owned execution fields (helperFacingMode, chainContinueMode,
     // chainContinueNormalizedTime) are private on SkillPayloadDef -- copy/reset them through
     // SerializedObject rather than adding a runtime setter API (plan section 12.1).
-    static void CopyRootOwnedExecutionFields(SkillPayloadDef source, SkillPayloadDef destination)
+    internal static void CopyRootOwnedExecutionFields(SkillPayloadDef source, SkillPayloadDef destination)
     {
         var sourceSerialized = new SerializedObject(source);
         var destinationSerialized = new SerializedObject(destination);
@@ -475,7 +475,7 @@ internal static class NodeAbilityAuthoringService
         destinationSerialized.ApplyModifiedPropertiesWithoutUndo();
     }
 
-    static void ResetChildExecutionFieldsToCompositeDefaults(SkillPayloadDef child)
+    internal static void ResetChildExecutionFieldsToCompositeDefaults(SkillPayloadDef child)
     {
         var serialized = new SerializedObject(child);
         SerializedProperty helperFacingMode = serialized.FindProperty("helperFacingMode");

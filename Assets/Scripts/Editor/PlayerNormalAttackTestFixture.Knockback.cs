@@ -5,12 +5,8 @@ using Object = UnityEngine.Object;
 
 public sealed partial class PlayerNormalAttackTestFixture
 {
-    public IEnumerator RectorHeavyKnockbackDuringRomaHitOne(float lateralOffset)
+    EnemyContext SpawnRector(Vector3 position)
     {
-        yield return Setup();
-        ctx.movement.enabled = true;
-        var origin = ctx.transform.position;
-        CollisionBox("Knockback test floor", origin + Vector3.down * .1f, new Vector3(40, .2f, 40));
         var parent = Own(new GameObject("Rector knockback fixture"));
         parent.SetActive(false);
         var root = Object.Instantiate(UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
@@ -20,8 +16,50 @@ public sealed partial class PlayerNormalAttackTestFixture
         foreach (var driver in root.GetComponentsInChildren<AgentMoveDriver>(true)) driver.enabled = false;
         foreach (var agent in root.GetComponentsInChildren<UnityEngine.AI.NavMeshAgent>(true)) agent.enabled = false;
         foreach (var vertical in root.GetComponentsInChildren<CharacterVerticalMotor>(true)) vertical.enabled = false;
-        root.transform.SetPositionAndRotation(origin + new Vector3(lateralOffset, 0, 3.4f), Quaternion.LookRotation(Vector3.back));
+        root.transform.SetPositionAndRotation(position, Quaternion.LookRotation(Vector3.back));
         parent.SetActive(true);
+        return rector;
+    }
+
+    public IEnumerator RectorHeavyOpensOnPointBlankSelfGuard()
+    {
+        yield return Setup();
+        Vector3 origin = ctx.transform.position;
+        CollisionBox("Parry test floor", origin + Vector3.down * .1f, new Vector3(40, .2f, 40));
+        var rector = SpawnRector(origin + Vector3.forward * .66f);
+        yield return null;
+        yield return null;
+        ctx.interruptionCommand.defensiveParryEnabled = true;
+        var skill = rector.baseStats.animProfile.heavyMeleeSkill.GetMeleeStep(0).executionSkill;
+        // Hold the close spacing reached when the Player backs into a wall during the windup.
+        var cast = rector.SkillManager.TryStartExternalSkill(skill, "PointBlankParry",
+            usePlanarRootMotion: false, primaryTarget: SkillTargetHandle.For(ctx));
+        Assert.That(cast.Started, Is.True);
+        var attack = rector.DefensiveParryAttack;
+        float deadline = Time.realtimeSinceStartup + 4f;
+        while (!attack.CanRequestParry(ctx) && Time.realtimeSinceStartup < deadline) yield return null;
+        float health = ctx.HealthSystem.currentHealth;
+        int knockbacks = 0;
+        ctx.KnockbackMotor.KnockbackStarted += _ => knockbacks++;
+        Assert.That(ctx.interruptionCommand.TryExecuteInterruptionCommand(), Is.EqualTo(InterruptionCommandResult.Success));
+        var guard = ctx.DefensiveParry;
+        Assert.That(guard.IsSelfGuard, Is.True);
+        Physics.SyncTransforms();
+        Assert.That(guard.GuardCenter.z + guard.guardHalfDepth, Is.LessThan(ctx.ColliderRefs.CharacterPositionCollider.bounds.max.z),
+            "The player's hurtbox must extend past the guard to exercise the point-blank tie.");
+        while (ctx.DefensiveParry.IsExecuting && Time.realtimeSinceStartup < deadline) yield return null;
+        Assert.That(attack.SuccessCount, Is.EqualTo(1), attack.LastProbe);
+        Assert.That(ctx.HealthSystem.currentHealth, Is.EqualTo(health));
+        Assert.That(knockbacks, Is.Zero);
+    }
+
+    public IEnumerator RectorHeavyKnockbackDuringRomaHitOne(float lateralOffset)
+    {
+        yield return Setup();
+        ctx.movement.enabled = true;
+        var origin = ctx.transform.position;
+        CollisionBox("Knockback test floor", origin + Vector3.down * .1f, new Vector3(40, .2f, 40));
+        var rector = SpawnRector(origin + new Vector3(lateralOffset, 0, 3.4f));
         yield return null;
         yield return null;
         rector.ResolveReferences();

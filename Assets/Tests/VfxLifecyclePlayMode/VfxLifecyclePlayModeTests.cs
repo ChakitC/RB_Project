@@ -5,6 +5,19 @@ using UnityEngine.TestTools;
 
 public sealed class VfxLifecyclePlayModeTests
 {
+    [Test]
+    public void LateMovementRefreshesOnlyActiveOwnerFollowers()
+    {
+        var type = Type.GetType("VfxLifecycleTestFixture, Assembly-CSharp-Editor", true);
+        var fixture = Activator.CreateInstance(type);
+        try
+        {
+            type.GetMethod("SetUp").Invoke(fixture, null);
+            type.GetMethod(nameof(LateMovementRefreshesOnlyActiveOwnerFollowers)).Invoke(fixture, null);
+        }
+        finally { type.GetMethod("TearDown").Invoke(fixture, null); }
+    }
+
     [UnityTest]
     public IEnumerator CameraShakeFollowsSuccessfulSpawnsAndSessionLifetime()
     {

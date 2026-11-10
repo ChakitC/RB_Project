@@ -141,7 +141,8 @@ public sealed class SkillHitboxAuthoringTests
         var combo = AssetDatabase.LoadAssetAtPath<SkillDefinition>("Assets/Data/Combat/ComboSkills/ef78d3c80f0621e49a6b64aeab7f4a83.asset");
         string before = EditorJsonUtility.ToJson(combo);
         var rows = TimelineRows(window, new SkillComboVfxTimelineSource(combo, combo.ComboSteps[0].EntryId));
-        CollectionAssert.AreEqual(new[] { "Animation", "Hitbox", "Chain Window", "VFX" }, rows);
+        CollectionAssert.AreEqual(new[] { "Animation", "Hitbox", "Chain Window", "Melee Approach",
+            "Dash Window", "I-frame Window", "Player Parry Window", "VFX" }, rows);
         Assert.That(EditorJsonUtility.ToJson(combo), Is.EqualTo(before));
     }
 
@@ -555,17 +556,25 @@ public sealed class SkillHitboxAuthoringTests
         Assert.That(JsonUtility.ToJson(session), Is.EqualTo(before));
     }
 
-    [Test] public void TimelineAddAssignsOnlySelectedPayloadAndUndoRemovesEntireAddition()
+    [Test] public void TimelineAddHitCreatesGroupsForSharedPayloadsAndUndoRemovesEntireAddition()
     {
         var session = Session(Skill(true)); var panel = new SkillHitboxTimelineAdapter();
         string before = JsonUtility.ToJson(session);
         panel.AddHit(session, session.payloads[0], .75f);
-        Assert.That(session.payloads[0].steps[2].GroupKeys, Is.EqualTo(new[] { "Strike" }));
-        Assert.That(session.payloads[1].steps[2].GroupKeys, Is.Empty);
-        Assert.That(session.Validate().Any(s => s.Contains("no group keys")), Is.True);
+        foreach (var draft in session.payloads)
+        {
+            Assert.That(draft.steps[2].GroupKeys, Is.EqualTo(new[] { "Group01" }));
+            Assert.That(draft.steps.Take(2).All(s => s.GroupKeys.SequenceEqual(new[] { "Strike" })), Is.True);
+            Assert.That(draft.hitboxLayout.Groups.Count, Is.EqualTo(2));
+            Assert.That(draft.hitboxLayout.Groups[1].Shapes.Count, Is.EqualTo(1));
+        }
+        Assert.That(session.payloads[0].hitboxLayout.Groups[1].Shapes[0], Is.Not.SameAs(session.payloads[1].hitboxLayout.Groups[1].Shapes[0]));
+        Assert.That(session.Validate().Any(s => s.Contains("no group keys")), Is.False);
+        Assert.That(panel.GroupIndex, Is.EqualTo(1)); Assert.That(panel.ShapeIndex, Is.Zero);
+        string after = JsonUtility.ToJson(session);
         Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
         Assert.That(JsonUtility.ToJson(session), Is.EqualTo(before));
-        Undo.PerformRedo(); Assert.That(session.payloads[0].steps[2].GroupKeys, Is.EqualTo(new[] { "Strike" }));
+        Undo.PerformRedo(); Assert.That(JsonUtility.ToJson(session), Is.EqualTo(after));
     }
 
     [Test] public void TimelineDeleteRequiresFocusAndDoesNotRunWhileEditingText()

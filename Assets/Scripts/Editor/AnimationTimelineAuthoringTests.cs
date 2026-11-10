@@ -2831,6 +2831,74 @@ public sealed partial class AnimationTimelineAuthoringTests
         Assert.That(child.skillClip.SerializedEvents.NormalizedTimes[0], Is.EqualTo(.3f));
         Assert.That(combo.ComboSteps[0].executionSkill, Is.SameAs(child));
     }
+    public void MeleeApproachDraft()
+    {
+        var child = Skill(); var combo = Skill(); combo.comboEnabled = true;
+        Field(combo, "comboSteps", new List<SkillComboStep> {
+            new(child, "first", Vector2.zero, false), new(child, "second", Vector2.zero, false) });
+        EditorUtility.SetDirty(combo); AssetDatabase.SaveAssetIfDirty(combo);
+        string childBefore = EditorJsonUtility.ToJson(child);
+        var draft = Session(combo, "second");
+        var source = draft.Source();
+        var settings = AnimationTimelineDraftSession.GetComboSource(source);
+        Undo.IncrementCurrentGroup();
+        draft.Record(source, "Test approach distances");
+        settings.SetApproach(new Vector2(.1f, .5f), .8f, 1.4f);
+        Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
+        Assert.That(AnimationTimelineDraftSession.GetComboSource(draft.Source()).ApproachMaxDistance, Is.Zero);
+        Undo.PerformRedo(); source = draft.Source();
+        var lane = source.Lanes.Single(l => l.Label == SkillComboVfxTimelineSource.ApproachLabel);
+        lane.SetRangeValue(source, new Vector2(.2f, .6f));
+        Assert.That(combo.ComboSteps[1].approachMaxDistance, Is.Zero);
+        Assert.That(draft.Commit(out var error), Is.True, error);
+        var reopened = Session(combo, "second").Source();
+        settings = AnimationTimelineDraftSession.GetComboSource(reopened);
+        Assert.That(settings.ApproachMaxDistance, Is.EqualTo(.8f));
+        Assert.That(settings.ApproachStopDistance, Is.EqualTo(1.4f));
+        Assert.That(reopened.Lanes.Single(l => l.Label == SkillComboVfxTimelineSource.ApproachLabel).GetRangeValue(reopened),
+            Is.EqualTo(new Vector2(.2f, .6f)));
+        Assert.That(combo.ComboSteps[0].approachWindowN, Is.EqualTo(Vector2.zero));
+        Assert.That(combo.ComboSteps[0].approachMaxDistance, Is.Zero);
+        Assert.That(EditorJsonUtility.ToJson(child), Is.EqualTo(childBefore));
+    }
+
+    public System.Collections.IEnumerator MeleeApproachFields()
+    {
+        var combo = PlayerParryCombo();
+        var window = Window(combo, out var target);
+        target.SetTimelineSource(combo, "guard-step");
+        Call(window, "GetSource");
+        Field(window, "selectionLocked", true);
+        window.Show(); window.position = new Rect(40, 40, 1280, 900); window.Focus(); window.Repaint();
+        yield return null; yield return null;
+        var tracks = Field<System.Collections.IEnumerable>(window, "tracks").Cast<object>();
+        int index = tracks.ToList().FindIndex(t => (string)t.GetType().GetField("Label").GetValue(t) == "Melee Approach");
+        Assert.That(index, Is.GreaterThanOrEqualTo(0));
+        Call(window, "SelectRange", index, 0);
+        window.Repaint(); yield return null; yield return null;
+        Rect rect = Field<Rect>(window, "meleeApproachFirstFieldRect");
+        Assert.That(rect.width, Is.GreaterThan(0f));
+        var point = new Vector2(rect.xMax - 16, rect.center.y) + Field<Vector2>(window, "windowGuiOrigin") - window.position.position;
+        foreach (var input in new[] { "0.75", "1.25", "3", "8" })
+        {
+            window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = point });
+            window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = point });
+            window.SendEvent(Event.KeyboardEvent("^a"));
+            foreach (char c in input) window.SendEvent(new Event { type = EventType.KeyDown, character = c });
+            window.SendEvent(new Event { type = EventType.KeyDown, keyCode = KeyCode.Return, character = '\n' });
+            point.y += EditorGUIUtility.singleLineHeight + EditorGUIUtility.standardVerticalSpacing;
+            yield return null;
+        }
+        Assert.That(combo.ComboSteps[0].approachMaxDistance, Is.Zero, "Save All owns persistence.");
+        Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
+        var step = combo.ComboSteps[0];
+        float frames = step.executionSkill.skillClip.Clip.length * step.executionSkill.skillClip.Clip.frameRate;
+        Assert.That(step.approachMaxDistance, Is.EqualTo(.75f));
+        Assert.That(step.approachStopDistance, Is.EqualTo(1.25f));
+        Assert.That(step.approachWindowN.x * frames, Is.EqualTo(3).Within(.001f));
+        Assert.That(step.approachWindowN.y * frames, Is.EqualTo(8).Within(.001f));
+    }
+
     [Test] public void ProfileEntryRemainsBoundToItsOwnTransition()
     {
         var profile = Track(ScriptableObject.CreateInstance<CharacterAnimProfileSO>());

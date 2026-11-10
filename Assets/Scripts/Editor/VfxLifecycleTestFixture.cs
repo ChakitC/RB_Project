@@ -327,6 +327,42 @@ public sealed class VfxLifecycleTestFixture
         follower.ApplyNow(); Assert.That(instance.transform.position, Is.EqualTo(position));
     }
 
+    public void LateMovementRefreshesOnlyActiveOwnerFollowers()
+    {
+        var prefab = ParticlePrefab();
+        var actor = New("Late-moving actor");
+        var bone = New("Nested bone"); bone.transform.SetParent(actor.transform, false);
+        var otherActor = New("Other actor");
+        var followed = spawner.SpawnLoopingVfx(prefab, Vector3.up, Quaternion.identity,
+            bone.transform, followWithoutParent: true);
+        var other = spawner.SpawnLoopingVfx(prefab, Vector3.up, Quaternion.identity,
+            otherActor.transform, followWithoutParent: true);
+        var world = spawner.SpawnVfx(prefab, Vector3.up, Quaternion.identity);
+        var refresh = typeof(AnimationVfxFollowAnchor).GetMethod("RefreshAfterActorMovement", BindingFlags.Static | BindingFlags.NonPublic);
+        actor.transform.position = Vector3.right * 3;
+        otherActor.transform.position = Vector3.left * 2;
+        refresh.Invoke(null, new object[] { actor.transform });
+        Assert.That(followed.transform.position, Is.EqualTo(Vector3.right * 3 + Vector3.up));
+        Assert.That(other.transform.position, Is.EqualTo(Vector3.up), "Only this actor's followers are refreshed.");
+        Assert.That(world.transform.position, Is.EqualTo(Vector3.up), "Stay-at-spawn effects must not move.");
+
+        var follower = followed.GetComponent<AnimationVfxFollowAnchor>();
+        follower.enabled = false;
+        actor.transform.position = Vector3.right * 4;
+        refresh.Invoke(null, new object[] { actor.transform });
+        Assert.That(followed.transform.position, Is.EqualTo(Vector3.right * 3 + Vector3.up));
+        follower.enabled = true;
+        refresh.Invoke(null, new object[] { actor.transform });
+        Assert.That(followed.transform.position, Is.EqualTo(Vector3.right * 4 + Vector3.up));
+
+        new VfxLease(followed).Stop();
+        var reused = spawner.SpawnVfx(prefab, Vector3.forward, Quaternion.identity);
+        Assert.That(reused, Is.SameAs(followed));
+        actor.transform.position = Vector3.right * 5;
+        refresh.Invoke(null, new object[] { actor.transform });
+        Assert.That(reused.transform.position, Is.EqualTo(Vector3.forward), "A pooled effect reused as World Space must have no stale binding.");
+    }
+
     public void LoopReplacementAndExplicitStopOverrideSessionPolicy()
     {
         var prefab = ParticlePrefab(); var owner = New("VFX grouped owner");

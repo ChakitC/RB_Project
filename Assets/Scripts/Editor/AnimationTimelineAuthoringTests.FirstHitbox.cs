@@ -1,0 +1,211 @@
+#if UNITY_EDITOR
+using System.Collections;
+using System.Linq;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+
+public sealed partial class AnimationTimelineAuthoringTests
+{
+    SkillAnimationVfxEditorWindow EmptyHitboxWindow(out SkillDefinition skill)
+    {
+        skill = Skill(); var window = Window(skill, out _);
+        Field(window, "hitboxMode", true); Field(window, "normalizedTime", .4f);
+        return window;
+    }
+
+    [Test]
+    public void FirstHitboxDraftUndoRedoSaveAndReload()
+    {
+        var window = EmptyHitboxWindow(out var skill);
+        string before = EditorJsonUtility.ToJson(skill), path = AssetDatabase.GetAssetPath(skill);
+        Assert.That(window.TryAddHitAtPlayhead(out var error), Is.True, error);
+        var session = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        var timeline = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var panel = Field<SkillHitboxTimelineAdapter>(window, "hitboxPanel");
+        Assert.That(session.ValidateSave(), Is.Empty);
+        Assert.That(session.payloads[0].steps.Single().GroupKeys, Is.EqualTo(new[] { "Group01" }));
+        Assert.That(panel.GroupIndex, Is.Zero); Assert.That(panel.ShapeIndex, Is.Zero);
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(before));
+        Assert.That(AssetDatabase.LoadAllAssetsAtPath(path).OfType<SkillPayloadDef>(), Is.Empty);
+        Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
+        Assert.That(session.payloads, Is.Empty); Assert.That(timeline.Working(skill).payload, Is.Null);
+        Assert.That(timeline.IsDirty, Is.False);
+        Undo.PerformRedo();
+        Assert.That(session.payloads.Count, Is.EqualTo(1)); Assert.That(session.payloads[0].source, Is.Not.Null);
+        Assert.That(session.HasConflict(), Is.False); Assert.That(timeline.HasConflict, Is.False);
+        Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
+        var saved = AssetDatabase.LoadAssetAtPath<SkillDefinition>(path);
+        var payload = saved.payload as PrefabHitboxSkillPayloadDef;
+        Assert.That(payload, Is.Not.Null); Assert.That(AssetDatabase.GetAssetPath(payload), Is.EqualTo(path));
+        Assert.That(AssetDatabase.LoadAllAssetsAtPath(path).OfType<SkillPayloadDef>().Count(), Is.EqualTo(1));
+        Assert.That(payload.HitboxLayout.Groups.Single().Shapes.Count, Is.EqualTo(1));
+        Assert.That(payload.Steps.Single().DamageMultiplier, Is.EqualTo(1));
+        var reopened = Track(SkillHitboxAuthoringSession.Create(saved));
+        Assert.That(reopened.ValidateSave(), Is.Empty); Assert.That(reopened.Windows(reopened.payloads[0]).Single().Start.time, Is.EqualTo(.4f).Within(.001));
+        Assert.That(saved.skillClip.SerializedEvents.Names.Count(n => n != null && n.name == "Vfx"), Is.EqualTo(2));
+        Assert.That(saved.skillClip.SerializedEvents.NormalizedTimes.Last(), Is.EqualTo(.95f));
+        Undo.PerformUndo(); Assert.That(skill.payload, Is.Null, "Save is one Undo including embedded assets.");
+        Call(window, "GetSource");
+        Assert.That((bool)Call(window, "HasPendingAuthoringChanges"), Is.False, "Undo Save refreshes the clean window instead of retaining a missing-payload draft.");
+        Undo.PerformRedo(); Assert.That(skill.payload, Is.Not.Null);
+        Assert.That(AssetDatabase.GetAssetPath(skill.payload), Is.EqualTo(path));
+    }
+
+    [Test]
+    public void FirstHitboxRevertPreservesOtherDraftsAndLeavesNoAssets()
+    {
+        var window = EmptyHitboxWindow(out var skill);
+        var timeline = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        timeline.Move(timeline.Source(), 0, .3f);
+        Assert.That(window.TryAddHitAtPlayhead(out var error), Is.True, error);
+        var pending = Field<SkillHitboxAuthoringSession>(window, "hitboxSession").payloads[0].source;
+        window.RevertHitboxChanges();
+        Assert.That(pending == null, Is.True); Assert.That(timeline.Working(skill).payload, Is.Null);
+        Assert.That(timeline.Source().Transition.SerializedEvents.NormalizedTimes[0], Is.EqualTo(.3f));
+        Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
+        Assert.That(skill.payload, Is.Null);
+        Assert.That(AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(skill)).OfType<SkillPayloadDef>(), Is.Empty);
+        Assert.That(window.TryAddHitAtPlayhead(out error), Is.True, error);
+        window.DiscardChanges();
+        Assert.That(Field<SkillHitboxAuthoringSession>(window, "hitboxSession").payloads, Is.Empty);
+        Assert.That(Field<AnimationTimelineDraftSession>(window, "timelineDraft").IsDirty, Is.False);
+    }
+
+    [Test]
+    public void FirstHitboxWrapsExistingExecutionAndAppendsToComposite()
+    {
+        foreach (bool alreadyComposite in new[] { false, true })
+        {
+            var skill = Skill(); var heal = Track(ScriptableObject.CreateInstance<HealAreaSkillPayloadDef>());
+            heal.name = "Existing Heal"; AssetDatabase.AddObjectToAsset(heal, skill); skill.payload = heal;
+            using (var so = new SerializedObject(heal))
+            { so.FindProperty("helperFacingMode").enumValueIndex = 1; so.FindProperty("chainContinueNormalizedTime").floatValue = .37f; so.ApplyModifiedPropertiesWithoutUndo(); }
+            CompositeSkillPayloadDef originalComposite = null;
+            if (alreadyComposite)
+            {
+                originalComposite = Track(ScriptableObject.CreateInstance<CompositeSkillPayloadDef>());
+                AssetDatabase.AddObjectToAsset(originalComposite, skill); skill.payload = originalComposite;
+                NodeAbilityAuthoringService.CopyRootOwnedExecutionFields(heal, originalComposite);
+                NodeAbilityAuthoringService.ResetChildExecutionFieldsToCompositeDefaults(heal);
+                var step = new PayloadStep { RequiredUpgradeId = "KeepThisGate" }; step.SetPayload(heal); originalComposite.AddStep(step);
+                EditorUtility.SetDirty(originalComposite);
+            }
+            EditorUtility.SetDirty(skill); EditorUtility.SetDirty(heal); AssetDatabase.SaveAssetIfDirty(skill);
+            var oldRoot = skill.payload; string oldJson = EditorJsonUtility.ToJson(oldRoot);
+            var window = Window(skill, out _); Field(window, "normalizedTime", .4f);
+            Assert.That(window.TryAddHitAtPlayhead(out var error), Is.True, error);
+            Assert.That(skill.payload, Is.SameAs(oldRoot)); Assert.That(EditorJsonUtility.ToJson(oldRoot), Is.EqualTo(oldJson));
+            Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
+            var composite = (CompositeSkillPayloadDef)skill.payload;
+            Assert.That(composite.Steps.Count, Is.EqualTo(2));
+            Assert.That(((PayloadStep)composite.Steps[0]).Payload, Is.SameAs(heal));
+            Assert.That(((PayloadStep)composite.Steps[1]).Payload, Is.TypeOf<PrefabHitboxSkillPayloadDef>());
+            using var rootSo = new SerializedObject(composite);
+            Assert.That(rootSo.FindProperty("helperFacingMode").enumValueIndex, Is.EqualTo(1));
+            Assert.That(rootSo.FindProperty("chainContinueNormalizedTime").floatValue, Is.EqualTo(.37f));
+            if (alreadyComposite)
+            { Assert.That(composite, Is.SameAs(originalComposite)); Assert.That(composite.Steps[0].RequiredUpgradeId, Is.EqualTo("KeepThisGate")); }
+            Assert.That(AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(skill)).OfType<SkillPayloadDef>().Count(), Is.EqualTo(3));
+        }
+    }
+
+    [Test]
+    public void FirstHitboxComboStepEmbedsOnlyInItsExecutionSkill()
+    {
+        var child = Skill(); var sibling = Skill(); var combo = Skill(); combo.comboEnabled = true;
+        Field(combo, "comboSteps", new System.Collections.Generic.List<SkillComboStep> {
+            new SkillComboStep(child, "step-a", new Vector2(.2f, .6f), false),
+            new SkillComboStep(sibling, "step-b", new Vector2(.2f, .6f), false) });
+        EditorUtility.SetDirty(combo); AssetDatabase.SaveAssetIfDirty(combo);
+        string comboBefore = EditorJsonUtility.ToJson(combo), siblingBefore = EditorJsonUtility.ToJson(sibling);
+        var timeline = Session(combo, "step-a"); var hitbox = Track(SkillHitboxAuthoringSession.Create(child));
+        Assert.That(timeline.TryCreateFirstHitbox(hitbox, timeline.Source(), .4f, out var error), Is.True, error);
+        Assert.That(timeline.Commit(out error), Is.True, error);
+        Assert.That(AssetDatabase.GetAssetPath(child.payload), Is.EqualTo(AssetDatabase.GetAssetPath(child)));
+        Assert.That(EditorJsonUtility.ToJson(combo), Is.EqualTo(comboBefore));
+        Assert.That(EditorJsonUtility.ToJson(sibling), Is.EqualTo(siblingBefore));
+        var reopened = Track(SkillHitboxAuthoringSession.Create(child)); Assert.That(reopened.ValidateSave(), Is.Empty);
+    }
+
+    [Test]
+    public void FirstHitboxRejectsConflictsAndInvalidSaveWithoutWriting()
+    {
+        var window = EmptyHitboxWindow(out var skill);
+        Assert.That(window.TryAddHitAtPlayhead(out var error), Is.True, error);
+        var session = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        session.payloads[0].hitboxLayout.Groups[0].Shapes[0].Radius = -1;
+        Assert.That(window.TrySaveAllChanges(out error), Is.False);
+        Assert.That(skill.payload, Is.Null);
+        Assert.That(AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(skill)).OfType<SkillPayloadDef>(), Is.Empty);
+        session.payloads[0].hitboxLayout.Groups[0].Shapes[0].Radius = .5f;
+        skill.castPointNormalized = .73f;
+        Assert.That(window.TrySaveAllChanges(out error), Is.False); StringAssert.Contains("changed outside", error);
+        Assert.That(skill.payload, Is.Null); Assert.That(session.payloads.Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void FirstHitboxReusesEmptyPayloadAndRejectsOverlaps()
+    {
+        var skill = Skill(); var payload = Track(ScriptableObject.CreateInstance<PrefabHitboxSkillPayloadDef>());
+        AssetDatabase.AddObjectToAsset(payload, skill); skill.payload = payload; EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
+        var window = Window(skill, out _); Field(window, "normalizedTime", .4f);
+        Assert.That(window.TryAddHitAtPlayhead(out var error), Is.True, error);
+        var session = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        Assert.That(session.payloads.Single().source, Is.SameAs(payload));
+        Assert.That(session.payloads[0].steps[0].GroupKeys.Count, Is.EqualTo(1));
+        Assert.That(window.TryAddHitAtPlayhead(out error), Is.False); StringAssert.Contains("overlaps", error);
+        Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
+        Assert.That(skill.payload, Is.SameAs(payload)); Assert.That(payload.Steps.Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void FirstHitboxAdoptsExistingMarkersAndPreservesCallbacks()
+    {
+        var skill = Skill(); var events = skill.skillClip.SerializedEvents;
+        events.AddEvent(.05f, new Callback { value = "keep" }, Name(CombatTimelineEventName.HitStart));
+        events.AddEvent(.15f, name: Name(CombatTimelineEventName.HitEnd)); events.Events = null;
+        EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
+        var window = Window(skill, out _); Field(window, "normalizedTime", .4f);
+        Assert.That(window.TryAddHitAtPlayhead(out var error), Is.True, error);
+        Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
+        Assert.That(((PrefabHitboxSkillPayloadDef)skill.payload).Steps.Count, Is.EqualTo(2));
+        Assert.That(((Callback)skill.skillClip.SerializedEvents.Callbacks[0]).value, Is.EqualTo("keep"));
+    }
+
+    [Test]
+    public void FirstHitboxRejectsCompetingPayloadWithoutChanges()
+    {
+        var skill = Skill(); var payload = Track(ScriptableObject.CreateInstance<ProjectileSkillPayloadDef>());
+        AssetDatabase.AddObjectToAsset(payload, skill); skill.payload = payload; EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
+        var window = Window(skill, out _); Field(window, "normalizedTime", .4f);
+        string before = EditorJsonUtility.ToJson(skill);
+        Assert.That(window.TryAddHitAtPlayhead(out var error), Is.False); StringAssert.Contains("stat channel", error);
+        Assert.That(Field<SkillHitboxAuthoringSession>(window, "hitboxSession").payloads, Is.Empty);
+        Assert.That(Field<AnimationTimelineDraftSession>(window, "timelineDraft").IsDirty, Is.False);
+        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(before));
+    }
+
+    public IEnumerator FirstHitboxEmptyStateButtonCreatesEditableShape()
+    {
+        var window = EmptyHitboxWindow(out var skill); Field(window, "selectionLocked", true);
+        var previous = EditorWindow.focusedWindow;
+        window.titleContent = new GUIContent("First Hitbox UI test"); window.Show();
+        try
+        {
+            window.position = new Rect(40, 40, 1500, 900); window.Focus(); window.Repaint();
+            yield return null; yield return null;
+            var panel = Field<SkillHitboxTimelineAdapter>(window, "hitboxPanel");
+            var point = panel.WorkspaceRects["createFirstHitbox"].center - window.position.position;
+            window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = point });
+            window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = point });
+            yield return null; yield return null;
+            Assert.That(Field<SkillHitboxAuthoringSession>(window, "hitboxSession").payloads.Count, Is.EqualTo(1));
+            Assert.That(panel.GroupIndex, Is.Zero); Assert.That(panel.ShapeIndex, Is.Zero);
+            Assert.That(skill.payload, Is.Null);
+            window.DiscardChanges();
+        }
+        finally { if (previous != null) previous.Focus(); }
+    }
+}
+#endif

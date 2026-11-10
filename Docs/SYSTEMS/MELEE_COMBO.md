@@ -149,14 +149,14 @@ face the nearest eligible living hostile when not aiming, within the shared
 target selector's search range (30 m by default) and with line of sight from the player.
 The former 4 m `meleeSearchDistance` no longer rejects an already selected target
 for facing; that serialized field remains only as a legacy fallback when no shared
-selector exists. Turning toward a farther target does not extend the damage hitbox,
-teleport the actor, or add an approach movement.
+selector exists. Facing uses this full range. Each Action has a separate short-range
+movement allowance described below.
 Un-aimed selection covers all directions, including off-screen enemies; accepted
 right-mouse Aim switches selection to the screen reticle and camera line of sight. Without an
 eligible target, the player initially faces the camera's planar direction.
 `PlayerMovementCC.PrepareMeleeFacing` captures that target for the whole Light or
 Heavy combo. While melee is active, ordinary movement/camera facing is suppressed;
-the actor follows only that target's planar position, even when camera orbit moves
+the actor follows only that target's planar position outside the close-range hold described below, even when camera orbit moves
 the reticle away. `PlayerTargetingController` retains its committed target for the
 whole combo, so shared target queries and the arrow agree with melee facing.
 It skips both nearest/reticle rescoring while the combo is active, including between Actions.
@@ -166,7 +166,52 @@ With no initial target, or after the target dies, disables, or becomes untargeta
 the actor keeps its attack heading; a recycled target cannot be reacquired in the
 same combo. Camera orbit remains available. Normal facing resumes on completion
 or interruption, and a fresh combo selects a new target. Existing rotation/control
-blocks still apply. This assistance does not move the player or expand the hitbox.
+blocks still apply. Damage and contact still use the Action's authored hitboxes.
+
+### Player approach on each Action
+
+In the **Animation / VFX** Timeline, choose the Action in **Entry** and click
+the **Melee Approach** row. Enter **Max Slide Distance (m)**, **Stop Distance
+(m)**, **Start Frame** and **End Frame** in the details panel, or drag the two
+range handles. Frame 0 is the start of the selected Action's clip. **Save All**
+writes that step's settings to the combo root. **Revert All** discards the draft.
+
+The same values are available under **Combo Steps** in the Inspector. Each step has an
+**Approach Window N** (open/close in normalized clip time), **Approach Max
+Distance** (extra metres available), and **Approach Stop Distance** (metres
+from the player root to the near edge of the target's movement body). Zero
+allowance or an empty window disables assistance on that step. If the target
+lacks a movement body its context position supplies the distance.
+
+**Stop Distance also limits inward Root Motion for the entire Action**, including
+outside the slide frame window and with zero Max Slide Distance. The driver reads
+the currently playing step, so all Actions use their own value. Planar movement
+toward the original combo target is shortened along its original path, never
+deflected around the target. Sideways/retreating movement that does not approach
+the target and vertical motion retain their existing collision/vertical policies.
+The planar stop also applies during airborne Actions. Starting inside the distance
+does not snap the player backward. Missing/dead targets and canceled melee release
+the constraint. The skill's Ignore Character Collision setting still applies to
+other actors; it cannot bypass the selected target's Stop Distance.
+
+Facing holds the current heading when the target's near edge is within Stop
+Distance (or the player's body radius, whichever is larger), plus 0.05 m.
+Tracking resumes beyond that distance plus 0.2 m. This hysteresis survives Action
+changes and prevents a nearby target crossing the player's pivot from causing a
+180-degree reversal. New combos and disabled movement reset the hold.
+
+Roma Test02 exposes these settings independently for all four Actions; use the
+Timeline's current values for tuning. A buffered press starts no movement.
+When the next Action actually starts, it measures a fresh gap to the original
+combo target and credits the clip's forward root travel up to the window end.
+Only a positive shortfall within the allowance is added, eased over the window.
+This also works on animation-only Actions without a HitStart marker.
+
+The extra motion stays on XZ, follows the request's playback time and goes
+through the player's movement motor. Each Action captures its own destination.
+A retreating target can evade the swing, and an approaching target shortens
+the extra travel. Target loss, interruption and disabling movement end the
+assist. A missed or blocked step does not carry unused distance into the next.
 
 `PlayerInputHandler.OnFire` retains the existing Shoot UnityEvent binding. Hold
 right mouse before left-click to shoot the equipped gun, or left-click while sliding.
@@ -185,6 +230,37 @@ fires, and releasing left mouse before completion leaves only the pending Aim.
 Left-clicks during blocked Aim do not extend the Light combo or fire early.
 Basic attack assets come from the active character profile's `lightMeleeSkill`
 (or `meleeSkill` fallback); characters without either cannot perform Light attacks.
+
+## Roma Test02 four-action Light combo (2026-11-04)
+
+Roma's Light slot now points to
+`Assets/Data/Combat/ComboSkills/Roma_AutoAttack_Test02_Combo.asset`.
+Its four execution assets are under
+`Assets/Data/Combat/MeleeSkills/RomaAutoAttackTest02/`. They reference the
+`Roma_AutoAttack_Test02.fbx` subclips in imported frame order.
+
+| Action | Original frames (30 fps) | Unity FBX import frames (60 fps) | Migrated authoring data |
+| --- | --- | --- | --- |
+| 1 | 0–14 | 0–28 | First 4 VFX markers of the former first action |
+| 2 | 14–48 | 28–96 | Remaining 9 VFX markers of the former first action |
+| 3 | 50–100 | 100–200 | Former second action, including its 5 hit windows and 12 VFX markers |
+| 4 | 100–130 | 200–260 | Former third action and its 7 VFX markers |
+
+The execution skill descriptions refer to the original 30 fps frames. The
+Timeline stores marker times and combat windows in normalized clip time.
+Doubling the FBX import frame numbers preserves each clip's start and duration
+in seconds. The gap from frame 96 to 100 at 60 fps corresponds to the original
+gap from frame 48 to 50.
+
+Open `Assets/Tests/RomaAutoAttack/Roma_AutoAttack_Test02_Timeline.prefab`,
+select its Roma child, and use the project's Animation Event VFX Timeline.
+Select Step 1–4 in **Entry** to edit the matching action.
+
+Steps 1, 2 and 4 each own an embedded `AnimationOnlySkillPayloadDef` so they can
+play before a hitbox is authored. Step 3 owns the original hitbox payload. Use
+**Add Hitbox** in the project Timeline when authoring a step's first hit.
+The previous Test combo and preview prefab remain available; the older setup
+below describes that retained version.
 
 ## Roma three-action trial
 

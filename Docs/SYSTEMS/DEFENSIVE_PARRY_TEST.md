@@ -647,6 +647,8 @@ skill copy to test isolation without changing production or sample animation ass
 
 Use **Tools > RB > Defensive Parry > Add Cooperative Test Skill** to create/update the fixture.
 The existing test scene's Rector skill picker includes **Rector Skill 1 — Cooperative Parry**.
+In both the Cooperative sample and its production source, each of the three Parry windows
+uses the matching strike's payload step in order (0, 1, 2). The third window uses Group02.
 Its asset and embedded payload are under `Assets/Tests/DefensiveParry/Cooperative`; Player/Aires
 test profiles also live there. The harness overrides only spawned actor definition copies when
 this sample is selected. Production skill modes, damage values and profiles are unchanged.
@@ -1065,9 +1067,11 @@ actors without a controller retain the existing NavMesh-constrained transform pa
 - The ready guard must contact the charge before Player. The guard sweep returns a
   frame fraction and compares it with a relative sweep against Player's eligible
   collider bounds, including Player movement. Player-first contact rejects the
-  guard even if its callback runs first. When activation initially overlaps both
-  volumes, a ready guard's front must be ahead of Player's front to win the tie;
-  otherwise the guard fails. A previous applied hit always takes precedence.
+  guard even if its callback runs first. When a frontal hitbox opens on both a
+  ready self guard and the Player at sweep fraction zero, the self guard wins
+  even if the Player's hurtbox extends ahead of it at point-blank range. An Ally
+  guard must still be ahead of the Player to win that tie. A previous applied
+  hit always takes precedence.
   Bounds are a conservative ordering veto, not a new source of damage; ordinary
   hitbox contacts still decide damage. Rotating/animated collider shapes use their
   current bounds, rather than an exact continuous shape simulation.

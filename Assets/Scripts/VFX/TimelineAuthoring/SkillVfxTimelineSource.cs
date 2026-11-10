@@ -19,15 +19,7 @@ public sealed class SkillVfxTimelineSource : IAnimationVfxTimelineSource, IAnima
     {
         this.skill = skill;
         IReadOnlyList<SkillVfxEvent> saved = skill != null ? skill.SkillVfxEvents : null;
-        if (saved != null)
-        {
-            for (int i = 0; i < saved.Count; i++)
-            {
-                AnimationVfxCue cue = AnimationVfxTimelineSourceFactory.CopyCue(saved[i]);
-                if (cue != null)
-                    cues.Add(cue);
-            }
-        }
+        AnimationVfxTimelineSourceFactory.CopyCuesTo(saved, cues);
 
         lanes.AddRange(BaseLanes);
         lanes.Add(new AnimationVfxTimelineLane(
@@ -120,32 +112,7 @@ public sealed class SkillVfxTimelineSource : IAnimationVfxTimelineSource, IAnima
                 AnimationVfxCue cue = values[i];
                 if (cue == null)
                     continue;
-                converted.Add(new SkillVfxEvent
-                {
-                    cueIndex = cue.cueIndex,
-                    action = (SkillVfxAction)cue.action,
-                    prefab = cue.prefab,
-                    anchor = (SkillVfxAnchor)cue.anchor,
-                    customAnchorPath = cue.customAnchorPath,
-                    humanoidBone = cue.humanoidBone,
-                    localPosition = cue.localPosition,
-                    localEulerAngles = cue.localEulerAngles,
-                    localScale = cue.localScale,
-                    parentToAnchor = cue.anchorMode == AnimationVfxAnchorMode.FollowAnchor,
-                    loopKey = cue.loopKey,
-                    lifetimeMode = cue.lifetimeMode,
-                    explicitLifetime = cue.explicitLifetime,
-                    sessionEndMode = cue.sessionEndMode,
-                    extraLife = cue.extraLife,
-                    allowParticlesToFinish = cue.allowParticlesToFinish,
-                    animClip = cue.animClip,
-                    cameraShakeStrength = cue.cameraShakeStrength,
-                    cameraShakeDuration = cue.cameraShakeDuration,
-                    cameraShakeDisabled = cue.cameraShakeDisabled,
-                    cameraShakeFrequency = cue.cameraShakeFrequency,
-                    cameraShakeStrengthMode = cue.cameraShakeStrengthMode,
-                    cameraShakeStrengthCurve = CameraShakeImpulseSignal.CloneCurve(cue.cameraShakeStrengthCurve),
-                });
+                converted.Add(AnimationVfxCueUtility.ToSkillEvent(cue));
             }
         }
         Undo.RecordObject(skill, "Save Skill VFX Data");
@@ -178,21 +145,7 @@ public sealed class SkillVfxTimelineSource : IAnimationVfxTimelineSource, IAnima
         AssetDatabase.SaveAssetIfDirty(skill);
     }
 
-    void ReloadCues(IReadOnlyList<AnimationVfxCue> values)
-    {
-        var copies = new List<AnimationVfxCue>();
-        if (values != null)
-        {
-            for (int i = 0; i < values.Count; i++)
-            {
-                AnimationVfxCue cue = AnimationVfxTimelineSourceFactory.CopyCue(values[i]);
-                if (cue != null)
-                    copies.Add(cue);
-            }
-        }
-
-        cues.Clear();
-        cues.AddRange(copies);
-    }
+    void ReloadCues(IReadOnlyList<AnimationVfxCue> values) =>
+        AnimationVfxTimelineSourceFactory.CopyCuesTo(values, cues);
 }
 #endif

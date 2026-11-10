@@ -631,6 +631,10 @@ GRS02_Skill1_Test.prefab. Keep locomotion bodies on Player/Enemy/Ally layers;
 animated damage hit zones retain their existing hit-zone layers/triggers.
 World floors, walls and slopes must remain on environment layers.
 
+Solid colliders attached to an enemy's visual model, such as Rector's forearm
+capsule, belong on `EnemyHitbox` so the gameplay camera can orbit past them.
+Keep the locomotion body on `Enemy` and preserve the authored hit-zone bindings.
+
 For a body that must not follow the animated model, assign the motor's
 `authoredBody` to a collider under the actor root, outside the animated hierarchy.
 GRS02 uses `LocomotionBody`: upright capsule, radius .35, height 2, center (0,1,0).

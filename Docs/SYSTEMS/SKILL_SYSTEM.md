@@ -1261,6 +1261,14 @@ which defaults to `Constant(1.0)` (step behavior identical to pre-curve).
 and the default `1f` scale. Overlapping HitLag requests use the lowest
 (strongest) scale until all expire.
 
+In the Editor, `GameplayTimeScaleToolbarBridge` connects the TimeScale Toolbar to
+the manager's read-only `HasActiveTimeScaleOverride` query. Active HitLag requests
+and pause tokens take priority over the toolbar, including Forced Override,
+Reset, settings changes and Play Mode entry. While gameplay owns the clock, the
+toolbar shows the effective scale with its controls disabled and preserves the
+selected debug speed. Forced Override resumes that speed after ownership ends.
+The query does not create a manager and adds no toolbar dependency to player builds.
+
 `TimeSlowManager.WorldTimeScale` is a separate opt-in axis and is not affected.
 It uses the same curve-driven envelope formula for finite-duration world slows
 (e.g. perfect-dodge slow in `DashSystem`). Infinite-duration slows (cutscene)

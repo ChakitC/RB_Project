@@ -597,7 +597,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         if (_payload.FollowAnchor) UpdatePoseFromAnchor();
         Physics.SyncTransforms();
         _sweepColliderIds.Clear();
-        if (_defensiveParry != null && _defensiveParry.TryIntercept(this)) return;
+        if (_defensiveParry != null && _defensiveParry.TryIntercept(this, openingStep: wasInactive && step == _activeSequentialStep)) return;
         for (int i = 0; i < step.Groups.Count; i++)
         {
             SkillHitboxGroup group = step.Groups[i];

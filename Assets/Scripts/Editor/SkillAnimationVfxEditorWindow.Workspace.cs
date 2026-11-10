@@ -257,10 +257,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
             var entries = slot != null ? slot.GetComponentsInChildren<SkillVfxAuthoringEntry>(true) : Array.Empty<SkillVfxAuthoringEntry>();
             using (new EditorGUI.DisabledScope(slot == null))
                 if (GUILayout.Button(entries.Length == 1 ? "Select VFX Pivot" : "Select Slot (whole group)"))
-                {
-                    if (entries.Length == 1) SelectVfxPlacement(entries[0]);
-                    else Selection.activeGameObject = slot.gameObject;
-                }
+                    SelectVfxSlot(slot);
             using (new EditorGUI.DisabledScope(readOnly))
             {
                 GUILayout.Space(5); GUILayout.Label("VFX EFFECTS", EditorStyles.boldLabel);
@@ -325,6 +322,12 @@ public sealed partial class SkillAnimationVfxEditorWindow
             }
             else if (track.Kind == TrackKind.Range)
             {
+                if (track.Label == SkillComboVfxTimelineSource.ApproachLabel &&
+                    AnimationTimelineDraftSession.GetComboSource(source) is { } approach)
+                {
+                    DrawMeleeApproachDetails(source, track.Lane, approach);
+                    return;
+                }
                 if (track.Label == "Player Parry Window" && source is IPlayerParryTimelineSource combo)
                 {
                     EditorGUI.BeginChangeCheck();
@@ -359,6 +362,42 @@ public sealed partial class SkillAnimationVfxEditorWindow
                     }
             }
         }
+    }
+
+    Rect meleeApproachFirstFieldRect;
+
+    void DrawMeleeApproachDetails(IAnimationVfxTimelineSource source, AnimationVfxTimelineLane lane, SkillComboVfxTimelineSource combo)
+    {
+        var window = lane.GetRangeValue(source);
+        var clip = GetClip(source);
+        bool hasFrames = AnimationTimelineViewport.HasFrames(clip);
+        float frames = hasFrames ? clip.length * clip.frameRate : 0f;
+        int start = Mathf.RoundToInt(window.x * frames);
+        int end = Mathf.RoundToInt(window.y * frames);
+        EditorGUI.BeginChangeCheck();
+        float maxDistance = EditorGUILayout.DelayedFloatField("Max Slide Distance (m)", combo.ApproachMaxDistance);
+        if (Event.current.type == EventType.Repaint) meleeApproachFirstFieldRect = LastControlWindowRect();
+        float stopDistance = EditorGUILayout.DelayedFloatField(new GUIContent("Stop Distance (m)",
+            "Limits inward Root Motion throughout this Action and extra slide during its frame window. Measured from the player root to the target body's near edge; already-closer actors are not pushed back."), combo.ApproachStopDistance);
+        using (new EditorGUI.DisabledScope(!hasFrames))
+        {
+            int newStart = EditorGUILayout.DelayedIntField("Start Frame", start);
+            int newEnd = EditorGUILayout.DelayedIntField("End Frame", end);
+            if (hasFrames && newStart != start)
+            {
+                window.x = Mathf.Clamp01(newStart / frames);
+                window.y = Mathf.Max(window.x, window.y);
+            }
+            if (hasFrames && newEnd != end)
+            {
+                window.y = Mathf.Clamp01(newEnd / frames);
+                window.x = Mathf.Min(window.x, window.y);
+            }
+        }
+        if (!EditorGUI.EndChangeCheck()) return;
+        timelineDraft.Record(source, "Edit Melee Approach");
+        combo.SetApproach(window, maxDistance, stopDistance);
+        UpdateAuthoringDirtyState();
     }
 
     void ChangeRangeCollection(IAnimationVfxTimelineSource source, AnimationVfxTimelineLane lane, bool add, float time, int rangeIndex = 0)
@@ -530,9 +569,9 @@ public sealed partial class SkillAnimationVfxEditorWindow
                 menu.AddItem(new GUIContent(prefix + "Delete Window"), false, () => ChangeRangeCollection(source, lane, false, 0, index));
         }
     }
-    static void SelectVfxPlacement(SkillVfxAuthoringEntry entry)
+    void SelectVfxPlacement(SkillVfxAuthoringEntry entry)
     {
-        Selection.activeGameObject = entry.GetPlacementTransform().gameObject;
+        SelectVfxPlacementObject(entry.GetPlacementTransform().gameObject);
         Tools.pivotMode = PivotMode.Pivot;
         SceneView.RepaintAll();
     }

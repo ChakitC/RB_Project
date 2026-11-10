@@ -44,6 +44,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         float time = audio ? ((IAnimationAudioTimelineSource)segment.Source).AudioTrack.cues[index].normalizedTime
             : segment.Source.Transition.SerializedEvents.NormalizedTimes[index];
         ScrubAll(segment.MarkerTime(time));
+        if (!audio) SelectTimelineVfxPivot(segment.Source, index);
         Repaint();
     }
 

@@ -153,12 +153,7 @@ public sealed class AnimationVfxTrack : IAnimationVfxCueSource
             if (cue == null)
                 continue;
 
-            if (cue.cueIndex == oldCueIndex)
-                cue.cueIndex = newCueIndex;
-            else if (oldCueIndex < newCueIndex && cue.cueIndex > oldCueIndex && cue.cueIndex <= newCueIndex)
-                cue.cueIndex--;
-            else if (newCueIndex < oldCueIndex && cue.cueIndex >= newCueIndex && cue.cueIndex < oldCueIndex)
-                cue.cueIndex++;
+            cue.cueIndex = AnimationVfxCueIndexUtility.AfterMove(cue.cueIndex, oldCueIndex, newCueIndex);
         }
     }
 
@@ -172,8 +167,8 @@ public sealed class AnimationVfxTrack : IAnimationVfxCueSource
             AnimationVfxCue cue = cues[i];
             if (cue == null || cue.cueIndex == cueIndex)
                 cues.RemoveAt(i);
-            else if (cue.cueIndex > cueIndex)
-                cue.cueIndex--;
+            else
+                cue.cueIndex = AnimationVfxCueIndexUtility.AfterRemoval(cue.cueIndex, cueIndex);
         }
     }
 }

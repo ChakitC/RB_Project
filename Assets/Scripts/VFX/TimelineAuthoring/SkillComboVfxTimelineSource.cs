@@ -6,6 +6,7 @@ using UnityEngine;
 
 public sealed class SkillComboVfxTimelineSource : IAnimationVfxTimelineSource, IPlayerParryTimelineSource
 {
+    public const string ApproachLabel = "Melee Approach";
     readonly SkillDefinition owner;
     readonly string entryId;
     readonly List<AnimationVfxTimelineLane> lanes = new();
@@ -26,6 +27,9 @@ public sealed class SkillComboVfxTimelineSource : IAnimationVfxTimelineSource, I
             foreach (var lane in source.Lanes)
                 if (lane.Kind != AnimationVfxTimelineLaneKind.Point && lane.Label != "Pre-Cast") lanes.Add(lane);
             lanes.Add(new AnimationVfxTimelineLane("Chain Window", AnimationVfxTimelineLaneKind.Range));
+            lanes.Add(new AnimationVfxTimelineLane(ApproachLabel, AnimationVfxTimelineLaneKind.Range,
+                rangeValue: () => step.approachWindowN,
+                setRangeValue: window => SetApproach(window, ApproachMaxDistance, ApproachStopDistance)));
             AddActionWindowLanes(false);
             AddActionWindowLanes(true);
             lanes.Add(new AnimationVfxTimelineLane("Player Parry Window", AnimationVfxTimelineLaneKind.Range,
@@ -39,6 +43,10 @@ public sealed class SkillComboVfxTimelineSource : IAnimationVfxTimelineSource, I
         else index = -1;
     }
     public ScriptableObject SourceAsset => source?.SourceAsset;
+    public float ApproachMaxDistance => step.approachMaxDistance;
+    public float ApproachStopDistance => step.approachStopDistance;
+    public void SetApproach(Vector2 window, float maxDistance, float stopDistance) =>
+        EditActionWindows("Edit Melee Approach", () => owner.SetComboApproach(entryId, window, maxDistance, stopDistance));
     public bool PlayerParryEnabled => owner != null && owner.TryGetComboStep(entryId, out var current, out _) && current.playerParryEnabled;
     public void SetPlayerParryEnabled(bool enabled) => EditActionWindows("Toggle Player Parry Window", () => owner.SetComboPlayerParryEnabled(entryId, enabled));
     public string EntryId => entryId;
@@ -51,22 +59,8 @@ public sealed class SkillComboVfxTimelineSource : IAnimationVfxTimelineSource, I
     public int CueCount => source?.CueCount ?? 0;
     public IAnimationVfxCue GetCue(int i) => source?.GetCue(i);
     public void SetPointValue(float value) { }
-    public void SetRangeValue(Vector2 value)
-    {
-        if (owner == null || index < 0) return;
-        if (EditorJsonUtility.ToJson(owner) != ownerSnapshot)
-        {
-            writeRejected = true;
-            Debug.LogWarning("Combo changed in another editor. Reopen the timing command before editing.");
-            return;
-        }
-        Undo.RecordObject(owner, "Move Combo Chain Window");
-        owner.SetComboChainWindow(entryId, value);
-        owner.TryGetComboStep(entryId, out step, out index);
-        EditorUtility.SetDirty(owner);
-        chainWindowChanged = true;
-        ownerSnapshot = EditorJsonUtility.ToJson(owner);
-    }
+    public void SetRangeValue(Vector2 value) =>
+        EditActionWindows("Move Combo Chain Window", () => owner.SetComboChainWindow(entryId, value));
     public void ReplaceCues(IReadOnlyList<AnimationVfxCue> cues) => source?.ReplaceCues(cues);
     void AddActionWindowLanes(bool iFrame)
     {

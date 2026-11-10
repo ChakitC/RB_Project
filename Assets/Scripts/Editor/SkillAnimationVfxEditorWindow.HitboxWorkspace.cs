@@ -18,6 +18,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
         hitboxWorkspace.FitColumns(position.width);
         hitboxPanel.Workspace = hitboxWorkspace;
         hitboxPanel.PreviewTime = ScrubTo;
+        hitboxPanel.CreateFirstHitbox = AddHitAtPlayhead;
+        hitboxPanel.CurrentTime = () => SnapTime(GetSource(), normalizedTime);
         hitboxPanel.SnapTime = value => SnapTime(source, value);
         hitboxPanel.Viewport = viewport;
         hitboxPanel.PreviewEvents = source.Transition?.SerializedEvents;
@@ -122,10 +124,14 @@ public sealed partial class SkillAnimationVfxEditorWindow
                 RememberTimelinePlayButton();
                 if (GUILayout.Button("Stop", EditorStyles.toolbarButton, GUILayout.Width(40))) StopPreview(true);
             }
-            var draft = hitboxPanel.Selected(hitboxSession);
-            using (new EditorGUI.DisabledScope(draft?.source == null || clip == null || clip.length <= 0))
-                if (GUILayout.Button(new GUIContent("+ Hit", "Add a Hit at the playhead using the selected group. The new range must fit in a free gap; use multiple Groups in one Hit for simultaneous hitboxes."), EditorStyles.toolbarButton, GUILayout.Width(48)))
-                { hitboxPanel.AddHit(hitboxSession, draft, SnapTime(source, normalizedTime)); GUIUtility.ExitGUI(); }
+            using (new EditorGUI.DisabledScope(clip == null || clip.length <= 0))
+                if (GUILayout.Button(new GUIContent("+ Hit", "Add a Hit at the playhead with a new group and Capsule shape, selected for editing. The range must fit in a free gap."), EditorStyles.toolbarButton, GUILayout.Width(48)))
+                { AddHitAtPlayhead(); GUIUtility.ExitGUI(); }
+            if (Event.current.type == EventType.Repaint)
+            {
+                var rect = GUILayoutUtility.GetLastRect();
+                HitboxAddButtonRect = new Rect(GUIUtility.GUIToScreenPoint(rect.position) - position.position, rect.size);
+            }
             loopPlayback = GUILayout.Toggle(loopPlayback, "Loop", EditorStyles.toolbarButton, GUILayout.Width(42));
             DrawTimelineCameraToggle();
             GUILayout.Label("Speed", GUILayout.Width(38)); playbackSpeed = Mathf.Clamp(EditorGUILayout.FloatField(playbackSpeed, GUILayout.Width(42)), .1f, 2);
@@ -173,10 +179,53 @@ public sealed partial class SkillAnimationVfxEditorWindow
     internal void RevertHitboxChanges()
     {
         if (hitboxSession == null) return;
-        hitboxPanel.EndTimelineDrag(); hitboxSession.Reload();
+        hitboxPanel.EndTimelineDrag();
+        timelineDraft.RevertPendingHitbox(hitboxSession, GetSource());
+        hitboxSession.Reload();
         timelineDraft.MergeHitbox(hitboxSession, GetSource());
         hitboxPanel.NormalizeWorkspace(hitboxSession); hitboxPanel.CaptureWorkspace(hitboxSession);
         hitboxValidationDirty = true; UpdateAuthoringDirtyState(); Repaint(); SceneView.RepaintAll();
+    }
+
+    internal Rect HitboxAddButtonRect { get; private set; }
+
+    void AddHitAtPlayhead()
+    {
+        if (!TryAddHitAtPlayhead(out var error)) ShowNotification(new GUIContent(error), 6);
+    }
+
+    internal bool TryAddHitAtPlayhead(out string error)
+    {
+        error = null;
+        var source = GetSource();
+        var clip = GetClip(source);
+        if (EditorApplication.isPlayingOrWillChangePlaymode || source?.SourceAsset is not SkillDefinition skill ||
+            IsRushPrefix(source) || clip == null || clip.length <= 0)
+        { error = "Choose a Skill / Step with an animation in Edit Mode."; return false; }
+        if (hitboxSession == null)
+        {
+            hitboxSession = SkillHitboxAuthoringSession.Create(skill);
+            hitboxSourceAsset = authoringTarget.TimelineSourceAsset; hitboxSourceEntry = authoringTarget.TimelineEntryId;
+        }
+        float time = SnapTime(source, normalizedTime);
+        if (hitboxSession.payloads.Count == 0)
+        {
+            if (!timelineDraft.TryCreateFirstHitbox(hitboxSession, source, time, out error)) return false;
+            hitboxPanel.PayloadIndex = hitboxPanel.GroupIndex = hitboxPanel.ShapeIndex = 0;
+            var draft = hitboxSession.payloads[0];
+            var hit = hitboxSession.Windows(draft).Find(w => Mathf.Approximately(w.Start.time, Mathf.Clamp(time, 0, .998f)));
+            hitboxPanel.SelectHit(hitboxSession, hit.Start.id, false);
+        }
+        else
+        {
+            var draft = hitboxPanel.Selected(hitboxSession);
+            float start = Mathf.Clamp(time, 0, .998f);
+            if (!hitboxSession.CanAddWindow(draft, start, Mathf.Min(1, start + .1f), out error)) return false;
+            hitboxPanel.AddHit(hitboxSession, draft, time);
+        }
+        hitboxPanel.Workspace.groupExpanded = hitboxPanel.Workspace.shapeExpanded = true;
+        hitboxValidationDirty = true; UpdateAuthoringDirtyState(); Repaint(); SceneView.RepaintAll();
+        return true;
     }
 }
 #endif

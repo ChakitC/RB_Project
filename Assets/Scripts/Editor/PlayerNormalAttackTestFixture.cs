@@ -171,7 +171,7 @@ public sealed partial class PlayerNormalAttackTestFixture
             }
             Buttons();
             Assert.That(ctx.MeleeController.IsComboActive, Is.False);
-            Assert.That(steps, Is.EqualTo(stopAfterBurst ? new[] { 0, 1 } : new[] { 0, 1, 2 }),
+            Assert.That(steps, Is.EqualTo(stopAfterBurst ? new[] { 0, 1 } : Enumerable.Range(0, combo.MeleeStepCount).ToArray()),
                 "Only a press during the new Action may queue its successor.");
             Assert.That(interrupted, Is.Zero, "Buffered clicks must not cancel the current playback.");
             Assert.That(durations.Count, Is.EqualTo(steps.Count));
@@ -182,14 +182,14 @@ public sealed partial class PlayerNormalAttackTestFixture
         finally { ctx.AnimBrain.PlaybackEvent -= Observe; }
     }
 
-    public IEnumerator RomaThreeActionCombo()
+    public IEnumerator RomaFourActionCombo()
     {
         yield return Setup();
         var combo = ctx.baseStats.animProfile.lightMeleeSkill;
-        Assert.That(combo.MeleeStepCount, Is.EqualTo(3));
+        Assert.That(combo.MeleeStepCount, Is.EqualTo(4));
         Assert.That(combo.ValidateMelee(out var error), Is.True, error);
         int ammo = ctx.WeaponSystem.CurrentAmmo;
-        for (int step = 0; step < 3; step++)
+        for (int step = 0; step < combo.MeleeStepCount; step++)
         {
             Buttons();
             Buttons(left: true);
@@ -199,18 +199,17 @@ public sealed partial class PlayerNormalAttackTestFixture
             AssertLight();
             Assert.That(ctx.AnimBrain.CurrentMeleeStepIndex, Is.EqualTo(step));
             var clip = combo.GetMeleeStep(step).executionSkill.skillClip.Clip;
-            Assert.That(clip.name, Is.EqualTo("Roma_AutoAttack_Test Action_" + (step + 1)));
+            Assert.That(clip.name, Is.EqualTo("Roma_AutoAttack_Test02 Action_" + (step + 1)));
             Assert.That(ctx.Visual.animancer.Layers[0].CurrentState.Clip, Is.SameAs(clip));
             var arm = ctx.Visual.ModelAnimator.transform.Find(
                 "root/c_traj/root.x/spine_01.x/spine_02.x/shoulder.l/arm_stretch.l");
             Assert.That(arm, Is.Not.Null);
             var before = arm.localRotation;
-            // Trimmed Action 3 holds its opening arm pose for about 0.12 seconds.
             yield return new WaitForSeconds(.25f);
             Assert.That(Quaternion.Angle(before, arm.localRotation), Is.GreaterThan(.5f),
                 "The imported Generic clip must animate Roma's actual skeleton.");
         }
-        // A fourth early click must not loop Action 3.
+        // An extra click during the final action must let the combo finish.
         Buttons();
         Buttons(left: true);
         yield return WaitForComboEnd();

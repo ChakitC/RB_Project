@@ -218,7 +218,7 @@ MonoBehaviour:
     cues: []
   reloadBodyMode: 0
   meleeSkill: {fileID: 11400000, guid: 90face92d03f49548abc6fbd0c35b109, type: 2}
-  lightMeleeSkill: {fileID: 11400000, guid: 296104b23437cbc4aa5e9127ba78a020, type: 2}
+  lightMeleeSkill: {fileID: 11400000, guid: a6c329f9efbddad47979a7daf7daa4ea, type: 2}
   heavyMeleeSkill: {fileID: 11400000, guid: 90face92d03f49548abc6fbd0c35b109, type: 2}
   meleeCanInterruptReload: 1
   crawling:

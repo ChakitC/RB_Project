@@ -8,6 +8,42 @@ public sealed partial class SkillAnimationVfxEditorWindow
     SkillVfxAuthoringSlot[] detachedVfxSlots = System.Array.Empty<SkillVfxAuthoringSlot>();
     bool hierarchyStatusDirty = true;
     string hierarchyRepairError;
+    GameObject pendingVfxPlacementSelection;
+
+    void SelectTimelineVfxPivot(IAnimationVfxTimelineSource source, int eventIndex)
+    {
+        if (authoringTarget == null || source == null || EditorApplication.isPlayingOrWillChangePlaymode ||
+            (IsGroupMarkerSelected(source, selectedEventId) && selectedMarkerIds.Count > 1)) return;
+        var names = source.Transition?.SerializedEvents?.Names;
+        if (names == null || eventIndex < 0 || eventIndex >= names.Length || names[eventIndex]?.name != "Vfx") return;
+        int cueIndex = 0;
+        for (int i = 0; i < eventIndex; i++) if (names[i]?.name == "Vfx") cueIndex++;
+        string previousEntry = authoringTarget.ActiveAuthoringEntryId;
+        try
+        {
+            authoringTarget.SetActiveAuthoringEntry(source.EntryId);
+            SelectVfxSlot(authoringTarget.FindSlot(cueIndex));
+        }
+        finally { authoringTarget.SetActiveAuthoringEntry(previousEntry); }
+    }
+
+    void SelectVfxSlot(SkillVfxAuthoringSlot slot)
+    {
+        if (slot == null) return;
+        var entries = slot.GetComponentsInChildren<SkillVfxAuthoringEntry>(true);
+        if (entries.Length == 1) SelectVfxPlacement(entries[0]);
+        else SelectVfxPlacementObject(slot.gameObject);
+    }
+
+    void SelectVfxPlacementObject(GameObject target)
+    {
+        if (Selection.activeGameObject == target && Selection.objects.Length == 1) return;
+        // Selection notifications can arrive after the setter returns. Consume only
+        // this selection so Hierarchy -> Timeline following cannot switch phases
+        // or scrub a second time while a marker drag is starting.
+        pendingVfxPlacementSelection = target;
+        Selection.activeGameObject = target;
+    }
 
     void HierarchyChanged() { InvalidateAuthoringStatus(); ClearDestroyedAuthoringTarget(); hierarchyStatusDirty = true; Repaint(); }
 

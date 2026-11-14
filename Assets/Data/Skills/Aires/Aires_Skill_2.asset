@@ -47,6 +47,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   comboEnabled: 0
   comboSteps: []
+  placementTimingSource: 0
+  placementPointNormalized: 0.35
   parrySettings:
     enabled: 0
     mode: 0
@@ -77,10 +79,12 @@ MonoBehaviour:
     slideDistance: 1.5
     slideSeconds: 0.35
   icon: {fileID: 21300000, guid: 622b3ff651b5e9a40a1e45bed2acbd9b, type: 3}
-  displayName: 
+  displayName: Aerial Shoot / Dive
   skillId: aires.skill.2.morph
   tags: 18
-  description: 
+  description: "\u0E01\u0E23\u0E30\u0E42\u0E14\u0E14\u0E25\u0E2D\u0E22\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E40\u0E04\u0E25\u0E37\u0E48\u0E2D\u0E19\u0E17\u0E35\u0E48\u0E41\u0E25\u0E30\u0E22\u0E34\u0E07
+    \u0E01\u0E14\u0E2A\u0E01\u0E34\u0E25\u0E0B\u0E49\u0E33\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E1E\u0E38\u0E48\u0E07\u0E42\u0E08\u0E21\u0E15\u0E35\u0E08\u0E38\u0E14\u0E40\u0E25\u0E47\u0E07\u0E41\u0E25\u0E49\u0E27\u0E16\u0E2D\u0E22\u0E01\u0E25\u0E31\u0E1A
+    (\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E14\u0E32\u0E40\u0E21\u0E08\u0E0A\u0E48\u0E27\u0E07\u0E1E\u0E38\u0E48\u0E07)"
   baseDamage: 0
   damageCoefficient: 0
   baseStaggerPower: 0
@@ -100,40 +104,95 @@ MonoBehaviour:
   baseEffectDuration: 0
   baseHealPower: 0
   upgradeTree: {fileID: 0}
-  payload: {fileID: -4640737377914395889}
+  payload: {fileID: 8480601028678791279}
   castCue: {fileID: 0}
   skillClip:
-    _FadeDuration: 0.25
+    _FadeDuration: 0.04
     _Speed: 1
     _Events:
-      _NormalizedTimes:
-      - 0.31068996
-      - NaN
+      _NormalizedTimes: []
       _Callbacks: []
-      _Names:
-      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
-    _Clip: {fileID: -4876317453393239407, guid: cff60580c39c3b74581f8a13f7e37daa, type: 3}
+      _Names: []
+    _Clip: {fileID: -1352505766851970891, guid: 60c7a9ff07544744bba67630df43cf5c, type: 3}
     _NormalizedStartTime: NaN
+  targetRush:
+    enabled: 0
+    mode: 0
+    startClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    speed: 12
+    travelDuration: 1
+    stoppingDistance: 1.5
+    maxDistance: 15
+    maxDuration: 2
+    hitPreBlend: 0
+    hitBlendLeadTime: 0.1
+    hitPreblendMode: 0
+    maxHeightDifference: 0.75
+    startVfx:
+      cues: []
+    loopVfx:
+      cues: []
+    startAudio:
+      cues: []
+    loopAudio:
+      cues: []
+  skillAudio:
+    cues: []
+  aerial:
+    enabled: 1
+    startClip:
+      _FadeDuration: 0.04
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 4970944895302366277, guid: 60c7a9ff07544744bba67630df43cf5c, type: 3}
+      _NormalizedStartTime: NaN
+    loopClip:
+      _FadeDuration: 0.04
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 7003786719022250807, guid: 60c7a9ff07544744bba67630df43cf5c, type: 3}
+      _NormalizedStartTime: NaN
+    loopDuration: 3
+    movementMultiplier: 1
+    maxAimDistance: 12
+    groundMask:
+      serializedVersion: 2
+      m_Bits: 1
+    maxGroundSlope: 55
+    groundProbeHeight: 8
+    impactNormalized: 0.28125
+    impactRootHeight: 0.7
+    showAimMarker: 1
+    loopTurnSmoothTime: 0.16
+    loopTurnMaxSpeed: 720
+    castTurnEndNormalized: 0.112500004
   ignoreCharacterCollisionDuringRootMotion: 1
-  castPointNormalized: 0
-  skillVfxEvents:
-  - cueIndex: 0
-    action: 0
-    prefab: {fileID: 1814315751473787963, guid: e9459def1a517a24ba482f9e639df7ff, type: 3}
-    anchor: 0
-    customAnchorPath: 
-    humanoidBone: 18
-    localPosition: {x: 0, y: 0, z: 0}
-    localEulerAngles: {x: 270, y: -0.00000038855094, z: 0}
-    localScale: {x: 1.0000005, y: 0.99999946, z: 0.99999946}
-    parentToAnchor: 0
-    loopKey: 
-    extraLife: 0
-    lifetimeMode: 0
-    explicitLifetime: 0
-    sessionEndMode: 0
-    allowParticlesToFinish: 1
-    animClip: {fileID: 0}
+  preserveVerticalRootMotion: 1
+  castPointNormalized: 0.28125
+  skillVfxEvents: []
   hitLagDuration: 0.06
   hitLagTimeScale: 0.05
   hitLagShape:
@@ -142,7 +201,7 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
-  isCutsceneSkill: 1
+  isCutsceneSkill: 0
   cutsceneDef:
     characterCutsceneClip:
       _FadeDuration: 0.25
@@ -181,6 +240,17 @@ MonoBehaviour:
       sessionEndMode: 0
       allowParticlesToFinish: 1
       animClip: {fileID: 0}
+      cameraShakeStrength: 0
+      cameraShakeDuration: 0
+      cameraShakeDisabled: 0
+      cameraShakeFrequency: 0
+      cameraShakeStrengthMode: 0
+      cameraShakeStrengthCurve:
+        serializedVersion: 2
+        m_Curve: []
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
     - cueIndex: 1
       action: 0
       prefab: {fileID: 6721007384533448649, guid: 98557619806f23c499c9cdb620a31541, type: 3}
@@ -198,6 +268,17 @@ MonoBehaviour:
       sessionEndMode: 0
       allowParticlesToFinish: 1
       animClip: {fileID: 0}
+      cameraShakeStrength: 0
+      cameraShakeDuration: 0
+      cameraShakeDisabled: 0
+      cameraShakeFrequency: 0
+      cameraShakeStrengthMode: 0
+      cameraShakeStrengthCurve:
+        serializedVersion: 2
+        m_Curve: []
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
   parryablePreCast: 0
   preCastOpenTimelineEvent: 200
   preCastCloseTimelineEvent: 201
@@ -207,8 +288,21 @@ MonoBehaviour:
   preCastIndicatorPrefab: {fileID: 0}
   cancelPreCastOnStun: 1
   cancelPreCastOnStagger: 1
-  placementTimingSource: 0
-  placementPointNormalized: 0.35
   references:
     version: 2
     RefIds: []
+--- !u!114 &8480601028678791279
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 15ebfe995100d064980e1f541abdff64, type: 3}
+  m_Name: Aerial Movement Execution
+  m_EditorClassIdentifier: Assembly-CSharp::AnimationOnlySkillPayloadDef
+  helperFacingMode: 0
+  chainContinueMode: 0
+  chainContinueNormalizedTime: 1

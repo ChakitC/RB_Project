@@ -255,7 +255,7 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
         if (partySpawn == null || rectorPrefab == null || rectorPrefab.GetComponentInChildren<EnemyContext>(true) == null)
         { Status = "Assign a PartySpawnPoint and an Enemy prefab with EnemyContext."; resetting = false; reset = null; yield break; }
         yield return null; // Allow deferred destruction before the spawn point validates the scene.
-        if (!partySpawn.TrySpawnNow(out string error))
+        if (!partySpawn.TrySpawnNow(playerDefinition, out string error))
         { Status = error; Debug.LogError(error, this); resetting = false; reset = null; yield break; }
         actors = new GameObject("Trial Actors").transform;
         Player = partySpawn.CurrentParty.Player;

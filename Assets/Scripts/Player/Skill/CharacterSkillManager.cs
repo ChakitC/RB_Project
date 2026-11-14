@@ -184,6 +184,8 @@ public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
         if (!TryGetCommandSlot(slotIndex, out SkillSlot slot))
             return new SkillCastStartResult(SkillCastStartKind.Rejected, 0);
 
+        if (animBrain != null && animBrain.TryRequestAerialCast(slot.skillAsset))
+            return new SkillCastStartResult(SkillCastStartKind.WaitingForAnimation, castOrchestrator != null ? castOrchestrator.ActiveRequestId : 0);
         return TryBeginCast(slot, primaryTarget);
     }
 

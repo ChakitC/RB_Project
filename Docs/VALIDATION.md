@@ -1,5 +1,242 @@
 # Validation
 
+## Live Timeline VFX edits (2026-11-13)
+
+- Compilation: required `CheckAssemblyBuild.ps1` passed, 0 errors / 110 warnings.
+  Unity imported and compiled the default, Editor and test sources successfully.
+- Automated EditMode: `LiveVfxPreviewTests` **6/6 passed**, covering Local/World
+  particle placement at event pose, clone reuse, child/Shape/color changes,
+  deterministic seeds, duplicate/unrelated notifications, unaffected sibling
+  cues and actual ObjectChangeEvents through Inspector-style Undo/Redo.
+  Existing anchor-edit tests **8/8 passed** (4 cases plus test-assembly wrappers),
+  covering main/cutscene and paused/playing clocks and draft preservation.
+- Editor production-asset probe: `Flash 11.prefab`, isolated preview scene,
+  cue age 0.06 s. 60 placement updates reused the clone: mean 0.040 ms,
+  maximum 0.726 ms. 10 particle-content rebuilds averaged 3.955 ms. Cue age
+  stayed 0.06 s; the probe and preview scene were disposed. These timings cover
+  entry invalidation/simulation, not full Editor rendering or a large VFX scene.
+- No gameplay PlayMode run: this change is Editor-only preview behavior.
+  No manual mouse-drag acceptance check; automated edit notifications exercised
+  the live update path. Architecture/authoring behavior is documented in
+  `ARCHITECTURE/ANIMATION_VFX.md`.
+
+## Aires replacement FBX migration (2026-11-12)
+
+- Rebound all six old clip references in three melee execution assets and
+  `Aires_Skill_2` to the three replacement FBXs. Preserved melee cuts and tuning;
+  split aerial cuts and rescaled Cast timing as documented in `SKILL_SYSTEM.md`.
+- Compilation: Unity compiled the updated import-test fixture successfully;
+  `scriptCompilationFailed=false`, no Console errors. No default-assembly source
+  changed, so `CheckAssemblyBuild.ps1` was not applicable.
+- Automated Unity Test Runner: umbrella import EditMode 5/5; melee integration
+  EditMode 60/60 (including wrappers); aerial production-rig PlayMode 4/4.
+- Live TestSkill/Aires: correct three clips, five damage events (8 each), no
+  final-action repeat or ammo cost, restart and interrupt cleanup passed.
+  Actor height 0.065–2.492 m; landed at 0.065 m with skeleton root Y=0.
+  The reused historical probe initially expected four hits; the before snapshot
+  confirms current user authoring already has five windows (2/2/1). Corrected
+  only that probe expectation and reran successfully.
+- Live aerial Cast ran through normalized 0.99379 over 1.069 s; nearest sampled
+  impact error 0.0372 m, landed at 0.065 m, skeleton Y=0, gravity restored.
+- Serialized asset/prefab/scene/controller/timeline scan found no remaining old
+  FBX GUID references. Source FBXs and archived files were not changed. Play Mode
+  stopped afterward. Before snapshots and runtime probes/results are under
+  `P:/Game_RB_Project/BuildArtifacts/AiresAnimationMigration/`.
+- No standalone Player build or manual visual review. Temporary large-target
+  melee probe checks damage execution, not final hitbox reach/balance.
+
+## Aires melee umbrella blend-shape binding (2026-11-11)
+
+- Fixed missing constant `Umballa.001` / `blendShape.Off` bindings in imported
+  melee Actions 1/2. The source preview mesh was closed (100), but the production
+  model started open (0). An Editor postprocessor now preserves the source default
+  when this binding is absent; existing animated umbrella curves take precedence.
+- Compilation: Unity compiled the Editor postprocessor and test assembly without
+  errors. No default `Assembly-CSharp` sources changed, so its build check was not
+  applicable. Adding the postprocessor triggered Unity's model dependency reimport;
+  unrelated source models reported existing zero-frame-rate import warnings.
+- Automated Test Runner: `AiresUmbrellaAnimationImportTests` EditMode **5/5 passed**:
+  Actions 1/2 close the production prefab and Idle reopens it; Skill Start, Loop
+  and Cast retain their authored umbrella motion.
+- Preservation: all **8,803** existing curves across both melee FBXs retained their
+  key values, times, tangents and weights. Clip GUID/file IDs and lengths were
+  unchanged, including the user's current Action 1/2 cuts (0–44 and 46–134).
+- Runtime: in TestSkill Play Mode on the production Aires player, all **68**
+  sampled Action 1/2 weights were 100. The three-action combo returned to Idle at
+  0, restarting closed it to 100 again, and cancellation returned to Locomotion/0
+  after its existing transition (about 0.735 s). Play Mode was stopped afterward.
+  Initial probes assumed cancellation reopened within 0.5 s; the final probe
+  waits for the transition rather than changing gameplay cancellation behavior.
+- Source FBXs, prefab defaults, gameplay code and clip ranges were not edited.
+  Updated `SYSTEMS/MELEE_COMBO.md`. Evidence, before snapshots and runtime probe:
+  `P:/Game_RB_Project/BuildArtifacts/AiresUmbrellaBinding/`. No standalone build run.
+
+## Aires revised FBX timing alignment (2026-11-11)
+
+- Compared the previous 231-frame take with the revised 270-frame source using
+  11 body bones and root curves. Melee Actions 1/2 retain their timing; the changed
+  segment is aerial Cast. Expanded that subclip from 195–231 to 195–270 and
+  rescaled Impact/cast point 0.5 -> 0.24 and Cast turn end 0.2 -> 0.096, preserving
+  source frame 213 contact and the 0.12-second turn preparation. Existing user
+  edits to melee hitboxes, chain/dash/Parry and approach settings were preserved.
+- Compilation: asset/importer edits only, no project C# sources changed; the
+  assembly build check was not applicable. In-memory probes compiled successfully.
+- Automated Test Runner: AerialRootContinuityTests PlayMode **4/4 passed**.
+- Additional production-rig runtime probe observed Cast through normalized
+  0.9933 over 1.252 seconds; closest sampled Impact error was 0.070 m. The actor
+  landed at Y 0.065, skeleton root returned to local Y 0, and gravity was restored.
+  Melee probe also passed all three Actions, four damage windows, final-step
+  non-repeat, normal landing, restart and interruption cleanup.
+- Asset validation: combo and aerial execution passed. The temporary historical
+  FBX used for comparison was removed; the source FBX was not modified.
+  Updated `SYSTEMS/SKILL_SYSTEM.md`. Evidence and probes are under
+  `P:/Game_RB_Project/BuildArtifacts/AiresMeleeRetime/`. No standalone build run.
+
+## Aires three-action Light melee authoring (2026-11-11)
+
+- Compilation: no default-assembly, Editor or asmdef sources changed; the assembly
+  build check was not applicable. Unity was not compiling after asset creation.
+  Authoring and runtime probe code compiled in memory through Unity MCP.
+- Automated Unity Test Runner: MeleeSkillIntegrationTests filter **60/60 passed**
+  (30 direct cases plus their regression-runner wrappers); PlayMode
+  PlayerNormalAttackTests.ClicksAdvanceCombo **1/1 passed**.
+- Runtime through Unity MCP in TestSkill with the production Aires player:
+  correct imported clips played in order 1/2/3, each completed before chaining,
+  and all three moved the actual skeleton. A temporary trigger target received
+  four damage events of 8 each. An extra final-action press did not repeat Action 3;
+  ammo stayed unchanged. Actor Y ranged 0.065–2.492 m, returned to 0.065 m, and the
+  skeleton root returned to local Y 0. Restart began at Action 1; interruption
+  cleared queued playback and subsequent damage. Play Mode was stopped afterward.
+- Asset validation: ValidateMelee passed. Original source ranges and FBX importer
+  settings were retained. Light profile binding changed; Heavy/fallback remained.
+  Preview poses were sampled and baked on the production model for visual review.
+- Limits: hit timing/volume and damage are initial tuning. The damage probe kept a
+  large temporary trigger near the actor; it verifies event/payload execution, not
+  final reach balance against moving enemies. No standalone Player build was run.
+  Console contained an earlier unrelated projectile/Stagger status-animation error
+  (null ClipTransition clip); no new melee error was observed.
+- Evidence and reproducible outside-Assets probes:
+  `P:/Game_RB_Project/BuildArtifacts/AiresMelee/`. Authoring is documented in
+  `SYSTEMS/MELEE_COMBO.md`.
+
+## Aires live aim during Start (2026-11-11)
+
+- Compilation: `CheckAssemblyBuild.ps1` passed with 0 errors / 110 warnings in
+  10.91 s; native Unity compilation completed without errors.
+- Production-rig PlayMode: **4/4 passed**. The added Start test changes aim after
+  skill acceptance, checks gradual rotation while still in Start, checks Move/Shoot
+  remain blocked, pauses during takeoff and verifies yaw holds, then confirms the
+  actor enters Loop facing the new aim. Existing hover-height, Cast-lock and cleanup
+  tests also passed. No additional jump-height or root-motion offset was introduced.
+- EditMode aerial trajectory/action admission tests: **19/19 passed**.
+- Updated skill and animation-ownership docs. Test records and backups are under
+  `P:/Game_RB_Project/BuildArtifacts/AerialStartTurn/`. No standalone build was run.
+
+
+## Aires smoothed aiming and Cast facing (2026-11-11)
+
+- Compilation: required `CheckAssemblyBuild.ps1` passed with 0 errors / 110
+  warnings in 56.57 seconds. Native pipeline recompile completed with no errors.
+- Automated PlayMode with the production Aires rig: **3/3 passed** in 14.23 s.
+  The added turn regression checks a 90-degree aim change does not snap within a
+  frame, the body converges, Pause holds yaw, pressing Cast does not snap facing,
+  and later aim changes cannot redirect Cast/recoil. Existing skeleton-height and
+  cancellation cleanup regressions also passed.
+- Automated EditMode: aerial trajectory/action tests **19/19**, WeaponAim tests
+  **6/6**. The authored Aires Skill 2 asset validates with 0.16-second damping,
+  720 deg/s max turn speed and Cast turn end at normalized 0.2.
+- Tests ran through the installed Unity Pipeline CLI because Unity MCP was not
+  available. No standalone Player build or subjective manual animation review was
+  performed. Upper-body yaw lead is bounded by the existing bone profile; the
+  automated turn assertions measure actor orientation rather than visual style.
+- Updated `SYSTEMS/SKILL_SYSTEM.md` and `ARCHITECTURE/ANIMATION_COMMAND_FLOW.md`.
+  Evidence and source backups: `P:/Game_RB_Project/BuildArtifacts/AerialTurn/`.
+
+
+## Aires Start-to-Loop height regression (2026-11-11)
+
+- Reproduced in live TestSkill/Aires: controller height stayed at 3.711 m while
+  skeleton root local Y blended from about 0.007 to 3.690284 m, putting its world
+  height at 7.401 m. This corrects the earlier validation gap: controller-position
+  probes alone did not detect the visible mesh jump.
+- Final fix changes only Keep Original Position Y on the FBX Loop/Cast entries.
+  The experimental shared-driver change was insufficient and was fully removed.
+- Compilation: `CheckAssemblyBuild.ps1` passed, 0 errors / 110 warnings, 22.36 s;
+  Unity compiled the new Editor fixture and PlayMode bridge without errors.
+- Automated production-rig PlayMode: `AerialRootContinuityTests` **2/2 passed**
+  (6.50 s). Tests check skeleton height through the Start/Loop blend and 24 hover
+  frames, stable controller height, movement/shoot admission, early Cast completion,
+  cancellation and release of gravity/root-motion ownership. Before the import fix,
+  both cases failed on 1.40-2.38 m skeleton offsets during the blend.
+- Live final recheck: hover height 3.717 m, zero controller drift, maximum skeleton root Y offset 0.00654 m in Loop and 0.02379 m in Cast. Automatic Cast completed and released gravity/root motion. The probe samples controller and skeleton independently through Loop
+  and automatic Cast. Before/after probe records and original importer settings
+  are in `P:/Game_RB_Project/BuildArtifacts/AerialWarpFix/`.
+- No standalone build was tested. The existing PrefabPalette/PathDr and empty
+  asset-path errors predate this change. Updated skill import-authoring documentation.
+
+
+## TestSkill Player picker (2026-11-11)
+
+- Compilation: required `CheckAssemblyBuild.ps1` passed with 0 errors / 110
+  warnings in 19.21 seconds; Unity compiled the runtime, Editor and test assembly.
+- Automated EditMode: `TestPlayerSelectionTests` **3/3 passed**, covering the
+  Aires/Feno/Roma catalog, duplicate filtering, invalid index/definition rejection,
+  selection preservation on rejection and returning to Scene default.
+- Live Play Mode: switched Aires -> Feno -> Roma -> Scene default -> Aires.
+  Each previous actor was destroyed; all four party members respawned, selected
+  model and skill slots matched, and the weapon/animation brain resolved. Menu
+  input stayed suspended and closing F1 restored active Player input each time.
+- Reset retained Aires; its Active aerial skill started. Switching to Roma during
+  aerial Loop destroyed the old actor, cleared its ground marker (count 0) and
+  left the new actor with gravity enabled. The real Game view picker was captured.
+- These are live integration probes, not an automated PlayMode suite. No Player
+  build or gamepad navigation test was run. Existing PrefabPalette/PathDr and empty
+  asset-path Console errors predate this work; no new error appeared during switching.
+- Saved only the three scene-local Player choices in TestSkill; Play Mode selections
+  do not persist to saved roster/assets. The authored default remains Scene default.
+  Updated `SYSTEMS/DEFENSIVE_PARRY_TEST.md` with usage and the spawn overload.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/TestPlayerPicker/` contains the compile
+log, original sources/scene, live results and the Player picker screenshot.
+
+
+## Aires aerial shoot and aimed dive (2026-11-11)
+
+- Compilation: required `CheckAssemblyBuild.ps1` passed with **0 errors / 110
+  warnings** in 22.95 seconds. Native Unity compilation also completed with
+  `scriptCompilationFailed=false`, including the Editor Inspector and test bridge.
+- Automated EditMode: **88/88 passed**: `SkillAerialRunnerTests` 19,
+  `WeaponAimTests` 6, `TargetRushRunnerTests` 52, `StateHubControlTests` 11.
+  New cases cover aimed strike/recoil in four directions, zero-distance finite
+  output, permitted Loop controls, blocked conflicts and stun/pause admission.
+- Automated PlayMode regression: `TargetRushRuntimeTests` **56/56 passed** in
+  57.51 seconds. This is existing Target Rush coverage, not an automated aerial
+  integration suite; the aerial integration checks below used live Editor probes.
+- Live production Player/Aires in TestSkill: Start raised the root to about 3.7 m;
+  the 3-second hover timed out into Cast and the source recoil returned to ground.
+  The final early-recast run moved 2.185 m while hovering and fired 12 normal gun
+  shots. Recast retained request ID 1 and reached within 0.00435 m of the aimed XZ
+  before retreat. This is a measured sampled pass, not a universal error bound.
+- Live Pause: zero positional drift during a 0.5-second pause, recast rejected
+  while paused, Loop retained. Cancellation then cleared the aerial state and
+  gravity token; actor landed and Move/Shoot admission recovered.
+- Live invalid-aim and wall-obstruction runs entered hover but never Cast, then
+  ended safely on timeout. Disabling/re-enabling Brain during Loop released gravity
+  and restored grounded control. Aim marker and actual hover pose were captured.
+- Asset validation passed, Loop Time is enabled, and Aires Active points at
+  `Aires_Skill_2`. No dive damage is configured. TestSkill was restored in Edit
+  Mode with `isDirty=false`; scene/player test mutations were not saved.
+- Console retains pre-existing PrefabPalette/PathDr and empty asset-path errors,
+  plus intentional StateHub fault-injection logs. No compilation error remains.
+  No standalone Player build, manual gamepad test, all-map slope/obstacle sweep,
+  or Ally/AI aerial support validation was performed.
+
+Evidence: `P:/Game_RB_Project/BuildArtifacts/AiresSkill2/` contains live probe
+records, automated job results, the hover capture and original asset backups.
+Authoring/ownership docs: `SYSTEMS/SKILL_SYSTEM.md` and
+`ARCHITECTURE/ANIMATION_COMMAND_FLOW.md`.
+
+
 ## TimeScale Toolbar preserves Parry HitLag (2026-11-08)
 
 - Reproduced Forced Override at 1.0 overwriting a live GuardSetting HitLag

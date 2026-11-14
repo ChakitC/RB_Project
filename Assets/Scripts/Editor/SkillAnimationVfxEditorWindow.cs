@@ -94,6 +94,8 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         Undo.postprocessModifications += OnVfxPlacementModified;
         Undo.undoRedoPerformed -= OnVfxPlacementUndoRedo;
         Undo.undoRedoPerformed += OnVfxPlacementUndoRedo;
+        ObjectChangeEvents.changesPublished -= OnLiveVfxObjectsChanged;
+        ObjectChangeEvents.changesPublished += OnLiveVfxObjectsChanged;
         EditorApplication.projectChanged -= ResetScrubVfxReuse;
         EditorApplication.projectChanged += ResetScrubVfxReuse;
         hierarchyStatusDirty = true;
@@ -121,6 +123,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         Undo.undoRedoPerformed -= HierarchyChanged;
         Undo.postprocessModifications -= OnVfxPlacementModified;
         Undo.undoRedoPerformed -= OnVfxPlacementUndoRedo;
+        ObjectChangeEvents.changesPublished -= OnLiveVfxObjectsChanged;
         EditorApplication.projectChanged -= ResetScrubVfxReuse;
         SkillVfxAuthoringEntry.PreviewActivityChanged -= OnPreviewActivityChanged;
         StopPreview(true);
@@ -1222,8 +1225,10 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         RequestScrubSample(true);
     }
 
-    void RequestScrubSample(bool cutscene)
+    void RequestScrubSample(bool cutscene, bool liveEdit = false)
     {
+        // A seek queued in the same tick still needs its canonical full sample.
+        liveVfxRefreshPending = liveEdit && (!_scrubSamplePending || liveVfxRefreshPending);
         _scrubSamplePending = true;
         _scrubSampleIsCutscene = cutscene;
         UpdateEditorUpdateSubscription();
@@ -1235,12 +1240,18 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
     void PerformPendingScrubSample()
     {
         _scrubSamplePending = false;
-        if (ShowingAllEntries)
-            SampleAllPreview(AllSequence(), allSeconds, true);
-        else if (_scrubSampleIsCutscene)
-            SampleCutsceneAtPlayhead();
-        else
-            SampleMainAtPlayhead();
+        samplingLiveVfx = liveVfxRefreshPending;
+        liveVfxRefreshPending = false;
+        try
+        {
+            if (ShowingAllEntries)
+                SampleAllPreview(AllSequence(), allSeconds, true);
+            else if (_scrubSampleIsCutscene)
+                SampleCutsceneAtPlayhead();
+            else
+                SampleMainAtPlayhead();
+        }
+        finally { samplingLiveVfx = false; }
     }
 
     void SampleMainAtPlayhead()
@@ -1341,7 +1352,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         vfxPoseClipLength = clip.length;
         sampleVfxAnimationPose ??= SampleVfxAnimationPose;
         authoringTarget.SampleTimelineVfx(time * clip.length, vfxMarkerTimes,
-            forceRestart, vfxPoseClipLength > 0f ? sampleVfxAnimationPose : null);
+            forceRestart && !samplingLiveVfx, vfxPoseClipLength > 0f ? sampleVfxAnimationPose : null);
     }
 
     void SampleVfxAnimationPose(float seconds)

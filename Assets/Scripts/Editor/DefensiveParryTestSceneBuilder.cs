@@ -44,6 +44,7 @@ public static class DefensiveParryTestSceneBuilder
             if (harness.rectorPrefab == null) harness.rectorPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(DefensiveParryProductionAuthoring.RectorPath);
             if (harness.chargeSkill == null) harness.chargeSkill = AssetDatabase.LoadAssetAtPath<SkillDefinition>(DefensiveParryProductionAuthoring.SkillPath);
             harness.testEnemies = CollectEnemyChoices(harness.testEnemies);
+            harness.testPlayers = CollectPlayerChoices(harness.testPlayers);
             harness.pauseAutomaticCombat = true;
             var camera = Find<Camera>(scene);
             if (camera == null)
@@ -86,6 +87,15 @@ public static class DefensiveParryTestSceneBuilder
             if (original.IsValid() && original.isLoaded) SceneManager.SetActiveScene(original);
         }
         Debug.Log("Defensive Parry test scene: Roma Player, Aires party, and selectable Enemy / Skill trials.");
+    }
+
+    public static CharacterStats[] CollectPlayerChoices(CharacterStats[] existing = null)
+    {
+        return AssetDatabase.FindAssets("t:CharacterStats", new[] { "Assets/Scripts/CharacterStats/Asosiation" })
+            .Select(guid => AssetDatabase.LoadAssetAtPath<CharacterStats>(AssetDatabase.GUIDToAssetPath(guid)))
+            .Concat(existing ?? Array.Empty<CharacterStats>())
+            .Where(DefensiveParryTestHarness.IsTestPlayer).Distinct()
+            .OrderBy(definition => definition.characterName, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     public static DefensiveParryTestEnemy[] CollectEnemyChoices(DefensiveParryTestEnemy[] existing = null)

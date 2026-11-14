@@ -218,6 +218,10 @@ public partial class SkillDefinition : SkillDefinitionBase
     [SerializeField, HideInInspector] private AnimationAudioTrack skillAudio = new();
     public SkillTargetRushSettings TargetRush => targetRush;
     public bool UsesTargetRush => targetRush != null && targetRush.enabled;
+    [SerializeField, FoldoutGroup("Presentation"), LabelText("Aerial Shoot / Dive")]
+    private SkillAerialSettings aerial = new();
+    public SkillAerialSettings Aerial => aerial;
+    public bool UsesAerial => aerial != null && aerial.enabled;
     public AnimationAudioTrack SkillAudio => skillAudio;
 
     [PropertyOrder(-35)]

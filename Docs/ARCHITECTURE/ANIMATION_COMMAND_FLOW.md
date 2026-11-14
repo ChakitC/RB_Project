@@ -1,5 +1,50 @@
 # Animation Command Flow
 
+## Aerial Start facing ownership (2026-11-11)
+
+`SkillAerialRuntime.Tick` tracks aim in both Start and Loop while advancing the
+hover timer and ground marker in Loop only. `CharacterActionFacts.AerialStart`
+admits Rotate through the existing life/UI/pause/control checks without admitting
+Move or Shoot. `PlayerMovementCC` yields facing for every aerial phase, preventing
+its normal aiming/movement yaw from overriding the smoothed Start turn. Start and
+Loop share angular velocity; Cast uses its existing frozen destination snapshot.
+
+
+## Aerial facing clock (2026-11-11)
+
+`SkillAerialRuntime.Tick` owns damped Loop yaw; `ThirdPersonAimRigController`
+adds bounded upper-body yaw while that Loop owns locomotion. At Cast acceptance,
+the runtime snapshots start-facing and destination-facing. Its root-motion
+constraint evaluates an eased quaternion interpolation using the Cast clip's
+normalized time, then holds destination-facing throughout recoil. The trajectory
+uses the destination snapshot throughout, and `TryGetAerialFacing` exports that
+same snapshot to the payload. Neither incoming aim nor an independent wall clock
+can redirect an accepted Cast. New turn settings are validated before acceptance.
+
+
+## Aerial skill phase ownership (2026-11-11)
+
+`CharacterAnimBrain.Locomotion_Skill` owns one `SkillAerialRuntime` for the same
+accepted request across Start, Loop and Cast. Start plays authored root motion;
+Loop disables root motion, suspends gravity and admits the normal movement and
+weapon systems. The upper-body aim rig explicitly permits this Loop exception.
+Loop yaw follows live aim; `PlayerMovementCC` yields facing ownership during it.
+The actor animation clock drives the timeout and respects pause/world slow.
+
+At Cast entry the runtime snapshots the valid ground point and facing. It samples
+the real rig's cached vertical root trajectory, maps the strike sample to that
+point, then retains the subsequent recoil. `RootMotionCCDriver` feeds the mapped
+delta through the existing movement motor and reports the actual displacement;
+the aerial runtime never also translates the actor. State exit disposes the
+gravity token and marker, including cancellation, disable and model rebind.
+
+`CharacterSkillManager.TryStartCastSlot` routes a matching fresh press to the
+active aerial request before ordinary cast admission. `PlayerInputHandler` latches
+skill presses until release. `SkillCastOrchestrator` settles cost and emits commit
+once when takeoff starts; the later Cast Point executes the animation-only payload
+using the same reservation snapshot without a second commit. No immediate or
+non-StandardSkill fallback is accepted for an enabled aerial definition.
+
 ## Target Rush phase ownership
 
 `SkillCastOrchestrator` preflights the target, clips, actor body, support and direct

@@ -17,6 +17,7 @@ public sealed class ThirdPersonAimRigController : MonoBehaviour
         ThirdPersonCharacterProfile.CreateDefault();
     float currentWeight;
     float currentPitch;
+    float currentAerialYaw;
     bool missingBoneMapWarningIssued;
 
     void Awake()
@@ -41,11 +42,22 @@ public sealed class ThirdPersonAimRigController : MonoBehaviour
             : fallbackProfile;
 
         float pitch = 0f;
+        Vector3 aimPoint = default;
         bool active = CanApplyVisualAim() &&
-                      TryResolveAimPoint(out Vector3 aimPoint) &&
+                      TryResolveAimPoint(out aimPoint) &&
                       TryResolvePitch(aimPoint, profile, out pitch);
         if (active)
+        {
             currentPitch = pitch;
+            currentAerialYaw = 0f;
+            if (characterContext.AnimBrain != null && characterContext.AnimBrain.IsAerialSkillLoop)
+            {
+                Vector3 direction = Vector3.ProjectOnPlane(aimPoint - characterContext.transform.position, Vector3.up);
+                if (direction.sqrMagnitude > .0001f)
+                    currentAerialYaw = Mathf.Clamp(Vector3.SignedAngle(characterContext.transform.forward, direction, Vector3.up),
+                        -profile.maximumUpperBodyYaw, profile.maximumUpperBodyYaw);
+            }
+        }
 
         float targetWeight = active ? 1f : 0f;
         currentWeight = Mathf.MoveTowards(
@@ -84,6 +96,15 @@ public sealed class ThirdPersonAimRigController : MonoBehaviour
             currentPitch,
             profile.upperChestAimWeight * normalization * currentWeight,
             reference);
+        ApplyAerialYaw(spine, profile.spineAimWeight * normalization * currentWeight);
+        ApplyAerialYaw(chest, profile.chestAimWeight * normalization * currentWeight);
+        ApplyAerialYaw(upperChest, profile.upperChestAimWeight * normalization * currentWeight);
+    }
+
+    void ApplyAerialYaw(Transform bone, float weight)
+    {
+        if (bone != null && weight > 0f && Mathf.Abs(currentAerialYaw) > .001f)
+            bone.rotation = Quaternion.AngleAxis(currentAerialYaw * weight, Vector3.up) * bone.rotation;
     }
 
     bool CanApplyVisualAim()
@@ -99,7 +120,7 @@ public sealed class ThirdPersonAimRigController : MonoBehaviour
         }
 
         CharacterAnimBrain animBrain = characterContext.AnimBrain;
-        return animBrain == null || !animBrain.IsExclusiveLocomotionActive;
+        return animBrain == null || animBrain.IsAerialSkillLoop || !animBrain.IsExclusiveLocomotionActive;
     }
 
     bool TryResolvePitch(

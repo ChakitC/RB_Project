@@ -21,6 +21,7 @@ public sealed class SkillCastOrchestrator
         public int RequestId;
         public bool Released;
         public bool Cancelled;
+        public bool BenefitCommitted;
         public bool RushParryAwaitingLoop;
         public Action RushParryLoopReady;
         public float CastPointNormalized;
@@ -263,6 +264,8 @@ public sealed class SkillCastOrchestrator
         if (!TryResolveStartState(request, out SkillInstance runtimeSkill, out ISkillUser skillUser, out SkillDefinition skillDef))
             return Rejected();
 
+        if (skillDef.UsesAerial && (!request.UseAnimationDriver || request.AnimationDriver == null ||
+            request.ExecutionKind != SkillExecutionKind.StandardSkill)) return Rejected();
         SkillTargetRushRuntime rush = null;
         if (skillDef.UsesTargetRush)
         {
@@ -362,6 +365,14 @@ public sealed class SkillCastOrchestrator
                     // runs once the animation driver has actually accepted the cast.
                     request.OnStarted?.Invoke();
                     CastStarted?.Invoke(context.ToInfo());
+                    if (skillDef.UsesAerial && ReferenceEquals(pendingCast, context) && !context.Cancelled)
+                    {
+                        // Takeoff already grants movement/hover. Releasing later must not charge it twice.
+                        context.Reservation.Commit();
+                        context.BenefitCommitted = true;
+                        NotifyCommitted(context.Request.OnCommitted, context.ToInfo());
+                        NotifyCommitted(CastCommitted, context.ToInfo());
+                    }
                     // Arm the payload synchronously, before a frame-zero HitStart can run.
                     if (request.ExecutionKind == SkillExecutionKind.BasicMelee)
                     {
@@ -374,11 +385,11 @@ public sealed class SkillCastOrchestrator
                     }
                     return new SkillCastStartResult(SkillCastStartKind.WaitingForAnimation, context.RequestId);
                 }
-                if (rush != null)
+                if (rush != null || skillDef.UsesAerial)
                 {
                     animationBinding.Unbind();
                     pendingCast = null;
-                    rush.ReleaseMovement();
+                    rush?.ReleaseMovement();
                     return Rejected();
                 }
             }
@@ -498,9 +509,9 @@ public sealed class SkillCastOrchestrator
         SkillCastReservation reservation,
         ISkillUser skillUser,
         CharacterAnimDriver executionAnimDriver,
-        SkillFacingSnapshot? facingOverride = null)
+        SkillFacingSnapshot? facingOverride = null, bool benefitCommitted = false)
     {
-        if (runtimeSkill == null || reservation == null || reservation.IsSettled)
+        if (runtimeSkill == null || reservation == null || (reservation.IsSettled && !benefitCommitted))
             return false;
 
         CharacterAnimBrain executionAnimBrain = executionAnimDriver != null
@@ -546,8 +557,11 @@ public sealed class SkillCastOrchestrator
             released: true,
             requiresTimelineEvents: false,
             request.DebugSource, request.ExecutionKind, request.PrimaryTarget);
-        NotifyCommitted(request.OnCommitted, committedInfo);
-        NotifyCommitted(CastCommitted, committedInfo);
+        if (!benefitCommitted)
+        {
+            NotifyCommitted(request.OnCommitted, committedInfo);
+            NotifyCommitted(CastCommitted, committedInfo);
+        }
         if (request.ExecutionKind != SkillExecutionKind.BasicMelee)
         {
             try { PlayCastCue(runtimeSkill, skillUser); }
@@ -655,7 +669,9 @@ public sealed class SkillCastOrchestrator
                 context.Reservation,
                 context.SkillUser,
                 context.AnimationDriver,
-                context.Rush != null ? SkillFacingSnapshot.ForDirection(context.Rush.HitForward) : null);
+                context.Rush != null ? SkillFacingSnapshot.ForDirection(context.Rush.HitForward) :
+                    context.AnimationDriver.Brain.TryGetAerialFacing(out var aerialFacing) ? aerialFacing : null,
+                context.BenefitCommitted);
             if (!succeeded) StopFailedAnimation(context.AnimationDriver, requestId);
             return succeeded;
         }

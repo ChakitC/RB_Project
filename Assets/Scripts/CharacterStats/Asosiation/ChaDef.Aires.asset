@@ -61,9 +61,9 @@ MonoBehaviour:
     defaultOptionIndex: 0
     options:
     - optionId: 
-      displayName: 
-      skillAsset: {fileID: 11400000, guid: 561595d896a27e041a2839938b3e6202, type: 2}
-      upgradeTreeOverride: {fileID: 11400000, guid: 0e0c5a48ecedd994083b1cf170d0681a, type: 2}
+      displayName: Aerial Shoot / Dive
+      skillAsset: {fileID: 11400000, guid: fa756f6057a4e834b9d708818cb7d06e, type: 2}
+      upgradeTreeOverride: {fileID: 0}
     - optionId: 
       displayName: 
       skillAsset: {fileID: 0}

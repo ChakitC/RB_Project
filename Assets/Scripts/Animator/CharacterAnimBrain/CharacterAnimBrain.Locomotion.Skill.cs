@@ -81,6 +81,11 @@ public sealed partial class CharacterAnimBrain
 
             var skillDef = owner._skillChannel.Request.Definition;
             _audio = new AnimationAudioSession(owner.ctx != null ? owner.ctx.transform : owner.transform);
+            if (skillDef != null && skillDef.UsesAerial)
+            {
+                BeginAerial(skillDef);
+                return;
+            }
             if (owner._skillChannel.Request.TargetRushPrepared)
             {
                 PlayRushPrefix(SkillAnimationPhase.Start);
@@ -219,6 +224,7 @@ public sealed partial class CharacterAnimBrain
 
         public override void OnExitState()
         {
+            EndAerial();
             _rushGameplayEvents = null;
             EndRushHitPreblend(true);
             EndRequestMedia(!_completedNormally);
@@ -397,6 +403,7 @@ public sealed partial class CharacterAnimBrain
 
         public override void Update()
         {
+            UpdateAerial();
             if (_enemyStruggleState != null)
             {
                 _enemyStruggleElapsed = Mathf.Repeat(_enemyStruggleElapsed + owner.AnimationDeltaTime, _enemyStruggleState.Length);

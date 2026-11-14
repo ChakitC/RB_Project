@@ -1,5 +1,66 @@
 # Melee Combo
 
+## Aires replacement animation sources (2026-11-12)
+
+The three execution assets now reference the new FBXs directly under
+`Assets/Animation/Ch_Aires/Meleecombo/`, not the archived `Old/` models.
+Actions 1/2 retain the current authored cuts 0–44 and 46–134 (60 fps),
+and Action 3 retains 0–130. Generic avatar creation, root-motion bone `root`,
+0.1 compression tolerances and the original per-clip root/loop settings are
+carried forward. Hitbox data, all five current hit windows (2/2/1), chain,
+cancel and approach settings are unchanged. The table below records initial
+authoring, not these subsequently tuned cuts/windows.
+
+Aerial clips are now in `Aires_Skill_Jump.fbx`; see `SKILL_SYSTEM.md`.
+Archived FBXs remain available for comparison, with no serialized gameplay
+references to their GUIDs remaining.
+
+## Aires umbrella binding on import (2026-11-11)
+
+The melee FBX's model starts with `Umballa.001` / `Off` at 100 (closed), while
+the production character starts at 0 (open). Unity can omit that property from
+a trimmed Action before the take's first blend-shape key, so the FBX preview
+looks closed even though the same clip leaves the gameplay model open.
+
+`AiresUmbrellaAnimationPostprocessor` carries the source renderer's `Off` weight
+into a constant `SkinnedMeshRenderer.blendShape.Off` curve only when that binding
+is missing. It applies to models under `Assets/Animation/Ch_Aires/Meleecombo/`.
+Existing opening/closing curves, clip ranges and asset references are retained.
+Re-exporting/reimporting these FBXs repeats the repair; no copied `.anim` files
+or runtime scripts are needed. Idle's existing zero curve reopens the umbrella.
+
+## Aires three-action Light combo (2026-11-11)
+
+`Aires_AnimProfile.lightMeleeSkill` references
+`Assets/Data/Combat/ComboSkills/Aires_Melee_Combo.asset`. Its execution assets and
+embedded hitbox payloads are under `Assets/Data/Combat/MeleeSkills/AiresMelee/`.
+Heavy and fallback slots retain their previous settings.
+
+| Action | Imported clip | Source frames (60 fps) | Duration | Initial HitStart / HitEnd frames within Action |
+| --- | --- | --- | --- | --- |
+| 1 | Aires_MeleeCombo_Test_Root Action_1 | 0–53 | 0.883 s | 15–24, 38–47 |
+| 2 | Aires_MeleeCombo_Test_Root Action_2 | 54–134 | 1.333 s | 23–57 |
+| 3 | Aires_MeleeCombo_Action_3_Root | 0–130 | 2.167 s | 55–96 |
+
+These reference the original FBX subclips without changing importer settings or
+the Skill Start/Loop/Cast subclips in the same FBX. Playback uses native speed and
+a 0.04-second fade. Each press buffers at most one next Action; the current Action
+finishes before advancing. Actions 1/2 use a normalized chain window of 0.35–0.98;
+Action 3 has no repeat window. Dash cancellation opens after the last HitEnd.
+No I-frame or melee Parry windows are authored. Character collision remains on,
+Action 3 preserves vertical root motion, and all Actions use a 0.8 m approach stop
+distance with no extra slide assistance.
+
+Initial combat tuning is one caster-root Box, center (0,1,1), size (1.6,1.8,1.8),
+one damage application per hit window, and a damage coefficient of 1. Each Action
+owns its payload; no other character's hitbox data is shared. These timings and
+volumes are starting values, not final balance. No extra VFX or audio is authored.
+
+Open `Assets/Tests/AiresMelee/Aires_Melee_Timeline.prefab`, select its Aires child,
+and use Animation / VFX Timeline. Choose Step 1–3 in Entry to adjust hitboxes,
+markers, chain/dash windows or effects, then Save All. The preview keeps the
+production Aires model as a nested prefab.
+
 ## Facing the attack source on knockback (2026-11-01)
 
 Accepted knockback faces the actor root toward the attack's source position at

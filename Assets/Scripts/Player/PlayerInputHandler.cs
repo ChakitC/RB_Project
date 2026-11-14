@@ -11,6 +11,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     bool _chainConsumedInteractPress;
     bool _parryPressed;
+    readonly bool[] _skillPressed = new bool[3];
     bool _aimHeld;
     bool _fireHeld;
     bool _aimPendingAfterMelee;
@@ -38,6 +39,7 @@ public class PlayerInputHandler : MonoBehaviour
         _dashNeedsRelease = true;
         _chainConsumedInteractPress = false;
         _parryPressed = false;
+        System.Array.Clear(_skillPressed, 0, _skillPressed.Length);
         _aimHeld = false;
         _fireHeld = false;
         _aimPendingAfterMelee = false;
@@ -343,10 +345,12 @@ public class PlayerInputHandler : MonoBehaviour
 
     void TryCastSkillSlot(InputAction.CallbackContext c, int slotIndex)
     {
-        if (!c.performed)
-            return;
-
+        if (c.canceled) { _skillPressed[slotIndex] = false; return; }
+        if (!c.performed || _skillPressed[slotIndex] || !c.ReadValueAsButton()) return;
+        _skillPressed[slotIndex] = true;
         ResolveReferences();
+        if (ctx == null || ctx.stateHub == null || ctx.stateHub.GetActionFacts().UI != UIStateId.Normal ||
+            GlobalTimeScaleManager.IsCurrentlyPaused) return;
         CharacteContext target = null;
         ctx?.Targeting?.TryGetTarget(out target);
         ctx?.SkillManager?.TryStartCastSlot(slotIndex, SkillTargetHandle.For(target));

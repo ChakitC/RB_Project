@@ -632,9 +632,12 @@ public sealed partial class SkillAnimationVfxEditorWindow
 
     UndoPropertyModification[] OnVfxPlacementModified(UndoPropertyModification[] modifications)
     {
+        liveVfxEntriesCollected = false;
+        liveVfxNotifiedObjects.Clear();
         foreach (var modification in modifications)
         {
             var value = modification.currentValue;
+            if (value?.target != null) QueueLiveVfxChange(value.target, value.target.GetInstanceID());
             if (value?.target is Component component &&
                 component.GetComponentInParent<SkillVfxAuthoringSlot>(true)?.AuthoringOwner == authoringTarget)
                 ResetScrubVfxReuse();
@@ -650,8 +653,6 @@ public sealed partial class SkillAnimationVfxEditorWindow
             var slot = changed.GetComponentInParent<SkillVfxAuthoringSlot>(true);
             if (slot == null || slot.AuthoringOwner != authoringTarget) continue;
             InvalidateAuthoringStatus(); Repaint();
-            if (CanRefreshVfxPlacementPreview) RefreshVfxPreviewAtPlayhead();
-            break;
         }
         return modifications;
     }
@@ -660,7 +661,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
     {
         ResetScrubVfxReuse();
         InvalidateAuthoringStatus();
-        if (CanRefreshVfxPlacementPreview) RefreshVfxPreviewAtPlayhead();
+        // ObjectChangeEvents reports the actual restored objects, so unrelated
+        // Undo operations do not restart every particle system in the timeline.
     }
 
     void ShowAddEventMenu(IAnimationVfxTimelineSource source)

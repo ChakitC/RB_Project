@@ -5198,3 +5198,157 @@ earlier preview-only note that Basement's SHOP route was unchanged.
 `Assets/Character/GRS_02/ChaDef.GRS02.asset` uses character ID `GRS02` and copies the existing `Stats_NB_GRS_02` stats, prefab, avatar, and controller. Its `animProfile` references `GRS02_AnimProfile.asset` in the same folder. The legacy stats asset and its consumers remain unchanged; assign the new definition explicitly where needed.
 
 The profile uses GRS02 Idle, Move_Forward, Stund, knockBack, and Dead clips. All eight movement directions currently reuse Move_Forward because separate directional clips are unavailable. Mini-stun uses knockBack. Optional actions remain unassigned; Skill01 Start/Loop/Hit and HavyknockBack are not mapped to unrelated profile slots. Skill animations require separate skill authoring.
+
+## Flash 11 muzzle glow (2026-11-13)
+
+`Assets/VFX/Hovl Studio/Toon projectiles/Prefabs/Flash 11.prefab` uses root
+Particle System Shape Position `(0, -0.11, 0)` to align its round glow with the
+lowered flash in the Aires `Vfx_Slot_1/Vfx_1_OneShot` setup in TestSkill.
+This is a shared prefab setting; check alignment when reusing it at other muzzle
+anchors. Verified by particle simulation and Scene View capture. Full gameplay
+playback was not run for this visual adjustment.
+
+## Spear thrust VFX (2026-11-13)
+
+`Assets/Prefab/Combat/VFX/VFX_SpearThrust.prefab` is a standalone, one-shot
+white/cyan thrust: tapered lance core, soft halo, helical wind, two broken
+pressure rings, forward speedlines, air flecks, and a launch flash. It uses
+native Shuriken mesh particles and the installed URP particle shader, with no
+runtime script, texture, third-party VFX asset, collider, or damage component.
+Meshes and materials are under `Assets/VFX/RB/SpearThrust/`.
+
+- Place the root at the start of the thrust and point local **+Z** along the
+  attack direction. At scale 1 the visible lance reaches roughly 3 metres.
+  Uniform root scaling affects all layers through Hierarchy scaling mode.
+- Use a Timeline **OneShot** VFX cue at the thrust release. Use **World Space**
+  to leave the wind at the release pose, or **Follow Anchor** to keep it attached
+  to the weapon. All particles simulate in local space.
+- The strongest flash is around 0.06–0.12 seconds. The main lance fades around
+  0.25 seconds and the final flecks finish by about 0.45 seconds. Every production
+  particle system is non-looping. The root is a non-emitting playback container.
+- Use the existing `VfxSpawner`/Timeline lifetime handling for pooled cleanup.
+  The prefab does not destroy itself; direct instantiation requires caller-owned
+  cleanup. For manual reuse, stop/clear the root with children and call Play with
+  children. Tint individual child Start Color values to recolor the effect.
+- `Assets/Scenes/VFX/SpearThrust_Preview.unity` provides a camera, directional
+  light, dark background and bloom. Press Play for a 1.1-second repeating demo;
+  looping is an override on the preview scene instance only. The isolated
+  preview objects use unnamed layer 31; no project layer setting was changed.
+
+`AgentScripts/SpearThrustVfxAuthoring.cs` records the MCP authoring/capture
+operation outside Assets. Its `Main` entry rebuilds these owned assets, so do
+not rerun it over subsequent hand edits. Mesh colors use packed `Color32`, and
+GPU particle instancing is disabled to keep the mesh vertex stream correct.
+The preview scene is not added to Build Settings. No character, weapon, attack
+event, or skill asset has been bound automatically.
+
+Validation: the in-memory authoring script compiled without diagnostics. The
+prefab probe validated all nine particle systems, mesh/material references,
+one-shot settings, deterministic replay, and no remaining particles at 0.7 and
+1.2 seconds. Peak sampled count was 29 particles. Unity Test Runner EditMode
+`VfxLifecycleTests` passed 11/11 existing lifecycle regression cases; these are
+general system tests rather than spear-specific tests. Actual Unity rendering
+was inspected from oblique and side views and across the animation frames in
+`Captures/SpearThrust/`. No Assembly-CSharp, Editor, or asmdef source changed,
+so the assembly build script was not applicable. Gameplay Play Mode, weapon
+attachment timing, and a standalone Player build remain unverified.
+
+## Refractive shockwave VFX (2026-11-13)
+
+`Assets/Prefab/Combat/VFX/VFX_Shockwave.prefab` is a one-shot air-pressure wave
+with a curved transparent sheet, refracted background, faint cyan/lilac pearl
+edge, trailing echo, wind folds, short radial speedlines and contact flash.
+Its eight native Particle Systems use the self-contained meshes, materials and
+`RB/VFX/Shockwave Pressure` shader under `Assets/VFX/RB/Shockwave/`.
+No character, skill, damage, or physics binding is included.
+
+- Local **+Z** is the wave normal; it expands radially in local **XY**. Place
+  the root at the impact point and point +Z along the attack direction. For a
+  horizontal ground wave, use X rotation **-90 degrees** and offset above ground.
+- Scale 1 expands to roughly a 3-metre radius while fading. Uniform root scale
+  changes its reach; Hierarchy scaling applies to all particles. The flash lasts
+  0.13 seconds and the last air layer finishes around 0.65 seconds.
+- Spawn through a Timeline **OneShot** cue or the existing `VfxSpawner`. For an
+  impact wave, use **World Space** so the wave stays at the release pose. The
+  production prefab is non-looping, has no self-destruction, and lets the caller
+  or existing pool handle lifetime/reuse. Direct manual reuse should Stop/Clear
+  with children before Play with children.
+- The pressure shader requires **Opaque Texture** on the rendering camera or
+  URP asset; the current `PC_RPAsset` already enables it. It refracts opaque scene
+  color, not other transparent effects. For cameras without an opaque texture,
+  set material **Refraction** to 0 for the light-only fallback. No pipeline or
+  project-wide post-processing settings were changed.
+- Tune **Refraction Pixels**, **Chromatic Edge Pixels**, **Air Sheet Opacity**,
+  **Rim Light** and **Pearl Rim** on the pressure and echo materials. Child Start
+  Color controls their tint and fade; Size over Lifetime controls expansion.
+- Open `Assets/Scenes/VFX/Shockwave_Preview.unity` and press Play for a repeating
+  1.5-second demonstration. The grid behind the effect makes refraction visible.
+  The camera explicitly enables Opaque Texture and uses a local bloom profile.
+  Looping and unnamed layer 31 are preview-instance overrides only; the scene
+  is not in Build Settings. The original TestSkill scene remains open separately.
+
+`AgentScripts/ShockwaveVfxAuthoring.cs` is an outside-Assets MCP builder and
+capture/validation tool. `Main` rebuilds this effect's assets, so do not rerun
+it over later manual authoring. `MakePreview` regenerates its dedicated preview
+scene and captures; `Validate` checks the production prefab without changing it.
+Meshes use packed `Color32` and CPU mesh particle rendering. No extra runtime
+script or texture is required. Captures are in `Captures/Shockwave/`.
+
+Validation: the builder compiled without diagnostics; the new shader imported
+and rendered without shader errors. Default-assembly/Editor/asmdef sources did
+not change, so `CheckAssemblyBuild.ps1` was not applicable. The prefab probe
+passed reference, packed vertex color, expansion, deterministic replay and
+one-shot expiry checks (29 particles at the peak sample; none at 0.65, 0.9 or
+1.2 seconds). Unity Test Runner EditMode `VfxLifecycle.Tests` passed **11/11**
+existing system regression cases. Unity-rendered oblique, front and side views
+and the frame sequence were inspected; an identical-frame refraction on/off
+comparison confirmed a localized background change. These checks simulate the
+particles in the Editor. Gameplay Play Mode, attack timing and standalone
+Player/platform performance have not been tested.
+
+## Nova shockwave VFX (2026-11-13)
+
+`Assets/Prefab/Combat/VFX/VFX_Shockwave_Nova.prefab` is a separate original
+gold/orange impact design: a white contact flash, fractured hot outer ring with
+orange corona, delayed inner pulse, radial streaks, and cooling embers. It uses
+ten native Particle Systems and the standard URP particle shader. Its meshes,
+material and preview assets are self-contained under `Assets/VFX/RB/ShockwaveNova/`.
+It does not depend on the earlier spear or refractive shockwave assets, an image
+reference, a custom shader, a texture, or Camera Opaque Texture.
+
+- Local **+Z** is the wave normal; expansion occurs in local **XY**. Point +Z
+  along the impact direction. For a ground wave, rotate X to **-90 degrees** and
+  place the root just above the surface. Uniform root scale adjusts reach.
+- At scale 1, the outer ring expands to about a 3.5-metre radius. Its initial
+  flash lasts 0.16 seconds, the inner pulse starts at 0.055 seconds, the outer
+  ring fades by 0.58 seconds, and final embers finish by about 0.85 seconds.
+  Particle simulation is Local with Hierarchy scaling. All production systems
+  are non-looping; the root is a non-emitting playback container.
+- Use a Timeline **OneShot** cue or `VfxSpawner`, normally in **World Space**
+  for an impact at a fixed position. Lifetime/pooling remains caller-owned.
+  The prefab has no damage, collision, self-destruction, or attack binding.
+  For manual replay, Stop/Clear the root with children before Play with children.
+- Tint each child's Start Color to recolor it. Keep `01_Fractured_Front`,
+  `02_White_Hot_Edge` and `02b_Orange_Corona` on matching lifetime, size and
+  expansion curves so their layers stay aligned. The secondary pulse and
+  ember timing can be tuned independently.
+- `Assets/Scenes/VFX/ShockwaveNova_Preview.unity` includes a camera, light, dark
+  stage, floor grid and local bloom. Press Play for a 1.6-second looping demo.
+  Looping and unnamed layer 31 are scene-instance overrides only. The camera
+  explicitly disables Opaque Texture. No project rendering setting or Build
+  Settings scene entry was changed.
+
+The outside-Assets `AgentScripts/ShockwaveNovaVfxAuthoring.cs` builds only this
+effect's assets; rerunning `Main` overwrites later manual edits to those assets.
+`MakePreview` rebuilds its preview and captures, and `Validate` checks the
+production prefab. Captures and the looping GIF are in `Captures/ShockwaveNova/`.
+
+Validation: the in-memory builder compiled without diagnostics and its shader
+references rendered successfully. No default-assembly, Editor or asmdef source
+changed, so the assembly build check was not applicable. The asset probe passed
+mesh/material references, packed vertex colors, expansion, deterministic replay
+and expiry checks: peak sample 45 particles, zero at 0.9 and 1.2 seconds. Unity
+Test Runner EditMode `VfxLifecycle.Tests` passed **11/11** existing regression
+cases. Editor particle simulation and rendered frames were checked. Gameplay
+Play Mode, attack binding/timing and standalone Player performance remain
+unverified; the original scene and earlier VFX assets were retained.

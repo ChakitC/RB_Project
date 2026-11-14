@@ -39,7 +39,10 @@ public sealed class PartySpawnPoint : MonoBehaviour
             Debug.LogError($"[PartySpawnPoint] {error}", this);
     }
 
-    public bool TrySpawnNow(out string error)
+    public bool TrySpawnNow(out string error) => TrySpawnNow(null, out error);
+
+    /// <summary>One spawn's Player definition; leaves scene roster and saved party untouched.</summary>
+    public bool TrySpawnNow(CharacterStats playerDefinition, out string error)
     {
         if (CurrentParty != null)
         {
@@ -61,7 +64,7 @@ public sealed class PartySpawnPoint : MonoBehaviour
 
             var party = new PartyRuntime(runtimeRoot);
             for (int i = 0; i < config.Members.Count; i++)
-                SpawnActor(config.Members[i], runtimeRoot.transform, party);
+                SpawnActor(config.Members[i], runtimeRoot.transform, party, playerDefinition);
 
             uiRoot = Instantiate(config.PlayerUIPrefab, runtimeRoot.transform);
             uiRoot.name = "PlayerUI";
@@ -157,7 +160,7 @@ public sealed class PartySpawnPoint : MonoBehaviour
     }
 #endif
 
-    void SpawnActor(PartySpawnEntry entry, Transform parent, PartyRuntime party)
+    void SpawnActor(PartySpawnEntry entry, Transform parent, PartyRuntime party, CharacterStats playerDefinition)
     {
         GameObject actorRoot = Instantiate(entry.Prefab, parent);
         actorRoot.name = RoleObjectName(entry.Role);
@@ -168,7 +171,9 @@ public sealed class PartySpawnPoint : MonoBehaviour
         CharacterContextPartyLoader loader =
             actorRoot.GetComponentInChildren<CharacterContextPartyLoader>(true);
         FieldAllyMember fieldMember = actorRoot.GetComponentInChildren<FieldAllyMember>(true);
-        if (loader != null && definitionOverrides != null && entry.PartyIndex < definitionOverrides.Length)
+        if (loader != null && entry.Role == ChainActorRole.Player && playerDefinition != null)
+            loader.ConfigureRuntimeDefinitionOverride(playerDefinition);
+        else if (loader != null && definitionOverrides != null && entry.PartyIndex < definitionOverrides.Length)
             loader.ConfigureRuntimeDefinitionOverride(definitionOverrides[entry.PartyIndex]);
 
         party.AddActor(new PartyRuntimeActor(

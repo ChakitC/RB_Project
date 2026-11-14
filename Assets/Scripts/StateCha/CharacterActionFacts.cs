@@ -17,6 +17,9 @@ public struct CharacterActionFacts
     public bool FullBodyReloadConfigured;
     public bool ShootBlockingPlayback;
     public bool SkillPlayback;
+    public bool AerialSkill;
+    public bool AerialLoop;
+    public bool AerialStart;
     public bool CanInterruptReload;
     public bool HasWeapon;
     public bool HasDash;

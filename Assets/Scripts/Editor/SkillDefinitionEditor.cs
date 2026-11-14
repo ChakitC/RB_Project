@@ -168,7 +168,7 @@ public sealed class SkillDefinitionEditor : OdinEditor
         EditorGUILayout.LabelField("Cast Time controls the skill's cast duration. Cast Point is the release position in the animation; Placement Point controls target alignment.", EditorStyles.wordWrappedMiniLabel);
         if (!skill.IsCombo || showAll)
         {
-            Fields("skillClip", "targetRush", "castCue", "ignoreCharacterCollisionDuringRootMotion");
+            Fields("skillClip", "targetRush", "aerial", "castCue", "ignoreCharacterCollisionDuringRootMotion");
             Percent("castPointNormalized", "Cast Point");
             Field("placementTimingSource", "Placement Timing");
             if (showAll || serializedObject.FindProperty("placementTimingSource").enumValueIndex != (int)SkillPlacementTimingSource.Legacy)

@@ -1,5 +1,34 @@
 # Defensive Parry — production and regression scene
 
+## Choose the Player character (2026-11-11)
+
+In TestSkill, press **F1**, open **Player**, then choose **Aires**, **Feno** or
+**Roma**. The searchable picker is available in the Defensive Parry, Target Rush
+and Three Beat panels. Selection resets the trial, replacing the party and enemy
+through the existing despawn/spawn path. Models, animation, weapon/skill loadout,
+camera and HUD bind through the normal production party lifecycle.
+
+The selected Player survives Reset, enemy selection and skill selection during
+that Play session. **Scene default** returns to the spawn point's normal roster
+(Roma in the saved TestSkill scene). Playing this menu does not write the saved
+party, CharacterStats, loadout assets or scene. Exit Play Mode restores the authored
+selection. Switching also cancels an active aerial skill by destroying its old
+actor; no gravity suspension or ground marker transfers to the new actor.
+
+`DefensiveParryTestHarness.testPlayers` holds scene-local choices; the optional
+`playerDefinition` field authors an initial selection. The existing scene builder
+refreshes playable definitions from `Assets/Scripts/CharacterStats/Asosiation`,
+preserving valid custom entries. Helpers and definitions missing a gameplay model
+or animation profile are excluded. The saved TestSkill scene contains all three
+current choices. Selection is disabled during reset/validation or gameplay input.
+
+`PartySpawnPoint.TrySpawnNow(CharacterStats playerDefinition, out string error)`
+applies a definition only to the Player role for that spawn, before party binding
+and activation. Null preserves the existing scene/saved roster. The original
+`TrySpawnNow(out string error)` overload retains its previous behavior; companion
+definitions are not changed by the Player choice.
+
+
 ## Perfect Dodge feedback in TestSkill
 
 The current player presentation uses a 1 s world slow (initial scale 0.18,

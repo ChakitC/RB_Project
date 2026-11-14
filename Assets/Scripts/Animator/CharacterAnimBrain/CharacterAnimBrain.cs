@@ -242,7 +242,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         (_initialized && locomotionSM.CurrentState == utility);
     /// <summary>True when any skill, utility, or chain playback blocks shooting.</summary>
     public bool IsShootBlockingPlaybackActive =>
-        IsSkillPlaybackActive ||
+        (IsSkillPlaybackActive && !IsAerialSkillLoop) ||
         IsMeleePlaybackActive ||
         IsUtilityPlaybackActive ||
         IsChainPlaybackActive;
@@ -719,7 +719,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
 
     public void NotifyShotFired()
     {
-        if (!CharacterAnimationTransitionPolicy.AllowsAction(CurrentAnimationMode, PairOffsetUpperAction.ShootPulse))
+        if (!IsAerialSkillLoop && !CharacterAnimationTransitionPolicy.AllowsAction(CurrentAnimationMode, PairOffsetUpperAction.ShootPulse))
             return;
 
         if (!TryInitialize())
@@ -1103,6 +1103,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
 
         if (!TryInitialize() || !HasValidSkillClip(skillDef))
             return false;
+        if (skillDef.UsesAerial && !SkillAerialRuntime.CanPrepare(ctx, skillDef, animancer.Animator)) return false;
 
         if (!CanStartAnimation(executionKind == SkillExecutionKind.BasicMelee ? CharacterAnimationMode.Melee : CharacterAnimationMode.Skill, CharacterAnimationTransitionReason.NormalCommand))
             return false;
@@ -1112,6 +1113,11 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         try
         {
             presentation.PrepareLocomotionTransition(ResolveSkillClip(skillDef));
+            if (skillDef.UsesAerial)
+            {
+                presentation.PrepareLocomotionTransition(skillDef.Aerial.startClip);
+                presentation.PrepareLocomotionTransition(skillDef.Aerial.loopClip);
+            }
             if (targetRush)
             {
                 presentation.PrepareLocomotionTransition(skillDef.TargetRush.startClip);
@@ -1371,7 +1377,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         if (!IsHoldingFire || ShootHoldLoopClip == null)
             return;
 
-        if (actionSM.CurrentState == empty && CharacterAnimationTransitionPolicy.AllowsAction(CurrentAnimationMode, PairOffsetUpperAction.ShootHold))
+        if (actionSM.CurrentState == empty && (IsAerialSkillLoop || CharacterAnimationTransitionPolicy.AllowsAction(CurrentAnimationMode, PairOffsetUpperAction.ShootHold)))
             actionSM.TrySetState(shootHold);
     }
 

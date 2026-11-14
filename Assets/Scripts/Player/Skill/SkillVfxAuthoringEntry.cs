@@ -6,7 +6,7 @@ using UnityEditor;
 
 [DisallowMultipleComponent]
 [HideMonoScript]
-public sealed class SkillVfxAuthoringEntry : MonoBehaviour
+public sealed partial class SkillVfxAuthoringEntry : MonoBehaviour
 {
 #if UNITY_EDITOR
     [System.NonSerialized] bool visualPreviewActive;
@@ -435,6 +435,10 @@ public sealed class SkillVfxAuthoringEntry : MonoBehaviour
         }
 
         float sampleTime = Mathf.Max(0f, elapsedTime);
+        forceRestart |= previewPlacementDirty || previewContentDirty;
+        if (previewContentDirty)
+            DestroyPlaybackPreview();
+        previewPlacementDirty = previewContentDirty = false;
         float clampedStopTime = stopTime >= 0f ? Mathf.Clamp(stopTime, 0f, sampleTime) : -1f;
         float clampedExtraLife = Mathf.Max(0f, stopExtraLife);
         bool matchesCompletedSample = timelinePreviewCompleted &&
@@ -721,6 +725,7 @@ public sealed class SkillVfxAuthoringEntry : MonoBehaviour
             }
 
             resetPose = true;
+            CachePreviewSourceState(source);
         }
 
         visualPreviewDuration = action == AnimationVfxAction.OneShot

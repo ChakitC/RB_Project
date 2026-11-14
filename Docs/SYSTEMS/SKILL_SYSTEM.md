@@ -1,5 +1,129 @@
 # Skill System
 
+## Aires split animation migration (2026-11-12)
+
+`Aires_Skill_2` now references `Aires_Skill_Jump.fbx` directly under
+`Assets/Animation/Ch_Aires/Meleecombo/`. Existing subclip names are retained.
+Pose matching places the old skill section at a source offset of -134 frames:
+Start 1–35, Loop 38–52, Cast 61–125 (60 fps). Start and Loop keep their previous
+durations; the new source ends Cast at 1.066667 s instead of 1.25 s.
+Impact/cast point are now 0.28125 and turn end is 0.1125, retaining 0.3 s contact
+and 0.12 s turn preparation. Loop remains looping; Start keeps original Y,
+while Loop/Cast use relative Y to avoid doubling the hover height. Generic
+avatar/root `root` and compression tolerances are preserved. No gameplay code,
+payload, aim settings, VFX or cutscene references changed.
+
+The following 2026-11-11 timing entry describes the archived combined source.
+
+## Aires revised source animation timing (2026-11-11)
+
+The revised `Aires_MeleeCombo_Test_Root.fbx` ends at frame 270 (60 fps).
+Pose comparison with the previous FBX confirms that melee Actions 1/2 and aerial
+Start/Loop retain their source timing. Cast now includes a longer follow-through
+and recoil. Its importer range is **195–270**, duration **1.25 seconds**, so Unity
+does not cut off the return animation at the previous frame 231.
+
+Impact remains source frame **213**, 18 frames / 0.3 seconds into Cast:
+`aerial.impactNormalized` and `castPointNormalized` are **0.24**. Cast turn end is
+**0.096**, preserving the previous 0.12-second turn preparation. Impact root height
+remains 0.7 m. The extended source motion after contact is preserved, including
+its additional forward follow-through before recoil. Source clip IDs, melee
+hitbox/Parry authoring, and Loop/Cast relative-height import settings are retained.
+
+## Aires aim tracking begins during Start (2026-11-11)
+
+Start now follows the player's live aim with the same damped body yaw as Loop.
+The existing `loopTurnSmoothTime` (0.16 s) and `loopTurnMaxSpeed` (720 deg/s)
+settings apply to both phases; serialized names are retained. Yaw velocity is
+carried across Start -> Loop rather than reset at the transition.
+
+Only rotation is newly admitted during Start. Movement and gunfire still wait
+for Loop, the hover timer and marker still begin at Loop, and the authored Start
+root motion still owns takeoff displacement. `PlayerMovementCC` yields facing
+to the aerial runtime throughout the skill. Pause, menus and Rotate control
+blocks still prevent tracking. Cast retains its captured target and eased turn.
+
+
+## Aires aerial turn smoothing (2026-11-11)
+
+The Aerial Inspector exposes `loopTurnSmoothTime` (0.16 s),
+`loopTurnMaxSpeed` (720 deg/s), and `castTurnEndNormalized` (0.2).
+Loop uses damped shortest-angle yaw on the actor animation clock and respects
+Rotate admission. The upper-body aim rig supplies the remaining yaw toward aim,
+distributed across the configured spine/chest bones and limited by the character
+profile's maximum upper-body yaw. This extra yaw applies to aerial Loop only.
+
+Cast captures the current body orientation and the accepted aim direction without
+snapping the body. Its root-motion evaluation eases from the captured orientation
+to the locked direction over the authored preparation window (currently 9.6%
+of the revised clip, 0.12 s). Turn completion must be before Impact. Facing then stays fixed through
+strike and recoil, regardless of later aim changes. The trajectory and payload use
+the locked aim, not the temporarily interpolated body facing. Clip pause/speed
+therefore affects turning and movement together. The existing relative-height
+import fix and normal gun damage are unchanged.
+
+
+## Aires Start-to-Loop visual continuity (2026-11-11)
+
+On `Aires_MeleeCombo_Test_Root.fbx`, the `Skill Loop` and `Skill Cast` import
+entries must disable **Keep Original Position Y** (`keepOriginalPositionY=false`).
+Keep the Y root-motion extraction unbaked (`lockRootHeightY=false`), Loop Time on
+for Loop and vertical root motion enabled on the skill. Start retains its original
+import settings. Loop/Cast therefore use relative starting height rather than the
+absolute height of their frames in the source FBX.
+
+The source Loop starts at Y=3.690284 m. Keeping that original height placed it in
+the displayed skeleton on top of the actor's completed takeoff, so the visible
+model jumped to about 7.4 m while its controller stayed at 3.7 m. Changing only
+Animator.applyRootMotion did not remove this offset. The fix is in those two import
+entries; the shared root-motion driver is unchanged. Hover still releases movement
+ownership to the player and Cast still uses the sampled source trajectory.
+
+
+## Aires aerial shoot and aimed dive (2026-11-11)
+
+`Assets/Data/Skills/Aires/Aires_Skill_2.asset` now uses an animation-only aerial
+execution. Aires' default **Active** option in `ChaDef.Aires.asset` references it,
+replacing Skill 1 in that option at the user's request. The previous Skill 1 tree
+override is cleared from that option. Ultimate and Passive entries are unchanged.
+The Skill 2 asset GUID and legacy `aires.skill.2.morph` ID remain stable; the old
+Morph payload subasset is retained but is no longer assigned.
+
+Press Active once for Start, then move on XZ and aim/fire normally during Loop.
+Press Active again to dive early, or wait for the 3-second Loop timeout. A fresh
+press during Start queues the dive for Loop entry. Recast belongs to the existing
+request and does not reserve/spend another charge or Energy. Takeoff commits the
+cost once (currently 10 Energy, 0 cooldown); interruption after takeoff does not
+refund the movement benefit. Dive adds **no damage**; ordinary gun shots keep
+their existing behavior.
+
+Author the `Aerial` group under **Animation & Timing** in the Skill Inspector:
+
+- Start: `Skill_Start` (frames 135-169) from `Aires_MeleeCombo_Test_Root.fbx`.
+- Loop: `Skill Loop` (172-186), with Loop Time enabled in the importer.
+- Main Skill Clip: `Skill Cast` (195-270). Keep vertical root motion enabled.
+- Defaults: Loop Duration 3 s, Movement Multiplier 1, Max Aim Distance 12 m,
+  Ground Mask Default, Max Ground Slope 55 degrees, Ground Probe Height 8 m.
+- Impact Normalized 0.24 and Impact Root Height 0.7 m align the strike with the
+  ground aim. This is a movement calibration, not a damage event or endpoint.
+  Tune it against the actual contact pose if the source animation changes.
+
+The green ground marker follows the live weapon aim, clamps planar range and
+requires support, capsule clearance and an unobstructed curved approach. Cast
+locks the accepted point. The sampled root trajectory reaches it at Impact and
+retains the source clip's recoil/return afterward; it does not pin the actor at
+the strike position. Collision uses the existing movement motor. A blocked Cast
+ends rather than accumulating correction through geometry. Rejected early aim
+consumes that press; invalid aim at timeout ends hover and restores gravity.
+
+Start/Cast block walking and shooting. Loop permits walking, aiming and firing;
+other skill/melee/dash/reload/sprint/crouch/slide/chain/parry actions are blocked.
+Pause freezes the actor clock; stun, cancellation, disable and binding teardown
+release the gravity token and marker. The first version requires a PlayerContext,
+CharacterController, movement/vertical motors and weapon aim source. Ally/AI aerial
+execution is not implemented. Start/Loop are Inspector transitions; the existing
+main skill timeline still authors Cast events only.
+
 ## Target Rush: Start / Loop / Hit
 
 Enable **Target Rush** under the Skill Inspector's Animation & Timing section.

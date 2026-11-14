@@ -5,7 +5,7 @@ public sealed partial class DefensiveParryTestHarness
 {
     [Tooltip("Scene-local choices. Refresh from Tools/RB/Defensive Parry/Create or Upgrade Test Scene. Custom entries can be added here.")]
     public DefensiveParryTestEnemy[] testEnemies = Array.Empty<DefensiveParryTestEnemy>();
-    enum Picker { None, Enemy, Skill }
+    enum Picker { None, Enemy, Skill, Player }
     Picker picker;
     string selectionSearch = "";
     Vector2 selectionScroll, panelScroll;
@@ -47,9 +47,10 @@ public sealed partial class DefensiveParryTestHarness
 
     void DrawSelection()
     {
+        DrawPlayerSelection();
         if (GUILayout.Button("Enemy: " + SelectedEnemyName)) TogglePicker(Picker.Enemy);
         if (GUILayout.Button("Skill: " + SkillLabel(chargeSkill))) TogglePicker(Picker.Skill);
-        if (picker == Picker.None) return;
+        if (picker == Picker.None || picker == Picker.Player) return;
         GUILayout.BeginVertical(GUI.skin.box);
         selectionSearch = GUILayout.TextField(selectionSearch);
         selectionScroll = GUILayout.BeginScrollView(selectionScroll, GUILayout.Height(145));

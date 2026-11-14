@@ -175,6 +175,7 @@ public sealed class TargetRushTestController : MonoBehaviour
         GUILayout.Label("C Cast | R Reset | X Cancel | B Wall | D Dodge (menu)");
         bool previous = GUI.enabled;
         GUI.enabled = previous && harness.TestControlsOpen && !harness.IsResetting;
+        harness.DrawPlayerSelection();
         harness.DrawTestFacingControls();
         GUILayout.BeginHorizontal();
         if (GUILayout.Button("Target Rush")) showRushPanel = true;

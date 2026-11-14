@@ -210,7 +210,12 @@ public class RootMotionCCDriver : MonoBehaviour
             delta = player.movement.ConstrainMeleeRootMotion(delta);
 
         Transform movementRoot = ctx ? ctx.transform : cc.transform;
-        if (_movementMotor) _movementMotor.Move(delta, CharacterMovementSettings.Default);
+        if (brain) delta = brain.ConstrainAerialRootMotion(delta);
+        if (_movementMotor)
+        {
+            Vector3 actual = _movementMotor.Move(delta, CharacterMovementSettings.Default);
+            if (brain) brain.ReportAerialRootMotion(delta, actual);
+        }
 
         if (applyRootRotation || _policy.ApplyYaw)
         {

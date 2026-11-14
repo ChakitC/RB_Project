@@ -21,6 +21,13 @@ public partial class SkillDefinition
             Add("skill.id", "Skill ID is required.");
 
         var messages = new List<string>();
+        if (UsesAerial)
+        {
+            aerial.CollectValidationIssues(this, messages);
+            if (kind != SkillExecutionKind.StandardSkill) messages.Add("Aerial skills require Standard Skill execution.");
+            foreach (string message in messages) Add("animation.aerial", message);
+            messages.Clear();
+        }
         if (UsesTargetRush)
         {
             targetRush.CollectValidationIssues(messages);

@@ -184,13 +184,14 @@ public sealed class ThreeBeatParryTestController : MonoBehaviour
     public void DrawPanel()
     {
         float width = Mathf.Min(460, Screen.width - 30);
-        GUILayout.BeginArea(new Rect(Screen.width - width - 15, 15, width, 390), GUI.skin.box);
+        GUILayout.BeginArea(new Rect(Screen.width - width - 15, 15, width, Mathf.Min(650, Screen.height - 30)), GUI.skin.box);
         GUILayout.Label("THREE BEAT PARRY — Charge / Melee / Melee");
         if (GUILayout.Button(harness.TestControlsOpen ? "F1: Resume control" : "F1: Release mouse"))
             harness.SetTestControlsOpen(!harness.TestControlsOpen);
         GUILayout.Label("C: Start combo   R: Reset   Parry: current gameplay binding");
         bool enabled = GUI.enabled;
         GUI.enabled = enabled && !Running && !harness.IsResetting;
+        harness.DrawPlayerSelection();
         harness.DrawTestFacingControls();
         if (GUILayout.Button("Start combo")) StartRound();
         GUI.enabled = enabled;

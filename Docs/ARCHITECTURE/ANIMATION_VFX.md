@@ -390,6 +390,23 @@ Only transforms inside this Character's authored VFX slots trigger the refresh;
 animated bones and detached playback objects do not. Runtime After Spawn behavior
 and serialized VFX settings are unchanged.
 
+## Live VFX authoring preview (2026-11-13)
+
+The Timeline observes Undo modifications and Unity ObjectChangeEvents for its
+authored VFX. Moving a prefab root or slot invalidates its placement; editing
+particle modules, renderers, child transforms or referenced materials invalidates
+that entry's disposable clone. Affected entries replay at the current cue age
+with their deterministic seeds. Event-pose binding, stop-tail timing and the
+Timeline playhead remain on the existing sampling path, including World particles.
+These edits do not change simulation space or save particle overrides to assets.
+
+Notifications coalesce into the existing editor tick. A placement edit reuses the
+clone; content edits rebuild only the affected entry. Unchanged entries advance
+without restarting. Source fingerprints are computed on creation/edit events,
+not polled every frame, and suppress duplicate notifications and preview feedback.
+Undo/Redo uses the changed objects reported by Unity. A concurrent seek retains
+the canonical full sample. No second editor update subscription is introduced.
+
 ## Prevent Preview/game VFX anchor drift (2026-10-29)
 
 The Timeline's Anchor Point, Bone/Socket and Motion Bone controls evaluate the

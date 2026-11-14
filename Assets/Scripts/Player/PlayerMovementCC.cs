@@ -232,6 +232,7 @@ public partial class PlayerMovementCC : MonoBehaviour
 
     void HandleFacing(Vector3 movementDirection)
     {
+        if (_brain != null && _brain.IsAerialSkillActive) return; // The aerial runtime owns facing throughout Start/Loop/Cast.
         if (HasMeleeFacing)
             return;
         if (stateHub != null && !stateHub.CanRotate())
@@ -340,6 +341,7 @@ public partial class PlayerMovementCC : MonoBehaviour
         }
 
         targetSpeed *= directionalSpeedMult;
+        if (_brain != null) targetSpeed *= _brain.AerialMovementMultiplier;
         if (IsCrouching) targetSpeed *= crouchSpeedMultiplier;
 
         if (_characteContext.WeaponSystem != null)

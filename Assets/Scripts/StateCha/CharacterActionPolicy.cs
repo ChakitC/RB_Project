@@ -16,6 +16,11 @@ public static class CharacterActionPolicy
         if (continuing && survivesMenu)
             return f.Knockback ? Deny(ActionBlockReason.Busy) : Allow();
         if (f.ProtectedPlayback) return Deny(ActionBlockReason.Busy);
+        if (f.AerialSkill &&
+            (action == CharacterAction.Skill || action == CharacterAction.Melee || action == CharacterAction.Dash ||
+             action == CharacterAction.Reload || action == CharacterAction.Sprint || action == CharacterAction.Crouch ||
+             action == CharacterAction.Slide || action == CharacterAction.Chain || action == CharacterAction.Parry ||
+             (!f.AerialLoop && !f.AerialStart && action == CharacterAction.Rotate))) return Deny(ActionBlockReason.Busy);
         if (action == CharacterAction.Rotate) return Allow();
         bool reloadOverDash = action == CharacterAction.Reload && !f.FullBodyReloadConfigured;
         bool chainedDash = action == CharacterAction.Dash && !f.DashChainBlocked;

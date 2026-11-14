@@ -1,0 +1,1 @@
+PASS: 10 particle systems; valid packed meshes/materials/shaders; non-looping; expanding; deterministic replay; expired by 0.9s. 0.03s=44, 0.10s=45, 0.19s=39, 0.40s=24, 0.65s=9, 0.90s=0, 1.20s=0

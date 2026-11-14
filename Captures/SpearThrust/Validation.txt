@@ -1,0 +1,1 @@
+PASS: 9 particle systems, valid meshes/materials, one-shot expiry and deterministic restart. 0.030s=19, 0.095s=29, 0.200s=22, 0.400s=1, 0.700s=0, 1.200s=0

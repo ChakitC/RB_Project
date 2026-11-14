@@ -1,0 +1,1 @@
+Refraction on/off changed 10259 pixels; bounds=(279, 122, 690, 582)

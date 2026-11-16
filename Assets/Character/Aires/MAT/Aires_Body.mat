@@ -332,9 +332,9 @@ Material:
     - _Emissive_Color_01: {r: 0, g: 0.93945026, b: 1, a: 1}
     - _GetHitColor: {r: 4, g: 2.893609, b: 1.4150944, a: 0}
     - _HLColor: {r: 1, g: 1, b: 1, a: 0}
-    - _HeadCenterWS: {r: -4.001842, g: 1.1770947, b: 6.4640036, a: 1}
-    - _HeadForwardWS: {r: 0.27167872, g: -0.3691354, b: -0.8887807, a: 0}
-    - _HeadRightWS: {r: -0.9622651, g: -0.0893878, b: -0.25701585, a: 0}
+    - _HeadCenterWS: {r: -3.1069965, g: 1.4720744, b: 6.1350527, a: 1}
+    - _HeadForwardWS: {r: 0.99911535, g: 0.042060733, b: -0.0000017927377, a: 0}
+    - _HeadRightWS: {r: -0.00000183683, g: 0.0000010151416, b: -1.0000002, a: 0}
     - _HeadUpWS: {r: 0, g: 0, b: 0, a: 0}
     - _IndicatorColor: {r: 0, g: 1.8323576, b: 2.9960783, a: 0}
     - _Indicator_Color: {r: 1, g: 1, b: 1, a: 0}

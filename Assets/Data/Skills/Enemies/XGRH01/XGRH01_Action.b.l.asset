@@ -1,0 +1,216 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-8377021043589683486
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 15ebfe995100d064980e1f541abdff64, type: 3}
+  m_Name: XGRH01_Action.b.l Animation
+  m_EditorClassIdentifier: Assembly-CSharp::AnimationOnlySkillPayloadDef
+  helperFacingMode: 0
+  chainContinueMode: 0
+  chainContinueNormalizedTime: 1
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2bf1e9671b0aa4244b9b18308a3dc403, type: 3}
+  m_Name: XGRH01_Action.b.l
+  m_EditorClassIdentifier: Assembly-CSharp::SkillDefinition
+  comboEnabled: 0
+  comboSteps: []
+  comboFlowMode: 0
+  comboGraphStartPosition: {x: 40, y: 300}
+  comboGraphEdges: []
+  placementTimingSource: 0
+  placementPointNormalized: 0.35
+  parrySettings:
+    enabled: 0
+    mode: 0
+    timedApproachSeconds: 0.22
+    cooperative:
+      duration: 3
+      initialMeter: 0.5
+      gainPerPress: 0.1
+      drainPerSecond: 0.2
+      worldScale: 0.15
+      enemyStruggleClip: {fileID: 0}
+      enemyStruggleFadeSeconds: 0.06
+    commandRange: 8
+    worldLayers:
+      serializedVersion: 2
+      m_Bits: 1
+    windupSeconds: 0
+    windowStartNormalized: 0
+    windowEndNormalized: 0.62
+    hitboxSteps: 0000000001000000
+    windows: []
+    approachStandOff: 1.6
+    threatHalfWidth: 1.5
+    threatForwardReach: 2.3
+    estimatedChargeSpeed: 8
+    knockbackDistance: 2
+    knockbackSeconds: 0.4
+    slideDistance: 1.5
+    slideSeconds: 0.35
+  icon: {fileID: 0}
+  displayName: XGRH01_Action.b.l
+  skillId: XGRH01_Action.b.l
+  tags: 0
+  description: XGRH01 standalone animation skill. Gameplay hitboxes, damage and VFX
+    are not authored.
+  baseDamage: 0
+  damageCoefficient: 0
+  baseStaggerPower: 0
+  baseManaCost: 0
+  baseCastTime: 0.5
+  baseCooldown: 0
+  baseMaxCharges: 1
+  baseCritChance: 5
+  baseProjectilesCount: 1
+  projectileSpeed: 5
+  AreaofEffec: 0
+  baseRadius: 0
+  partyCommandPlacementMode: 0
+  partyCommandNoTargetPlacement: 0
+  partyCommandTargetDistance: 1.5
+  partyCommandPlayerDistance: 3
+  baseEffectDuration: 0
+  baseHealPower: 0
+  upgradeTree: {fileID: 0}
+  payload: {fileID: -8377021043589683486}
+  castCue: {fileID: 0}
+  skillClip:
+    _FadeDuration: 0.1
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: -5445600290864573262, guid: c9a60021763b1324fb409825d4032924, type: 3}
+    _NormalizedStartTime: 0
+  targetRush:
+    enabled: 0
+    mode: 0
+    startClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    speed: 12
+    travelDuration: 1
+    stoppingDistance: 1.5
+    maxDistance: 15
+    maxDuration: 2
+    hitPreBlend: 0
+    hitBlendLeadTime: 0.1
+    hitPreblendMode: 0
+    maxHeightDifference: 0.75
+    startVfx:
+      cues: []
+    loopVfx:
+      cues: []
+    startAudio:
+      cues: []
+    loopAudio:
+      cues: []
+  skillAudio:
+    cues: []
+  aerial:
+    enabled: 0
+    startClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopDuration: 3
+    movementMultiplier: 1
+    maxAimDistance: 12
+    groundMask:
+      serializedVersion: 2
+      m_Bits: 1
+    maxGroundSlope: 55
+    groundProbeHeight: 8
+    impactNormalized: 0.5
+    impactRootHeight: 0.7
+    showAimMarker: 1
+    loopTurnSmoothTime: 0.16
+    loopTurnMaxSpeed: 720
+    castTurnEndNormalized: 0.2
+  ignoreCharacterCollisionDuringRootMotion: 1
+  preserveVerticalRootMotion: 0
+  castPointNormalized: 0.35
+  skillVfxEvents: []
+  hitLagDuration: 0.06
+  hitLagTimeScale: 0.05
+  hitLagShape:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  isCutsceneSkill: 0
+  cutsceneDef:
+    characterCutsceneClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    cameraCutsceneClip: {fileID: 0}
+    worldSlowScale: 0.05
+    fadeInDuration: 0.08
+    fadeOutDuration: 0.12
+    barThickness: 0.08
+    cutsceneVfxEvents: []
+  parryablePreCast: 0
+  preCastOpenTimelineEvent: 200
+  preCastCloseTimelineEvent: 201
+  useFallbackPreCastWindow: 1
+  fallbackPreCastOpenNormalized: 0
+  fallbackPreCastCloseNormalized: 0.35
+  preCastIndicatorPrefab: {fileID: 0}
+  cancelPreCastOnStun: 1
+  cancelPreCastOnStagger: 1
+  references:
+    version: 2
+    RefIds: []

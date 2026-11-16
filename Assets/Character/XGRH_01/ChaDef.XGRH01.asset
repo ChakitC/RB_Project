@@ -1,0 +1,118 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ee0d6ef073118da4dbabdd47dabdedc7, type: 3}
+  m_Name: ChaDef.XGRH01
+  m_EditorClassIdentifier: Assembly-CSharp::CharacterStats
+  icon: {fileID: 0}
+  characterId: XGRH01
+  characterName: XGRH01
+  CharacterWeaponType: 0
+  CharacterPrefab: {fileID: 919132149155446097, guid: 5cc2e3116865eab4ea7f12a6f17870f7, type: 3}
+  CharacterPrefabBasement: {fileID: 919132149155446097, guid: 5cc2e3116865eab4ea7f12a6f17870f7, type: 3}
+  basementAnimationProfile: {fileID: 0}
+  basementAnimatorPath: 
+  characterAvatar: {fileID: 9000000, guid: 5cc2e3116865eab4ea7f12a6f17870f7, type: 3}
+  controller: {fileID: 0}
+  animProfile: {fileID: 11400000, guid: 3a48200676bce944a9147e83066f0664, type: 2}
+  playerComboSkill: {fileID: 0}
+  behaviorSubtree: {fileID: 0}
+  thirdPersonProfile:
+    pivotOffset: {x: 0, y: 1.55, z: 0}
+    shoulderOffset: {x: 0.48, y: -0.2, z: 0}
+    verticalArmLength: 0.25
+    cameraDistance: 3.2
+    aimCameraDistance: 2.7
+    cameraSide: 1
+    followDamping: {x: 0.08, y: 0.12, z: 0.08}
+    minimumPitch: -55
+    maximumPitch: 72
+    freeLookFov: 60
+    shoulderAimFov: 48
+    yawSensitivityMultiplier: 1
+    pitchSensitivityMultiplier: 1
+    chestAimWeight: 0.55
+    upperChestAimWeight: 0.7
+    spineAimWeight: 0.35
+    maximumUpperBodyPitch: 55
+    maximumUpperBodyYaw: 65
+    collisionRadius: 0.22
+    fadeStartDistance: 1.05
+    fadeFullyHiddenDistance: 0.5
+  weaponHandMode: 0
+  combatRole: 0
+  chainAttackSkill: {fileID: 0}
+  partyFollowUpSkill: {fileID: 0}
+  defensiveParry: {fileID: 0}
+  introChainCutscene: {fileID: 0}
+  partyRole: 0
+  skillSlots: []
+  skillPointsPerLevel: 1
+  helperProcSlots: []
+  helperCommandSlot:
+    slotId: 
+    displayName: 
+    slotKind: 0
+    hotkey: 0
+    defaultOptionIndex: 0
+    options: []
+  maxHP: 100
+  maxStamina: 80
+  Damage: 10
+  armor: 1
+  critMultiplier: 1
+  critRate: 0
+  Enagy: 100
+  speed: 4.5
+  slideStaminaPerUnit: 2
+  speedDown: 1
+  DamageScaling: 0
+  ArmorScaling: 0
+  MAXHPScaling: 0
+  StaminaScaling: 0
+  CritrateScaling: 0
+  CritDamageScaling: 0
+  EnagyScaling: 0
+  SpeedScaling: 0
+  dashCue: {fileID: 0}
+  voiceProfile:
+    defaultSkillVoiceCue: {fileID: 0}
+    defaultSkillVoiceChance: 1
+    defaultSkillVoiceCooldown: 0
+    globalSkillVoiceCooldown: 0.25
+    skillCastLines: []
+    dashVoice:
+      cue: {fileID: 0}
+      chance: 1
+      cooldown: 0
+    knockbackVoice:
+      cue: {fileID: 0}
+      chance: 1
+      cooldown: 0
+    selectCharacterVoice:
+      cue: {fileID: 0}
+      chance: 1
+      cooldown: 0
+    pickupCharacterVoice:
+      cue: {fileID: 0}
+      chance: 1
+      cooldown: 0
+    lowHpVoice:
+      cue: {fileID: 0}
+      chance: 1
+      cooldown: 0
+    lowHpThreshold: 0.3
+  meleeLightCue: {fileID: 0}
+  meleeHeavyCue: {fileID: 0}
+  damagedCue: {fileID: 0}
+  downCue: {fileID: 0}
+  deathCue: {fileID: 0}
+  reviveCue: {fileID: 0}

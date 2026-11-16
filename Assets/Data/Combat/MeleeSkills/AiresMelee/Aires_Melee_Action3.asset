@@ -293,6 +293,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SkillDefinition
   comboEnabled: 0
   comboSteps: []
+  comboFlowMode: 0
+  comboGraphStartPosition: {x: 40, y: 300}
+  comboGraphEdges: []
   placementTimingSource: 0
   placementPointNormalized: 0.35
   parrySettings:
@@ -481,9 +484,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: 0.039999843, y: -0.54500186, z: 0.9250021}
-    localEulerAngles: {x: 89.98022, y: 0, z: 0}
-    localScale: {x: 1.5162021, y: 1.5162011, z: 1.5162034}
+    localPosition: {x: 0.039999843, y: -0.54500216, z: 0.9250026}
+    localEulerAngles: {x: 89.97202, y: 0, z: 0}
+    localScale: {x: 1.5162021, y: 1.5162014, z: 1.5162036}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -509,9 +512,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: 0.15, y: -0.5400018, z: 1.1510025}
+    localPosition: {x: 0.15, y: -0.5400021, z: 1.1510031}
     localEulerAngles: {x: 90, y: 0, z: 0}
-    localScale: {x: 1.302849, y: 1.3028476, z: 1.30285}
+    localScale: {x: 1.302849, y: 1.3028479, z: 1.3028502}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -537,8 +540,8 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: -0.009999883, y: -0.5400017, z: 0.7400016}
-    localEulerAngles: {x: 89.98022, y: 0, z: 0}
+    localPosition: {x: -0.009999883, y: -0.5400019, z: 0.7400019}
+    localEulerAngles: {x: 89.97202, y: 0, z: 0}
     localScale: {x: 1.1838026, y: 1.1838009, z: 1.1838039}
     parentToAnchor: 0
     loopKey: 
@@ -565,9 +568,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: 0.0999998, y: -0.54000175, z: 0.9300022}
-    localEulerAngles: {x: 90, y: 70.62034, z: 0}
-    localScale: {x: 1.2687035, y: 1.2687024, z: 1.2687044}
+    localPosition: {x: 0.0999998, y: -0.54000205, z: 0.9300027}
+    localEulerAngles: {x: 90, y: 70.62033, z: 0}
+    localScale: {x: 1.2687036, y: 1.2687025, z: 1.2687045}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -593,9 +596,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: 0.18999906, y: -2.400005, z: -0.049998965}
+    localPosition: {x: 0.18999906, y: -2.400006, z: -0.04999905}
     localEulerAngles: {x: 4.3274918, y: 270, z: 270}
-    localScale: {x: 2.6758013, y: 2.6758003, z: 2.6757998}
+    localScale: {x: 2.6758027, y: 2.6758008, z: 2.675801}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -621,8 +624,8 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: -0.0000011253362, y: -0.72000116, z: -0.9900017}
-    localEulerAngles: {x: 89.98022, y: 0, z: 0}
+    localPosition: {x: -0.0000011253362, y: -0.7200014, z: -0.99000216}
+    localEulerAngles: {x: 89.97202, y: 0, z: 0}
     localScale: {x: 1.0000012, y: 1.0000005, z: 1.0000018}
     parentToAnchor: 0
     loopKey: 
@@ -649,9 +652,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: 0.39000127, y: 1.4900038, z: -0.58000165}
-    localEulerAngles: {x: 2.4494946, y: 87.28226, z: 31.836882}
-    localScale: {x: 2.6758065, y: 2.6758032, z: 2.675806}
+    localPosition: {x: 0.39000127, y: 1.4900043, z: -0.58000195}
+    localEulerAngles: {x: 2.4494953, y: 87.28226, z: 31.836872}
+    localScale: {x: 2.6758077, y: 2.675804, z: 2.675807}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -677,9 +680,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: 0.0000000023841835, y: 0.010000004, z: -0.05000012}
-    localEulerAngles: {x: 0.28884557, y: -0.000030693103, z: 0.000016998158}
-    localScale: {x: 1.3677018, y: 1.3677013, z: 1.3677007}
+    localPosition: {x: 0.0000000023841835, y: 0.010000009, z: -0.050000142}
+    localEulerAngles: {x: 0.2888534, y: -0.000030693103, z: 0.000016998158}
+    localScale: {x: 1.3677018, y: 1.3677014, z: 1.3677008}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0

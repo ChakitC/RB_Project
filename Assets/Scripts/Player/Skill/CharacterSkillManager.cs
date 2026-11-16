@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Serialization;
 
-public class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
+public partial class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISaveOrder
 {
     readonly SkillChargeRegistry chargeRegistry = new();
     CharacterSkillLoadoutRuntime loadout;

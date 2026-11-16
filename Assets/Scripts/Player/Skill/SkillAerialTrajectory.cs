@@ -11,7 +11,11 @@ public static class SkillAerialTrajectory
         float scale = authoredForward.magnitude > .001f ? destination.magnitude / authoredForward.magnitude : 1f;
         Quaternion rotation = destination.sqrMagnitude > .000001f && authoredForward.sqrMagnitude > .000001f
             ? Quaternion.FromToRotation(authoredForward.normalized, destination.normalized) : facing;
-        Vector3 result = start + rotation * Vector3.ProjectOnPlane(sample, Vector3.up) * scale;
+        // Scale only the approach. Anchor subsequent authored motion at impact so
+        // follow-through and recoil keep their original distances for every aim range.
+        Vector3 result = time <= impactTime
+            ? start + rotation * Vector3.ProjectOnPlane(sample, Vector3.up) * scale
+            : targetRoot + rotation * Vector3.ProjectOnPlane(sample - impact, Vector3.up);
         float impactCorrection = targetRoot.y - start.y - impact.y;
         float correction;
         if (time <= impactTime)

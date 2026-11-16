@@ -92,6 +92,7 @@ public partial class SkillDefinition
 
     public bool ValidateMelee(out string reason)
     {
+        if (IsComboGraph) { reason = "Graph combos require the player graph entry point."; return false; }
         var issues = new List<SkillValidationIssue>();
         CollectValidationIssues(issues, SkillExecutionKind.BasicMelee);
         return TryGetValidationError(issues, out reason);

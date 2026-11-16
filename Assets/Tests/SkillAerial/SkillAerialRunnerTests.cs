@@ -18,6 +18,8 @@ public sealed class SkillAerialRunnerTests
     [TestCase(0f), TestCase(90f), TestCase(180f), TestCase(270f)]
     public void AimedStrikeAndAuthoredRetreat(float yaw) => Run("WarpHitsRequestedImpactAndRetainsRetreat", yaw);
     [Test] public void ZeroDistanceAim() => Run("ZeroDistanceAimDoesNotProduceNaN");
+    [TestCase(0f, 90f), TestCase(2f, 0f), TestCase(6f, 90f), TestCase(12f, 180f)]
+    public void UnscaledPostImpactMotion(float distance, float yaw) => Run("PostImpactMotionKeepsAuthoredDistance", distance, yaw);
     [TestCase("Move"), TestCase("Shoot"), TestCase("Aim"), TestCase("Rotate")]
     public void LoopControls(string action) => Run("LoopEnablesOnlyRequestedControls", action);
     [TestCase("Skill"), TestCase("Melee"), TestCase("Dash"), TestCase("Reload"), TestCase("Sprint"), TestCase("Crouch"), TestCase("Slide"), TestCase("Chain"), TestCase("Parry")]

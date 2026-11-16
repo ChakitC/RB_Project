@@ -76,7 +76,14 @@ public sealed class SkillDefinitionEditor : OdinEditor
                 DrawStats(skill);
                 if (skill.IsCombo)
                 {
-                    Field("comboSteps", "Combo Steps");
+                    Field("comboFlowMode", "Combo Flow");
+                    if (skill.IsComboGraph)
+                    {
+                        EditorGUILayout.HelpBox("Player graph: author actions, buttons and saved upgrade sources in Combo Setting Graph. AI animation profiles keep their Linear combo.", MessageType.Info);
+                        if (GUILayout.Button("Open Combo Setting Graph"))
+                        { serializedObject.ApplyModifiedProperties(); ComboSettingGraphEditorWindow.Open(skill, null); }
+                    }
+                    else Field("comboSteps", "Combo Steps");
                     if (GUILayout.Button("Assign Missing Step IDs"))
                     { serializedObject.ApplyModifiedProperties(); skill.EnsureComboStepIds(); serializedObject.Update(); }
                     if (skill.payload != null && GUILayout.Button("Remove Unused Root Execution")) ChangeType(skill, true, null, true);

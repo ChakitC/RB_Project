@@ -1,5 +1,35 @@
 # Skill System
 
+## Aerial Cast recoil distance (2026-11-15)
+
+`SkillAerialTrajectory.Map` scales planar motion only through Impact to reach the
+locked aim point. After Impact, it anchors the source displacement relative to
+the authored impact sample at that point, rotating it toward aim without scaling.
+Forward follow-through, sideways motion and recoil therefore retain their authored
+distances regardless of aim range, including zero-distance aim. The character is
+not returned to the takeoff point. Vertical correction still blends to supported
+landing height, and the existing movement motor still constrains collisions.
+
+## Skills executed by a player Combo Graph (2026-11-14)
+
+Graph nodes reference single Skill assets directly, independently of equipped
+slots. Melee nodes use BasicMelee execution; Skill nodes use StandardSkill and
+retain native multi-phase playback (including Aerial Start/Loop/Cast and Target
+Rush). Both use the shared cast orchestrator, ignore energy and charges, and do
+not stamp cooldowns. A graph cast creates an independent runtime instance so it
+cannot resize or overwrite normal slot/Helper charge or upgrade state.
+
+Saved upgrades resolve from explicit `upgradeSlotId` / `upgradeOptionId` on the
+node. A source must still reference the same Skill. The option's tree override
+or the Skill's own tree is used even when the option is unequipped. A Skill with
+an upgrade tree needs a valid source; ambiguous IDs and missing progress modules
+reject the graph cast. No save format changes are required.
+
+Graph input timing and transition completion are described in
+[MELEE_COMBO.md](MELEE_COMBO.md#player-combo-graph-2026-11-14).
+Normal slot casting, cooldowns, charge pools, AI and Helper entry points retain
+their previous behavior.
+
 ## Aires split animation migration (2026-11-12)
 
 `Aires_Skill_2` now references `Aires_Skill_Jump.fbx` directly under

@@ -117,6 +117,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
     bool SetupHitboxCharacter(GameObject selected)
     {
         if (hitboxSetupInProgress || EditorApplication.isPlayingOrWillChangePlaymode) return false;
+        if (selected != null && StageUtility.GetStage(selected) is TimelineCharacterPreviewStage preview && preview.owner != this) return false;
         var ctx = SkillHitboxCharacterSetup.ResolveCharacter(selected);
         var model = ctx == null ? SkillHitboxCharacterSetup.ResolveModel(selected) : null;
         if (ctx == null && model == null)
@@ -128,6 +129,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         hitboxSetupInProgress = true;
         try
         {
+            if (IsOutsideCharacterPreview(selected)) CloseCharacterPreview();
             StopPreview(true);
             var subject = ctx != null ? ctx.gameObject : model;
             if (EditorUtility.IsPersistent(subject))

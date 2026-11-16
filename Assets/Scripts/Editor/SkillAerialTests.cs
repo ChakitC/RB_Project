@@ -25,6 +25,39 @@ public sealed class SkillAerialTests
         Assert.That(Vector3.Distance(start, beginning), Is.LessThan(.001f));
     }
 
+    [TestCase(0f, 90f)]
+    [TestCase(2f, 0f)]
+    [TestCase(6f, 90f)]
+    [TestCase(12f, 180f)]
+    public void PostImpactMotionKeepsAuthoredDistance(float distance, float yaw)
+    {
+        Vector3 start = new(10f, 4f, 20f);
+        Vector3 impact = new(.05f, -2.55f, 4.54f);
+        Vector3 end = new(.38f, -3.25f, -.58f);
+        Quaternion facing = Quaternion.Euler(0f, yaw, 0f);
+        Vector3 target = start + facing * Vector3.forward * distance;
+        target.y = .7f;
+        Quaternion rotation = distance > 0f
+            ? Quaternion.FromToRotation(Vector3.ProjectOnPlane(impact, Vector3.up).normalized, facing * Vector3.forward)
+            : facing;
+        // Include forward follow-through, sideways recoil and the final landing.
+        Vector3[] samples = { impact, impact + new Vector3(.1f, -.1f, .4f),
+            Vector3.Lerp(impact, end, .5f), end };
+        float[] times = { .5f + .000001f, .6f, .75f, 1f };
+        for (int i = 0; i < samples.Length; i++)
+        {
+            Vector3 actual = SkillAerialTrajectory.Map(samples[i], impact, end, times[i], .5f,
+                start, target, .02f, facing);
+            Vector3 expectedOffset = rotation * Vector3.ProjectOnPlane(samples[i] - impact, Vector3.up);
+            Assert.That(Vector3.Distance(Vector3.ProjectOnPlane(actual - target, Vector3.up), expectedOffset),
+                Is.LessThan(.001f), "Post-impact motion must not inherit the approach scale.");
+            if (i == 0)
+                Assert.That(Vector3.Distance(actual, target), Is.LessThan(.001f), "Impact boundary must remain continuous.");
+            if (i == samples.Length - 1)
+                Assert.That(actual.y, Is.EqualTo(.02f).Within(.001f));
+        }
+    }
+
     [Test]
     public void ZeroDistanceAimDoesNotProduceNaN()
     {

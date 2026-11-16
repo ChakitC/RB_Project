@@ -51,8 +51,10 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
             .Replace("\"useImpactMarker\":false,\"impactNormalized\"", "\"useImpactMarker\":false,\"impactPhase\":0,\"impactNormalized\"");
         // Old window snapshots ended at onSuccess. Add only the new default fields,
         // retaining dirty draft edits and real external conflicts through a domain reload.
-        return System.Text.RegularExpressions.Regex.Replace(json, "(\\\"onSuccess\\\":-?\\d+)(?=})",
+        json = System.Text.RegularExpressions.Regex.Replace(json, "(\\\"onSuccess\\\":-?\\d+)(?=})",
             "$1,\"timingMode\":0,\"approachDuration\":0.25");
+        return System.Text.RegularExpressions.Regex.Replace(json, "(\\\"approachDuration\\\":[^,}]+)(?=})",
+            "$1,\"maxCommandDistance\":0.0");
     }
 
     public bool IsEnabled => parryEnabled;
@@ -184,6 +186,11 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
         windows[index].timingMode = timing;
         windows[index].approachDuration = duration;
     }
+    public void SetCommandDistance(int index, float distance)
+    {
+        Undo.RecordObject(this, "Edit Parry Command Distance");
+        windows[index].maxCommandDistance = distance;
+    }
     public void SetRange(int index, float from, float to)
     {
         Undo.RecordObject(this, "Edit Parry Window");
@@ -253,6 +260,8 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
             for (int i = 0; i < windows.Count; i++)
             {
                 var window = windows[i].Copy(); window.startNormalized = StartAt(i); window.endNormalized = EndAt(i);
+                if (!window.CommandDistanceIsValid)
+                    return "Max Parry Distance must be finite and non-negative. Zero means unlimited.";
                 if (!window.TimingIsValid)
                     return "Choose Inherit or Custom timing. Custom Approach Duration must be finite and greater than zero.";
                 string impactError = ImpactValidationError(i);
@@ -319,7 +328,7 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
         target.windowStartNormalized = start;
         target.windowEndNormalized = end;
         if (destination.UsesTargetRush || windows.Count > 1 || target.HasMultipleWindowData || windows[0].useImpactMarker ||
-            windows[0].UsesCustomTiming || windows[0].onSuccess != DefensiveParryOutcome.InterruptSkill)
+            windows[0].maxCommandDistance > 0f || windows[0].UsesCustomTiming || windows[0].onSuccess != DefensiveParryOutcome.InterruptSkill)
         {
             target.windows = windows.Select(w => w.Copy()).ToArray();
             target.windows[0].startNormalized = start; target.windows[0].endNormalized = end;

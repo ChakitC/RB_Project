@@ -1,0 +1,8 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="ComboDesigner.uss" />
+    <ui:VisualElement name="designer" class="designer">
+        <ui:VisualElement name="toolbarHost" />
+        <ui:VisualElement name="bodyHost" class="body" />
+        <ui:Label name="status" class="status" />
+    </ui:VisualElement>
+</ui:UXML>

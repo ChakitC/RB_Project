@@ -195,6 +195,8 @@ public class CharacterStats : ScriptableObject
     [PropertyOrder(-153)]
     [FoldoutGroup("Character Detail", Expanded = true), LabelText("Anim Profile"), AssetsOnly]
     public CharacterAnimProfileSO animProfile;
+    [Tooltip("Optional player-controlled Combo Skill in Graph mode. AI continues to use the Animation Profile's basic attacks.")]
+    public SkillDefinition playerComboSkill;
 
     [PropertyOrder(-152)]
     [FoldoutGroup("AI", Expanded = false), LabelText("Behavior Subtree"), AssetsOnly]

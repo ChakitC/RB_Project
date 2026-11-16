@@ -1320,6 +1320,8 @@ public class SetAnimationVfxData : MonoBehaviour
     static SkillVfxAuthoringEntry CreateEntryObject(Transform root, IAnimationVfxCue cue, string undoLabel)
     {
         GameObject entryObject = new GameObject($"Vfx_{cue.CueIndex + 1}_{cue.Action}");
+        // Register Undo in the owning scene, including temporary Timeline stages.
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(entryObject, root.gameObject.scene);
         Undo.RegisterCreatedObjectUndo(entryObject, undoLabel);
         Undo.SetTransformParent(entryObject.transform, root, undoLabel);
         entryObject.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
@@ -1334,6 +1336,7 @@ public class SetAnimationVfxData : MonoBehaviour
     SkillVfxAuthoringSlot CreateSlotObject(Transform root, int cueIndex, string undoLabel, string entryId)
     {
         GameObject slotObject = new GameObject($"Vfx_Slot_{cueIndex + 1}");
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(slotObject, root.gameObject.scene);
         Undo.RegisterCreatedObjectUndo(slotObject, undoLabel);
         Undo.SetTransformParent(slotObject.transform, root, undoLabel);
         slotObject.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
@@ -1551,6 +1554,7 @@ public class SetAnimationVfxData : MonoBehaviour
 
         string label = string.IsNullOrWhiteSpace(undoLabel) ? SyncUndoLabel : undoLabel;
         GameObject container = new GameObject("VFX_Container");
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(container, root.gameObject.scene);
         Undo.RegisterCreatedObjectUndo(container, label);
         Undo.SetTransformParent(container.transform, root, label);
         container.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);

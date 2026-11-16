@@ -29,7 +29,7 @@ public sealed partial class PlayerNormalAttackTestFixture
     TimeSlowManager oldSlow;
     T Own<T>(T value) where T : Object { owned.Add(value); return value; }
 
-    IEnumerator Setup()
+    IEnumerator Setup(CharacterStats definition = null)
     {
         originalInputSettings = InputSystem.settings;
         originalBackground = originalInputSettings.backgroundBehavior;
@@ -53,7 +53,7 @@ public sealed partial class PlayerNormalAttackTestFixture
             "Assets/Prefab/Player/Player.prefab"), parent.transform);
         ctx = root.GetComponentInChildren<PlayerContext>(true);
         root.GetComponentInChildren<CharacterContextPartyLoader>(true).ConfigureRuntimeDefinitionOverride(
-            UnityEditor.AssetDatabase.LoadAssetAtPath<CharacterStats>(
+            definition != null ? definition : UnityEditor.AssetDatabase.LoadAssetAtPath<CharacterStats>(
                 "Assets/Scripts/CharacterStats/Asosiation/ChaDef.Roma.asset"));
         input = root.GetComponentInChildren<PlayerInput>(true);
         input.enabled = false;

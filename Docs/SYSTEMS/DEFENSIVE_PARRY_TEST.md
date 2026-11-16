@@ -1495,3 +1495,50 @@ Parry regressions passed 67 Editor cases. All 7 Impact Marker Play Mode cases pa
 with the migrated data. CheckAssemblyBuild.ps1 passed with 0 errors / 93 existing
 warnings. Logs: P:/Game_RB_Project/BuildArtifacts/block-animation-profile-build.log,
 block-animation-profile-editmode.txt and block-animation-profile-playmode.txt.
+
+## XGRH01 selectable enemy (2026-11-16)
+
+In TestSkill, press F1, choose Enemy > XGRH01 — 5 Actions, then choose any of
+Action.b.l, Action.b.r, Action01, Action02 or Action03 in Skill. Use Cast Skill or
+C to play it. A 10 m starting distance is useful for viewing this large model.
+Action01 now has authored weapon hitboxes and Cooperative Parry; the other four
+actions remain animation-only until separately authored.
+
+Action01 runtime repair (2026-11-16): its group uses the authored
+`root/c_traj/root.x/spine_01.x/spine_02.x/spine_03.x/shoulder.l/arm_stretch.l/forearm_stretch.l/hand.l/Weapon.L`
+anchor. The scene authoring model had this marker, but `XGRH01_TestModel.prefab`
+did not. The test model now includes the same local transform; hitbox geometry and
+timing remain as authored. Missing this anchor prevented hitbox preparation and
+left Cooperative Parry reporting `Waiting for bound hitbox damage snapshot`.
+Action01 also had both base damage and damage coefficient at zero; base damage
+is now 10 (coefficient remains zero).
+
+Live TestSkill validation at 2.5 m: an unguarded hit reduced Player HP from 900 to
+890.566; Cooperative Parry was accepted, failure without meter presses dealt the
+same damage, and successful repeated session presses kept HP at 900. These
+checks invoked production runtime APIs; physical keyboard input was not replayed.
+`DefensiveParryTestSelectionTests` passed 3/3. No project C# changed, so compilation
+was not required. Returned to Edit Mode with the scene clean. Probe source/results
+are under `P:/Game_RB_Project/BuildArtifacts/XGRH01/`.
+
+The scene-local testEnemies entry points to Assets/Tests/XGRH01/XGRH01_TestEnemy.prefab.
+Its system shell is copied from the GRS02 test actor; its own test stats and visual
+prefab use XGRH01. The visual captures the scene-authored 19 hit zones and position
+collider. The actor's stable LocomotionBody (radius 1.15, height 7, center Y 3.5)
+replaces the visual position binding at runtime; all 19 animated hit zones remain.
+No production definition, existing enemy choice or authored scene model was replaced.
+
+XGRH01_TestAnimProfile uses a test-only static Idle pose sampled from frame zero
+of Walk, because the supplied animation set has no Idle. Replace this placeholder
+when a real Idle is available. Test stats use 50000 HP and no equipped weapon;
+the scene model's mesh weapon stays visible. Chain Ready uses Stune in the test
+profile so incidental player stagger does not request an empty transition.
+
+Validation: no project C# changes, so no assembly build required. Unity EditMode
+DefensiveParryTestSelectionTests passed 3/3. Live TestSkill selected XGRH01, spawned
+its model/profile, bound LocomotionBody and 19 hit zones, and started/completed all
+five action requests. The menu was visually checked. No new runtime exceptions
+appeared during these trials. An Editor test-run MCP timeout occurred before the
+successful test result; older Console errors remain. Damage, Parry and AI combat
+were not authored or validated in that initial setup; Action01 is covered by the
+runtime repair above. Returned to Edit Mode.

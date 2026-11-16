@@ -1,0 +1,388 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2bf1e9671b0aa4244b9b18308a3dc403, type: 3}
+  m_Name: Aires_PlayerCombo_Graph
+  m_EditorClassIdentifier: Assembly-CSharp::SkillDefinition
+  comboEnabled: 1
+  comboSteps:
+  - executionSkill: {fileID: 11400000, guid: 8d80fd5fa746fcb4bb4e47e5cb5db473, type: 2}
+    graphKind: 0
+    graphMeleeType: 0
+    graphPosition: {x: 537.33203, y: 92.43329}
+    graphReleaseButtons: []
+    upgradeSlotId: 
+    upgradeOptionId: 
+    entryId: 56bdf37f95bf46ccb83543090f97288a
+    chainWindowN: {x: 0.57577765, y: 0.98}
+    dashWindowN: {x: 0, y: 1}
+    additionalDashWindowsN: []
+    iFrameWindowN: {x: 0, y: 0}
+    additionalIFrameWindowsN: []
+    dropBufferOnWindowExpire: 1
+    playerParryEnabled: 1
+    playerParryWindowsN:
+    - {x: 0, y: 1}
+    approachWindowN: {x: 0, y: 0.35689047}
+    approachMaxDistance: 6
+    approachStopDistance: 1.5
+  - executionSkill: {fileID: 11400000, guid: 14146961aea158847951ca20cb848cea, type: 2}
+    graphKind: 0
+    graphMeleeType: 0
+    graphPosition: {x: 935.5768, y: 93.055725}
+    graphReleaseButtons: []
+    upgradeSlotId: 
+    upgradeOptionId: 
+    entryId: ee5c9c42986f4e9da6073eb21256aa1d
+    chainWindowN: {x: 0, y: 1}
+    dashWindowN: {x: 0, y: 0.3335689}
+    additionalDashWindowsN: []
+    iFrameWindowN: {x: 0, y: 0}
+    additionalIFrameWindowsN: []
+    dropBufferOnWindowExpire: 1
+    playerParryEnabled: 1
+    playerParryWindowsN:
+    - {x: 0, y: 1}
+    approachWindowN: {x: 0, y: 0}
+    approachMaxDistance: 2
+    approachStopDistance: 0.8
+  - executionSkill: {fileID: 11400000, guid: 9829c6c2805e77b48b8508ec20e4198f, type: 2}
+    graphKind: 0
+    graphMeleeType: 0
+    graphPosition: {x: 1356.7181, y: 93.33742}
+    graphReleaseButtons: []
+    upgradeSlotId: 
+    upgradeOptionId: 
+    entryId: eb82f19a80ed41e39dbf687081b4884e
+    chainWindowN: {x: 0.65, y: 0.95}
+    dashWindowN: {x: 0.73846155, y: 1}
+    additionalDashWindowsN: []
+    iFrameWindowN: {x: 0.58586574, y: 1}
+    additionalIFrameWindowsN: []
+    dropBufferOnWindowExpire: 1
+    playerParryEnabled: 1
+    playerParryWindowsN:
+    - {x: 0, y: 0.58586574}
+    approachWindowN: {x: 0, y: 0.14275618}
+    approachMaxDistance: 4
+    approachStopDistance: 1.5
+  - executionSkill: {fileID: 11400000, guid: fa756f6057a4e834b9d708818cb7d06e, type: 2}
+    graphKind: 1
+    graphMeleeType: 0
+    graphPosition: {x: 1354.1954, y: 360.42993}
+    graphReleaseButtons:
+    - <Keyboard>/1
+    upgradeSlotId: 0
+    upgradeOptionId: aires.skill.2.morph
+    entryId: 893c2d488c4044009b56f13587c18bae
+    chainWindowN: {x: 0.65, y: 0.95}
+    dashWindowN: {x: 0, y: 0}
+    additionalDashWindowsN: []
+    iFrameWindowN: {x: 0, y: 0}
+    additionalIFrameWindowsN: []
+    dropBufferOnWindowExpire: 0
+    playerParryEnabled: 0
+    playerParryWindowsN: []
+    approachWindowN: {x: 0, y: 0}
+    approachMaxDistance: 0
+    approachStopDistance: 0
+  - executionSkill: {fileID: 11400000, guid: 017e7afd0b669134396b5761021a3c2b, type: 2}
+    graphKind: 1
+    graphMeleeType: 0
+    graphPosition: {x: 1350.0922, y: -268.32645}
+    graphReleaseButtons: []
+    upgradeSlotId: 2
+    upgradeOptionId: aires.skill.3
+    entryId: 86514150d04b4ce1aa24d135d771bda3
+    chainWindowN: {x: 0.65, y: 0.95}
+    dashWindowN: {x: 0, y: 0}
+    additionalDashWindowsN: []
+    iFrameWindowN: {x: 0, y: 0}
+    additionalIFrameWindowsN: []
+    dropBufferOnWindowExpire: 0
+    playerParryEnabled: 0
+    playerParryWindowsN: []
+    approachWindowN: {x: 0, y: 0}
+    approachMaxDistance: 0
+    approachStopDistance: 0
+  - executionSkill: {fileID: 11400000, guid: 9829c6c2805e77b48b8508ec20e4198f, type: 2}
+    graphKind: 0
+    graphMeleeType: 0
+    graphPosition: {x: 1696.3376, y: -275.00778}
+    graphReleaseButtons: []
+    upgradeSlotId: 
+    upgradeOptionId: 
+    entryId: 4c24dd51b1324871bd7ed180c26d2605
+    chainWindowN: {x: 0.65, y: 0.95}
+    dashWindowN: {x: 0, y: 0}
+    additionalDashWindowsN: []
+    iFrameWindowN: {x: 0, y: 0}
+    additionalIFrameWindowsN: []
+    dropBufferOnWindowExpire: 0
+    playerParryEnabled: 0
+    playerParryWindowsN: []
+    approachWindowN: {x: 0, y: 0}
+    approachMaxDistance: 0
+    approachStopDistance: 0
+  - executionSkill: {fileID: 11400000, guid: 017e7afd0b669134396b5761021a3c2b, type: 2}
+    graphKind: 1
+    graphMeleeType: 0
+    graphPosition: {x: 70.16884, y: 363.09943}
+    graphReleaseButtons: []
+    upgradeSlotId: 2
+    upgradeOptionId: aires.skill.3
+    entryId: c7db49cfd13545afa2c0ac34a0e34e57
+    chainWindowN: {x: 0.65, y: 0.95}
+    dashWindowN: {x: 0, y: 0}
+    additionalDashWindowsN: []
+    iFrameWindowN: {x: 0, y: 0}
+    additionalIFrameWindowsN: []
+    dropBufferOnWindowExpire: 0
+    playerParryEnabled: 0
+    playerParryWindowsN: []
+    approachWindowN: {x: 0, y: 0}
+    approachMaxDistance: 0
+    approachStopDistance: 0
+  comboFlowMode: 1
+  comboGraphStartPosition: {x: -267.74664, y: 96.329765}
+  comboGraphEdges:
+  - id: 28d41036f0d84fa0963372489898e679
+    from: $start
+    to: 56bdf37f95bf46ccb83543090f97288a
+    buttons:
+    - <Mouse>/leftButton
+    reroutePoints: []
+  - id: 41a07d1b778e44ecbc0f9a8e50e3646d
+    from: 56bdf37f95bf46ccb83543090f97288a
+    to: ee5c9c42986f4e9da6073eb21256aa1d
+    buttons:
+    - <Mouse>/leftButton
+    reroutePoints: []
+  - id: 63b4e748df0e44b9a1504ec8114f9af5
+    from: ee5c9c42986f4e9da6073eb21256aa1d
+    to: eb82f19a80ed41e39dbf687081b4884e
+    buttons:
+    - <Mouse>/leftButton
+    reroutePoints: []
+  - id: 363cd622937b46268c45bcd93782ccc1
+    from: ee5c9c42986f4e9da6073eb21256aa1d
+    to: 893c2d488c4044009b56f13587c18bae
+    buttons:
+    - <Keyboard>/space
+    reroutePoints:
+    - {x: 1206.893, y: 396.1846}
+  - id: 2fc798c776c24d98939ea1a5a9e13cd3
+    from: eb82f19a80ed41e39dbf687081b4884e
+    to: 56bdf37f95bf46ccb83543090f97288a
+    buttons:
+    - <Mouse>/leftButton
+    reroutePoints:
+    - {x: 1598.885, y: 6.8376303}
+    - {x: 510.48932, y: 6.7546787}
+  - id: 4827d3ef3c984f718c573d8a904f7113
+    from: ee5c9c42986f4e9da6073eb21256aa1d
+    to: 86514150d04b4ce1aa24d135d771bda3
+    buttons:
+    - <Keyboard>/e
+    reroutePoints: []
+  - id: a16e0f2b31054f7c927b342f282293c0
+    from: 86514150d04b4ce1aa24d135d771bda3
+    to: 4c24dd51b1324871bd7ed180c26d2605
+    buttons:
+    - <Mouse>/leftButton
+    reroutePoints: []
+  - id: bf2bcf61264a449aa7c8ec9c11a9ae91
+    from: $start
+    to: c7db49cfd13545afa2c0ac34a0e34e57
+    buttons:
+    - <Keyboard>/e
+    reroutePoints: []
+  placementTimingSource: 0
+  placementPointNormalized: 0.35
+  parrySettings:
+    enabled: 0
+    mode: 0
+    timedApproachSeconds: 0.22
+    cooperative:
+      duration: 3
+      initialMeter: 0.5
+      gainPerPress: 0.1
+      drainPerSecond: 0.2
+      worldScale: 0.15
+      enemyStruggleClip: {fileID: 0}
+      enemyStruggleFadeSeconds: 0.06
+    commandRange: 8
+    worldLayers:
+      serializedVersion: 2
+      m_Bits: 1
+    windupSeconds: 0
+    windowStartNormalized: 0
+    windowEndNormalized: 0.62
+    hitboxSteps: 0000000001000000
+    windows: []
+    approachStandOff: 1.6
+    threatHalfWidth: 1.5
+    threatForwardReach: 2.3
+    estimatedChargeSpeed: 8
+    knockbackDistance: 2
+    knockbackSeconds: 0.4
+    slideDistance: 1.5
+    slideSeconds: 0.35
+  icon: {fileID: 0}
+  displayName: Aires_PlayerCombo_Graph
+  skillId: 41ad3dafea814b54aa30b28df9a131fd
+  tags: 0
+  description: 
+  baseDamage: 10
+  damageCoefficient: 0
+  baseStaggerPower: 10
+  baseManaCost: 10
+  baseCastTime: 0.5
+  baseCooldown: 0
+  baseMaxCharges: 1
+  baseCritChance: 5
+  baseProjectilesCount: 1
+  projectileSpeed: 5
+  AreaofEffec: 0
+  baseRadius: 0
+  partyCommandPlacementMode: 0
+  partyCommandNoTargetPlacement: 0
+  partyCommandTargetDistance: 1.5
+  partyCommandPlayerDistance: 3
+  baseEffectDuration: 0
+  baseHealPower: 0
+  upgradeTree: {fileID: 0}
+  payload: {fileID: 0}
+  castCue: {fileID: 0}
+  skillClip:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  targetRush:
+    enabled: 0
+    mode: 0
+    startClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    speed: 12
+    travelDuration: 1
+    stoppingDistance: 1.5
+    maxDistance: 15
+    maxDuration: 2
+    hitPreBlend: 0
+    hitBlendLeadTime: 0.1
+    hitPreblendMode: 0
+    maxHeightDifference: 0.75
+    startVfx:
+      cues: []
+    loopVfx:
+      cues: []
+    startAudio:
+      cues: []
+    loopAudio:
+      cues: []
+  skillAudio:
+    cues: []
+  aerial:
+    enabled: 0
+    startClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopDuration: 3
+    movementMultiplier: 1
+    maxAimDistance: 12
+    groundMask:
+      serializedVersion: 2
+      m_Bits: 1
+    maxGroundSlope: 55
+    groundProbeHeight: 8
+    impactNormalized: 0.5
+    impactRootHeight: 0.7
+    showAimMarker: 1
+    loopTurnSmoothTime: 0.16
+    loopTurnMaxSpeed: 720
+    castTurnEndNormalized: 0.2
+  ignoreCharacterCollisionDuringRootMotion: 1
+  preserveVerticalRootMotion: 0
+  castPointNormalized: 0.35
+  skillVfxEvents: []
+  hitLagDuration: 0.06
+  hitLagTimeScale: 0.05
+  hitLagShape:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  isCutsceneSkill: 0
+  cutsceneDef:
+    characterCutsceneClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    cameraCutsceneClip: {fileID: 0}
+    worldSlowScale: 0.05
+    fadeInDuration: 0.08
+    fadeOutDuration: 0.12
+    barThickness: 0.08
+    cutsceneVfxEvents: []
+  parryablePreCast: 0
+  preCastOpenTimelineEvent: 200
+  preCastCloseTimelineEvent: 201
+  useFallbackPreCastWindow: 1
+  fallbackPreCastOpenNormalized: 0
+  fallbackPreCastCloseNormalized: 0.35
+  preCastIndicatorPrefab: {fileID: 0}
+  cancelPreCastOnStun: 1
+  cancelPreCastOnStagger: 1
+  references:
+    version: 2
+    RefIds: []

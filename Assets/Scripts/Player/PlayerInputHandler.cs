@@ -18,6 +18,7 @@ public class PlayerInputHandler : MonoBehaviour
     bool _dashNeedsRelease;
     InputAction _dashAction;
     InputAction _crouchAction;
+    PlayerComboGraphInputRouter _comboGraphInput;
 
     /// <summary>
     /// The chain the ChainReady [F] press would run. Exposed so the on-enemy prompt can ask whether
@@ -30,10 +31,17 @@ public class PlayerInputHandler : MonoBehaviour
         ResolveReferences();
     }
 
-    void OnEnable() => ResolveReferences();
+    void OnEnable()
+    {
+        ResolveReferences();
+        _comboGraphInput = new PlayerComboGraphInputRouter(ctx, GetComponentInParent<PlayerInput>());
+    }
 
     void OnDisable()
     {
+        _comboGraphInput?.Dispose();
+        _comboGraphInput = null;
+        if (ctx?.MeleeController?.IsGraphActive == true) ctx.MeleeController.InterruptMelee();
         ctx?.movement?.CancelSprint();
         ctx?.movement?.ResetCrouchInput();
         _dashNeedsRelease = true;
@@ -69,6 +77,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     void Update()
     {
+        _comboGraphInput?.Refresh();
         if (_crouchAction != null && _crouchAction.enabled && !_crouchAction.IsPressed())
             ctx?.movement?.SetCrouchHeld(false);
         // The key may have been released while this input component was disabled.
@@ -97,7 +106,7 @@ public class PlayerInputHandler : MonoBehaviour
         if (!decision.Allowed)
         {
             // Only wait for melee; menus, stun and other control loss discard the request.
-            bool meleeActive = ctx.MeleeController != null && ctx.MeleeController.IsComboActive ||
+            bool meleeActive = ctx.MeleeController != null && ctx.MeleeController.IsMeleeActionActive ||
                 ctx.AnimBrain != null && ctx.AnimBrain.IsMeleePlaybackActive;
             if (decision.Reason != ActionBlockReason.Busy || !meleeActive)
                 _aimPendingAfterMelee = false;
@@ -112,6 +121,7 @@ public class PlayerInputHandler : MonoBehaviour
    
     public void OnMove(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) { if (ctx != null) ctx.moveInput = Vector2.zero; return; }
         if (ctx == null) return;
 
         ctx.moveInput = c.ReadValue<Vector2>();
@@ -125,6 +135,7 @@ public class PlayerInputHandler : MonoBehaviour
     }
     public void OnDash(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         ResolveReferences();
         _dashAction = c.action;
         if (c.canceled)
@@ -139,13 +150,14 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OnAim(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         ResolveReferences();
         if (c.performed && isActiveAndEnabled)
         {
             _aimHeld = true;
             ctx?.WeaponSystem?.OnAim(true);
             _aimPendingAfterMelee = ctx != null && ctx.WeaponSystem != null && !ctx.WeaponSystem.IsAiming &&
-                ctx.MeleeController != null && ctx.MeleeController.IsComboActive && ctx.stateHub != null &&
+                ctx.MeleeController != null && ctx.MeleeController.IsMeleeActionActive && ctx.stateHub != null &&
                 ctx.stateHub.GetAdmission(CharacterAction.Aim).Reason == ActionBlockReason.Busy;
         }
         if (c.canceled)
@@ -160,6 +172,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OnCrouch(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         ResolveReferences();
         _crouchAction = c.action;
         if (c.canceled) ctx?.movement?.SetCrouchHeld(false);
@@ -168,6 +181,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OnMelee(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         ResolveReferences();
         if (!c.performed)
             return;
@@ -177,6 +191,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     void RequestMeleePress(MeleeType meleeType)
     {
+        if (ctx?.baseStats?.playerComboSkill != null) return;
         if (ctx == null || ctx.stateHub == null || !ctx.stateHub.CanStartMelee()) return;
         if (ctx.MeleeController != null && ctx.MeleeController.IsComboActive &&
             ctx.MeleeController.CurrentMeleeType != meleeType) return;
@@ -196,6 +211,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OnFire(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         ResolveReferences();
 
         if (c.performed && isActiveAndEnabled)
@@ -225,6 +241,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OnInterrace(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         ResolveReferences();
 
         if (c.performed)
@@ -254,6 +271,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OnAllyHelperCall(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         if (!c.performed)
             return;
 
@@ -271,6 +289,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OnPartyCommandNext(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         ResolveReferences();
         if (c.performed && ctx?.partyCommand != null)
             ctx.partyCommand.SelectNextPartyCommand();
@@ -278,6 +297,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OnPartyCommandPrevious(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         ResolveReferences();
         if (c.performed && ctx?.partyCommand != null)
             ctx.partyCommand.SelectPreviousPartyCommand();
@@ -285,6 +305,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OnPartyCommandSlot1(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         ResolveReferences();
         if (c.performed && ctx?.partyCommand != null)
             ctx.partyCommand.TrySelectPartyCommandSlot(0);
@@ -292,6 +313,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OnPartyCommandSlot2(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         ResolveReferences();
         if (c.performed && ctx?.partyCommand != null)
             ctx.partyCommand.TrySelectPartyCommandSlot(1);
@@ -299,6 +321,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OnPartyCommandSlot3(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         ResolveReferences();
         if (c.performed && ctx?.partyCommand != null)
             ctx.partyCommand.TrySelectPartyCommandSlot(2);
@@ -306,6 +329,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OnPartyCommandSlot4(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         ResolveReferences();
         if (c.performed && ctx?.partyCommand != null)
             ctx.partyCommand.TrySelectPartyCommandSlot(3);
@@ -328,6 +352,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     void TryConsumePartyFollowUp(InputAction.CallbackContext context, ChainActorRole role)
     {
+        if (RouteComboGraphInput(context)) return;
         if (!context.performed)
             return;
 
@@ -345,6 +370,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     void TryCastSkillSlot(InputAction.CallbackContext c, int slotIndex)
     {
+        if (RouteComboGraphInput(c)) return;
         if (c.canceled) { _skillPressed[slotIndex] = false; return; }
         if (!c.performed || _skillPressed[slotIndex] || !c.ReadValueAsButton()) return;
         _skillPressed[slotIndex] = true;
@@ -358,6 +384,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OnInterruptionCommand(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         if (c.canceled) { _parryPressed = false; return; }
         if (!c.performed || _parryPressed || !c.ReadValueAsButton()) return;
         _parryPressed = true;
@@ -370,6 +397,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OnReload(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         if (!c.performed) return;
         ResolveReferences();
         ctx?.stateHub?.RequestReload();
@@ -377,6 +405,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OpenInventory(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         
         if (!c.performed) return;
         ResolveReferences();
@@ -394,6 +423,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     public void OpenChainSkill(InputAction.CallbackContext c)
     {
+        if (RouteComboGraphInput(c)) return;
         if (!c.performed)
             return;
 
@@ -403,4 +433,6 @@ public class PlayerInputHandler : MonoBehaviour
 
         ctx.partyCommand.TryExecuteChainAttack(chainAttackDefinition);
     }
+
+    bool RouteComboGraphInput(InputAction.CallbackContext callback) => _comboGraphInput?.Route(callback) == true;
 }

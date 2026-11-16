@@ -2576,6 +2576,32 @@ Place the same Animancer event named `Vfx` once for every VFX cue. Occurrence 1
 uses cue index 0, occurrence 2 uses cue index 1, and so on. Every entry under the
 same slot is saved with that slot's cue index and runs at the same marker.
 
+For player combo branching, open `Tools > RB > Skills > Combo Setting Graph`.
+The optional `CharacterStats.playerComboSkill` references a Combo Skill in Graph
+mode; `Graph > Assign to Character` sets it from that window. Keep the animation profile's linear
+combo for AI and legacy execution. Graph input windows, physical edge buttons,
+release bindings and upgrade source are authored in the graph draft. Select a
+node and use `Open Timeline` to edit its shared execution Skill in the existing
+Timeline, even while the graph is an incomplete unsaved draft. It opens a temporary
+`Timeline Preview` stage with an unpacked character copy. `Save All` writes Skill
+and payload authoring data only; it never applies changes to the source character
+prefab or saves the main scene. `Close Preview` uses Save/Discard/Cancel. If you
+leave through the stage breadcrumb with pending edits, `Reopen Preview` resumes
+the retained workspace. Explicit prefab `Edit Hitboxes` still uses Prefab Mode;
+close the preview before choosing a different scene/prefab character. The Combo Designer
+offers `Add Next` or output-handle dragging to connect actions, a readable button
+picker with `Listen`, percentage input windows, and explicit `Auto Arrange`.
+Double-click a wire to add a reroute point, drag it to shape the connection, and
+select the point then press Delete to remove it. Escape cancels dragging;
+Undo/Redo applies to route edits. Select a connection and use `Reset Route` in
+Details to clear its points. Save stores the points in the graph SO; moving nodes
+or Auto Arrange leaves manually placed points in their graph-space positions.
+Advanced contains melee timing/approach fields. Saving affects only the current
+graph; opening Timeline retains its existing unsaved-change guard.
+See `SYSTEMS/MELEE_COMBO.md` for routing rules and
+the Aires example. No new player prefab component is required: the existing
+PlayerInputHandler and MeleeController provide the runtime bridge.
+
 Open `Tools > RB > Animation VFX > Animation Event VFX Timeline` to preview and
 edit Skill or Melee animation data against the character resolved by
 `SetAnimationVfxData`. The old Skill timeline menu opens the same window.
@@ -5352,3 +5378,71 @@ Test Runner EditMode `VfxLifecycle.Tests` passed **11/11** existing regression
 cases. Editor particle simulation and rendered frames were checked. Gameplay
 Play Mode, attack binding/timing and standalone Player performance remain
 unverified; the original scene and earlier VFX assets were retained.
+
+## XGRH01 definition and animation profile
+
+`Assets/Character/XGRH_01/ChaDef.XGRH01.asset` uses ID/name `XGRH01`, the
+`XGRH_01_Base.fbx` model for both prefab fields, its Generic avatar, and
+`XGRH01_AnimProfile.asset` in the same folder. Stats retain CharacterStats defaults;
+controller, skills and combat tuning are not authored by this setup.
+
+The profile maps Walk to all eight movement directions, Stune to stun, and
+Knockback to knockback and mini-stun. Walk's importer has Loop Time enabled.
+There is no supplied Idle or Dead clip, so these remain unassigned. The directional
+mixer requires Idle before locomotion can run. Action01/02/03 and Action.b.l/r
+remain available for separate SkillDefinition authoring, not unrelated profile slots.
+The FBX is a visual model, not a complete gameplay actor shell; no scene or existing
+actor bindings were changed. Assign this definition explicitly where needed.
+
+Validation: Unity loaded both assets and their references; clip binding paths were
+checked against the model. No project C# changed, so the assembly build check was
+not applicable. Test Runner and gameplay Play Mode were not run; full locomotion
+validation awaits the missing Idle clip and an actor setup.
+
+### XGRH01 scene hit zones
+
+The explicitly authored `XGRH_01` scene object in
+`Assets/Tests/DefensiveParry/TestSkill.unity` has 19 bone-parented trigger hurtboxes
+on layer `Hit`: head; lower/upper torso and neck; left/right arm, forearm and hand;
+and left/right hip, thigh, shin and foot. Head maps to `Head`; all others map to
+`Torso`. Boxes fit the dominant-weight mesh vertices; the head uses a sphere.
+The weapon's `Bone` vertices are excluded from the hand hurtbox. The unusual right
+arm uses the `c_tail_*_dupli_001.x` chain, not the rear tail chain.
+
+This is a scene-only setup requested for the existing object. The source FBX and
+ChaDef model binding are unchanged, so runtime model replacement does not inherit
+these scene additions. CharacterPositionCollider remains unassigned; this change
+only authors damage hit zones. Unity reference/trigger/layer/category checks
+passed for all 19 colliders. No C# changed; build and Test Runner were not run.
+Gameplay damage and animated Play Mode collision coverage remain unverified.
+
+XGRH01 scene body follow-up: `XGRH_01/CharacterPosition` now provides the bound
+CharacterPositionCollider: enabled Y-axis CapsuleCollider, radius 1.15, height 7,
+center (0, 3.5, 0), non-trigger, layer Enemy. It is a direct model-root child,
+separate from the 19 animated hit zones. This supersedes the unassigned-body note
+above. Unity checks passed for the binding, root parenting, collider flags and
+exclusion from hitZones; all 19 hit-zone trigger references remain valid. Saved
+in TestSkill only. No C# changed; build/Test Runner were not run. Movement sweeps
+and gameplay collisions in Play Mode remain unverified.
+
+### XGRH01 standalone Action skills
+
+Five independent SkillDefinition assets are under
+`Assets/Data/Skills/Enemies/XGRH01/`: `XGRH01_Action.b.l`, `XGRH01_Action.b.r`,
+`XGRH01_Action01`, `XGRH01_Action02`, and `XGRH01_Action03` (all `.asset`).
+Each uses the matching FBX animation from `Assets/Animation/B_XGRH01`, full
+normalized range 0–1, speed 1 and fade 0.1 seconds, with a unique matching skill ID.
+Initially each owned an embedded AnimationOnlySkillPayloadDef with zero damage.
+Action01 now owns a composite with its authored hitbox payload and Cooperative
+Parry, and has base damage 10. Its `hand.l/Weapon.L` marker must exist under the
+same Animator-relative path in both the authoring model and runtime model. The
+test model now carries the scene-authored marker transform; see the XGRH01 section
+in `SYSTEMS/DEFENSIVE_PARRY_TEST.md` for the runtime repair and validation.
+The other four actions remain animation-only pending separate authoring.
+These are standalone assets; no ChaDef loadout, AI or scene skill slots were changed.
+This supersedes the earlier note that the Action clips await SkillDefinition creation.
+
+Validation: all five passed SkillDefinition authoring/runtime configuration checks,
+clip identity/range and embedded-payload ownership checks in Unity. No project C#
+changed, so no assembly build was needed. Test Runner and gameplay Play Mode were
+not run; these checks validate the assets, not actor playback or damage behavior.

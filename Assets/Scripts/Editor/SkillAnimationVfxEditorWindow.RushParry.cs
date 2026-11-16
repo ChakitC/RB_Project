@@ -163,6 +163,12 @@ public sealed partial class SkillAnimationVfxEditorWindow
         selected = EditorGUILayout.Popup("Window", selected, indices.Select(i => "Window " + (i + 1)).ToArray());
         int index = parrySession.selectedWindow = indices[selected];
         var window = parrySession.windows[index];
+        EditorGUI.BeginChangeCheck();
+        float commandDistance = EditorGUILayout.FloatField(new GUIContent("Max Parry Distance (m)",
+            "Planar distance from the attacker root to the targeted Player root. 0 = unlimited. Checked before accepting a command; does not change approach stand-off."), window.maxCommandDistance);
+        if (EditorGUI.EndChangeCheck())
+        { parrySession.SetCommandDistance(index, commandDistance); UpdateAuthoringDirtyState(); }
+        if (window.maxCommandDistance == 0f) EditorGUILayout.LabelField("Command distance", "Unlimited");
         var ownerSource = timelineDraft?.Source(ParryEntry(window.phase)) ?? source;
         GUILayout.Label(isRush ? window.phase + " · Open" : "Open"); float from = DrawTimeFields(parrySession.StartAt(index), GetClip(ownerSource));
         GUILayout.Label(isRush ? window.phase + " · Close" : "Close"); float to = DrawTimeFields(parrySession.EndAt(index), GetClip(ownerSource));

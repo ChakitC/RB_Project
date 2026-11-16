@@ -1,5 +1,197 @@
 # Validation
 
+## Per-window Parry command distance (2026-11-16)
+
+- Compilation: `CheckAssemblyBuild.ps1` passed, 0 errors / 110 warnings. Unity
+  also compiled the Editor and test sources successfully.
+- Automated EditMode: `DefensiveParryRangeRunnerTests` 16/16 passed, covering
+  inclusive distance boundaries, re-entry, per-window values, legacy-field
+  independence, draft copying/Undo, invalid values and snapshot migration.
+- Automated PlayMode: `DefensiveParryRangeRuntimeTests` 3/3 passed, including
+  the new range gate across Contact, Timed Approach and Cooperative, plus existing
+  recovery/input regressions. Cooperative range tests isolate the gate; they do
+  not replay a complete cooperative struggle. Physical UI/keyboard interaction
+  was not replayed.
+- Console: PipelineTestRunner logged a status-file sharing violation at run
+  completion; returned results still report all 3 PlayMode cases passed. This
+  is a test reporting issue, not a source compilation error.
+
+## Timeline preview character switching (2026-11-16)
+
+- Compilation: Unity compiled the changed Editor sources successfully with no
+  compile errors. No default `Assembly-CSharp` sources changed.
+- Native EditMode Test Runner: `TimelineAuthoringRunnerTests.Timeline.TimelineCharacterPreview*`
+  **16/16 passed**. Twelve cases cover Save / Cancel / Discard with visible/hidden
+  previews and configured/unconfigured next characters, plus Lock and unrelated
+  selections. Existing preview save, retention, clone reuse and production Aires
+  sampling checks also passed. Confirmation choices are injected per test window;
+  physical modal-button clicks and failed-save UI were not exercised.
+- The save-isolation fixture now observes the existing main scene's dirty flag;
+  creating an additive scene fails when the native runner owns an unsaved Untitled
+  scene. The first broad run also captured a diagnostic MCP timeout during a test;
+  the final filtered run above completed without failures.
+- PlayMode was not run because the change affects Editor selection and authoring
+  only. Updated `ARCHITECTURE/ANIMATION_VFX.md` with the switching workflow.
+
+## Roma player graph asset (2026-11-16)
+
+- Added and saved `Roma_PlayerCombo_Graph.asset`, assigned it to `ChaDef.Roma`,
+  and opened it in Combo Designer. Graph validation passes for four actions
+  and four left-mouse connections, including Start.
+- Direct checks through Unity MCP exercised production `MeleeComboSession`:
+  all three transitions advance after completion, early presses are rejected,
+  each action stops without a queued choice, and Action4 completes the combo.
+  Execution references match the original Roma Test02 Skills. The original
+  linear combo and the user's unsaved Timeline draft match their prior snapshots.
+- Compilation: not applicable; only serialized assets and documentation changed.
+  Native Unity Test Runner / PlayMode animation and physical input were not run:
+  the user has a dirty scene and an unsaved Timeline workspace, both preserved.
+  Evidence and the pre-assignment CharacterStats backup are under
+  `P:/Game_RB_Project/BuildArtifacts/ComboDesigner/Roma/`.
+
+## Aerial Cast unscaled recoil (2026-11-15)
+
+- Compilation: required `CheckAssemblyBuild.ps1` passed with **0 errors / 110
+  warnings**. Unity compiled runtime, Editor fixture and test assemblies after
+  fixing the fixture's access to the internal trajectory cache through reflection.
+- Automated EditMode: `SkillAerialRunnerTests` **23/23 passed**. New cases cover
+  0/2/6/12 m aim, rotated trajectories, continuous Impact anchoring, unscaled
+  forward follow-through/sideways recoil and supported landing height.
+- Automated PlayMode: `AerialRootContinuityTests` **6/6 passed** on the production
+  Aires rig in TestSkill. New 2 m and 10 m casts check the actual actor endpoint
+  against aim plus the rotated source impact-to-end displacement (0.15 m
+  tolerance). Existing Start tracking, Loop height, Cast aim lock and cancellation
+  cases also pass.
+- Runtime coverage is automated flat-floor gameplay; slope, obstructed recoil and
+  standalone Player builds were not re-tested. Existing movement collision and
+  vertical landing correction are unchanged. Existing PrefabPalette/PathDr and
+  empty asset-path Console errors are unrelated to this change.
+- Test evidence and a pre-PlayMode scene copy are under
+  `P:/Game_RB_Project/BuildArtifacts/AerialRecoilDistance/`.
+
+## VFX playback visibility in Timeline Preview (2026-11-14)
+
+- Reproduced on the user's Aires melee draft: the GenericBone-follow playback
+  clone had 28 particles but lived in TestSkill's main scene; the active Timeline
+  stage did not contain it. `SkillVfxAuthoringEntry` now puts new/reused playback
+  clones in the authoring entry's scene while retaining their anchor semantics.
+- Compilation: Unity compiled successfully; required `CheckAssemblyBuild.ps1`
+  passed with **0 errors / 110 warnings**.
+- Automated: **6 fixture cases passed** through Unity MCP with setup/cleanup:
+  four new CasterRoot/GenericBone x WorldSpace/FollowAnchor cases cover particle
+  sampling, cached clone reuse across preview scenes, standalone Visual Preview,
+  cleanup and source-prefab byte preservation. Two existing
+  `VfxScrubAndPlaybackUseSameEventPose` cases cover world/follow event poses across
+  three anchor kinds. Native Test Runner was not started because the user has an
+  unsaved Timeline workspace and the existing dirty scene; no scene was saved.
+- Live Editor: sampling Aires_Melee_Action1 at normalized time 0.3768198 creates
+  28 particles inside the current stage. Scene View capture visibly shows its gold
+  VFX beside the character. The user's complete Timeline draft JSON still matches
+  the pre-fix snapshot. Existing PrefabPalette Console errors remain unrelated.
+  No PlayMode run: the changed block is Editor-only preview code.
+- Evidence is under `P:/Game_RB_Project/BuildArtifacts/TimelinePreviewVfx/`.
+  Animation VFX architecture documentation was updated.
+
+## Combo Timeline temporary character stage (2026-11-14)
+
+- Compilation: `CheckAssemblyBuild.ps1` passed, **0 errors / 110 warnings**;
+  Unity also compiled the Editor sources successfully. The default assembly
+  change moves new VFX authoring objects into their owner's scene before Undo
+  registration; it is in the existing Editor authoring path.
+- Final automated checks: all **4 `TimelineCharacterPreview*` NUnit fixture
+  methods passed**, invoked directly through Unity MCP with normal fixture
+  setup/cleanup. They cover unpacking nested prefabs, material isolation, Save of
+  timing/VFX/new embedded hitbox payloads, byte-identical character/VFX prefab and
+  material assets, a clean main scene, pending timing and VFX surviving breadcrumb
+  exit/reopen, Save while hidden, resource cleanup, target isolation, clone reuse,
+  and sampling the production Aires rig.
+- The earlier Unity Test Runner pass exposed issues subsequently fixed. A final
+  native runner pass is **not complete**: its setup asks to save the existing dirty
+  TestSkill scene, and automatic approval review rejected saving that scene.
+  The direct fixture run preserved it. A temporary scene copy matched the saved
+  scene byte-for-byte, but the dirty flag was left for the user to resolve.
+- Live Editor: Combo Designer's open Aires draft opened `Aires_Skill_2` on
+  `Aires (Timeline Preview)` in a `TimelineCharacterPreviewStage`, with no Prefab
+  Stage. The character prefab and graph draft matched their pre-open snapshots.
+  Both the preview binding and graph draft survived an explicit script/domain
+  reload. Scene View rendering shows the cloned rig. No PlayMode run: gameplay
+  execution is unchanged. Interactive Cancel and Editor restart/crash recovery
+  were not tested; the temporary stage is not persistent recovery storage.
+- Console retained the existing third-party PrefabPalette initialization errors
+  and one capture-tool output-path validation error; none came from the preview
+  implementation. Fixture results and comparison snapshots are under
+  `P:/Game_RB_Project/BuildArtifacts/TimelinePreview/`. Authoring docs updated.
+
+## Combo Designer manual reroute points (2026-11-14)
+
+- Compilation: required `CheckAssemblyBuild.ps1` passed with 0 errors / 110
+  warnings after adding serialized `ComboGraphEdge.reroutePoints`. Unity also
+  compiled the Editor C# and imported USS successfully. Existing obsolete API,
+  third-party dependency/PrefabPalette, and passive serialization warnings remain.
+- EditMode: `GraphDesigner` **36/36 passed** (18 cases plus wrappers). New coverage
+  includes ordered curve anchors, route Undo/Redo, reset, source isolation,
+  serialization, and legacy open-draft snapshot compatibility while still
+  rejecting external route edits. Attached panel events at 1050x600, 1440x900 and
+  1920x1080 exercise double-click insertion, move preview/commit, Escape, ordered
+  insertion on a later segment, point-only deletion, Undo/Redo and read-only mode.
+- No gameplay/PlayMode rerun: the new field stores authoring coordinates only;
+  execution and input routing were not changed. Physical mouse/visual acceptance
+  is not covered by these synthetic panel-event tests.
+- The user's open Aires draft retains its authoring data (the added route arrays
+  initialize empty). Temporary probe assets/windows were removed. Backups and
+  scoped results are under `BuildArtifacts/ComboDesigner/` outside Assets.
+  Authoring documentation was updated.
+
+## Combo Designer drag and missing connections fix (2026-11-14)
+
+- Root cause observed in the open Aires window: pan and zoom were NaN after
+  framing before the first UI Toolkit layout. Node data and all seven edges were
+  intact. Framing now defers to valid geometry and preserves a finite transform.
+- Compilation: Unity compiled the Editor changes with no errors; Console was
+  empty of errors after the scoped test run. No default-assembly changes, so
+  `CheckAssemblyBuild.ps1` was not applicable.
+- EditMode: `GraphDesigner` filter **24/24 passed** (12 cases plus wrappers).
+  Covers framing before layout, completing the frame on first valid geometry,
+  finite connection coordinates, drag/Undo, zoom, connection gestures, and
+  middle-button panning over a connection label without clicking it, at all
+  three supported test sizes. Shown test windows now close in `finally`, before
+  fixture teardown destroys their objects, to prevent orphan native windows.
+- Live Editor probe: Aires has finite pan/zoom, seven connection curves and
+  generated canvas geometry (275 triangles). The open draft matches its
+  pre-fix JSON backup exactly; only the user's graph window remains loaded.
+- Physical mouse and visual acceptance are still unverified because another
+  foreground game obscures desktop capture. No PlayMode rerun for this
+  Editor-only fix; gameplay was not changed. System authoring docs updated.
+
+## Combo Designer UI Toolkit replacement (2026-11-14)
+
+- Compilation: Unity compiled the new Editor-only C#, UXML and USS with no
+  errors. No default-assembly source changed in this UI replacement, so the
+  default-assembly build script was not applicable to this increment.
+- EditMode: final `MeleeSkillIntegrationTests` **96/96 passed**, including eleven
+  Designer cases and their existing reflection wrappers. The
+  Listen/focus-loss contract uses real Input System events:
+  held keys do not bind, fresh presses do, Escape cancels and focus loss disposes.
+  Designer tests cover atomic node+edge creation, conflict rejection, alternate
+  buttons/ID preservation, Undo/Redo, incident-edge deletion, cycles/unreachable
+  layout, curve picking, Save/reload, and device-independent physical paths.
+  Attached-window UI event tests at 1050x600, 1440x900 and 1920x1080 validate
+  panel sizes, cursor-anchored zoom, node drag preview/commit, Escape cancellation,
+  one-step Undo, and output-port drag destination selection.
+- PlayMode: `ComboGraphPlayModeTests` **4/4 passed** on the production Aires rig;
+  existing `PlayerNormalAttackTests.ClicksAdvanceCombo` **1/1 passed**.
+- The original open graph draft matched its pre-edit JSON backup after restoring
+  the UI window during initial replacement and after subsequent domain reloads.
+  Its source graph was not overwritten. The user's existing Timeline draft was
+  not opened/switched during this change. Active scene was clean before runners.
+- Physical mouse/gamepad and full visual acceptance remain unverified: the
+  desktop capture was obscured by another foreground game. Full Timeline
+  handoff was not exercised against the user's unsaved Timeline session.
+  No standalone player build. Working evidence/backups live outside Assets at
+  `P:/Game_RB_Project/BuildArtifacts/ComboDesigner/`.
+- Console after PlayMode also reported an unrelated PrefabPalette tool-path
+  initialization error during overlay teardown; its stack is outside Combo Designer.
+
 ## Live Timeline VFX edits (2026-11-13)
 
 - Compilation: required `CheckAssemblyBuild.ps1` passed, 0 errors / 110 warnings.

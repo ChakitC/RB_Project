@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 
 public static class SkillAerialRootContinuityTests
 {
-    public static IEnumerator Verify(bool cancel, bool turn = false, bool startTurn = false)
+    public static IEnumerator Verify(bool cancel, bool turn = false, bool startTurn = false, float recoilAimDistance = -1f)
     {
         float previousScale = Time.timeScale;
         Time.timeScale = 1f;
@@ -79,6 +79,23 @@ public static class SkillAerialRootContinuityTests
                 Assert.That(actor.transform.position.y, Is.EqualTo(hoverHeight).Within(.02f));
                 Assert.That(actor.stateHub.CanMove() && actor.stateHub.CanShoot(), Is.True);
             }
+            Vector3 expectedLanding = default;
+            if (recoilAimDistance >= 0f)
+            {
+                aim.Point = actor.transform.position + Vector3.forward * recoilAimDistance;
+                aim.Point = new Vector3(aim.Point.x, 0f, aim.Point.z);
+                var definition = UnityEditor.AssetDatabase.LoadAssetAtPath<SkillDefinition>("Assets/Data/Skills/Aires/Aires_Skill_2.asset");
+                var cache = typeof(SkillDefinition).Assembly.GetType("TargetedSkillRootMotionTrajectoryCache", true);
+                object[] arguments = { definition.skillClip.Clip, animator, null, null };
+                Assert.That((bool)cache.GetMethod("TryGetWithVerticalMotion").Invoke(null, arguments), Is.True,
+                    arguments[3] as string);
+                var path = (TargetedSkillRootMotionTrajectory)arguments[2];
+                Assert.That(path.TrySample(definition.Aerial.impactNormalized, out var contact), Is.True);
+                Assert.That(path.TrySample(1f, out var finish), Is.True);
+                Quaternion rotation = Quaternion.FromToRotation(
+                    Vector3.ProjectOnPlane(contact.localPosition, Vector3.up).normalized, Vector3.forward);
+                expectedLanding = aim.Point + rotation * Vector3.ProjectOnPlane(finish.localPosition - contact.localPosition, Vector3.up);
+            }
             if (turn)
             {
                 aim.Forward = Vector3.right;
@@ -129,6 +146,9 @@ public static class SkillAerialRootContinuityTests
             while (brain.IsAerialSkillActive && Time.realtimeSinceStartup < deadline)
                 yield return new WaitForEndOfFrame();
             Assert.That(brain.IsAerialSkillActive, Is.False);
+            if (recoilAimDistance >= 0f)
+                Assert.That(Vector3.ProjectOnPlane(actor.transform.position - expectedLanding, Vector3.up).magnitude,
+                    Is.LessThan(.15f), "Live cast must land at aim plus the unscaled source recoil.");
             yield return null; yield return new WaitForEndOfFrame();
             Assert.That(animator.applyRootMotion, Is.False, "Release extraction on normal exit and on inactive-policy cancellation.");
             Assert.That(actor.VerticalMotor.GravitySuspended, Is.False);

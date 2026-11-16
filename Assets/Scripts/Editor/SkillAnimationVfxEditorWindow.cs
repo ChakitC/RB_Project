@@ -170,6 +170,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         GuardExternalHitboxSourceChange();
         GuardExternalParrySourceChange();
         DrawHitboxModeSelector();
+        DrawCharacterPreviewBar();
         DrawHierarchySelectionStatus();
         if (hitboxMode) DrawHitboxSetup();
         else DrawAuthoringTarget();
@@ -1529,6 +1530,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void SetSourceSelection(ScriptableObject asset, string entryId)
     {
+        if (HasCharacterPreview && asset != null && asset is not SkillDefinition) return;
         if (authoringTarget != null && authoringTarget.TimelineSourceAsset == asset && authoringTarget.TimelineEntryId == entryId) return;
         if (TrySwitchTimelineMode(asset, entryId)) return;
         if (!ConfirmHitboxDraft()) return;
@@ -1542,10 +1544,12 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void SetAuthoringTarget(SetAnimationVfxData target)
     {
+        if (target != null && UnityEditor.SceneManagement.StageUtility.GetStage(target.gameObject) is TimelineCharacterPreviewStage preview && preview.owner != this) return;
         if (authoringTarget == target)
             return;
         if (TryRebindMissingAuthoringTarget(target)) return;
         if (!ConfirmHitboxDraft()) return;
+        if (IsOutsideCharacterPreview(target != null ? target.gameObject : null)) CloseCharacterPreview();
         ReleaseHitboxSession();
         ReleaseTimelineDraft();
         StopPreview(true);
@@ -1632,17 +1636,27 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
     {
         // Automatic selection following respects Lock, including after a domain reload.
         // Use Selection is an explicit target change and keeps the usual draft confirmation.
-        if (selectionLocked && !clearWhenMissing) return;
-        GameObject selected = Selection.activeGameObject;
-        var target = AnimationVfxHierarchySelection.Resolve(selected, out _);
-        if (target != null)
+        if (followingCharacterSelection || closingCharacterPreview || hitboxSetupInProgress ||
+            (selectionLocked && !clearWhenMissing)) return;
+        followingCharacterSelection = true;
+        try
         {
-            SetAuthoringTarget(target);
-            if (target == authoringTarget) SelectHierarchySlot(selected);
+            GameObject selected = Selection.activeGameObject;
+            var target = AnimationVfxHierarchySelection.Resolve(selected, out _);
+            if (selected != null && (target == null || EditorUtility.IsPersistent(target)) &&
+                (clearWhenMissing || IsOutsideCharacterPreview(selected)) &&
+                selected.GetComponentInParent<SkillVfxAuthoringSlot>(true) == null &&
+                (SkillHitboxCharacterSetup.ResolveCharacter(selected) != null || SkillHitboxCharacterSetup.ResolveModel(selected) != null))
+                SetupHitboxCharacter(selected);
+            else if (target != null)
+            {
+                SetAuthoringTarget(target);
+                if (target == authoringTarget) SelectHierarchySlot(selected);
+            }
+            // An unsupported/ambiguous selection never clears the current draft.
+            Repaint();
         }
-        // An unsupported/ambiguous selection never clears the current draft.
-        // Setup is an explicit button and cannot run just by clicking a bone.
-        Repaint();
+        finally { followingCharacterSelection = false; }
     }
 
     void ClearDestroyedAuthoringTarget()

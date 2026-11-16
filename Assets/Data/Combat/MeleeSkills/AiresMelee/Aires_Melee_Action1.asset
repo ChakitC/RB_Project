@@ -14,6 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SkillDefinition
   comboEnabled: 0
   comboSteps: []
+  comboFlowMode: 0
+  comboGraphStartPosition: {x: 40, y: 300}
+  comboGraphEdges: []
   placementTimingSource: 0
   placementPointNormalized: 0.35
   parrySettings:
@@ -84,8 +87,7 @@ MonoBehaviour:
       - 0.77642
       - 0.9736401
       - NaN
-      _Callbacks:
-      - rid: -2
+      _Callbacks: []
       _Names:
       - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
       - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
@@ -179,8 +181,8 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: 0.019999826, y: -0.6700024, z: 1.1100025}
-    localEulerAngles: {x: 89.98022, y: 0, z: 0}
+    localPosition: {x: 0.019999826, y: -0.67000264, z: 1.110003}
+    localEulerAngles: {x: 89.97202, y: 0, z: 0}
     localScale: {x: 1.481468, y: 1.4814669, z: 1.4814684}
     parentToAnchor: 1
     loopKey: 
@@ -207,9 +209,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: -0.10000009, y: -0.6700024, z: 1.1100023}
+    localPosition: {x: -0.10000009, y: -0.67000264, z: 1.1100028}
     localEulerAngles: {x: 90, y: 0, z: 0}
-    localScale: {x: 1.4814686, y: 1.4814671, z: 1.4814694}
+    localScale: {x: 1.4814686, y: 1.4814674, z: 1.4814696}
     parentToAnchor: 1
     loopKey: 
     extraLife: 0
@@ -265,9 +267,7 @@ MonoBehaviour:
   cancelPreCastOnStagger: 1
   references:
     version: 2
-    RefIds:
-    - rid: -2
-      type: {class: , ns: , asm: }
+    RefIds: []
 --- !u!114 &2360167814021035522
 MonoBehaviour:
   m_ObjectHideFlags: 0

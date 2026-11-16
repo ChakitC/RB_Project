@@ -56,7 +56,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (hitboxSession != null) hitboxPanel.CaptureWorkspace(hitboxSession);
     }
 
-    void OnDestroy() { ReleaseHitboxSession(); ReleaseParrySession(); ReleaseTimelineDraft(); }
+    void OnDestroy() { CloseCharacterPreview(); ReleaseHitboxSession(); ReleaseParrySession(); ReleaseTimelineDraft(); }
 
     void ReleaseHitboxSession()
     {
@@ -78,10 +78,14 @@ public sealed partial class SkillAnimationVfxEditorWindow
         else authoringTarget.SetTimelineSource(hitboxSourceAsset, hitboxSourceEntry);
     }
 
+    // Instance-scoped dialog seam lets Editor tests exercise Save/Discard/Cancel without modal UI.
+    internal Func<int> confirmTimelineChanges;
+
     bool ConfirmHitboxDraft()
     {
         if (!HasPendingAuthoringChanges()) { ReleaseParrySession(); return true; }
-        int choice = EditorUtility.DisplayDialogComplex("Unsaved Timeline Changes", "Save all changes for the current Skill / Entry?", "Save All", "Cancel", "Discard");
+        int choice = confirmTimelineChanges != null ? confirmTimelineChanges() :
+            EditorUtility.DisplayDialogComplex("Unsaved Timeline Changes", "Save all changes for the current Skill / Entry?", "Save All", "Cancel", "Discard");
         if (choice == 1) return false;
         if (choice == 0 && !SaveAllWithDialog()) return false;
         if (choice == 2) DiscardChanges();

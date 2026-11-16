@@ -1,5 +1,65 @@
 # Animation VFX
 
+## Parry Window command distance (2026-11-16)
+
+Select a Parry Window marker and edit **Max Parry Distance (m)** directly below
+the **Window** selector in its details,
+then **Save All**. Each window owns `DefensiveParryWindow.maxCommandDistance`:
+zero means unlimited, positive values limit planar root-to-root distance between
+the caster and the targeted Player. The exact boundary is included. Invalid
+negative/non-finite values block saving. This is separate from approach stand-off.
+
+The active window is the sole command-distance source for Contact, Timed Approach
+and Cooperative Parry. Ready cues and input share the same eligibility check.
+Leaving range hides readiness without consuming the offer; re-entering during the
+same open window restores eligibility. Accepted approaches are not cancelled by
+this admission-only limit. Existing windows and legacy single-window skills keep
+unlimited range until authored; saving a limit materializes the legacy window.
+The obsolete Skill/component `commandRange` fields are hidden and retained only
+for serialized/API compatibility; runtime never reads or copies them.
+Draft copy, Undo, save/reload and old snapshot migration preserve the window value.
+
+## Combo Timeline character preview stage (2026-11-14)
+
+Combo Designer **Open Timeline** opens `TimelineCharacterPreviewStage`, a temporary
+`PreviewSceneStage`, with a completely unpacked character copy. The original
+character prefab and the main scene are not authoring targets. Renderer materials
+are copied for this session; gameplay MonoBehaviours, cameras and audio listeners
+on the character copy are disabled. Animation sampling and VFX authoring remain
+available. The requested execution Skill is bound before initializing the draft,
+so old authoring slots stored in the character prefab are not imported as edits.
+
+**Save All** commits the existing Skill draft, including its authored payload data,
+through `AnimationTimelineDraftSession`. It does not save/apply the character
+prefab, VFX prefab, or scene. VFX authoring objects enter their owner's scene before
+Undo registration, so creating preview slots does not dirty the main scene.
+Each stage belongs to one Timeline window; other windows cannot adopt its copy.
+
+VFX playback clones also belong to the authoring entry's scene. World-space and
+GenericBone-follow effects deliberately remain unparented, so they must be moved
+explicitly into the preview scene instead of staying in the active main scene.
+Reusing a clone after its author changes scenes refreshes this scene ownership.
+This applies to both Timeline sampling and **Play Visual Preview** without changing
+anchor/follow behavior or the source VFX prefab.
+
+**Close Preview** uses the usual Save All / Discard / Cancel guard. Leaving through
+Unity's stage breadcrumb with pending edits retains the character, material copies
+and draft in a hidden temporary preview scene. **Reopen Preview** restores that
+same workspace; Save All also works while it is hidden. A clean breadcrumb exit
+or final window destruction disposes the temporary objects and materials. Script
+reload disables playback without deliberately disposing the workspace. This is
+session-local editing, not recovery storage for an Editor crash or restart.
+
+The preview is restricted to Skill sources. Explicit **Edit Hitboxes** on a prefab
+keeps its existing Prefab Mode workflow. Selecting another character while Timeline
+Preview is open or hidden now asks **Save All / Discard / Cancel** for pending edits,
+then closes the old preview and switches automatically. A clean draft switches
+without a prompt. Cancel or a failed save keeps the current workspace. This also
+applies to **Use Selection**, the Character field and **Set Up Selected Character**.
+An unconfigured character selected outside the preview is prepared as part of the
+switch; unrelated objects and ambiguous selections keep the current draft. **Lock**
+still prevents automatic selection following.
+
 ## VFX marker selection selects placement (2026-11-07)
 
 Clicking a VFX event marker now selects its existing authoring placement in the

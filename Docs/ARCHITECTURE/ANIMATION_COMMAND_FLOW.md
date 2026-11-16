@@ -33,7 +33,10 @@ The actor animation clock drives the timeout and respects pause/world slow.
 
 At Cast entry the runtime snapshots the valid ground point and facing. It samples
 the real rig's cached vertical root trajectory, maps the strike sample to that
-point, then retains the subsequent recoil. `RootMotionCCDriver` feeds the mapped
+point, scaling only the approach. After Impact, source displacement relative to
+the impact sample is rotated and anchored at the locked aim without scaling, so
+follow-through and recoil distances are independent of aim range.
+`RootMotionCCDriver` feeds the mapped
 delta through the existing movement motor and reports the actual displacement;
 the aerial runtime never also translates the actor. State exit disposes the
 gravity token and marker, including cancellation, disable and model rebind.

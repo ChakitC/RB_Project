@@ -8,7 +8,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
     public SkillDefinition skill;
     public AllyContext ally;
     [Tooltip("Legacy serialized value. Targeted Parry offers no longer use Command Range.")]
-    [Min(0f)] public float commandRange = 8f;
+    [HideInInspector] public float commandRange = 8f;
     [Min(0.01f)] public float knockbackDistance = 2f;
     [Min(0.01f)] public float knockbackSeconds = 0.4f;
     public LayerMask worldLayers = 1;
@@ -104,7 +104,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         profile = cast.SkillDef != null ? cast.SkillDef.defensiveParry : null;
         if (profile == null) return;
         skill = cast.SkillDef;
-        commandRange = profile.commandRange; worldLayers = profile.worldLayers;
+        worldLayers = profile.worldLayers;
         windowStartNormalized = profile.windowStartNormalized; windowEndNormalized = profile.windowEndNormalized;
         knockbackDistance = profile.knockbackDistance; knockbackSeconds = profile.knockbackSeconds;
         requestId = cast.RequestId; life = ctx.LifeGeneration; resolved = false;
@@ -272,6 +272,17 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         reason = "Charge window closed";
         if (!WindowOpen || ctx.LifeGeneration != life)
             return InterruptionCommandResult.TargetWindowClosed;
+        // Window data is the sole range authority. Legacy profiles with no windows
+        // retain unlimited range; neither component nor Skill commandRange is read.
+        if (profile.HasMultipleWindowData)
+        {
+            var window = profile.windows[WindowIndex];
+            Vector3 separation = ctx.transform.position - player.transform.position;
+            separation.y = 0f;
+            if (!window.CommandDistanceIsValid || (window.maxCommandDistance > 0f &&
+                separation.sqrMagnitude > window.maxCommandDistance * window.maxCommandDistance))
+            { reason = "Outside Parry window command distance"; return InterruptionCommandResult.NoValidTarget; }
+        }
         if (defender != null && defender.IsExecuting && !defender.CanYieldRecoveryFor(player, this))
         { reason = "Defender already parrying this attack"; return InterruptionCommandResult.SkillRejected; }
         if (IsCooperative && !TryCaptureCooperativeDamage(out _, previewOnly: true))

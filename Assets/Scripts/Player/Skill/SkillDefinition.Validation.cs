@@ -112,7 +112,8 @@ public partial class SkillDefinition
                     StepError("combo.execution", "Step needs a non-combo Skill with animation and payload.");
                     continue; // No recursion through invalid nested/cyclic combos.
                 }
-                child.CollectDefinitionIssues(issues, SkillExecutionKind.BasicMelee, includeAuthoring, childLocation, step.EntryId);
+                child.CollectDefinitionIssues(issues, IsComboGraph && step.graphKind == ComboNodeKind.Skill
+                    ? SkillExecutionKind.StandardSkill : SkillExecutionKind.BasicMelee, includeAuthoring, childLocation, step.EntryId);
             }
         }
         else

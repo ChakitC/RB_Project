@@ -728,6 +728,15 @@ public sealed partial class SkillVfxAuthoringEntry : MonoBehaviour
             CachePreviewSourceState(source);
         }
 
+        // World-space and GenericBone-follow previews stay unparented. Keep them
+        // in their author's scene so an isolated Timeline stage can render them.
+        if (visualPreviewRoot.scene != gameObject.scene)
+        {
+            visualPreviewRoot.transform.SetParent(null, true);
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(visualPreviewRoot, gameObject.scene);
+            resetPose = true;
+        }
+
         visualPreviewDuration = action == AnimationVfxAction.OneShot
             ? VfxSpawner.CalculateOneShotLifetime(VfxSpawner.EstimateLifetime(visualPreviewRoot),
                 animClip != null ? animClip.length : 0f, extraLife, lifetimeMode, explicitLifetime)

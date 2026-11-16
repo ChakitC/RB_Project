@@ -3,6 +3,8 @@ using NUnit.Framework;
 
 public sealed class DefensiveParryRangeRunnerTests
 {
+    [TestCase("WindowDistanceControlsBoundaryReentryAndNextWindow")]
+    [TestCase("WindowDistanceDraftCopyValidationAndSnapshotUpgrade")]
     [TestCase("LegacyRangeDoesNotLimitEntryOrReentry")]
     [TestCase("ContactLaneAndFloorRejectOnlyWhileOutside")]
     [TestCase("WindowGapKeepsOfferButDoesNotAllowInput")]

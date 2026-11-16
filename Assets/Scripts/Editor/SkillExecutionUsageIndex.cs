@@ -44,11 +44,11 @@ public static class SkillExecutionUsageIndex
         if (modification?.target == null) return false;
         string path = modification.propertyPath ?? "";
         if (modification.target is SkillDefinition)
-            return path == "comboEnabled" || path == "comboSteps" || path.StartsWith("comboSteps.", StringComparison.Ordinal);
+            return path == "comboEnabled" || path == "comboFlowMode" || path == "comboSteps" || path.StartsWith("comboSteps.", StringComparison.Ordinal);
         if (modification.target is CharacterAnimProfileSO)
             return path == "meleeSkill" || path == "lightMeleeSkill" || path == "heavyMeleeSkill";
         if (modification.target is CharacterStats)
-            return path == "chainAttackSkill" || path == "skillSlots" || path.StartsWith("skillSlots.", StringComparison.Ordinal);
+            return path == "playerComboSkill" || path == "chainAttackSkill" || path == "skillSlots" || path.StartsWith("skillSlots.", StringComparison.Ordinal);
         if (modification.target is SkillHelperDef || modification.target is SkillChainDef ||
             modification.target is PartyFollowUpSkillDef || modification.target is ChainAttackSequenceDef ||
             modification.target is HelperChainAttackSequenceDef) return true;
@@ -151,7 +151,8 @@ public static class SkillExecutionUsageIndex
             if (skill == null) continue;
             skillPaths[path] = skill;
             if (!skill.TryGetCombo(out var steps)) continue;
-            foreach (var step in steps) Add(step.executionSkill, SkillExecutionKind.BasicMelee);
+            foreach (var step in steps) Add(step.executionSkill,
+                skill.IsComboGraph && step.graphKind == ComboNodeKind.Skill ? SkillExecutionKind.StandardSkill : SkillExecutionKind.BasicMelee);
         }
 
         foreach (string guid in AssetDatabase.FindAssets("t:CharacterAnimProfileSO", new[] { "Assets" }))
@@ -170,6 +171,7 @@ public static class SkillExecutionUsageIndex
             yield return null;
             var stats = AssetDatabase.LoadAssetAtPath<CharacterStats>(AssetDatabase.GUIDToAssetPath(guid));
             if (stats == null) continue;
+            Add(stats.playerComboSkill, SkillExecutionKind.StandardSkill);
             Add(stats.chainAttackSkill, SkillExecutionKind.StandardSkill);
             if (stats.skillSlots == null) continue;
             foreach (var slot in stats.skillSlots)
@@ -207,7 +209,7 @@ public static class SkillExecutionUsageIndex
     public static void CollectIssues(SkillDefinition skill, List<SkillValidationIssue> issues)
     {
         if (skill == null || issues == null) return;
-        // A Combo validates each step with BasicMelee itself, regardless of its references.
+        // Combo containers validate children using the execution kind authored on each node.
         if (skill.IsCombo)
         {
             skill.CollectValidationIssues(issues, includeAuthoring: true);

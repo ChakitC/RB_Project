@@ -31,6 +31,9 @@ public sealed class DefensiveParryWindow
     [Sirenix.OdinInspector.ShowIf(nameof(UsesCustomTiming))]
     [Tooltip("Actor-clock seconds once the approach starts. Start-to-Loop waits for Start to finish first. Prior Rush travel is not subtracted.")]
     [Min(.01f)] public float approachDuration = .25f;
+    [Tooltip("Maximum planar distance between caster and targeted Player roots when accepting Parry. Zero means unlimited.")]
+    [Min(0f)] public float maxCommandDistance;
+    public bool CommandDistanceIsValid => float.IsFinite(maxCommandDistance) && maxCommandDistance >= 0f;
     public bool UsesCustomTiming => timingMode == DefensiveParryTimingMode.Custom;
     public bool TimingIsValid => Enum.IsDefined(typeof(DefensiveParryTimingMode), timingMode) &&
         (!UsesCustomTiming || (float.IsFinite(approachDuration) && approachDuration > 0f));
@@ -44,12 +47,12 @@ public sealed class DefensiveParryWindow
             impactNormalized >= 0f && impactNormalized < 1f && (HasCrossPhaseImpact ? impactNormalized > .001f : impactNormalized >= endNormalized))) &&
         Enum.IsDefined(typeof(SkillAnimationPhase), phase) &&
         hitboxSteps != null && (phase != SkillAnimationPhase.Hit || hitboxSteps.Length > 0) && Array.TrueForAll(hitboxSteps, step => step >= 0) &&
-        Enum.IsDefined(typeof(DefensiveParryOutcome), onSuccess) && TimingIsValid;
+        Enum.IsDefined(typeof(DefensiveParryOutcome), onSuccess) && TimingIsValid && CommandDistanceIsValid;
     public DefensiveParryWindow Copy() => new DefensiveParryWindow
     {
         phase = phase, startNormalized = startNormalized, endNormalized = endNormalized,
         useImpactMarker = useImpactMarker, impactPhase = impactPhase, impactNormalized = impactNormalized,
         hitboxSteps = hitboxSteps != null ? (int[])hitboxSteps.Clone() : null, onSuccess = onSuccess,
-        timingMode = timingMode, approachDuration = approachDuration
+        timingMode = timingMode, approachDuration = approachDuration, maxCommandDistance = maxCommandDistance
     };
 }

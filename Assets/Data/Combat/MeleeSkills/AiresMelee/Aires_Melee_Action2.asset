@@ -483,6 +483,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SkillDefinition
   comboEnabled: 0
   comboSteps: []
+  comboFlowMode: 0
+  comboGraphStartPosition: {x: 40, y: 300}
+  comboGraphEdges: []
   placementTimingSource: 0
   placementPointNormalized: 0.35
   parrySettings:
@@ -574,8 +577,7 @@ MonoBehaviour:
       - 0.8625856
       - 0.8967687
       - NaN
-      _Callbacks:
-      - rid: -2
+      _Callbacks: []
       _Names:
       - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
       - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
@@ -690,9 +692,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: -0.5410004, y: -1.726001, z: 1.2740006}
-    localEulerAngles: {x: 80.0515, y: 324.95306, z: 46.43137}
-    localScale: {x: 1.0000013, y: 1.0000007, z: 1.0000014}
+    localPosition: {x: -0.5410004, y: -1.7260019, z: 1.2740012}
+    localEulerAngles: {x: 80.0515, y: 324.953, z: 46.431335}
+    localScale: {x: 1.0000017, y: 1.000001, z: 1.0000015}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -718,93 +720,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: -0.26399994, y: -1.698001, z: 1.7440008}
-    localEulerAngles: {x: 69.494896, y: 341.23282, z: 5.7430844}
-    localScale: {x: 1.0000015, y: 1.0000007, z: 1.000002}
-    parentToAnchor: 0
-    loopKey: 
-    extraLife: 0
-    lifetimeMode: 0
-    explicitLifetime: 0
-    sessionEndMode: 0
-    allowParticlesToFinish: 1
-    animClip: {fileID: 0}
-    cameraShakeStrength: 0
-    cameraShakeDuration: 0
-    cameraShakeDisabled: 0
-    cameraShakeFrequency: 0
-    cameraShakeStrengthMode: 0
-    cameraShakeStrengthCurve:
-      serializedVersion: 2
-      m_Curve: []
-      m_PreInfinity: 2
-      m_PostInfinity: 2
-      m_RotationOrder: 4
-  - cueIndex: 4
-    action: 0
-    prefab: {fileID: 6710139492206580332, guid: 95b8d3d65b5d7f1409c4ed1723887826, type: 3}
-    anchor: 5
-    customAnchorPath: root
-    humanoidBone: 18
-    localPosition: {x: -0.67000043, y: -0.74000335, z: 1.3500029}
-    localEulerAngles: {x: 3.7006516, y: 15.333157, z: 29.895662}
-    localScale: {x: 2.0748048, y: 2.0748038, z: 2.074804}
-    parentToAnchor: 0
-    loopKey: 
-    extraLife: 0
-    lifetimeMode: 0
-    explicitLifetime: 0
-    sessionEndMode: 0
-    allowParticlesToFinish: 1
-    animClip: {fileID: 0}
-    cameraShakeStrength: 0
-    cameraShakeDuration: 0
-    cameraShakeDisabled: 0
-    cameraShakeFrequency: 0
-    cameraShakeStrengthMode: 0
-    cameraShakeStrengthCurve:
-      serializedVersion: 2
-      m_Curve: []
-      m_PreInfinity: 2
-      m_PostInfinity: 2
-      m_RotationOrder: 4
-  - cueIndex: 5
-    action: 0
-    prefab: {fileID: 1434253245967370, guid: 6b80d5fba4e83cb4584421b219575610, type: 3}
-    anchor: 5
-    customAnchorPath: root
-    humanoidBone: 18
-    localPosition: {x: -0.08600045, y: -1.949008, z: 1.7740059}
-    localEulerAngles: {x: 76.016716, y: 355.01532, z: 359.76053}
-    localScale: {x: 1.0000014, y: 1.0000006, z: 1.0000019}
-    parentToAnchor: 0
-    loopKey: 
-    extraLife: 0
-    lifetimeMode: 0
-    explicitLifetime: 0
-    sessionEndMode: 0
-    allowParticlesToFinish: 1
-    animClip: {fileID: 0}
-    cameraShakeStrength: 0
-    cameraShakeDuration: 0
-    cameraShakeDisabled: 0
-    cameraShakeFrequency: 0
-    cameraShakeStrengthMode: 0
-    cameraShakeStrengthCurve:
-      serializedVersion: 2
-      m_Curve: []
-      m_PreInfinity: 2
-      m_PostInfinity: 2
-      m_RotationOrder: 4
-  - cueIndex: 6
-    action: 0
-    prefab: {fileID: 1434253245967370, guid: 6b80d5fba4e83cb4584421b219575610, type: 3}
-    anchor: 5
-    customAnchorPath: root
-    humanoidBone: 18
-    localPosition: {x: -0.21026137, y: -1.9290308, z: 1.7557667}
-    localEulerAngles: {x: 78.14162, y: -0.000024928435, z: 22.192184}
-    localScale: {x: 0.83903253, y: 0.839032, z: 0.83903337}
+    localPosition: {x: -0.26399994, y: -1.698002, z: 1.7440016}
+    localEulerAngles: {x: 69.49491, y: 341.2328, z: 5.743087}
+    localScale: {x: 1.0000015, y: 1.000001, z: 1.0000023}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -830,9 +748,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: -0.11500024, y: -1.8690099, z: 1.8060075}
+    localPosition: {x: -0.11500025, y: -1.8690108, z: 1.8060085}
     localEulerAngles: {x: 73.50016, y: 337.03827, z: 339.04187}
-    localScale: {x: 1.0000015, y: 1.0000006, z: 1.0000023}
+    localScale: {x: 1.0000015, y: 1.0000007, z: 1.0000023}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -858,9 +776,93 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: -0.013000462, y: -1.8780011, z: 1.8160009}
+    localPosition: {x: -0.0130004585, y: -1.8780022, z: 1.8160019}
     localEulerAngles: {x: 76.30088, y: 333.4987, z: 303.16455}
-    localScale: {x: 1.0000017, y: 1.0000008, z: 1.0000024}
+    localScale: {x: 1.0000018, y: 1.0000011, z: 1.0000027}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 4
+    action: 0
+    prefab: {fileID: 6710139492206580332, guid: 95b8d3d65b5d7f1409c4ed1723887826, type: 3}
+    anchor: 5
+    customAnchorPath: root
+    humanoidBone: 18
+    localPosition: {x: -0.6700004, y: -0.74000365, z: 1.3500035}
+    localEulerAngles: {x: 3.7006462, y: 15.3331585, z: 29.895662}
+    localScale: {x: 2.0748048, y: 2.074804, z: 2.0748045}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 5
+    action: 0
+    prefab: {fileID: 1434253245967370, guid: 6b80d5fba4e83cb4584421b219575610, type: 3}
+    anchor: 5
+    customAnchorPath: root
+    humanoidBone: 18
+    localPosition: {x: -0.08600044, y: -1.949009, z: 1.7740068}
+    localEulerAngles: {x: 76.016754, y: 355.01532, z: 359.76053}
+    localScale: {x: 1.0000014, y: 1.0000007, z: 1.000002}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 6
+    action: 0
+    prefab: {fileID: 1434253245967370, guid: 6b80d5fba4e83cb4584421b219575610, type: 3}
+    anchor: 5
+    customAnchorPath: root
+    humanoidBone: 18
+    localPosition: {x: -0.2102614, y: -1.9290317, z: 1.7557677}
+    localEulerAngles: {x: 78.14167, y: -0.000029083254, z: 22.192177}
+    localScale: {x: 0.8390326, y: 0.8390322, z: 0.8390335}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -886,9 +888,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: 0.3409997, y: -1.9910011, z: 1.6480008}
-    localEulerAngles: {x: 67.84531, y: 17.428179, z: 317.9259}
-    localScale: {x: 0.83903277, y: 0.8390324, z: 0.8390339}
+    localPosition: {x: 0.3409997, y: -1.991002, z: 1.6480018}
+    localEulerAngles: {x: 67.84533, y: 17.428188, z: 317.9259}
+    localScale: {x: 0.8390329, y: 0.8390326, z: 0.8390341}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -914,9 +916,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root
     humanoidBone: 18
-    localPosition: {x: -0.13600017, y: -1.9260118, z: 1.7700093}
-    localEulerAngles: {x: 89.98022, y: 0, z: 0}
-    localScale: {x: 0.83903325, y: 0.8390325, z: 0.8390348}
+    localPosition: {x: -0.13600016, y: -1.9260128, z: 1.7700102}
+    localEulerAngles: {x: 89.97202, y: 0, z: 0}
+    localScale: {x: 0.83903325, y: 0.8390326, z: 0.8390349}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -972,6 +974,4 @@ MonoBehaviour:
   cancelPreCastOnStagger: 1
   references:
     version: 2
-    RefIds:
-    - rid: -2
-      type: {class: , ns: , asm: }
+    RefIds: []

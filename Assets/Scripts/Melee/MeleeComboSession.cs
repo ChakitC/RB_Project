@@ -12,6 +12,40 @@ internal sealed class MeleeComboSession
     bool _pressedInWindow;
     bool _hasChain;
     SkillComboStep _cfg;
+    SkillComboStep[] _graphSteps;
+    int _graphPending = -1;
+    double _graphLastPress;
+    public bool IsGraph => _graphSteps != null;
+    public string CurrentNodeId => IsActive ? _cfg.EntryId : ComboGraphEdge.Start;
+
+    public bool StartGraph(SkillDefinition graph, string nodeId, double inputTime)
+    {
+        Clear();
+        if (graph == null || !graph.IsComboGraph || !graph.TryGetComboStep(nodeId, out _, out int index)) return false;
+        _graphSteps = new SkillComboStep[graph.ComboSteps.Count];
+        for (int i = 0; i < _graphSteps.Length; i++) _graphSteps[i] = graph.ComboSteps[i];
+        _combo = graph;
+        _graphLastPress = inputTime;
+        SetStep(index);
+        return true;
+    }
+
+    public bool QueueGraphChoice(string targetId, double inputTime, float normalizedTime)
+    {
+        // The router deduplicates callbacks for one physical press. Distinct controls can
+        // legitimately have equal event timestamps; their delivery order breaks that tie.
+        if (!IsGraph || !IsActive || inputTime < _graphLastPress || !double.IsFinite(inputTime) ||
+            !float.IsFinite(normalizedTime) || normalizedTime < _cfg.chainWindowN.x || normalizedTime >= _cfg.chainWindowN.y)
+            return false;
+        for (int i = 0; i < _graphSteps.Length; i++)
+            if (_graphSteps[i].EntryId == targetId)
+            {
+                _graphPending = i;
+                _graphLastPress = inputTime;
+                return true;
+            }
+        return false;
+    }
 
     public int CurrentStepIndex => _step;
     public SkillComboStep CurrentStep => _cfg;
@@ -20,6 +54,7 @@ internal sealed class MeleeComboSession
 
     public void Start(SkillDefinition combo)
     {
+        _graphSteps = null;
         _combo = combo;
         _step = 0;
         _bufferedPresses = 0;
@@ -35,6 +70,9 @@ internal sealed class MeleeComboSession
 
     public void Clear()
     {
+        _graphSteps = null;
+        _graphPending = -1;
+        _graphLastPress = double.NegativeInfinity;
         _combo = null;
         _step = 0;
         _bufferedPresses = 0;
@@ -47,6 +85,7 @@ internal sealed class MeleeComboSession
 
     public MeleeSessionAction QueuePress()
     {
+        if (IsGraph) return MeleeSessionAction.Continue;
         if (_combo == null)
             return MeleeSessionAction.Continue;
 
@@ -94,6 +133,14 @@ internal sealed class MeleeComboSession
 
     public MeleeSessionAction NotifyStepCompleted()
     {
+        if (IsGraph)
+        {
+            if (_graphPending < 0) return MeleeSessionAction.Complete;
+            int next = _graphPending;
+            _graphPending = -1;
+            SetStep(next);
+            return MeleeSessionAction.Advance;
+        }
         // Completion is the only point that consumes a pending press and advances playback.
         if (_combo == null)
             return MeleeSessionAction.Complete;
@@ -138,7 +185,7 @@ internal sealed class MeleeComboSession
         _pressedInWindow = false;
 
         if (_combo != null && newStep >= 0 && newStep < _combo.MeleeStepCount)
-            _cfg = _combo.GetMeleeStep(newStep);
+            _cfg = IsGraph ? _graphSteps[newStep] : _combo.GetMeleeStep(newStep);
 
         UpdateChainInfo();
     }

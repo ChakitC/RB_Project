@@ -1,0 +1,307 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2bf1e9671b0aa4244b9b18308a3dc403, type: 3}
+  m_Name: Roma_PlayerCombo_Graph
+  m_EditorClassIdentifier: Assembly-CSharp::SkillDefinition
+  comboEnabled: 1
+  comboSteps:
+  - executionSkill: {fileID: 11400000, guid: ba0a7e9a34b51f1449a3a8f7f09b0f21, type: 2}
+    graphKind: 0
+    graphMeleeType: 0
+    graphPosition: {x: 340, y: 280}
+    graphReleaseButtons: []
+    upgradeSlotId: 
+    upgradeOptionId: 
+    entryId: bd3c1cf0694d4f9a96f2eaea1858b960
+    chainWindowN: {x: 0.8063604, y: 1}
+    dashWindowN: {x: 0, y: 1}
+    additionalDashWindowsN: []
+    iFrameWindowN: {x: 0, y: 0}
+    additionalIFrameWindowsN: []
+    dropBufferOnWindowExpire: 1
+    playerParryEnabled: 1
+    playerParryWindowsN:
+    - {x: 0, y: 1}
+    approachWindowN: {x: 0, y: 0.37031803}
+    approachMaxDistance: 5
+    approachStopDistance: 1
+  - executionSkill: {fileID: 11400000, guid: bef495827b70dc34697a7902b980a7a9, type: 2}
+    graphKind: 0
+    graphMeleeType: 0
+    graphPosition: {x: 714.8098, y: 280}
+    graphReleaseButtons: []
+    upgradeSlotId: 
+    upgradeOptionId: 
+    entryId: aa4b6b4a4bbe43f2ac4c27df8209a7c9
+    chainWindowN: {x: 0.5171066, y: 1}
+    dashWindowN: {x: 0, y: 1}
+    additionalDashWindowsN: []
+    iFrameWindowN: {x: 0, y: 0}
+    additionalIFrameWindowsN: []
+    dropBufferOnWindowExpire: 1
+    playerParryEnabled: 1
+    playerParryWindowsN:
+    - {x: 0, y: 1}
+    approachWindowN: {x: 0, y: 0}
+    approachMaxDistance: 0.6
+    approachStopDistance: 1.2
+  - executionSkill: {fileID: 11400000, guid: 3e0f79aaa8f82884fafbf66361ad3d01, type: 2}
+    graphKind: 0
+    graphMeleeType: 0
+    graphPosition: {x: 1110.0223, y: 281.70023}
+    graphReleaseButtons: []
+    upgradeSlotId: 
+    upgradeOptionId: 
+    entryId: aad32fb4f69b4b63b4740d02af9f7d77
+    chainWindowN: {x: 0.65, y: 0.95}
+    dashWindowN: {x: 0, y: 0.402417}
+    additionalDashWindowsN: []
+    iFrameWindowN: {x: 0.40025437, y: 1}
+    additionalIFrameWindowsN: []
+    dropBufferOnWindowExpire: 1
+    playerParryEnabled: 1
+    playerParryWindowsN:
+    - {x: 0, y: 0.402417}
+    - {x: 0.9250317, y: 1}
+    approachWindowN: {x: 0, y: 0.07478491}
+    approachMaxDistance: 4
+    approachStopDistance: 1.2
+  - executionSkill: {fileID: 11400000, guid: 7926efd31e28cb343bf3c0688a3b3506, type: 2}
+    graphKind: 0
+    graphMeleeType: 0
+    graphPosition: {x: 1481.4318, y: 280}
+    graphReleaseButtons: []
+    upgradeSlotId: 
+    upgradeOptionId: 
+    entryId: b831c983e1f94437a8698a55b5da40c1
+    chainWindowN: {x: 0, y: 0}
+    dashWindowN: {x: 0, y: 0.33851597}
+    additionalDashWindowsN:
+    - {x: 0.7773852, y: 1}
+    iFrameWindowN: {x: 0.325795, y: 0.85795057}
+    additionalIFrameWindowsN: []
+    dropBufferOnWindowExpire: 1
+    playerParryEnabled: 1
+    playerParryWindowsN:
+    - {x: 0, y: 0.3371025}
+    - {x: 0.775265, y: 1}
+    approachWindowN: {x: 0, y: 0.16113074}
+    approachMaxDistance: 4
+    approachStopDistance: 1.2
+  comboFlowMode: 1
+  comboGraphStartPosition: {x: -81.78573, y: 280}
+  comboGraphEdges:
+  - id: d01ca69eb37247a2830d514948fb45f0
+    from: $start
+    to: bd3c1cf0694d4f9a96f2eaea1858b960
+    buttons:
+    - <Mouse>/leftButton
+    reroutePoints: []
+  - id: 61659e8547704e3aa7737019603187d5
+    from: bd3c1cf0694d4f9a96f2eaea1858b960
+    to: aa4b6b4a4bbe43f2ac4c27df8209a7c9
+    buttons:
+    - <Mouse>/leftButton
+    reroutePoints: []
+  - id: 21d446d256ce4db0b1e8b7598d5f3160
+    from: aa4b6b4a4bbe43f2ac4c27df8209a7c9
+    to: aad32fb4f69b4b63b4740d02af9f7d77
+    buttons:
+    - <Mouse>/leftButton
+    reroutePoints: []
+  - id: 9a9b4faaff9f49f2856dfac2db97fac1
+    from: aad32fb4f69b4b63b4740d02af9f7d77
+    to: b831c983e1f94437a8698a55b5da40c1
+    buttons:
+    - <Mouse>/leftButton
+    reroutePoints: []
+  placementTimingSource: 0
+  placementPointNormalized: 0.35
+  parrySettings:
+    enabled: 0
+    mode: 0
+    timedApproachSeconds: 0.22
+    cooperative:
+      duration: 3
+      initialMeter: 0.5
+      gainPerPress: 0.1
+      drainPerSecond: 0.2
+      worldScale: 0.15
+      enemyStruggleClip: {fileID: 0}
+      enemyStruggleFadeSeconds: 0.06
+    commandRange: 8
+    worldLayers:
+      serializedVersion: 2
+      m_Bits: 1
+    windupSeconds: 0
+    windowStartNormalized: 0
+    windowEndNormalized: 0.62
+    hitboxSteps: 0000000001000000
+    windows: []
+    approachStandOff: 1.6
+    threatHalfWidth: 1.5
+    threatForwardReach: 2.3
+    estimatedChargeSpeed: 8
+    knockbackDistance: 2
+    knockbackSeconds: 0.4
+    slideDistance: 1.5
+    slideSeconds: 0.35
+  icon: {fileID: 0}
+  displayName: Roma_PlayerCombo_Graph
+  skillId: 0ce5678123c3409e85af7bced652ca75
+  tags: 0
+  description: 
+  baseDamage: 10
+  damageCoefficient: 0
+  baseStaggerPower: 10
+  baseManaCost: 10
+  baseCastTime: 0.5
+  baseCooldown: 0
+  baseMaxCharges: 1
+  baseCritChance: 5
+  baseProjectilesCount: 1
+  projectileSpeed: 5
+  AreaofEffec: 0
+  baseRadius: 0
+  partyCommandPlacementMode: 0
+  partyCommandNoTargetPlacement: 0
+  partyCommandTargetDistance: 1.5
+  partyCommandPlayerDistance: 3
+  baseEffectDuration: 0
+  baseHealPower: 0
+  upgradeTree: {fileID: 0}
+  payload: {fileID: 0}
+  castCue: {fileID: 0}
+  skillClip:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  targetRush:
+    enabled: 0
+    mode: 0
+    startClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    speed: 12
+    travelDuration: 1
+    stoppingDistance: 1.5
+    maxDistance: 15
+    maxDuration: 2
+    hitPreBlend: 0
+    hitBlendLeadTime: 0.1
+    hitPreblendMode: 0
+    maxHeightDifference: 0.75
+    startVfx:
+      cues: []
+    loopVfx:
+      cues: []
+    startAudio:
+      cues: []
+    loopAudio:
+      cues: []
+  skillAudio:
+    cues: []
+  aerial:
+    enabled: 0
+    startClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopDuration: 3
+    movementMultiplier: 1
+    maxAimDistance: 12
+    groundMask:
+      serializedVersion: 2
+      m_Bits: 1
+    maxGroundSlope: 55
+    groundProbeHeight: 8
+    impactNormalized: 0.5
+    impactRootHeight: 0.7
+    showAimMarker: 1
+    loopTurnSmoothTime: 0.16
+    loopTurnMaxSpeed: 720
+    castTurnEndNormalized: 0.2
+  ignoreCharacterCollisionDuringRootMotion: 1
+  preserveVerticalRootMotion: 0
+  castPointNormalized: 0.35
+  skillVfxEvents: []
+  hitLagDuration: 0.06
+  hitLagTimeScale: 0.05
+  hitLagShape:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  isCutsceneSkill: 0
+  cutsceneDef:
+    characterCutsceneClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    cameraCutsceneClip: {fileID: 0}
+    worldSlowScale: 0.05
+    fadeInDuration: 0.08
+    fadeOutDuration: 0.12
+    barThickness: 0.08
+    cutsceneVfxEvents: []
+  parryablePreCast: 0
+  preCastOpenTimelineEvent: 200
+  preCastCloseTimelineEvent: 201
+  useFallbackPreCastWindow: 1
+  fallbackPreCastOpenNormalized: 0
+  fallbackPreCastCloseNormalized: 0.35
+  preCastIndicatorPrefab: {fileID: 0}
+  cancelPreCastOnStun: 1
+  cancelPreCastOnStagger: 1
+  references:
+    version: 2
+    RefIds: []

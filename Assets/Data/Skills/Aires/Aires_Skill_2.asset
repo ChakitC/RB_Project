@@ -47,6 +47,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   comboEnabled: 0
   comboSteps: []
+  comboFlowMode: 0
+  comboGraphStartPosition: {x: 40, y: 300}
+  comboGraphEdges: []
   placementTimingSource: 0
   placementPointNormalized: 0.35
   parrySettings:
@@ -110,9 +113,12 @@ MonoBehaviour:
     _FadeDuration: 0.04
     _Speed: 1
     _Events:
-      _NormalizedTimes: []
+      _NormalizedTimes:
+      - 0.28124997
+      - NaN
       _Callbacks: []
-      _Names: []
+      _Names:
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
     _Clip: {fileID: -1352505766851970891, guid: 60c7a9ff07544744bba67630df43cf5c, type: 3}
     _NormalizedStartTime: NaN
   targetRush:
@@ -192,7 +198,35 @@ MonoBehaviour:
   ignoreCharacterCollisionDuringRootMotion: 1
   preserveVerticalRootMotion: 1
   castPointNormalized: 0.28125
-  skillVfxEvents: []
+  skillVfxEvents:
+  - cueIndex: 0
+    action: 0
+    prefab: {fileID: 7849791404790678207, guid: 42913e44bd86c194f80b76492e6fe2fd, type: 3}
+    anchor: 5
+    customAnchorPath: root
+    humanoidBone: 18
+    localPosition: {x: 0, y: -0.9800005, z: -0.9400008}
+    localEulerAngles: {x: 90, y: 0, z: 0}
+    localScale: {x: 1, y: 1, z: 1}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
   hitLagDuration: 0.06
   hitLagTimeScale: 0.05
   hitLagShape:
@@ -258,7 +292,7 @@ MonoBehaviour:
       customAnchorPath: 
       humanoidBone: 18
       localPosition: {x: -0.09700004, y: 1.096, z: 0.072000034}
-      localEulerAngles: {x: -0, y: 0, z: 0}
+      localEulerAngles: {x: 0, y: 0, z: 0}
       localScale: {x: 2.012419, y: 2.0124183, z: 2.012419}
       anchorMode: 0
       loopKey: 

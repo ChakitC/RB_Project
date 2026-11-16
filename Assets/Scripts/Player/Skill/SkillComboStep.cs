@@ -5,6 +5,13 @@ using UnityEngine;
 public struct SkillComboStep
 {
     public SkillDefinition executionSkill;
+    [Header("Graph")]
+    public ComboNodeKind graphKind;
+    public MeleeType graphMeleeType;
+    public Vector2 graphPosition;
+    public string[] graphReleaseButtons;
+    public string upgradeSlotId;
+    public string upgradeOptionId;
     [SerializeField, HideInInspector] string entryId;
     public Vector2 chainWindowN;
     [Tooltip("Normalized time range in which an accepted Dash cancels this action and its buffered combo. Equal endpoints disable it.")]
@@ -30,6 +37,11 @@ public struct SkillComboStep
     public SkillComboStep(SkillDefinition skill, string id, Vector2 chainWindow, bool dropBuffer, Vector2 dashWindow = default, Vector2 iFrameWindow = default)
     {
         executionSkill = skill;
+        graphKind = ComboNodeKind.Melee;
+        graphMeleeType = MeleeType.Light;
+        graphPosition = Vector2.zero;
+        graphReleaseButtons = Array.Empty<string>();
+        upgradeSlotId = upgradeOptionId = string.Empty;
         entryId = id;
         chainWindowN = chainWindow;
         dashWindowN = dashWindow;

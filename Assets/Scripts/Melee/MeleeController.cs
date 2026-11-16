@@ -2,7 +2,7 @@ using UnityEngine;
 
 [DefaultExecutionOrder(-109)]
 [DisallowMultipleComponent]
-public sealed class MeleeController : MonoBehaviour
+public sealed partial class MeleeController : MonoBehaviour
 {
     [SerializeField] private CharacteContext ctx;
     // Retain prefab bindings; the context is authoritative at runtime.
@@ -20,6 +20,7 @@ public sealed class MeleeController : MonoBehaviour
     SkillHitboxSequenceRuntime _hitboxRuntime;
     public MeleeType CurrentMeleeType { get; private set; }
     public bool IsComboActive => _session.IsActive;
+    public bool IsMeleeActionActive => _session.IsActive && (!_session.IsGraph || _session.CurrentStep.graphKind == ComboNodeKind.Melee);
     public bool IsDashWindowOpen => IsCurrentStepWindowOpen(false);
     public bool IsIFrameWindowOpen => IsCurrentStepWindowOpen(true);
     public bool IsPlayerParryWindowOpen => isActiveAndEnabled && _session.IsActive && !_changingStep &&
@@ -87,11 +88,14 @@ public sealed class MeleeController : MonoBehaviour
             StopCurrentStep();
             brain.CurrentMeleeStep = _session.CurrentStep;
             brain.CurrentMeleeStepIndex = _session.CurrentStepIndex;
-            SkillCastStartResult result = ctx.SkillManager.TryStartMeleeStep(_session.CurrentStep, CurrentMeleeType);
+            if (_session.IsGraph) CurrentMeleeType = _session.CurrentStep.graphMeleeType;
+            SkillCastStartResult result = _session.IsGraph ? ctx.SkillManager.TryStartGraphStep(_session.CurrentStep)
+                : ctx.SkillManager.TryStartMeleeStep(_session.CurrentStep, CurrentMeleeType);
             if (!result.Started) { FinishCombo(); return false; }
             _requestId = result.RequestId;
-            if (ctx is PlayerContext player && player.movement)
+            if (IsMeleeActionActive && ctx is PlayerContext player && player.movement)
                 player.movement.BeginMeleeStepAssist(_requestId, _session.CurrentStep);
+            if (_session.IsGraph) ActivityChanged?.Invoke();
             return true;
         }
         finally { _changingStep = false; }
@@ -118,6 +122,7 @@ public sealed class MeleeController : MonoBehaviour
         _session.Clear();
         if (wasActive) ActivityChanged?.Invoke();
         if (wasActive) brain?.ReportMeleeComboEnded();
+        _graphOwner = null;
     }
     void OnChainWindowOpened()
     {
@@ -126,13 +131,15 @@ public sealed class MeleeController : MonoBehaviour
     void OnChainWindowClosed() => _session.NotifyChainWindowClosed();
     void OnPlaybackEvent(CharacterAnimBrain.PlaybackSignal signal)
     {
-        if (_changingStep || signal.Kind != CharacterAnimBrain.PlaybackKind.Melee || signal.RequestId != _requestId) return;
+        var expected = IsMeleeActionActive ? CharacterAnimBrain.PlaybackKind.Melee : CharacterAnimBrain.PlaybackKind.Skill;
+        if (_changingStep || signal.Kind != expected || signal.RequestId != _requestId) return;
         if (signal.Phase == CharacterAnimBrain.PlaybackPhase.Interrupted) InterruptMelee();
         else if (signal.Phase == CharacterAnimBrain.PlaybackPhase.Completed)
         {
             _hitboxRuntime?.StopExecution(_requestId);
             _requestId = 0;
-            brain.ReportMeleeStepCompleted();
+            if (IsMeleeActionActive) brain.ReportMeleeStepCompleted();
+            if (_session.IsGraph && (ctx.baseStats != _graphOwner || ctx.LifeGeneration != _graphLife)) { FinishCombo(); return; }
             if (_session.NotifyStepCompleted() == MeleeSessionAction.Advance) PlayCurrentStep();
             else FinishCombo();
         }

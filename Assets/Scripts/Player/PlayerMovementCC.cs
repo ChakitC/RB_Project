@@ -51,7 +51,7 @@ public partial class PlayerMovementCC : MonoBehaviour
 
     bool HasMeleeFacing =>
         (_characteContext != null && _characteContext.MeleeController != null &&
-         _characteContext.MeleeController.IsComboActive) ||
+         _characteContext.MeleeController.IsMeleeActionActive) ||
         (_brain != null && _brain.IsMeleePlaybackActive);
 
     void UpdateMeleeFacing()

@@ -1,0 +1,40 @@
+.designer { flex-grow: 1; background-color: #202329; color: #e5e8ed; }
+.body { flex-grow: 1; }
+.library { min-width: 170px; padding: 10px; background-color: #272b32; }
+.details { min-width: 250px; padding: 12px; background-color: #272b32; }
+.section-title { font-size: 13px; -unity-font-style: bold; margin-top: 8px; margin-bottom: 10px; }
+.muted { color: #a9b2bf; white-space: normal; margin-top: 6px; margin-bottom: 6px; }
+.status { padding: 8px; white-space: normal; border-top-width: 1px; border-top-color: #414958; }
+.error { color: #ffb3a0; }
+.success { color: #9bd2ad; }
+.row { flex-direction: row; align-items: center; margin-bottom: 5px; }
+.grow { flex-grow: 1; }
+.owner-field { width: 260px; }
+.asset-field { flex-grow: 1; min-width: 120px; }
+.action-button { min-height: 46px; margin-bottom: 5px; white-space: normal; -unity-text-align: middle-left; }
+.icon { width: 28px; height: 28px; margin-right: 8px; }
+.canvas { flex-grow: 1; min-width: 240px; overflow: hidden; background-color: #191c22; }
+.canvas-world { position: absolute; left: 0; top: 0; width: 1px; height: 1px; transform-origin: 0 0; }
+.card { position: absolute; width: 250px; height: 150px; padding: 12px; border-radius: 8px; background-color: #303740; border-width: 2px; border-color: #566170; }
+.card.melee { border-left-color: #7cc69b; border-left-width: 5px; }
+.card.skill { border-left-color: #81b5fa; border-left-width: 5px; }
+.card.start { background-color: #294039; border-color: #60957d; }
+.card.selected { border-color: #f0c978; }
+.card.warning { border-top-color: #ed9d76; }
+.card-title { white-space: normal; -unity-font-style: bold; font-size: 14px; flex-grow: 1; }
+.badge { font-size: 10px; color: #b8c6d7; margin-bottom: 5px; }
+.add-next { margin-top: 7px; min-height: 25px; background-color: #424e60; }
+.port { position: absolute; width: 18px; height: 24px; top: 60px; border-radius: 6px; background-color: #b4c7de; }
+.port-in { left: -11px; }
+.port-out { right: -11px; }
+.edge-label { position: absolute; padding: 4px 8px; border-radius: 5px; background-color: #353c49; color: #f1d8a4; font-size: 11px; }
+.edge-label.selected { background-color: #625338; }
+.reroute-point { position: absolute; border-radius: 12px; background-color: #b4c7de; border-width: 2px; border-color: #303740; }
+.reroute-point:hover { background-color: #ffffff; }
+.reroute-point.selected { background-color: #f0c978; border-color: #ffffff; }
+.marquee { position: absolute; background-color: rgba(100, 160, 220, 0.16); border-width: 1px; border-color: #81b5fa; }
+.canvas-hint { position: absolute; left: 12px; bottom: 10px; color: #8f9baa; font-size: 10px; }
+.popup { padding: 14px; background-color: #272b32; flex-grow: 1; }
+.primary { background-color: #365878; min-height: 28px; margin-top: 8px; }
+.binding { flex-grow: 1; min-height: 25px; -unity-text-align: middle-left; }
+.toolbar-button { margin-left: 4px; }

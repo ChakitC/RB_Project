@@ -105,6 +105,9 @@ public sealed partial class SkillAnimationVfxEditorWindow
         var source = GetSource();
         if (source == null || authoringTarget == null || EditorApplication.isPlayingOrWillChangePlaymode)
         { error = "Choose a source in Edit Mode before saving."; return false; }
+        if (HasCharacterPreview && (PreviewCharacter == null || !authoringTarget.transform.IsChildOf(PreviewCharacter.transform) ||
+            authoringTarget.TimelineSourceAsset is not SkillDefinition))
+        { error = "Timeline Preview saves Skill data from its preview character only."; return false; }
         var issues = timelineDraft.Validate();
         bool saveHitbox = hitboxSession != null && hitboxSession.IsDirty;
         bool saveParry = parrySession != null && parrySession.IsDirty;

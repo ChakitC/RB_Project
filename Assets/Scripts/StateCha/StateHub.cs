@@ -197,7 +197,7 @@ public sealed class StateHub : MonoBehaviour
             Dashing = ctx != null && ctx.DashSystem != null && ctx.DashSystem.IsDashing,
             DashChainBlocked = ctx != null && ctx.DashSystem != null && ctx.DashSystem.IsDashChainBlocked,
             Knockback = ctx != null && ctx.KnockbackMotor != null && ctx.KnockbackMotor.IsActive,
-            Melee = ctx != null && ctx.MeleeController != null && ctx.MeleeController.IsComboActive,
+            Melee = ctx != null && ctx.MeleeController != null && ctx.MeleeController.IsMeleeActionActive,
             MeleeDashWindowOpen = ctx != null && ctx.MeleeController != null && ctx.MeleeController.IsDashWindowOpen,
             MeleeParryWindowOpen = ctx != null && ctx.MeleeController != null && ctx.MeleeController.IsPlayerParryWindowOpen,
             Reloading = ws != null && ws.IsReloading, EmptyMagazine = ws != null && ws.IsMagazineEmpty,

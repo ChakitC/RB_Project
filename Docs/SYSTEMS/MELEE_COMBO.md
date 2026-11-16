@@ -1,5 +1,134 @@
 # Melee Combo
 
+## Roma player graph (2026-11-16)
+
+`Assets/Data/Combat/ComboSkills/Roma_PlayerCombo_Graph.asset` is assigned to
+`ChaDef.Roma.playerComboSkill`. It shares the four execution Skills from
+`Roma_AutoAttack_Test02_Combo`: Start -> Action1 -> Action2 -> Action3 -> Action4.
+Every connection uses `<Mouse>/leftButton`; Action4 ends without a repeat edge.
+Actions 1 and 2 retain their existing input windows. Action3 uses 65–95% in the
+graph because its linear entry had no input window. Each transition needs a fresh
+press inside the source action's window and waits for completion.
+
+The linear container, animation profile and shared execution assets remain
+unchanged for AI/legacy use. This graph contains melee only; Roma's Ultimate and
+the shared heavy attack are not added as new branches.
+
+## Player Combo Graph (2026-11-14)
+
+`SkillDefinition` Combo containers support `ComboFlowMode.Linear` (serialized
+default) and `Graph`. `CharacterStats.playerComboSkill` optionally assigns a
+Graph to the controlled player. Empty assignments keep the existing input and
+linear combo behavior. AI still resolves the animation profile's linear combo;
+do not replace that profile reference with a Graph asset.
+
+Each `SkillComboStep` is one action with a stable ID, a Melee/Skill execution
+kind, its referenced single Skill, graph position, and normalized input window.
+`ComboGraphEdge` connects `$start` or an action ID to another action ID and holds
+physical Input System button paths (alternative bindings are OR, not chords).
+The same Skill can be used in several nodes with different timing/branches.
+Graph skills retain native payloads, animation, hitboxes, VFX and targeting.
+
+`PlayerComboGraphInputRouter` resolves each fresh physical press once across
+native and graph callbacks, limited to the paired PlayerInput devices. Graph
+buttons override their native commands while the node is active. The acceptance
+window is `[open, close)`: early/late input is consumed without buffering or
+erasing a previous choice. The latest valid press replaces the single pending
+target; completion alone advances it. Holding, loops, or self-links never advance
+automatically. Interruption, input loss, character/life change or disable clears
+the pending choice. The next press starts at `$start`.
+
+Before entry, aimed/sliding gunfire has native priority. Aerial Start/Loop uses
+the node's explicit release binding; that press cannot also select a branch.
+Aerial Loop retains native aim/shoot. Its graph acceptance window is evaluated
+only in Cast/Hit. A failed aerial aim/release follows the skill's normal ground,
+obstruction and expiry rules. A graph does not bypass action admission or targeting.
+
+`MeleeComboSession` owns sequencing. `MeleeController` owns the request lifecycle
+for both kinds and uses `IsMeleeActionActive` to distinguish melee movement/state
+from a skill node. `CharacterSkillManager.TryStartGraphStep` executes through the
+existing cast orchestrator, with an independent runtime Skill instance, no
+energy/charge reservation and no cooldown stamp. Ordinary slot costs are unchanged.
+`ComboGraphUpgradeResolver` reads saved upgrades using the node's slot/option IDs,
+even if another option is equipped. It never borrows a Helper/selected-slot snapshot.
+Missing or ambiguous upgraded sources reject execution rather than dropping upgrades.
+
+Open **Tools > RB > Skills > Combo Setting Graph**, or double-click a Graph
+asset. The **Combo Designer** uses a custom UI Toolkit canvas (no GraphView or
+additional graph package). Select a character, add actions from its library or
+drag Skill assets. **Add Next** chooses a new/existing action and its button in
+one operation; dragging the output handle onto a card opens the same chooser.
+Cancel creates nothing. Choosing an existing route adds an alternative button
+without replacing its ID. Connection labels and Details show readable button names;
+the picker offers keyboard/mouse/gamepad controls and **Listen** for a fresh press.
+Escape, focus loss and window disposal stop listening. Axes are not accepted.
+
+Connections support manual reroute points. Double-click a visible wire segment
+to insert a point in that segment's order, then drag the point to shape the wire.
+Click a point and press Delete/Backspace to remove only that point; Escape cancels
+an active drag. Adding/removing a point and each completed drag are Undo/Redo edits.
+Select a connection and use **Reset Route** in Details to remove all its points.
+Button labels sit above wires so they do not block double-clicking straight paths.
+`ComboGraphEdge.reroutePoints` stores ordered graph-space positions in the same
+draft and SO; old assets default to an empty route. Points stay where placed when
+nodes move or Auto Arrange runs. Frame All includes the points. These positions
+only affect authoring visuals; edge IDs, inputs, destinations and execution remain
+unchanged. Play Mode permits selection but disables point editing. Open drafts
+from before this field was added can still Save without losing the external-change guard.
+
+Input/Cast windows are displayed as 0–100% while retaining normalized SO values.
+New nodes default to 65–95%; connection and aerial release buttons must be chosen.
+Advanced contains melee cancel/I-frame/Parry/approach fields. Unique upgrade
+sources auto-fill; ambiguous sources remain explicit. **Graph > From Linear**
+creates a new container with shared Skills; **Graph > Assign to Character** saves
+and assigns only the selected character.
+
+Wheel zooms around the cursor; middle drag or Space+drag pans. Shift/box selection,
+group dragging, Delete, Undo/Redo, Frame All and F (Frame Selection) are supported.
+Middle drag also pans when starting over a connection label or Add Next button.
+Opening/reloading waits for a valid canvas size before framing; an unfinished
+layout must never write NaN into the view transform and hide connections or break dragging.
+**Auto Arrange** uses a deterministic left-to-right traversal; cycles do not recurse
+indefinitely, and disconnected nodes are placed separately. It changes only
+positions, is one Undo operation, and never runs automatically on an existing graph.
+
+Changes live in an Undo/Redo draft until Save. Revert reloads the source.
+Save validates IDs, endpoints, input controls, duplicate outgoing buttons,
+execution animation/payload and upgrades; external source changes block stale
+draft overwrite. Authoring is disabled in Play Mode. The Timeline button opens
+the existing editor on the execution Skill for animation/hitbox/VFX edits, using
+a temporary **Timeline Preview** stage and an unpacked character copy;
+these shared Skill changes affect every node referencing that asset. Graph
+windows and edges stay in the Graph editor. **Open Timeline** can use an unsaved,
+incomplete graph draft as long as the selected execution Skill and character prefab
+exist; opening it does not save the graph. The existing Timeline draft guard still
+controls switching Skills. Graph source/draft IDs and existing authoring data are
+retained separately from the character preview. **Save All** writes Skill/payload
+data only, never applies the preview character back to its prefab or saves the
+main scene. **Close Preview** offers Save/Discard/Cancel. Leaving the stage with
+pending edits retains the workspace; **Reopen Preview** resumes it. Graph data is
+retained across domain reload. During Play Mode, navigation/selection remain available
+but authoring, binding capture and Save are disabled.
+
+The initial Aires assignment is
+`Assets/Data/Combat/ComboSkills/Aires_PlayerCombo_Graph.asset`:
+
+| From | Button | To |
+| --- | --- | --- |
+| Start | Left mouse | Melee 1 |
+| Start | Keyboard 1 | Aires Skill 2 |
+| Melee 1 | Left mouse | Melee 2 |
+| Melee 2 | Left mouse / Keyboard 1 | Melee 3 / Aires Skill 2 |
+| Melee 3 | Left mouse | Melee 1 |
+| Aires Skill 2 Cast | Left mouse | Melee 1 |
+
+Skill 2 releases with Keyboard 1. Melee 1/2 copy their existing windows; Melee 3
+and Skill 2 use 0.65–0.95. Aires Skill 2 currently has no upgrade tree. Other
+characters remain on the old system until assigned a valid Graph. No runtime
+graph code branches on a character name; the example authoring utility alone
+knows Aires asset paths. This version supports player button-driven combos,
+not AI graph decisions, hold/chord gestures, arbitrary condition nodes or networking.
+
 ## Aires replacement animation sources (2026-11-12)
 
 The three execution assets now reference the new FBXs directly under

@@ -91,6 +91,62 @@ public sealed class DefensiveParryRangeTests
         Assert.AreEqual(1, OfferCount);
     }
 
+    [Test] public void WindowDistanceControlsBoundaryReentryAndNextWindow()
+    {
+        skill.defensiveParry.windows[0].maxCommandDistance = 8f;
+        skill.defensiveParry.windows[1].maxCommandDistance = 12f;
+        foreach (var mode in new[] { DefensiveParryMode.Contact, DefensiveParryMode.TimedApproach })
+        {
+            skill.defensiveParry.mode = mode;
+            brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState.NormalizedTime = 0f;
+            Move(8f); AssertReady();
+            Move(8.01f); Assert.IsFalse(attack.CanAcceptCommand(player));
+            Assert.That(attack.DescribeParryCommand(player), Does.Contain("Outside Parry window command distance"));
+            Assert.AreEqual(1, OfferCount);
+            attack.commandRange = 100f; skill.defensiveParry.commandRange = 100f;
+            Assert.IsFalse(attack.CanAcceptCommand(player));
+            Move(7f); AssertReady();
+            Move(10f);
+            brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState.NormalizedTime = .5f;
+            AssertReady();
+        }
+        brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState.NormalizedTime = 0f;
+        skill.defensiveParry.mode = DefensiveParryMode.Cooperative;
+        Move(8.01f);
+        Assert.That(attack.DescribeParryCommand(player), Does.Contain("Outside Parry window command distance"));
+        Move(8f);
+        Assert.That(attack.DescribeParryCommand(player), Does.Contain("Waiting for bound hitbox damage snapshot"));
+    }
+
+    [Test] public void WindowDistanceDraftCopyValidationAndSnapshotUpgrade()
+    {
+        var draft = DefensiveParryTimelineSession.Create(skill);
+        try
+        {
+            Assert.IsFalse(draft.IsDirty);
+            draft.SetCommandDistance(0, 6f);
+            Assert.IsTrue(draft.IsDirty);
+            Assert.AreEqual(0f, skill.defensiveParry.windows[0].maxCommandDistance);
+            Assert.AreEqual(6f, draft.windows[0].Copy().maxCommandDistance);
+            UnityEditor.Undo.FlushUndoRecordObjects(); UnityEditor.Undo.PerformUndo();
+            Assert.AreEqual(0f, draft.windows[0].maxCommandDistance);
+            draft.SetCommandDistance(0, float.NaN);
+            Assert.That(draft.ValidationError, Does.Contain("Max Parry Distance"));
+            foreach (float invalid in new[] { -1f, float.NaN, float.PositiveInfinity })
+                Assert.IsFalse(new DefensiveParryWindow { maxCommandDistance = invalid }.IsValid);
+            var json = UnityEngine.JsonUtility.ToJson(new DefensiveParryWindow());
+            var old = json.Replace(",\"maxCommandDistance\":0.0", "").Replace(",\"maxCommandDistance\":0", "");
+            Assert.AreEqual(json, DefensiveParryTimelineSession.UpgradeImpactPhaseSnapshot(old));
+            draft.Reload(); Assert.IsFalse(draft.IsDirty); Assert.IsFalse(draft.HasConflict);
+            skill.defensiveParry.windows = System.Array.Empty<DefensiveParryWindow>();
+            draft.Reload(); draft.SetCommandDistance(0, 4f); draft.ApplyTo(skill);
+            Assert.AreEqual(4f, skill.defensiveParry.windows[0].maxCommandDistance);
+            draft.Reload(); Assert.IsFalse(draft.IsDirty);
+            Assert.AreEqual(4f, draft.windows[0].maxCommandDistance);
+        }
+        finally { Object.DestroyImmediate(draft); }
+    }
+
     [Test] public void ContactLaneAndFloorRejectOnlyWhileOutside()
     {
         Move(7f); Tick(); AssertReady();

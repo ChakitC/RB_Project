@@ -21,7 +21,7 @@ public sealed class SkillDefensiveParrySettings
     public float ApproachDuration => UsesTimedApproach ? timedApproachSeconds : 0f;
     public SkillDefensiveParrySettings Copy() => JsonUtility.FromJson<SkillDefensiveParrySettings>(JsonUtility.ToJson(this));
     [Tooltip("Legacy serialized value. Targeted Parry offers no longer use Command Range.")]
-    [Min(0f)] public float commandRange = 8f;
+    [HideInInspector] public float commandRange = 8f;
     public LayerMask worldLayers = 1;
     [Tooltip("Preparation before the skill clip advances or releases payload. Uses the caster's time domain; zero disables it.")]
     [Min(0f)] public float windupSeconds;

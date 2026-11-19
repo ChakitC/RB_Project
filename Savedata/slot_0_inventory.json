@@ -1,7 +1,7 @@
 {
     "maxSlotCount": 0,
-    "gold": 961183,
-    "scrap": 3043,
+    "gold": 961358,
+    "scrap": 3049,
     "slots": [
         {
             "itemId": "SMG_GR01",
@@ -258,7 +258,7 @@
                 ],
                 "shotCounter": 0,
                 "currentMagazine": 30,
-                "currentReserveAmmo": 335,
+                "currentReserveAmmo": 373,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 6,
                 "upgradeTier": 0,
@@ -512,7 +512,7 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 93,
+                "currentMagazine": 76,
                 "currentReserveAmmo": 250,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 9,
@@ -648,7 +648,7 @@
                     }
                 ],
                 "shotCounter": 0,
-                "currentMagazine": 8,
+                "currentMagazine": 0,
                 "currentReserveAmmo": 0,
                 "reserveAmmoInitialized": true,
                 "upgradeLevel": 30,

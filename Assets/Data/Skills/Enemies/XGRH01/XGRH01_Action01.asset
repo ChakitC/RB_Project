@@ -78,11 +78,17 @@ MonoBehaviour:
       endNormalized: 0.25155064
       useImpactMarker: 1
       impactPhase: 0
-      impactNormalized: 0.27567196
+      impactNormalized: 0.26738563
       hitboxSteps: 0000000001000000
       onSuccess: 0
       timingMode: 0
       approachDuration: 0.25
+      maxCommandDistance: 12
+      customPosition:
+        enabled: 1
+        localPosition: {x: -0.000000038356518, y: 0, z: 8.841469}
+        localYaw: 180
+        slideSeconds: 0.22
     approachStandOff: 1.6
     threatHalfWidth: 1.5
     threatForwardReach: 2.3

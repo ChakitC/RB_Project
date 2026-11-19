@@ -20,8 +20,8 @@ MonoBehaviour:
   placementTimingSource: 0
   placementPointNormalized: 0.35
   parrySettings:
-    enabled: 0
-    mode: 0
+    enabled: 1
+    mode: 1
     timedApproachSeconds: 0.22
     cooperative:
       duration: 3
@@ -36,10 +36,26 @@ MonoBehaviour:
       serializedVersion: 2
       m_Bits: 1
     windupSeconds: 0
-    windowStartNormalized: 0
-    windowEndNormalized: 0.62
+    windowStartNormalized: 0.25499657
+    windowEndNormalized: 0.42522398
     hitboxSteps: 0000000001000000
-    windows: []
+    windows:
+    - phase: 0
+      startNormalized: 0.25499657
+      endNormalized: 0.42522398
+      useImpactMarker: 1
+      impactPhase: 0
+      impactNormalized: 0.48862854
+      hitboxSteps: 0000000001000000
+      onSuccess: 0
+      timingMode: 0
+      approachDuration: 0.25
+      maxCommandDistance: 10
+      customPosition:
+        enabled: 1
+        localPosition: {x: 0.5805381, y: 0, z: 8.857247}
+        localYaw: 180
+        slideSeconds: 0.22
     approachStandOff: 1.6
     threatHalfWidth: 1.5
     threatForwardReach: 2.3
@@ -50,7 +66,7 @@ MonoBehaviour:
     slideSeconds: 0.35
   icon: {fileID: 0}
   displayName: XGRH01_Action02
-  skillId: XGRH01_Action02
+  skillId: xgrh01_action02
   tags: 0
   description: XGRH01 standalone animation skill. Gameplay hitboxes, damage and VFX
     are not authored.
@@ -73,15 +89,20 @@ MonoBehaviour:
   baseEffectDuration: 0
   baseHealPower: 0
   upgradeTree: {fileID: 0}
-  payload: {fileID: 1017821024317417773}
+  payload: {fileID: 3575069121882161695}
   castCue: {fileID: 0}
   skillClip:
     _FadeDuration: 0.1
     _Speed: 1
     _Events:
-      _NormalizedTimes: []
+      _NormalizedTimes:
+      - 0.43158785
+      - 0.566216
+      - NaN
       _Callbacks: []
-      _Names: []
+      _Names:
+      - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
+      - {fileID: 11400000, guid: b2e8d6c4a1b347c98d0e1f2a34567890, type: 2}
     _Clip: {fileID: -2447758950453274709, guid: 013d474d794d82d429e27c20f8658d4a, type: 3}
     _NormalizedStartTime: 0
   targetRush:
@@ -160,7 +181,7 @@ MonoBehaviour:
     castTurnEndNormalized: 0.2
   ignoreCharacterCollisionDuringRootMotion: 1
   preserveVerticalRootMotion: 0
-  castPointNormalized: 0.35
+  castPointNormalized: 0
   skillVfxEvents: []
   hitLagDuration: 0.06
   hitLagTimeScale: 0.05
@@ -214,3 +235,164 @@ MonoBehaviour:
   helperFacingMode: 0
   chainContinueMode: 0
   chainContinueNormalizedTime: 1
+--- !u!114 &3575069121882161695
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1efc9a3026324a84da09f79a740fc6cf, type: 3}
+  m_Name: Composite Execution
+  m_EditorClassIdentifier: Assembly-CSharp::CompositeSkillPayloadDef
+  helperFacingMode: 0
+  chainContinueMode: 0
+  chainContinueNormalizedTime: 1
+  steps:
+  - rid: 4593112355153117184
+  - rid: 4593112355153117185
+  overrideTargetPlacement: 0
+  targetStandOffDistanceAtCastPoint: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 4593112355153117184
+      type: {class: PayloadStep, ns: , asm: Assembly-CSharp}
+      data:
+        requiredUpgradeId: 
+        payload: {fileID: 1017821024317417773}
+    - rid: 4593112355153117185
+      type: {class: PayloadStep, ns: , asm: Assembly-CSharp}
+      data:
+        requiredUpgradeId: 
+        payload: {fileID: 7907018904534092033}
+--- !u!114 &7907018904534092033
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f4e6f7ebbd443f8b1550f5c5d6b1e72, type: 3}
+  m_Name: Hitbox Execution
+  m_EditorClassIdentifier: Assembly-CSharp::PrefabHitboxSkillPayloadDef
+  helperFacingMode: 0
+  chainContinueMode: 0
+  chainContinueNormalizedTime: 1
+  hitboxLayout:
+    groups:
+    - groupKey: Group01
+      anchorSpace: 2
+      anchorPath: root/c_traj/root.x/spine_01.x/spine_02.x/spine_03.x/shoulder.l/arm_stretch.l/forearm_stretch.l/hand.l/Weapon.L
+      shapes:
+      - shapeName: HitBox
+        type: 0
+        localPosition: {x: 0.27141014, y: 5.5342555, z: 0.17506593}
+        localEulerAngles: {x: 278.23242, y: 172.36026, z: 190.5396}
+        localScale: {x: 0.99999976, y: 0.9999997, z: 1}
+        center: {x: -0.08529806, y: -0.11411714, z: -0.7163259}
+        size: {x: 0.41002256, y: 4.0586567, z: 3.577519}
+        radius: 0.5
+        height: 1
+        direction: 1
+      - shapeName: HitBox
+        type: 1
+        localPosition: {x: 0, y: 0, z: 0}
+        localEulerAngles: {x: 0, y: 0, z: 356.20654}
+        localScale: {x: 1, y: 1, z: 1}
+        center: {x: -0.000024112695, y: 2.0853248, z: -0.000003923457}
+        size: {x: 1, y: 1, z: 1}
+        radius: 0.5
+        height: 5.17055
+        direction: 1
+      - shapeName: HitBox
+        type: 0
+        localPosition: {x: -1.5178725, y: -1.1560379, z: 1.2737405}
+        localEulerAngles: {x: 13.813579, y: 148.63986, z: -0.0000008792022}
+        localScale: {x: 1, y: 1, z: 1}
+        center: {x: -0.27365223, y: 0.99207056, z: 0.29652053}
+        size: {x: 2.8844414, y: 2.9844167, z: 1.593039}
+        radius: 0.5
+        height: 1
+        direction: 1
+  anchorMode: 0
+  anchorChildPath: 
+  followAnchor: 1
+  localPositionOffset: {x: 0, y: 0, z: 0}
+  localEulerOffset: {x: 0, y: 0, z: 0}
+  maxSequenceLifetime: 4
+  hitboxStartEventName: 10
+  hitboxEndEventName: 11
+  targetMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  queryTriggers: 2
+  showDamageNumbers: 1
+  steps:
+  - groupKeys:
+    - Group01
+    damageMultiplier: 100
+    hitPolicy: 1
+    clearHitCacheOnEnter: 1
+    hitLagEnabled: 0
+    hitLagDuration: 0.06
+    hitLagTimeScale: 0.05
+    hitLagUseCurve: 0
+    hitLagCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    overrideKnockback: 1
+    knockbackDistance: 5
+    knockbackDuration: 1
+    knockbackProgressCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 2
+        outSlope: 2
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    knockbackReaction: 0
+    knockbackInterruptsActions: 1
+    stepStartVfx:
+      prefab: {fileID: 0}
+      scale: 1
+    impactVfx:
+      prefab: {fileID: 0}
+      scale: 1
+      spawnPolicy: 1
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  endEventSteps: 

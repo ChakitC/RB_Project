@@ -27,8 +27,11 @@ public sealed partial class SkillAnimationVfxEditorWindow
         hitboxPanel.PreviewHitLag = PreviewSelectedHitLag;
         hitboxPanel.RuntimeCharacter = () => runtimeBoneCharacter;
         hitboxPanel.RuntimeCharacterSelected = actor => { runtimeBoneCharacter = actor; Repaint(); };
+        if (focusedHitboxEditor == null) focusedHitboxEditor = this;
         if (hitboxSession != null) hitboxPanel.RestoreWorkspace(hitboxSession);
         hitboxValidationDirty = true;
+        SceneView.beforeSceneGui -= HandleHitboxSceneToolKey;
+        SceneView.beforeSceneGui += HandleHitboxSceneToolKey;
         SceneView.duringSceneGui -= DrawHitboxScene;
         SceneView.duringSceneGui += DrawHitboxScene;
         Undo.undoRedoPerformed -= HitboxUndoChanged;
@@ -47,6 +50,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
     void StopHitboxAuthoring()
     {
         hitboxPanel.EndTimelineDrag();
+        SceneView.beforeSceneGui -= HandleHitboxSceneToolKey;
         SceneView.duringSceneGui -= DrawHitboxScene;
         Undo.undoRedoPerformed -= HitboxUndoChanged;
         EditorApplication.projectChanged -= InvalidateHitboxChoices;
@@ -183,6 +187,42 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (GUI.changed)
         { UpdateAuthoringDirtyState(); hitboxValidationDirty = true; Repaint(); SceneView.RepaintAll(); }
         else RefreshAuthoringDirtyIndicator();
+    }
+
+    static SkillAnimationVfxEditorWindow focusedHitboxEditor;
+    void OnFocus() => focusedHitboxEditor = this;
+
+    void HandleHitboxSceneToolKey(SceneView view)
+    {
+        if (focusedHitboxEditor != this || Tools.viewToolActive) return;
+        HandleHitboxToolKey(view);
+    }
+
+    void HandleHitboxToolKey(EditorWindow owner)
+    {
+        var e = Event.current;
+        if (e.type != EventType.KeyDown || focusedWindow != owner || !hitboxMode ||
+            hitboxSession == null || authoringTarget == null || EditorUtility.IsPersistent(authoringTarget) ||
+            EditorApplication.isPlayingOrWillChangePlaymode || EditorGUIUtility.editingTextField ||
+            GUIUtility.hotControl != 0 || e.alt || e.control || e.command || e.shift) return;
+
+        SkillHitboxSceneHandles.EditMode mode;
+        switch (e.keyCode)
+        {
+            case KeyCode.W: mode = SkillHitboxSceneHandles.EditMode.Move; break;
+            case KeyCode.E: mode = SkillHitboxSceneHandles.EditMode.Rotate; break;
+            case KeyCode.R: mode = SkillHitboxSceneHandles.EditMode.Size; break;
+            default: return;
+        }
+        var groups = hitboxPanel.Selected(hitboxSession)?.hitboxLayout.Groups;
+        int group = hitboxPanel.GroupIndex, shape = hitboxPanel.ShapeIndex;
+        if (groups == null || group < 0 || group >= groups.Count || groups[group] == null ||
+            shape < 0 || shape >= groups[group].Shapes.Count || groups[group].Shapes[shape] == null ||
+            IsRushPrefix(GetSource())) return;
+
+        hitboxPanel.SetShapeTool(mode);
+        e.Use();
+        Repaint();
     }
 
     void DrawHitboxScene(SceneView view)

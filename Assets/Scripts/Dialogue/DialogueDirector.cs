@@ -98,6 +98,8 @@ public sealed class DialogueDirector : MonoBehaviour
             Abort("Active scene changed");
     }
 
+    CameraShotHandle presentationShot;
+
     /// <summary>
     /// Starts a conversation. Returns false — without touching the world — when the initiator is not
     /// in a safe state, the cinematic stage is busy, or the sequence is unplayable.
@@ -140,13 +142,6 @@ public sealed class DialogueDirector : MonoBehaviour
             return false;
         }
 
-        // Exclusive ownership of the cinematic stage. Busy means reject, never queue.
-        if (!CutsceneDirector.Instance.TryBegin(this))
-        {
-            Log("Cinematic stage is busy; request rejected.");
-            return false;
-        }
-
         activeSequence = sequence;
         activeInitiator = initiator;
         pendingExtraActors = extraActors;
@@ -166,12 +161,23 @@ public sealed class DialogueDirector : MonoBehaviour
         }
 
         var pendingInput = new DialogueInputController(sequence.HoldToSkipSeconds, sequence.AllowHoldToSkip);
-        if (!pendingInput.TryBind(initiator))
+        if (!pendingInput.TryPrepare(initiator))
         {
             AbandonStart();
             return false;
         }
 
+        // Exclusive ownership of the cinematic stage. Busy means reject, never queue.
+        if (!GameplayCameraDirector.TryBeginShot(this, GameplayCameraShot.Dialogue, out var grantedShot))
+        {
+            pendingInput.Dispose();
+            AbandonStart();
+            Log("Cinematic stage is busy; request rejected.");
+            return false;
+        }
+        presentationShot = grantedShot;
+
+        pendingInput.TakeControl();
         input = pendingInput;
         completedCallback = onCompleted;
         completionInvoked = false;
@@ -231,7 +237,8 @@ public sealed class DialogueDirector : MonoBehaviour
         pendingExtraActors = null;
         input = null;
 
-        CutsceneDirector.Instance.End(this);
+        GameplayCameraDirector.Release(presentationShot);
+        presentationShot = null;
     }
 
     /// <summary>
@@ -446,7 +453,8 @@ public sealed class DialogueDirector : MonoBehaviour
         IsPlaying = false;
         playRoutine = null;
 
-        CutsceneDirector.Instance.End(this);
+        GameplayCameraDirector.Release(presentationShot);
+        presentationShot = null;
 
         if (!reportCompletion || completionInvoked)
             return;

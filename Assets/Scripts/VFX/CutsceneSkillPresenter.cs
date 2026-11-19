@@ -87,6 +87,8 @@ public sealed class CutsceneSkillPresenter : MonoBehaviour
         }
     }
 
+    CameraShotHandle presentationShot;
+
     void OnDisable()
     {
         if (_skillManager != null)
@@ -169,11 +171,14 @@ public sealed class CutsceneSkillPresenter : MonoBehaviour
 
     bool BeginStage(CutsceneDef def, int requestId, CutsceneSource source)
     {
-        if (_cutsceneActive)
-            ForceEndStage();
+        if (_cutsceneActive || !isActiveAndEnabled) return false;
+        if (_mainFollowCamera == null) _mainFollowCamera = ResolveMainFollowCamera();
+        if (_mainFollowCamera != null && _mainFollowCamera != GameplayCameraDirector.Rig) return false;
+        if (def.cameraCutsceneClip != null && !GameplayCameraDirector.RigRunning) return false;
 
-        if (!CutsceneDirector.Instance.TryBegin(this))
+        if (!GameplayCameraDirector.TryBeginShot(this, GameplayCameraShot.SkillCutscene, out var grantedShot))
             return false;
+        presentationShot = grantedShot;
 
         _pendingDef = def;
         _pendingReqId = requestId;
@@ -193,8 +198,7 @@ public sealed class CutsceneSkillPresenter : MonoBehaviour
         if (_controlHub != null) _controlToken = _controlHub.AcquireExternalControlBlockToken(CutsceneControlBlocks, nameof(CutsceneSkillPresenter));
         EnterCutsceneVisibility();
 
-        if (_mainFollowCamera != null)
-            _mainFollowCamera.enabled = false;
+        GameplayCameraDirector.SuspendForClip(presentationShot);
 
         SnapCameraHolderToCtx();
         PlayCameraAnimation(def.cameraCutsceneClip);
@@ -235,9 +239,6 @@ public sealed class CutsceneSkillPresenter : MonoBehaviour
         ReleaseControlHold();
         ExitCutsceneVisibility();
 
-        if (_mainFollowCamera != null)
-            _mainFollowCamera.enabled = true;
-
         StopCameraAnimation();
         RestoreCameraHolder();
         EndCutsceneVfxSession();
@@ -248,7 +249,8 @@ public sealed class CutsceneSkillPresenter : MonoBehaviour
         _overlayRoutine = StartCoroutine(FadeOverlay(currentAlpha, 0f, fadeOutDuration));
 
         UIManager.Instance?.SetHudVisible(true);
-        CutsceneDirector.Instance.End(this);
+        GameplayCameraDirector.Release(presentationShot);
+        presentationShot = null;
     }
 
     void ForceEndStage()
@@ -268,9 +270,6 @@ public sealed class CutsceneSkillPresenter : MonoBehaviour
         ReleaseControlHold();
         ExitCutsceneVisibility();
 
-        if (_mainFollowCamera != null)
-            _mainFollowCamera.enabled = true;
-
         StopCameraAnimation();
         RestoreCameraHolder();
         EndCutsceneVfxSession();
@@ -285,7 +284,8 @@ public sealed class CutsceneSkillPresenter : MonoBehaviour
             _overlayGroup.alpha = 0f;
 
         UIManager.Instance?.SetHudVisible(true);
-        CutsceneDirector.Instance.End(this);
+        GameplayCameraDirector.Release(presentationShot);
+        presentationShot = null;
     }
 
     // Camera animation
@@ -496,37 +496,7 @@ public sealed class CutsceneSkillPresenter : MonoBehaviour
             _mainFollowCamera = ResolveMainFollowCamera();
     }
 
-    GameplayCameraController ResolveMainFollowCamera()
-    {
-        Camera mainCamera = Camera.main;
-        if (mainCamera != null && mainCamera.TryGetComponent(out GameplayCameraController followCamera))
-            return followCamera;
-        if (mainCamera != null)
-        {
-            followCamera = mainCamera.GetComponentInParent<GameplayCameraController>(true);
-            if (followCamera != null)
-                return followCamera;
-        }
-
-        GameplayCameraController fallback = null;
-        GameplayCameraController[] candidates = FindObjectsByType<GameplayCameraController>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-        for (int i = 0; i < candidates.Length; i++)
-        {
-            Camera candidateCamera = candidates[i] != null ? candidates[i].GetComponent<Camera>() : null;
-            if (candidateCamera == null && candidates[i] != null)
-                candidateCamera = candidates[i].GetComponentInChildren<Camera>(true);
-            if (candidateCamera == null)
-                continue;
-
-            if (candidateCamera.CompareTag("MainCamera"))
-                return candidates[i];
-
-            if (fallback == null)
-                fallback = candidates[i];
-        }
-
-        return fallback;
-    }
+    GameplayCameraController ResolveMainFollowCamera() => GameplayCameraDirector.Rig;
 
     AnimationVfxAnchorContext BuildCutsceneAnchorContext()
     {
@@ -554,7 +524,7 @@ public sealed class CutsceneSkillPresenter : MonoBehaviour
             return;
         }
 
-        _gameplayCamera = Camera.main;
+        _gameplayCamera = GameplayCameraDirector.OutputCamera;
         if (_gameplayCamera != null)
         {
             _savedCullingMask = _gameplayCamera.cullingMask;
@@ -599,10 +569,8 @@ public sealed class CutsceneSkillPresenter : MonoBehaviour
             return;
 
         int worldUiMask = 1 << worldUiLayer;
-        Camera[] cameras = FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-        for (int i = 0; i < cameras.Length; i++)
+        foreach (Camera camera in GameplayCameraDirector.OutputStack())
         {
-            Camera camera = cameras[i];
             if (camera == null || camera == _gameplayCamera || (camera.cullingMask & worldUiMask) == 0)
                 continue;
 

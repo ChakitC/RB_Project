@@ -1665,7 +1665,10 @@ Bind `CharacteContext.WeaponAim` to the actor's ThirdPersonAimController or
 AIAimTargetDriver. The weapon source must belong to that actor. Use
 `Tools > RB > Weapons > Validate Weapon Muzzles` after authoring new weapons.
 
-`Assets/Prefab/System/CameraHolder.prefab` remains the gameplay camera root.
+`Assets/Prefab/System/CameraHolder.prefab` is the gameplay camera root. Bind
+`GameplayCameraController.gameplayCamera` to its main output Camera. Legacy holders
+resolve their child camera at startup. The controller registers with the static
+GameplayCameraDirector, so existing scene instances need no extra component.
 `GameplayCameraController` creates its Cinemachine camera/brain at runtime so
 existing scene instances and cutscene camera animations keep their serialized
 references.
@@ -2609,6 +2612,11 @@ Assign the component directly or select it in the Hierarchy and press
 `Use Selection`. The window reads the Skill Definition and Animator from that
 component; it does not keep a separate preview-character reference.
 
+Use **Select Skill SO** at the right end of the Save All toolbar to select the
+current SkillDefinition in the Inspector and ping its source asset in Project.
+It selects the original asset, retains pending Timeline drafts, and is disabled
+for sources that are not SkillDefinitions (such as standalone melee data).
+
 If that reference is lost after scene recreation or deleting a character,
 `Use Selection` can reconnect an existing authoring component with the same
 source asset and entry. This retains the Timeline, Hitbox and Parry drafts without
@@ -2678,12 +2686,11 @@ Create a layer named **`Cutscene`** in **Edit → Project Settings → Tags and 
 ### 2. Main Camera
 
 On the main camera's `Camera` component set **Culling Mask** to exclude the
-`Cutscene` layer. `CutsceneSkillPresenter` auto-resolves the `GameplayCameraController` component
-from `Camera.main` or from a parent holder such as `CameraHolder.prefab`, then
-disables/enables it automatically.
+`Cutscene` layer. The presenter obtains the current holder from GameplayCameraDirector. The Director
+suspends TPS for the clip and resumes it after the holder pose is restored.
 
 During a cutscene, `CutsceneSkillPresenter` also removes the `WorldUI` layer
-from every other camera that renders it, including `WorldUICamera`, and restores
+from overlays in the gameplay output stack, including `WorldUICamera`, and restores
 each camera's original culling mask when the cutscene ends. Character overhead
 health, stagger, and ChainReady displays therefore remain hidden during the
 cutscene even when World UI is rendered by a separate URP camera.
@@ -4585,7 +4592,9 @@ collider-based import/export workflows.
    bar for **Duplicate Hit / Delete Hit / Assign Groups**. Duplicate preserves the
    groups, damage, knockback and remaining step settings separately for every
    affected payload, then selects the copy. It finds the next free gap (wrapping
-   to earlier space if needed); invalid timing or insufficient space disables it.
+   to earlier space if needed) or stacks the copy on its original when the clip is full.
+   To stack a new independent Hit directly, place the playhead inside an existing Hit
+   and click **+ Hit**. Drag the new row or its endpoints to set its active range.
    Delete/Backspace removes the selected Hit only while the timeline has keyboard
    focus and no text field is being edited. Shared timing edits/deletion affect
    all connected payloads; the affected names appear below the selected Hit.
@@ -4622,7 +4631,7 @@ The guide applies to Rush, whose standard cast arms its hitbox at Cast Point;
 Basic Melee retains its existing before-playback arming behavior.
 
 Save validates duplicate/empty groups, missing bones, invalid shape dimensions or
-scale, missing step references and incomplete/overlapping windows. It writes only
+scale, missing step references, incomplete marker pairs and windows with nonpositive duration. It writes only
 layout/step fields and the owned hit events in the selected Skill asset, preserving
 other events and their callbacks. It uses `SaveAssetIfDirty`, never project-wide
 `SaveAssets`. The skill and its hitbox payloads must already be saved together;
@@ -4641,6 +4650,12 @@ and the component's VFX-only save remain available.
 
 As Unity saves an entire asset file, other pending edits already in that same Skill
 file are included; separate dirty assets are not flushed.
+
+Timeline conflict checks compare Parry `maxCommandDistance` at its stored float
+precision. Migrated snapshots containing `0` and Unity snapshots containing `0.0`
+are equivalent; this formatting difference does not require Revert All or discard
+pending Timing/Parry edits. Actual distance, position and other source edits still
+block Save until the conflict is resolved.
 
 Scene geometry uses editor Handles only: it creates no attack collider or damage
 runtime. Backward scrubbing and loops reconstruct active groups from the playhead
@@ -5427,9 +5442,9 @@ and gameplay collisions in Play Mode remain unverified.
 
 ### XGRH01 standalone Action skills
 
-Five independent SkillDefinition assets are under
+Seven independent SkillDefinition assets are under
 `Assets/Data/Skills/Enemies/XGRH01/`: `XGRH01_Action.b.l`, `XGRH01_Action.b.r`,
-`XGRH01_Action01`, `XGRH01_Action02`, and `XGRH01_Action03` (all `.asset`).
+`XGRH01_Action01` through `XGRH01_Action05` (all `.asset`).
 Each uses the matching FBX animation from `Assets/Animation/B_XGRH01`, full
 normalized range 0–1, speed 1 and fade 0.1 seconds, with a unique matching skill ID.
 Initially each owned an embedded AnimationOnlySkillPayloadDef with zero damage.
@@ -5438,11 +5453,20 @@ Parry, and has base damage 10. Its `hand.l/Weapon.L` marker must exist under the
 same Animator-relative path in both the authoring model and runtime model. The
 test model now carries the scene-authored marker transform; see the XGRH01 section
 in `SYSTEMS/DEFENSIVE_PARRY_TEST.md` for the runtime repair and validation.
-The other four actions remain animation-only pending separate authoring.
+Action.b.l and Action.b.r use animation-only payloads with zero damage. Action02
+and Action03 have authored hitbox and parry settings. Action04 and Action05 each
+have an embedded hitbox payload with base damage 10 and one hit per target per
+cast. Their `HitStart` and `HitEnd` markers use these source frames at 60 FPS.
+
+| Action | HitStart | HitEnd | Animator-relative anchor and shape |
+| --- | --- | --- | --- |
+| Action04 | 38 | 51 | `hand.l/Weapon.L` follows the forward scythe swing with a blade box and shaft capsule. |
+| Action05 | 49 | 56 | `foot.l` follows the left-foot stomp with a box around the planted foot. |
+
 These are standalone assets; no ChaDef loadout, AI or scene skill slots were changed.
 This supersedes the earlier note that the Action clips await SkillDefinition creation.
 
-Validation: all five passed SkillDefinition authoring/runtime configuration checks,
-clip identity/range and embedded-payload ownership checks in Unity. No project C#
-changed, so no assembly build was needed. Test Runner and gameplay Play Mode were
-not run; these checks validate the assets, not actor playback or damage behavior.
+Action04 and Action05 passed SkillDefinition execution validation. Both anchors
+exist on the TestSkill and base XGRH01 models. In TestSkill each action damaged a
+target in its hitbox once during its window, and targets outside the shape took
+no damage. `SkillHitboxSetupTests` passed 7/7 in Edit Mode.

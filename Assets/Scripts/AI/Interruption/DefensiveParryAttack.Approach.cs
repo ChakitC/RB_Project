@@ -19,6 +19,7 @@ public sealed partial class DefensiveParryAttack
     {
         if (guard == null || guard.Settings == null) return false;
         if (profile == null || !profile.IsConfigured) return false;
+        if (UsesCustomPosition) return CanPlanApproachPlayback() && TryPlanCustomPosition(issuer, guard, out _);
         if (profile.mode == DefensiveParryMode.Contact) return true;
         return TryPlanApproach(issuer, guard, out _, out _, out _, out _);
     }
@@ -129,9 +130,10 @@ public sealed partial class DefensiveParryAttack
             ctx.HealthSystem == null || !ctx.HealthSystem.IsAlive ||
             (ctx.stateHub != null && ctx.stateHub.LifeSM.CurrentId != LifeStateId.Alive) ||
             (ctx.KnockbackMotor != null && ctx.KnockbackMotor.IsActive) ||
-            CutsceneDirector.IsCinematicPlaying || NpcPresentationController.IsActive ||
+            GameplayCameraDirector.PresentationActive ||
             defender == null || !defender.IsExecuting)
         { AbortApproach("Timed approach interrupted"); return; }
+        if (customMovement != null) { TickCustomPosition(); return; }
         if (defender.HasArrived && (Vector3.Distance(defender.ActorContext.transform.position, approachGuardPosition) > .15f ||
             Quaternion.Angle(defender.ActorContext.transform.rotation, approachGuardRotation) > 10f))
         { AbortApproach("Guard moved away from the reserved impact point"); return; }
@@ -178,6 +180,7 @@ public sealed partial class DefensiveParryAttack
         deferredApproachDuration = 0f;
         deferredPlaybackReady = false;
         motor?.Release();
+        customMovement?.Dispose(); customMovement = null;
     }
 
     void StopOwnedSkill()
@@ -200,6 +203,7 @@ public sealed partial class DefensiveParryAttack
     void CancelApproachPlayback()
     {
         ReleaseApproach();
+        CancelCustomGuards();
         if (ContinueAfterParry) { ctx.AnimDriver?.TryEndSkillApproach(requestId); ResumeRushAfterParry(); }
         else { StopOwnedSkill(); resolved = true; }
     }

@@ -28,7 +28,7 @@ public sealed partial class DefensiveParryTestHarness
             bool self = guard.IsSelfGuard && Rector.DefensiveParryAttack.Defender == guard &&
                 Vector3.Distance(origin, Player.transform.position) < .01f;
             bool locked = Player.FieldAllyMember.IsReserved && !Player.movement.enabled &&
-                !Player.stateHub.CanMove() && !Player.HealthSystem.IsInvincible;
+                !Player.stateHub.CanMove() && Player.HealthSystem.IsInvincible;
             yield return new WaitForSecondsRealtime(3.5f);
             bool clean = !guard.IsExecuting && !Player.FieldAllyMember.IsReserved &&
                 Player.movement.enabled == movementBefore && Player.stateHub.CanMove() && CameraReturned;

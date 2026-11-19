@@ -232,7 +232,7 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
         Ally.DefensiveParry.Cancel();
     }
 
-    void Start() { ResetTrial(); }
+    void Start() { RestoreTestSelections(); ResetTrial(); }
     public void ResetTrial()
     {
         if (!Application.isPlaying) return;

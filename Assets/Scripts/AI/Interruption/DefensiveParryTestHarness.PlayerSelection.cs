@@ -20,6 +20,7 @@ public sealed partial class DefensiveParryTestHarness
             (testPlayers == null || index >= testPlayers.Length || !IsTestPlayer(testPlayers[index])))) return false;
         var next = index == -1 ? null : testPlayers[index];
         ClosePicker();
+        SaveTestSelection("Player", next);
         if (playerDefinition == next) return true;
         playerDefinition = next;
         if (Application.isPlaying) ResetTrial();

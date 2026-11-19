@@ -130,6 +130,13 @@ public static class CharacterBodySweepUtility
             collisionMask, queryTriggers, actorRoot, out _);
     }
 
+    public static float ResolveAllowedDistance(
+        in CharacterBodySweepShape shape, Vector3 direction, float desiredDistance,
+        float collisionPadding, LayerMask collisionMask, QueryTriggerInteraction queryTriggers,
+        Transform actorRoot, out RaycastHit blockingHit)
+        => ResolveAllowedDistance(shape, direction, desiredDistance, collisionPadding,
+            collisionMask, queryTriggers, actorRoot, out blockingHit, null, default);
+
     static float ResolveAllowedDistance(
         in CharacterBodySweepShape shape,
         Vector3 direction,

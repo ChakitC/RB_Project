@@ -56,6 +56,50 @@ public sealed class DefensiveParryPlayerRecoilTests
         Assert.That(Mathf.Abs(delta.y), Is.LessThan(.05f));
     }
 
+    [Test] public void CustomWarpValidatesLandingInsteadOfTravelPath()
+    {
+        var ctx = actor.AddComponent<AllyContext>(); ctx.cc = actor.GetComponent<CharacterController>();
+        ctx.MovementMotor = motor; motor.Bind(ctx);
+        Assert.IsTrue(CharacterPlacementFootprintUtility.TryGetColliderFootprint(ctx.cc, actor.transform, out var footprint, out _));
+        var destination = actor.transform.position + Vector3.forward * 2;
+        var request = new CharacterPlacementRequest(actor.transform, ctx.cc, footprint, ctx.TargetIdentity,
+            null, default, new[] { new CharacterPlacementRequest.Candidate(destination, Quaternion.identity, 0, 0) },
+            null, 0f, null, ~0, ~0, null, ctx, false, false, true,
+            runtimePolicy: CharacterPlacementRuntimePolicy.CreateDefault(true, .2f,
+                QueryTriggerInteraction.Ignore, collisionPadding: 0f));
+        var validate = typeof(DefensiveParryController).GetMethod("TryValidateCustomLanding", BindingFlags.Static | BindingFlags.NonPublic);
+        bool LandingSafe() => (bool)validate.Invoke(null, new object[] { request, default(CharacterPlacementResult) });
+        var wall = Go("Warp route wall"); wall.transform.position = Origin + new Vector3(0, 1, 1);
+        wall.AddComponent<BoxCollider>().size = new Vector3(4, 2, .2f);
+        Physics.SyncTransforms();
+        Assert.IsTrue(LandingSafe(), "A wall on the route must not prevent a warp to a safe landing.");
+        var travel = typeof(DefensiveParryAttack).Assembly.GetType("DefensiveParryApproachMotor")
+            .GetMethod("CanTravel", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.IsFalse((bool)travel.Invoke(null, new object[] { ctx, footprint, destination, (LayerMask)~0 }));
+        wall.transform.position = destination + Vector3.up;
+        Physics.SyncTransforms();
+        Assert.IsFalse(LandingSafe(), "Warp must never admit a blocked landing.");
+    }
+
+    [Test] public void ApproachStillRejectsWallsAndMissingFloor()
+    {
+        var ctx = actor.AddComponent<AllyContext>(); ctx.cc = actor.GetComponent<CharacterController>();
+        ctx.MovementMotor = motor; motor.Bind(ctx);
+        Assert.IsTrue(CharacterPlacementFootprintUtility.TryGetColliderFootprint(ctx.cc, actor.transform, out var footprint, out _));
+        var method = typeof(DefensiveParryAttack).Assembly.GetType("DefensiveParryApproachMotor")
+            .GetMethod("CanTravel", BindingFlags.Static | BindingFlags.NonPublic);
+        var destination = actor.transform.position + Vector3.forward * 2;
+        bool CanTravel() => (bool)method.Invoke(null, new object[] { ctx, footprint, destination, (LayerMask)~0 });
+        Assert.IsTrue(CanTravel());
+        var wall = Go("Approach wall"); wall.transform.position = Origin + new Vector3(0, 1, 1);
+        wall.AddComponent<BoxCollider>().size = new Vector3(4, 2, .2f);
+        Assert.IsFalse(CanTravel(), "The custom character sweep must retain solid world collisions.");
+        wall.transform.position += Vector3.right * 5;
+        Assert.IsTrue(CanTravel(), "A moved obstacle must use its current pose.");
+        foreach (var obj in created) if (obj is GameObject go && go.name == "Recoil floor") go.GetComponent<Collider>().enabled = false;
+        Assert.IsFalse(CanTravel(), "A baked NavMesh is not a substitute for the physical floor.");
+    }
+
     [Test]
     public void SkillRecoilIsSharedAndCapturedPerGuard()
     {
@@ -125,6 +169,43 @@ public sealed class DefensiveParryPlayerRecoilTests
     {
         navMesh.Remove();
         Assert.That(Move(Vector3.back), Is.EqualTo(Vector3.zero));
+    }
+
+    [Test]
+    public void CustomAllyPreservesPlayerFollowRecoilAfterSourceEnds()
+    {
+        var cast = new DefensiveParryRangeTests();
+        try
+        {
+            cast.SetUp();
+            var source = (DefensiveParryAttack)typeof(DefensiveParryRangeTests).GetField("attack", Hidden).GetValue(cast);
+            source.skill.defensiveParry.windows[0].customPosition.enabled = true;
+            var player = actor.AddComponent<PlayerContext>(); player.cc = actor.GetComponent<CharacterController>();
+            player.MovementMotor = motor; motor.Bind(player);
+            player.stateHub = actor.AddComponent<StateHub>();
+            player.movement = actor.AddComponent<PlayerMovementCC>();
+            var allyObject = Go("Custom recoil ally"); allyObject.SetActive(false);
+            var ally = allyObject.AddComponent<AllyContext>();
+            var guard = allyObject.AddComponent<DefensiveParryController>();
+            Set(guard, "ctx", ally); Set(guard, "player", player);
+            var capture = typeof(DefensiveParryController).GetMethod("CaptureRecoil", Hidden);
+            capture.Invoke(guard, new object[] { source });
+            source.ResetExecution(); // Success stops the source before guard recovery finishes.
+            Call(guard, "BeginPlayerRecoil");
+            Assert.That(typeof(DefensiveParryController).GetField("playerRecoilMotor", Hidden).GetValue(guard), Is.SameAs(motor));
+            Assert.That(player.stateHub.ActiveControlBlockFlags, Is.EqualTo(ControlBlockFlags.Move | ControlBlockFlags.Rotate));
+            var tokens = (HashSet<int>)typeof(PlayerMovementCC).GetField("suspensionTokens", Hidden).GetValue(player.movement);
+            Assert.That(tokens.Count, Is.EqualTo(1));
+            Call(guard, "EndPlayerRecoil");
+            Assert.That(tokens.Count, Is.Zero);
+            source.skill.defensiveParry.windows[0].customPosition.enabled = false;
+            capture.Invoke(guard, new object[] { source });
+            Call(guard, "BeginPlayerRecoil");
+            Assert.That(tokens.Count, Is.EqualTo(1), "Legacy Ally blocking keeps its existing Player recoil.");
+            Call(guard, "EndPlayerRecoil");
+            Assert.That(tokens.Count, Is.Zero);
+        }
+        finally { cast.TearDown(); }
     }
 
     [Test]

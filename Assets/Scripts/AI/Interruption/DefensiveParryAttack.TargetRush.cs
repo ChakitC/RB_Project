@@ -7,6 +7,11 @@ public sealed partial class DefensiveParryAttack
     bool TryGetApproachDuration(out float seconds)
     {
         seconds = profile != null ? profile.ApproachDuration : 0f;
+        if (UsesCustomPosition)
+        {
+            seconds = CustomPosition.slideSeconds;
+            return CustomPosition.IsValid;
+        }
         if (profile != null && profile.mode == DefensiveParryMode.TimedApproach && profile.HasMultipleWindowData)
         {
             int index = WindowIndex;
@@ -52,7 +57,7 @@ public sealed partial class DefensiveParryAttack
     // Prefixes have no damage payload. Contact Parry intercepts the caster's actual body instead.
     void TryInterceptRushBody()
     {
-        if (skill == null || !skill.UsesTargetRush || profile == null || profile.mode != DefensiveParryMode.Contact ||
+        if (IsTimedApproach || skill == null || !skill.UsesTargetRush || profile == null || profile.mode != DefensiveParryMode.Contact ||
             !TryGetParryTime(out var phase, out _) || phase == SkillAnimationPhase.Hit || !WindowOpen ||
             acceptedWindow != WindowIndex || defender == null || !defender.IsReadyFor(this, requestId) ||
             HasPassedTarget(protectedPlayer)) return;

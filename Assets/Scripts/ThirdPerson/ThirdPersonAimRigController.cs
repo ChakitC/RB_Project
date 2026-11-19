@@ -164,8 +164,7 @@ public sealed class ThirdPersonAimRigController : MonoBehaviour
         if (characterContext is PlayerContext player)
         {
             ThirdPersonAimController aimController = player.thirdPersonAim;
-            bool active = GameplayCameraController.Instance != null &&
-                          GameplayCameraController.Instance.HasCombatAlignment;
+            bool active = GameplayCameraDirector.HasCombatAlignment;
             if (aimController == null || !active)
                 return false;
 

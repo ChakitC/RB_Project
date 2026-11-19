@@ -46,7 +46,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (EditorGUI.DropdownButton(rect, content, FocusType.Keyboard))
         {
             sourceAssetDropdown = new AnimationVfxSourceAssetDropdown(hitboxesOnly, SelectSource);
-            sourceAssetDropdown.Show(rect);
+            sourceAssetDropdown.ShowPicker(rect);
         }
         using (new EditorGUI.DisabledScope(current == null))
             if (GUI.Button(pingRect, new GUIContent("Ping", "Locate the current source in the Project window"), EditorStyles.miniButton))

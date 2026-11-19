@@ -57,9 +57,9 @@ public sealed partial class DefensiveParryTestHarness
         int layers = Ally.rb != null ? Ally.rb.excludeLayers.value : 0;
         bool vulnerable = !Ally.HealthSystem.IsInvincible;
         var result = Rector.DefensiveParryAttack.RequestParry(Player);
-        bool unprotected = result == InterruptionCommandResult.Success && vulnerable && !Ally.HealthSystem.IsInvincible &&
+        bool protectedGuard = result == InterruptionCommandResult.Success && vulnerable && Ally.HealthSystem.IsInvincible && Player.HealthSystem.IsInvincible &&
             (Ally.rb == null || Ally.rb.excludeLayers.value == layers);
-        report.AppendLine($"{(unprotected ? "PASS" : "FAIL")} parry keeps normal damage and collision eligibility");
+        report.AppendLine($"{(protectedGuard ? "PASS" : "FAIL")} parry protects damage while keeping collision eligibility");
         Player.interruptionCommand.defensiveParryEnabled = false;
         yield return null;
         bool toggleClean = !Ally.DefensiveParry.IsExecuting && !Ally.FieldAllyMember.IsReserved;

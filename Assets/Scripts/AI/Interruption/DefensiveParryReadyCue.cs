@@ -122,9 +122,7 @@ public sealed class DefensiveParryReadyCue : MonoBehaviour
     void ResolveViewCamera()
     {
         // Re-evaluate even while the previously selected camera is still enabled.
-        viewCamera = Camera.main;
-        if (viewCamera == null && GameplayCameraController.Instance != null)
-            viewCamera = GameplayCameraController.Instance.GameplayCamera;
+        viewCamera = GameplayCameraDirector.OutputCamera;
         if (viewCamera != null && !viewCamera.isActiveAndEnabled) viewCamera = null;
     }
 

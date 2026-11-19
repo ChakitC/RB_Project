@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using UnityEditor;
 using UnityEditor.IMGUI.Controls;
 using UnityEngine;
@@ -9,6 +10,14 @@ using UnityEngine;
 // Build the asset inventory only when opening the picker, never on every repaint.
 public sealed class AnimationVfxSourceAssetDropdown : AdvancedDropdown
 {
+    // Unity 6 keeps the editable query on the popup, outside AdvancedDropdownState.
+    static readonly FieldInfo PopupField = typeof(AdvancedDropdown).GetField("m_WindowInstance",
+        BindingFlags.Instance | BindingFlags.NonPublic);
+    static readonly PropertyInfo QueryProperty = PopupField?.FieldType.GetProperty("searchString",
+        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    static readonly MethodInfo SubscribeToCancel = PopupField?.FieldType.GetEvent("selectionCanceled",
+        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetAddMethod(true);
+    static string QueryKey => $"RB.AnimationVfx.SourceAsset.Search.{PlayerSettings.productGUID}";
     readonly bool hitboxesOnly;
     readonly Action<ScriptableObject> selected;
     readonly Dictionary<int, ScriptableObject> assets = new();
@@ -25,6 +34,22 @@ public sealed class AnimationVfxSourceAssetDropdown : AdvancedDropdown
     {
         return asset is SkillDefinition ||
             (!hitboxesOnly && (asset is CharacterAnimProfileSO || asset is CutsceneDefSO));
+    }
+
+    public void ShowPicker(Rect rect)
+    {
+        Show(rect);
+        if (QueryProperty == null || PopupField.GetValue(this) is not EditorWindow popup) return;
+
+        var previous = EditorPrefs.GetString(QueryKey, string.Empty);
+        if (previous.Length > 0) QueryProperty.SetValue(popup, previous);
+        SubscribeToCancel?.Invoke(popup, new object[] { (Action)RememberQuery });
+    }
+
+    void RememberQuery()
+    {
+        if (QueryProperty == null || PopupField.GetValue(this) is not EditorWindow popup) return;
+        EditorPrefs.SetString(QueryKey, (string)QueryProperty.GetValue(popup) ?? string.Empty);
     }
 
     public static List<ScriptableObject> FindSources(bool hitboxesOnly)
@@ -81,6 +106,7 @@ public sealed class AnimationVfxSourceAssetDropdown : AdvancedDropdown
 
     protected override void ItemSelected(AdvancedDropdownItem item)
     {
+        RememberQuery();
         if (assets.TryGetValue(item.id, out var asset) && (asset == null || Supports(asset, hitboxesOnly)))
             selected(asset);
     }

@@ -76,8 +76,8 @@ public sealed class StageIntroRig : MonoBehaviour
     AnimatorUpdateMode savedCameraUpdateMode;
     bool cameraAnimancerCaptured;
 
-    bool introCameraCaptured;
-    int savedIntroCameraPriority;
+
+    CameraShotHandle presentationShot;
 
     public bool IsPlaying => isPlaying;
     public AnimationClip CameraClip => cameraClip;
@@ -221,14 +221,15 @@ public sealed class StageIntroRig : MonoBehaviour
             return false;
         }
 
-        if (!isActiveAndEnabled)
+        if (!isActiveAndEnabled || GameplayCameraDirector.OutputBrain == null)
             return false;
 
-        if (!CutsceneDirector.Instance.TryBegin(this))
+        if (!GameplayCameraDirector.TryBeginShot(this, GameplayCameraShot.StageIntro, out var grantedShot))
         {
             Log("Cinematic stage is busy; skipping the stage intro.");
             return false;
         }
+        presentationShot = grantedShot;
 
         NormalizeScale();
         BuildMarkerLookup();
@@ -381,7 +382,8 @@ public sealed class StageIntroRig : MonoBehaviour
         overlay?.SetFadeAlpha(0f);
 
         UIManager.Instance?.SetHudVisible(true);
-        CutsceneDirector.Instance.End(this);
+        GameplayCameraDirector.Release(presentationShot);
+        presentationShot = null;
     }
 
     void InvokeCompleted()
@@ -455,35 +457,9 @@ public sealed class StageIntroRig : MonoBehaviour
 
     // ---------------------------------------------------------------- camera
 
-    void EnableIntroCamera()
-    {
-        if (introCamera == null)
-            return;
+    void EnableIntroCamera() => GameplayCameraDirector.ShowVirtualShot(presentationShot, introCamera, introCameraPriority);
 
-        savedIntroCameraPriority = introCamera.Priority.Value;
-        introCameraCaptured = true;
-
-        introCamera.Priority = introCameraPriority;
-        introCamera.gameObject.SetActive(true);
-    }
-
-    void RestoreIntroCamera()
-    {
-        if (!introCameraCaptured || introCamera == null)
-        {
-            introCameraCaptured = false;
-            return;
-        }
-
-        introCameraCaptured = false;
-        introCamera.Priority = savedIntroCameraPriority;
-
-        // Always switch the intro camera off, even if the prefab shipped it enabled. Restoring an
-        // enabled state would leave a live Cinemachine camera tied with the gameplay camera on
-        // priority, and the brain keeps whichever activated last — so gameplay never gets its camera
-        // back. The rig owns this camera; outside the intro it has no reason to be live.
-        introCamera.gameObject.SetActive(false);
-    }
+    void RestoreIntroCamera() => GameplayCameraDirector.HideVirtualShot(presentationShot);
 
     void PlayCameraClip()
     {

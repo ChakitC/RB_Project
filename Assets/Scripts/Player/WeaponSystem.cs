@@ -870,9 +870,9 @@ public class WeaponSystem : MonoBehaviour
             spreadBloom + currentWeapon.spreadPerShotDegrees,
             currentWeapon.maximumSpreadBloomDegrees);
 
-        if (ctx is PlayerContext && GameplayCameraController.Instance != null)
+        if (ctx is PlayerContext)
         {
-            GameplayCameraController.Instance.NotifyShotFired(
+            GameplayCameraDirector.NotifyShotFired(
                 currentWeapon.cameraRecoilPitch,
                 currentWeapon.cameraRecoilYaw);
         }

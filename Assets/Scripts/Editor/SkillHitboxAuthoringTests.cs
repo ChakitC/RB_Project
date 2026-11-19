@@ -104,7 +104,7 @@ public sealed class SkillHitboxAuthoringTests
         var skill = Skill();
         skill.skillClip.SerializedEvents = new AnimancerEvent.Sequence.Serializable();
         var window = Track(ScriptableObject.CreateInstance<SkillAnimationVfxEditorWindow>());
-        CollectionAssert.AreEqual(new[] { "Animation", "Cast Point", "Placement Point", "Hitbox", "VFX" }, TimelineRows(window, new SkillVfxTimelineSource(skill)));
+        CollectionAssert.AreEqual(new[] { "Animation", "Cast Point", "Placement Point", "Hitbox", "VFX", "AudioCue" }, TimelineRows(window, new SkillVfxTimelineSource(skill)));
         AddEvent(skill, .3f, CombatTimelineEventName.Vfx);
         CollectionAssert.Contains(TimelineRows(window, new SkillVfxTimelineSource(skill)), "VFX");
         var unknown = Track(ScriptableObject.CreateInstance<StringAsset>()); unknown.name = "LegacyCustomEvent";
@@ -113,9 +113,9 @@ public sealed class SkillHitboxAuthoringTests
         var rows = TimelineRows(window, new SkillVfxTimelineSource(skill));
         CollectionAssert.Contains(rows, "Other Events");
         skill.skillClip.SerializedEvents = new AnimancerEvent.Sequence.Serializable();
-        CollectionAssert.AreEqual(new[] { "Animation", "Cast Point", "Placement Point", "Hitbox", "VFX" }, TimelineRows(window, new SkillVfxTimelineSource(skill)));
+        CollectionAssert.AreEqual(new[] { "Animation", "Cast Point", "Placement Point", "Hitbox", "VFX", "AudioCue" }, TimelineRows(window, new SkillVfxTimelineSource(skill)));
         skill.payload = null;
-        CollectionAssert.AreEqual(new[] { "Animation", "Cast Point", "Placement Point", "VFX" }, TimelineRows(window, new SkillVfxTimelineSource(skill)));
+        CollectionAssert.AreEqual(new[] { "Animation", "Cast Point", "Placement Point", "VFX", "AudioCue" }, TimelineRows(window, new SkillVfxTimelineSource(skill)));
         var menu = new GenericMenu();
         typeof(SkillAnimationVfxEditorWindow).GetMethod("AddTimelineBackgroundContextItems", Hidden)
             .Invoke(window, new object[] { menu, new SkillVfxTimelineSource(skill), .2f, false, 0f });
@@ -540,18 +540,17 @@ public sealed class SkillHitboxAuthoringTests
         Assert.That(session.Validate(), Is.Empty);
     }
 
-    [Test] public void DuplicateHitRefusesNoSpaceOrIncompleteTimingWithoutChangingDraft()
+    [Test] public void DuplicateHitStacksInFullClipAndRejectsIncompleteTiming()
     {
         var session = Session(Skill());
         var windows = session.Windows(session.payloads[0]);
         session.RemoveWindow(windows[1]);
         session.MoveWindow(windows[0].Start.id, windows[0].End.id, 0, 1);
-        string before = JsonUtility.ToJson(session);
-        Assert.That(session.DuplicateWindow(session.Windows(session.payloads[0])[0]), Is.Null);
-        Assert.That(JsonUtility.ToJson(session), Is.EqualTo(before));
+        Assert.That(session.DuplicateWindow(session.Windows(session.payloads[0])[0]), Is.Not.Null);
+        Assert.That(session.Windows(session.payloads[0]).All(w => w.Start.time == 0 && w.End.time == 1), Is.True);
         session.Reload();
-        session.AddWindow(session.payloads[0], .12f, .18f);
-        before = JsonUtility.ToJson(session);
+        session.AddMarker(session.payloads[0].source.HitboxStartEventName, .9f);
+        string before = JsonUtility.ToJson(session);
         Assert.That(session.DuplicateWindow(session.Windows(session.payloads[0])[0]), Is.Null);
         Assert.That(JsonUtility.ToJson(session), Is.EqualTo(before));
     }
@@ -607,7 +606,7 @@ public sealed class SkillHitboxAuthoringTests
         session.MoveMarker(pair.End.id, .05f);
         session.payloads[0].hitboxLayout.Groups[0].Shapes[0].Size = Vector3.zero;
         var issues = session.Validate((p, g) => false);
-        Assert.That(issues.Any(s => s.Contains("HitEnd without")), Is.True);
+        Assert.That(issues.Any(s => s.Contains("positive duration")), Is.True);
         Assert.That(issues.Any(s => s.Contains("positive size")), Is.True);
         Assert.That(issues.Any(s => s.Contains("missing")), Is.True);
     }

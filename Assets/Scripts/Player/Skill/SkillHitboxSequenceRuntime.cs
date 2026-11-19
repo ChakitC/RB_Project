@@ -109,20 +109,33 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
     int _requestId;
     int _casterLife;
     int _nextSequentialStepIndex;
+    int _nextEndEvent;
+    internal int ActiveStepCount => _activeSteps.Count;
+    internal int ActiveIndexAt(int i) => _activeSteps[i].StepIndex;
     float _expireAt;
     bool _initialized;
     bool _isShuttingDown;
     DefensiveParryAttack _defensiveParry;
     readonly HashSet<int> _suppressedParrySteps = new();
-    public int ActiveStepIndex => _activeSequentialStep != null && _activeSequentialStep.IsActive ? _activeSequentialStep.StepIndex : -1;
+    public int ActiveStepIndex => _activeSteps.Count > 0 ? _activeSteps[_activeSteps.Count - 1].StepIndex : -1;
 
-    public bool TryGetActiveBounds(out Bounds bounds)
+    StepRuntimeState FindActiveStep(int index)
+    {
+        foreach (var step in _activeSteps)
+            if (step.StepIndex == index) return step;
+        return null;
+    }
+
+    public bool TryGetActiveBounds(out Bounds bounds) => TryGetStepBounds(ActiveStepIndex, out bounds);
+
+    internal bool TryGetStepBounds(int index, out Bounds bounds)
     {
         bounds = default;
         bool found = false;
-        if (_activeSequentialStep == null || !_activeSequentialStep.IsActive) return false;
+        var step = FindActiveStep(index);
+        if (step == null) return false;
         if (_payload.FollowAnchor) UpdatePoseFromAnchor();
-        foreach (var group in _activeSequentialStep.Groups)
+        foreach (var group in step.Groups)
             foreach (var collider in group.Colliders)
             {
                 if (collider == null || !collider.enabled) continue;
@@ -245,19 +258,21 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         foreach (var group in groups)
             if (group == null) { ShutdownAndDestroy(); return; }
         if (_payload.FollowAnchor) UpdatePoseFromAnchor();
-        _sweepColliderIds.Clear();
         for (int i = 0; i < groups.Length && _initialized; i++)
+        {
+            _sweepColliderIds.Clear();
             groups[i].SampleContactPairs(_overlapBuffer, _sweepColliderIds, TargetMask, _payload.QueryTriggers, ProcessContactFromShape);
+        }
     }
 
     void OnTriggerEnter(Collider other)
     {
-        ProcessContact(other);
+        if (_activeSteps.Count == 1) ProcessContact(other);
     }
 
     void OnTriggerStay(Collider other)
     {
-        ProcessContact(other);
+        if (_activeSteps.Count == 1) ProcessContact(other);
     }
 
     public void AssignGroups(SkillHitboxGroup[] assignedGroups)
@@ -375,6 +390,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         _skillHitTargetIds.Clear();
         _ownedColliderIds.Clear();
         _nextSequentialStepIndex = 0;
+        _nextEndEvent = 0;
         _activeSequentialStep = null;
 
         Dictionary<string, SkillHitboxGroup> groupLookup =
@@ -488,7 +504,9 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
 
     void OnRushHitPreblendCancelled(int requestId)
     {
-        if (_initialized && requestId == _requestId) DeactivateCurrentSequentialStep();
+        if (!_initialized || requestId != _requestId) return;
+        while (_activeSteps.Count > 0) DeactivateStep(_activeSteps[_activeSteps.Count - 1]);
+        _activeSequentialStep = null;
     }
 
     void OnSkillTimelineEventRaised(int requestId, CombatTimelineEventName eventName)
@@ -508,14 +526,21 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
 
         if (_payload != null && eventName == _payload.HitboxEndEventName)
         {
-            DeactivateCurrentSequentialStep();
+            var ends = _payload.EndEventSteps;
+            if (ends == null || ends.Count == 0) DeactivateCurrentSequentialStep();
+            else if (_nextEndEvent < ends.Count)
+            {
+                int index = ends[_nextEndEvent++];
+                var step = FindActiveStep(index);
+                if (step != null) DeactivateStep(step);
+            }
             return;
         }
     }
 
     void ActivateNextSequentialStep()
     {
-        if (_activeSequentialStep != null && _activeSequentialStep.IsActive)
+        if ((_payload.EndEventSteps == null || _payload.EndEventSteps.Count == 0) && _activeSequentialStep != null && _activeSequentialStep.IsActive)
             return;
 
         if (_nextSequentialStepIndex < 0 || _nextSequentialStepIndex >= _steps.Count)
@@ -597,7 +622,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         if (_payload.FollowAnchor) UpdatePoseFromAnchor();
         Physics.SyncTransforms();
         _sweepColliderIds.Clear();
-        if (_defensiveParry != null && _defensiveParry.TryIntercept(this, openingStep: wasInactive && step == _activeSequentialStep)) return;
+        if (_defensiveParry != null && _defensiveParry.TryInterceptStep(this, step.StepIndex, openingStep: wasInactive)) return;
         for (int i = 0; i < step.Groups.Count; i++)
         {
             SkillHitboxGroup group = step.Groups[i];
@@ -651,8 +676,8 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
     void ProcessContactFromShape(Collider hitbox, Collider other)
     {
         if (_isShuttingDown) return;
-        if (_defensiveParry != null && _defensiveParry.TryIntercept(this)) return;
-        if (!_initialized || _activeSteps.Count == 0 || !CanDamageCollider(other))
+        if (_defensiveParry != null) _defensiveParry.TryIntercept(this);
+        if (_isShuttingDown || !_initialized || _activeSteps.Count == 0 || !CanDamageCollider(other))
             return;
 
         IDamageable target = DamageableResolver.ResolveFrom(other);
@@ -742,12 +767,11 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
     void TryShakeCamera(StepRuntimeState step)
     {
         float strength = step.Definition.CameraShakeStrength;
-        var camera = GameplayCameraController.Instance;
-        if (step.HasShakenCameraThisActivation || !step.Definition.CameraShakeEnabled || camera == null)
+        if (step.HasShakenCameraThisActivation || !step.Definition.CameraShakeEnabled || !GameplayCameraDirector.HasRig)
             return;
 
         step.HasShakenCameraThisActivation = true;
-        camera.AddImpulse(strength, step.Definition.CameraShakeDuration, step.Definition.CameraShakeFrequency,
+        GameplayCameraDirector.AddImpulse(strength, step.Definition.CameraShakeDuration, step.Definition.CameraShakeFrequency,
             step.Definition.CameraShakeStrengthMode, step.Definition.CameraShakeStrengthCurve);
     }
 
@@ -1134,6 +1158,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         _activeSteps.Clear();
         _skillHitTargetIds.Clear();
         _nextSequentialStepIndex = 0;
+        _nextEndEvent = 0;
         _activeSequentialStep = null;
 
         if (groups != null)

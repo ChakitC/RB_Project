@@ -92,7 +92,7 @@ internal sealed class DialogueWorldPauseScope
     /// <summary>
     /// World-space UI (overhead health bars, interaction prompts) is not reached by
     /// <see cref="UIManager.SetHudVisible"/>, so it is hidden by taking the WorldUI layer out of
-    /// every camera's culling mask and restoring the exact masks afterwards.
+    /// the gameplay output and overlay culling masks and restoring the exact masks afterwards.
     /// </summary>
     void SuppressWorldUiRendering()
     {
@@ -103,12 +103,8 @@ internal sealed class DialogueWorldPauseScope
             return;
 
         int worldUiMask = 1 << worldUiLayer;
-        Camera[] cameras = Object.FindObjectsByType<Camera>(
-            FindObjectsInactive.Include, FindObjectsSortMode.None);
-
-        for (int i = 0; i < cameras.Length; i++)
+        foreach (Camera camera in GameplayCameraDirector.OutputStack())
         {
-            Camera camera = cameras[i];
             if (camera == null || (camera.cullingMask & worldUiMask) == 0)
                 continue;
 

@@ -16,6 +16,7 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
         public bool isNew;
         public SkillHitboxLayoutData hitboxLayout = new();
         public List<PrefabHitboxSkillPayloadDef.HitboxStep> steps = new();
+        public List<int> endEventSteps = new();
         public List<string> startIds = new();
         public string baseline;
         [NonSerialized] internal AnimationTimelineSnapshotComparer.Cache sourceComparison;
@@ -60,7 +61,7 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
         if (!string.IsNullOrEmpty(baselineDraft) &&
             (!baselineDraft.Contains("\"cameraShakeStrength\":") || !baselineDraft.Contains("\"cameraShakeDuration\":") ||
              !baselineDraft.Contains("\"cameraShakeDisabled\":") || !baselineDraft.Contains("\"cameraShakeFrequency\":") ||
-             !baselineDraft.Contains("\"hitLagEnabled\":") || !baselineDraft.Contains("\"isNew\":")))
+             !baselineDraft.Contains("\"hitLagEnabled\":") || !baselineDraft.Contains("\"isNew\":") || !baselineDraft.Contains("\"endEventSteps\":")))
         {
             // Re-serialize the baseline, not the working draft: preserve unsaved edits.
             var snapshot = JsonUtility.FromJson<DraftSnapshot>(UpgradeCameraShakeSnapshot(baselineDraft));
@@ -170,6 +171,23 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
     {
         var result = new List<Window>();
         if (draft.source == null) return result;
+        if (draft.endEventSteps != null && draft.endEventSteps.Count != 0)
+        {
+            var starts = Starts(draft).ToArray();
+            var ends = Ordered().Where(m => m.name == draft.source.HitboxEndEventName).ToArray();
+            var seen = new HashSet<int>();
+            for (int i = 0; i < ends.Length && i < draft.endEventSteps.Count; i++)
+            {
+                int step = draft.endEventSteps[i];
+                if (step < 0 || step >= starts.Length || !seen.Add(step)) continue;
+                if (ends[i].time <= starts[step].time)
+                    issues?.Add($"{draft.source.name}: hit window must have positive duration.");
+                result.Add(new Window(starts[step], ends[i]));
+            }
+            if (result.Count != starts.Length || result.Count != ends.Length || draft.endEventSteps.Count != ends.Length)
+                issues?.Add($"{draft.source.name}: incomplete Hit marker bindings.");
+            return result.OrderBy(w => draft.startIds.IndexOf(w.Start.id)).ToList();
+        }
         Marker active = null;
         foreach (var marker in Ordered())
         {
@@ -230,9 +248,35 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
     public void AddMarker(CombatTimelineEventName name, float time)
     {
         if (!Owns(name)) return;
+        var pairs = CaptureWindows();
         Record("Add Hitbox Marker");
         markers.Add(new Marker { id = Guid.NewGuid().ToString("N"), name = name, time = Mathf.Clamp(time, 0, .999f) });
+        ReconcileWindows(pairs);
+    }
+
+    // Store the step closed by each chronological End event. Keep marker identity
+    // while editing, even when two intervals nest or their endpoints cross.
+    Dictionary<PayloadDraft, List<Window>> CaptureWindows() => payloads.ToDictionary(p => p, p => Windows(p));
+
+    void ReconcileWindows(Dictionary<PayloadDraft, List<Window>> pairs)
+    {
         ReconcileSteps();
+        foreach (var draft in payloads)
+        {
+            var byEnd = pairs[draft].ToDictionary(w => w.End.id, w => w.Start.id);
+            var ends = Ordered().Where(m => m.name == draft.source.HitboxEndEventName).ToList();
+            var indices = ends.Select(m => byEnd.TryGetValue(m.id, out string id) ? draft.startIds.IndexOf(id) : -1).ToList();
+            if (indices.Contains(-1) || indices.Count != draft.startIds.Count)
+            {
+                // For legacy streams the alternating event parser also handles raw marker repair.
+                if (draft.endEventSteps == null || draft.endEventSteps.Count == 0) continue;
+                var unmatched = Enumerable.Range(0, draft.startIds.Count).Except(indices).ToList();
+                int orphan = indices.IndexOf(-1);
+                if (unmatched.Count == 1 && orphan >= 0 && indices.LastIndexOf(-1) == orphan)
+                    indices[orphan] = unmatched[0];
+            }
+            draft.endEventSteps = indices;
+        }
     }
 
     public void MoveMarker(string id, float time)
@@ -241,7 +285,8 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
         if (marker == null) return;
         float next = Mathf.Clamp01(time);
         if (marker.time == next) return;
-        Record("Move Hitbox Window"); marker.time = next; ReconcileSteps();
+        var pairs = CaptureWindows();
+        Record("Move Hitbox Window"); marker.time = next; ReconcileWindows(pairs);
     }
 
     public void MoveMarkers(IReadOnlyDictionary<string, float> times)
@@ -249,9 +294,10 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
         var changed = markers.Where(m => times.TryGetValue(m.id, out float time) &&
             float.IsFinite(time) && m.time != Mathf.Clamp01(time)).ToArray();
         if (changed.Length == 0) return;
+        var pairs = CaptureWindows();
         Record("Move Hitbox Markers");
         foreach (var marker in changed) marker.time = Mathf.Clamp01(times[marker.id]);
-        ReconcileSteps();
+        ReconcileWindows(pairs);
     }
 
     public void MoveWindow(string startId, string endId, float startTime, float duration)
@@ -262,10 +308,11 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
             float.IsInfinity(startTime) || duration <= 0f || duration > 1f || float.IsNaN(duration)) return;
         float next = Mathf.Clamp(startTime, 0f, 1f - duration);
         if (start.time == next && end.time == next + duration) return;
+        var pairs = CaptureWindows();
         Record("Move Hitbox Window");
         // Move both endpoints before reconciling. Damage/knockback stay attached to the start ID.
         start.time = next; end.time = next + duration;
-        ReconcileSteps();
+        ReconcileWindows(pairs);
     }
 
     internal HashSet<PayloadDraft> SharedTimingPayloads(PayloadDraft selected)
@@ -289,13 +336,9 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
             start < 0 || start > .998f || end > 1 || end <= start)
         { reason = "Choose a valid Hit range inside the animation."; return false; }
         var issues = new List<string>();
-        var occupied = SharedTimingPayloads(selected).SelectMany(p => Windows(p, issues)).ToList();
+        foreach (var payload in SharedTimingPayloads(selected)) Windows(payload, issues);
         if (issues.Count > 0)
         { reason = "Repair the invalid Hit markers shown in the HITS panel before adding another Hit."; return false; }
-        // Keep endpoints distinct: runtime event ordering at identical times must
-        // not decide which Hit owns an End marker.
-        if (occupied.Any(w => start <= w.End.time && end >= w.Start.time))
-        { reason = "This range overlaps or touches an existing Hit. Move the playhead to a free gap. For simultaneous hitboxes, add another Group to the same Hit."; return false; }
         return true;
     }
 
@@ -304,11 +347,17 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
         if (!CanAddWindow(selected, start, end, out _)) return;
         Record("Add Hitbox Window");
         var affected = SharedTimingPayloads(selected);
-        foreach (var name in affected.Select(p => p.source.HitboxStartEventName).Distinct())
-            markers.Add(new Marker { id = Guid.NewGuid().ToString("N"), name = name, time = Mathf.Clamp(start, 0, .998f) });
-        foreach (var name in affected.Select(p => p.source.HitboxEndEventName).Distinct())
-            markers.Add(new Marker { id = Guid.NewGuid().ToString("N"), name = name, time = Mathf.Clamp01(end) });
-        ReconcileSteps();
+        var pairs = CaptureWindows();
+        Marker NewMarker(CombatTimelineEventName name, float time)
+        {
+            var marker = new Marker { id = Guid.NewGuid().ToString("N"), name = name, time = time };
+            markers.Add(marker);
+            return marker;
+        }
+        var starts = affected.Select(p => p.source.HitboxStartEventName).Distinct().ToDictionary(n => n, n => NewMarker(n, start));
+        var ends = affected.Select(p => p.source.HitboxEndEventName).Distinct().ToDictionary(n => n, n => NewMarker(n, end));
+        foreach (var p in affected) pairs[p].Add(new Window(starts[p.source.HitboxStartEventName], ends[p.source.HitboxEndEventName]));
+        ReconcileWindows(pairs);
     }
 
     public void RemoveWindow(Window window)
@@ -324,7 +373,8 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
                     if (removed.Contains(pair.Start.id) || removed.Contains(pair.End.id))
                     { changed |= removed.Add(pair.Start.id); changed |= removed.Add(pair.End.id); }
         } while (changed);
-        markers.RemoveAll(m => removed.Contains(m.id)); ReconcileSteps();
+        var pairs = CaptureWindows();
+        markers.RemoveAll(m => removed.Contains(m.id)); ReconcileWindows(pairs);
     }
 
     internal HashSet<string> ConnectedWindowMarkers(Window window)
@@ -354,7 +404,7 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
         var issues = new List<string>();
         var occupied = affected.SelectMany(p => Windows(p, issues)).ToList();
         if (issues.Count > 0) return false;
-        // Prefer the next free gap, then wrap to an earlier gap. Never create an overlapping copy.
+        // Prefer the next free gap, then wrap to an earlier gap. If the clip is full, stack the copy on its source.
         var candidates = occupied.Select(w => w.End.time + .01f).Append(0f).Distinct()
             .OrderBy(t => t < last ? 1 : 0).ThenBy(t => t);
         foreach (float candidate in candidates)
@@ -362,7 +412,7 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
             if (candidate + duration > 1f || occupied.Any(w => candidate < w.End.time && candidate + duration > w.Start.time)) continue;
             start = candidate; return true;
         }
-        return false;
+        start = first; return true;
     }
 
     public string DuplicateWindow(Window window)
@@ -378,8 +428,12 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
         var settings = payloads.ToDictionary(p => p, p => p.startIds
             .Select((id, index) => (id, index)).Where(x => copies.ContainsKey(x.id) && x.index < p.steps.Count)
             .ToDictionary(x => copies[x.id].id, x => JsonUtility.FromJson<PrefabHitboxSkillPayloadDef.HitboxStep>(JsonUtility.ToJson(p.steps[x.index]))));
+        var pairs = CaptureWindows();
+        foreach (var windows in pairs.Values)
+            windows.AddRange(windows.Where(w => copies.ContainsKey(w.Start.id)).Select(w =>
+                new Window(copies[w.Start.id], copies[w.End.id])).ToArray());
         markers.AddRange(copies.Values);
-        ReconcileSteps();
+        ReconcileWindows(pairs);
         foreach (var draft in payloads)
             foreach (var pair in settings[draft]) draft.steps[draft.startIds.IndexOf(pair.Key)] = pair.Value;
         return copies[window.Start.id].id;
@@ -387,9 +441,10 @@ public sealed class SkillHitboxAuthoringSession : ScriptableObject
 
     public void RemoveMarker(string id)
     {
+        var pairs = CaptureWindows();
         Record("Remove Incomplete Hitbox Marker");
         markers.RemoveAll(m => m.id == id);
-        ReconcileSteps();
+        ReconcileWindows(pairs);
     }
 
     public string AffectedBy(Window window)

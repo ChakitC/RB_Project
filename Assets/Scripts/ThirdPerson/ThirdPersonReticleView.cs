@@ -104,8 +104,7 @@ public sealed class ThirdPersonReticleView : MonoBehaviour
         if (reticleRoot == null)
             return;
 
-        bool visible = GameplayCameraController.Instance == null ||
-                       GameplayCameraController.Instance.GameplayInputEnabled;
+        bool visible = GameplayCameraDirector.GameplayInputEnabled;
         reticleRoot.gameObject.SetActive(visible);
         if (!visible)
             return;
@@ -136,7 +135,7 @@ public sealed class ThirdPersonReticleView : MonoBehaviour
 
     float SpreadDegreesToPixels(float spreadDegrees)
     {
-        Camera gameplayCamera = Camera.main;
+        Camera gameplayCamera = GameplayCameraDirector.OutputCamera;
         float fov = gameplayCamera != null ? gameplayCamera.fieldOfView : 60f;
         float pixels = Mathf.Tan(spreadDegrees * Mathf.Deg2Rad) /
                        Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) *

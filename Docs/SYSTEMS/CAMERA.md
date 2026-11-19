@@ -25,6 +25,31 @@ and cinematic handoff.
 are created beneath that holder and the existing camera receives a
 `CinemachineBrain`.
 
+## Gameplay camera ownership
+
+Gameplay code reads `GameplayCameraDirector.OutputCamera` for projection and aim.
+This is the physical output on CameraHolder, including while a cinematic suspends TPS.
+Standalone scenes can resolve the active tagged camera through the same property.
+`OutputUpdated` publishes once per rendered output frame after Cinemachine, with a
+pre-render fallback when an animation drives the output. Movement uses
+`PlanarForward` for TPS heading. Fire, hit/VFX impulses, alignment, and settings
+have dedicated Director methods and take no shot grant.
+
+Use `TryBeginShot(owner, kind, out handle)` before taking input or starting a fade.
+Retain the individual handle for that playback, including when the same actor starts
+another request. Release it on completion, cancellation, and disable. Use
+`HoldAndBlend` for authored combat holds, `BlendOut` for an ordinary return and
+`Immediate` to discard the combat pose. Combat presenters use the typed begin
+methods to validate the actor/profile and configure the rig in the same call.
+
+The transition table in GameplayCameraDirector allows Parry to replace Parry and
+Follow-up to replace either combat shot. Follow-up owns its hold and return blend.
+NPC, Stage Intro, Skill/Chain cinematics and Dialogue may replace combat. The
+first presentation owns the output until cleanup ends. Rejected requests are
+dropped. Dialogue presents portraits on its own cameras. Only cinematic releases
+start the configured CutsceneDirector cooldown. NPC uses the same exclusivity
+during both fades and can open during that cooldown.
+
 ## Camera States
 
 ### Free Look
@@ -60,7 +85,7 @@ the lower precision.
 
 ## Aim Point and Muzzle Trajectory
 
-`ThirdPersonAimController` casts from the center of `Camera.main` and writes the
+`ThirdPersonAimController` casts from the center of `GameplayCameraDirector.OutputCamera` and writes the
 validated result to `PlayerContext.aimTarget`. Projectile skills use the full
 3D direction from their cast origin to this point.
 
@@ -97,8 +122,8 @@ collision remains active through `ProjectileLayerUtility`.
 
 ## Post-camera Soft Target Contract
 
-`PlayerTargetingController` subscribes to Cinemachine's camera-updated event and commits exactly
-once per frame for `Camera.main`. Selection and `PlayerTargetIndicatorView` placement therefore
+`PlayerTargetingController` subscribes to the Director output-updated event and commits exactly
+once per frame for the Director output. Selection and `PlayerTargetIndicatorView` placement therefore
 use the same final camera transform and projection. Input callbacks read the last committed target;
 getters never perform a fresh scan during the button press. Nearest selection may
 commit an off-screen target, in which case its arrow remains hidden until it enters view.
@@ -254,13 +279,11 @@ Aim, and animated camera states.
 
 ## Cinematic Handoff
 
-`Billboard` resolves the camera from `GameplayCameraController.GameplayCamera`
-first, falling back to `Camera.main` when the gameplay camera is unavailable or
-disabled. This prevents a bootstrap scene's other `MainCamera` from steering
+`Billboard` reads `GameplayCameraDirector.OutputCamera`. This prevents a bootstrap scene's other `MainCamera` from steering
 Special Shoot Point markers and overhead bars. Billboards copy the camera's
 full world rotation, including roll, after the camera synchronization step.
 
-`CutsceneSkillPresenter` disables `GameplayCameraController` as before. The
+The presenter obtains a SkillCutscene grant and the Director suspends the TPS controller. The
 controller disables its Cinemachine camera and brain, allowing the existing
 camera-holder Animancer clip to drive the real camera. On re-enable, Cinemachine
 invalidates its previous state and restores the preserved TPS yaw/pitch without

@@ -27,10 +27,8 @@ public sealed class CutsceneDirector : MonoBehaviour
              "cinematics are rejected, to prevent back-to-back whiplash.")]
     float cinematicCooldownSeconds = 0.35f;
 
-    enum Stage { Idle, Active, Cooldown }
-    Stage _stage = Stage.Idle;
-    object _owner;
-    float _cooldownUntilUnscaled;
+    CameraShotHandle legacyShot;
+    internal static float CooldownSeconds => _instance != null ? _instance.cinematicCooldownSeconds : .35f;
 
     void Awake()
     {
@@ -38,38 +36,23 @@ public sealed class CutsceneDirector : MonoBehaviour
         _instance = this;
     }
 
+    void OnDisable() => GameplayCameraDirector.Release(legacyShot, CameraShotEnd.Immediate);
     void OnDestroy() { if (_instance == this) _instance = null; }
 
-    void Update() { RefreshCooldown(); }
-
-    void RefreshCooldown()
-    {
-        if (_stage == Stage.Cooldown && Time.unscaledTime >= _cooldownUntilUnscaled)
-            _stage = Stage.Idle;
-    }
-
-    // Returns true and locks the stage to `owner` when the cinematic is allowed to start.
     public bool TryBegin(object owner)
     {
-        RefreshCooldown();                 // lazy in case Update hasn't ticked this frame
-        if (_stage != Stage.Idle || owner == null)
-            return false;
-        _stage = Stage.Active;
-        _owner = owner;
+        if (!GameplayCameraDirector.TryBeginShot(owner, GameplayCameraShot.SkillCutscene, out var shot)) return false;
+        legacyShot = shot;
         return true;
     }
 
-    // Releases the stage (only the current owner may) and starts the cooldown.
     public void End(object owner)
     {
-        if (_stage != Stage.Active || !ReferenceEquals(_owner, owner))
-            return;                        // ignore End from a non-owner / stale caller
-        _owner = null;
-        _stage = Stage.Cooldown;
-        _cooldownUntilUnscaled = Time.unscaledTime + cinematicCooldownSeconds;
+        if (legacyShot == null || !ReferenceEquals(legacyShot.Owner, owner)) return;
+        GameplayCameraDirector.Release(legacyShot);
+        legacyShot = null;
     }
 
-    public static bool IsCinematicPlaying => _instance != null && _instance._stage == Stage.Active;
-
-    public bool IsOwner(object owner) => _stage == Stage.Active && ReferenceEquals(_owner, owner);
+    public static bool IsCinematicPlaying => GameplayCameraDirector.IsCinematicPlaying;
+    public bool IsOwner(object owner) => GameplayCameraDirector.OwnsCinematic(owner);
 }

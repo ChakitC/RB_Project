@@ -7,11 +7,65 @@ using NUnit.Framework;
 // Test-assembly bridge for the editor tool living in Unity's default Editor assembly.
 public sealed class TimelineAuthoringRunnerTests
 {
+    [Test]
+    public void SourceAssetPickerRestoresSearchAfterDismissSelectAndClear()
+    {
+        var type = Type.GetType("AnimationVfxSourceAssetDropdown, Assembly-CSharp-Editor", true);
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        var popupField = type.BaseType.GetField("m_WindowInstance", members);
+        var search = popupField.FieldType.GetProperty("searchString", members);
+        var tree = popupField.FieldType.GetField("m_CurrentlyRenderedTree", members);
+        var key = "RB.AnimationVfx.SourceAsset.Search." + UnityEditor.PlayerSettings.productGUID;
+        bool hadKey = UnityEditor.EditorPrefs.HasKey(key);
+        string original = UnityEditor.EditorPrefs.GetString(key);
+        var previous = UnityEditor.EditorWindow.focusedWindow;
+        UnityEditor.EditorWindow popup = null;
+        UnityEngine.ScriptableObject selected = null;
+        void Open()
+        {
+            var picker = Activator.CreateInstance(type, false, (Action<UnityEngine.ScriptableObject>)(asset => selected = asset));
+            type.GetMethod("ShowPicker").Invoke(picker, new object[] { new UnityEngine.Rect(50, 50, 560, 20) });
+            popup = (UnityEditor.EditorWindow)popupField.GetValue(picker);
+        }
+        try
+        {
+            UnityEditor.EditorPrefs.DeleteKey(key);
+            Open();
+            search.SetValue(popup, "xgr");
+            popup.Close();
+            Assert.That(UnityEditor.EditorPrefs.GetString(key), Is.EqualTo("xgr"), "Dismiss saves the search");
+            Open();
+            Assert.That(search.GetValue(popup), Is.EqualTo("xgr"));
+            var results = (UnityEditor.IMGUI.Controls.AdvancedDropdownItem)tree.GetValue(popup);
+            Assert.That(results.children, Is.Not.Empty);
+            foreach (var item in results.children) StringAssert.Contains("xgr", item.name.ToLowerInvariant());
+            popupField.FieldType.GetMethod("CloseWindow", members).Invoke(popup, null);
+            Assert.That(selected, Is.Not.Null);
+            Assert.That(popup == null, Is.True);
+            Open();
+            Assert.That(search.GetValue(popup), Is.EqualTo("xgr"));
+            search.SetValue(popup, string.Empty);
+            popup.Close();
+            Open();
+            Assert.That(search.GetValue(popup), Is.Null.Or.Empty);
+            Assert.That(((UnityEditor.IMGUI.Controls.AdvancedDropdownItem)tree.GetValue(popup)).name, Is.EqualTo("Source Asset"));
+        }
+        finally
+        {
+            if (popup != null) popup.Close();
+            if (hadKey) UnityEditor.EditorPrefs.SetString(key, original);
+            else UnityEditor.EditorPrefs.DeleteKey(key);
+            if (previous != null) previous.Focus();
+        }
+    }
+
     [UnityEngine.TestTools.UnityTest]
     public IEnumerator VfxPivotSelectionClickAndDragKeepsTimelineFocus() => CameraShakeRoutine("VfxPivotSelectionClickAndDragKeepsTimelineFocus");
 
     [UnityEngine.TestTools.UnityTest]
     public IEnumerator AddHitToolbarSelectsNewShapeOnEveryClick() => CameraShakeRoutine("AddHitToolbarSelectsNewShapeOnEveryClick");
+    [UnityEngine.TestTools.UnityTest]
+    public IEnumerator HitboxShapeToolKeysWorkInTimelineAndScene() => CameraShakeRoutine("HitboxShapeToolKeysWorkInTimelineAndScene");
     [UnityEngine.TestTools.UnityTest]
     public IEnumerator HitCopyButtonsCreateIndependentHits() => CameraShakeRoutine("HitCopyButtonsCreateIndependentHits");
     [UnityEngine.TestTools.UnityTest]

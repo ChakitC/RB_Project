@@ -88,13 +88,19 @@ public sealed partial class MeleeSkillIntegrationTests
         Assert.That(block.WindowOpen, Is.False);
     }
 
-    [Test]
-    public void ContactMeleeInterceptsAtCloseRangeWithoutTimedApproach()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ContactMeleeInterceptsAtCloseRangeWithoutTimedApproach(bool overlap)
     {
-        var caster = MakeRig(false); var combo = MakeCombo(1);
+        var caster = MakeRig(false); var combo = MakeCombo(1, twoWindows: overlap);
         var skill = combo.ComboSteps[0].executionSkill;
         skill.defensiveParry = new SkillDefensiveParrySettings { windowEndNormalized = .95f };
         var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
+        if (overlap)
+        {
+            skill.defensiveParry.hitboxSteps = new[] { 0 };
+            Set(payload, "endEventSteps", new List<int> { 1, 0 });
+        }
         payload.HitboxLayout.Groups[0].Shapes[0].Size = Vector3.one * 2f;
         caster.transform.position = new Vector3(0, 0, 2f);
         caster.transform.rotation = Quaternion.LookRotation(Vector3.back);
@@ -127,6 +133,12 @@ public sealed partial class MeleeSkillIntegrationTests
 
         // Stage an accepted guard reservation, then exercise actual runtime interception.
         int request = attack.RequestId;
+        var runtime = caster.GetComponentInChildren<SkillHitboxSequenceRuntime>();
+        if (overlap)
+        {
+            Assert.That(skill.defensiveParry.AllowsStep(0, 1), Is.False);
+            Call(runtime, "OnSkillTimelineEventRaised", request, CombatTimelineEventName.HitStart);
+        }
         Set(attack, "acceptedWindow", 0); Set(attack, "defender", guard); Set(attack, "protectedPlayer", player);
         Set(guard, "attack", attack); Set(guard, "player", player); Set(guard, "request", request);
         Set(guard, "life", receiver.LifeGeneration); Set(guard, "playerLife", player.LifeGeneration);
@@ -146,9 +158,8 @@ public sealed partial class MeleeSkillIntegrationTests
         Assert.That(attack.ConstrainContactRootMotion(caster.transform.position, lunge), Is.EqualTo(lunge));
         skill.defensiveParry.mode = DefensiveParryMode.Contact;
         Physics.SyncTransforms();
-        var runtime = caster.GetComponentInChildren<SkillHitboxSequenceRuntime>();
         Assert.That(attack.WindowOpen, Is.True, "Contact window remains open before interception.");
-        Assert.That(runtime.ActiveStepIndex, Is.EqualTo(0));
+        Assert.That(runtime.ActiveStepIndex, Is.EqualTo(overlap ? 1 : 0));
         Assert.That(runtime.TryGetActiveBounds(out _), Is.True);
         Assert.That(Vector3.Dot(caster.transform.forward, guard.transform.forward), Is.LessThan(-.25f));
         Assert.That(attack.TryIntercept(runtime), Is.True, attack.LastProbe);
@@ -658,6 +669,54 @@ public sealed partial class MeleeSkillIntegrationTests
         caster.MeleeController.InterruptMelee();
         Call(runtime, "ProcessContact", collider);
         Assert.That(facts.Count, Is.EqualTo(2), "Interrupted hitboxes must stop immediately.");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void OverlappingHitsDamageOnceEachAndCloseIndependently(bool suppressInner)
+    {
+        var caster = MakeRig(false);
+        var target = MakeRig(true);
+        target.transform.position = Vector3.right * 100f;
+        caster.baseStats.Damage = 20;
+        caster.baseStats.critRate = 0;
+        caster.StatsHub.MarkDirty();
+        target.HealthSystem.maximumHealth = target.HealthSystem.currentHealth = 1000;
+        var hurtbox = target.gameObject.AddComponent<BoxCollider>();
+        var combo = MakeCombo(1, twoWindows: true);
+        var skill = combo.ComboSteps[0].executionSkill;
+        skill.skillClip = new ClipTransition { Clip = MakeClip() };
+        AddEvent(skill.skillClip, .05f, CombatTimelineEventName.HitStart);
+        AddEvent(skill.skillClip, .05f, CombatTimelineEventName.HitStart);
+        AddEvent(skill.skillClip, .35f, CombatTimelineEventName.HitEnd);
+        AddEvent(skill.skillClip, .65f, CombatTimelineEventName.HitEnd);
+        Set(skill.payload, "endEventSteps", new List<int> { 1, 0 });
+        caster.baseStats.animProfile.lightMeleeSkill = combo;
+        Assert.That(caster.MeleeController.TryStartMelee(MeleeType.Light), Is.True);
+        var runtime = caster.MeleeController.GetComponentInChildren<SkillHitboxSequenceRuntime>();
+        int request = RequestId(caster.AnimBrain);
+        var animator = caster.GetComponent<AnimancerComponent>();
+        void Advance(float seconds)
+        {
+            animator.Evaluate(seconds);
+            animator.Evaluate(.001f);
+        }
+        Advance(.01f); // Prime the graph before crossing either authored start.
+        Advance(.12f);
+        Assert.That(runtime.ActiveStepIndex, Is.EqualTo(1), "Both same-time HitStart events must reach the runtime.");
+        if (suppressInner)
+            Assert.That(runtime.SuppressSteps(request, caster.LifeGeneration, new[] { 1 }), Is.True);
+        var shape = caster.GetComponentInChildren<SkillHitboxGroup>().Colliders[0];
+        Call(runtime, "ProcessContactFromShape", shape, hurtbox);
+        Call(runtime, "ProcessContactFromShape", shape, hurtbox);
+        float expected = caster.StatsHub.GetSkillBaseDamage() * (suppressInner ? 1 : 2);
+        Assert.That(target.HealthSystem.currentHealth, Is.EqualTo(1000 - expected).Within(.001f));
+        Advance(.30f);
+        Assert.That(runtime.ActiveStepIndex, Is.Zero);
+        Assert.That(shape.enabled, Is.True);
+        Advance(.30f);
+        Assert.That(runtime.ActiveStepIndex, Is.EqualTo(-1));
+        Assert.That(shape.enabled, Is.False);
     }
 
     [Test]

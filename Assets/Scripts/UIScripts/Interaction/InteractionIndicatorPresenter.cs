@@ -146,15 +146,16 @@ public sealed class InteractionIndicatorPresenter : MonoBehaviour
         Vector3 worldPosition = ResolveWorldPosition(focusedComponent);
         indicator.transform.position = worldPosition;
 
-        if (gameplayCamera == null)
+        Camera view = gameplayCamera != null ? gameplayCamera : GameplayCameraDirector.OutputCamera;
+        if (view == null)
             return;
 
-        indicator.transform.rotation = gameplayCamera.transform.rotation;
+        indicator.transform.rotation = view.transform.rotation;
 
         float scaleMultiplier = 1f;
-        if (!gameplayCamera.orthographic)
+        if (!view.orthographic)
         {
-            float distance = Vector3.Distance(gameplayCamera.transform.position, worldPosition);
+            float distance = Vector3.Distance(view.transform.position, worldPosition);
             scaleMultiplier = distance / Mathf.Max(0.01f, referenceDistance);
         }
 
@@ -194,8 +195,6 @@ public sealed class InteractionIndicatorPresenter : MonoBehaviour
 
     void ResolveCamera()
     {
-        if (gameplayCamera == null)
-            gameplayCamera = Camera.main;
     }
 
     void UpdateBindingLabel()

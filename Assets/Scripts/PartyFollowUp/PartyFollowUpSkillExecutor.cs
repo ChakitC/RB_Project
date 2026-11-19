@@ -164,7 +164,7 @@ public sealed class PartyFollowUpSkillExecutor : MonoBehaviour
         {
             PartyFollowUpPresentationProfile presentation = execution.Profile?.presentation;
             if (presentation != null && presentation.enabled &&
-                !CutsceneDirector.IsCinematicPlaying && !NpcPresentationController.IsActive &&
+                !GameplayCameraDirector.PresentationActive &&
                 manager.TryGetActiveCast(out ActiveSkillCastInfo cast) &&
                 cast.RequestId == execution.RequestId && !cast.Released && cast.CastPointNormalized > 0f)
             {
@@ -318,8 +318,7 @@ public sealed class PartyFollowUpSkillExecutor : MonoBehaviour
                 new Vector3(0.35f, 1f, 0.35f));
         }
 
-        Camera camera = GameplayCameraController.Instance != null
-            ? GameplayCameraController.Instance.GameplayCamera : Camera.main;
+        Camera camera = GameplayCameraDirector.OutputCamera;
         CharacterPlacementReservationService reservations = CharacterPlacementReservationRegistry.Shared;
         // Match the playback driver's collision policy for the entire trajectory,
         // including movement through the target after the Placement Point.

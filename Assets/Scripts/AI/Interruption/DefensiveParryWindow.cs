@@ -33,6 +33,7 @@ public sealed class DefensiveParryWindow
     [Min(.01f)] public float approachDuration = .25f;
     [Tooltip("Maximum planar distance between caster and targeted Player roots when accepting Parry. Zero means unlimited.")]
     [Min(0f)] public float maxCommandDistance;
+    public ParryPositionSettings customPosition = new ParryPositionSettings();
     public bool CommandDistanceIsValid => float.IsFinite(maxCommandDistance) && maxCommandDistance >= 0f;
     public bool UsesCustomTiming => timingMode == DefensiveParryTimingMode.Custom;
     public bool TimingIsValid => Enum.IsDefined(typeof(DefensiveParryTimingMode), timingMode) &&
@@ -47,12 +48,14 @@ public sealed class DefensiveParryWindow
             impactNormalized >= 0f && impactNormalized < 1f && (HasCrossPhaseImpact ? impactNormalized > .001f : impactNormalized >= endNormalized))) &&
         Enum.IsDefined(typeof(SkillAnimationPhase), phase) &&
         hitboxSteps != null && (phase != SkillAnimationPhase.Hit || hitboxSteps.Length > 0) && Array.TrueForAll(hitboxSteps, step => step >= 0) &&
-        Enum.IsDefined(typeof(DefensiveParryOutcome), onSuccess) && TimingIsValid && CommandDistanceIsValid;
+        Enum.IsDefined(typeof(DefensiveParryOutcome), onSuccess) && TimingIsValid && CommandDistanceIsValid &&
+        (customPosition == null || customPosition.IsValid);
     public DefensiveParryWindow Copy() => new DefensiveParryWindow
     {
         phase = phase, startNormalized = startNormalized, endNormalized = endNormalized,
         useImpactMarker = useImpactMarker, impactPhase = impactPhase, impactNormalized = impactNormalized,
         hitboxSteps = hitboxSteps != null ? (int[])hitboxSteps.Clone() : null, onSuccess = onSuccess,
-        timingMode = timingMode, approachDuration = approachDuration, maxCommandDistance = maxCommandDistance
+        timingMode = timingMode, approachDuration = approachDuration, maxCommandDistance = maxCommandDistance,
+        customPosition = customPosition?.Copy() ?? new ParryPositionSettings()
     };
 }

@@ -125,7 +125,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
                 if (GUILayout.Button("Stop", EditorStyles.toolbarButton, GUILayout.Width(40))) StopPreview(true);
             }
             using (new EditorGUI.DisabledScope(clip == null || clip.length <= 0))
-                if (GUILayout.Button(new GUIContent("+ Hit", "Add a Hit at the playhead with a new group and Capsule shape, selected for editing. The range must fit in a free gap."), EditorStyles.toolbarButton, GUILayout.Width(48)))
+                if (GUILayout.Button(new GUIContent("+ Hit", "Add a Hit at the playhead with a new group and Capsule shape, selected for editing. Hits on different rows can overlap."), EditorStyles.toolbarButton, GUILayout.Width(48)))
                 { AddHitAtPlayhead(); GUIUtility.ExitGUI(); }
             if (Event.current.type == EventType.Repaint)
             {

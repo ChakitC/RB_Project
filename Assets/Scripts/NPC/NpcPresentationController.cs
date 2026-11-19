@@ -38,10 +38,11 @@ public sealed class NpcPresentationController : MonoBehaviour
     bool knockbackMotorWasEnabled;
     CharacterVerticalMotor lockedVerticalMotor;
     int gravitySuspendToken;
-    CinemachineBrain[] presentationBrains;
-    CinemachineBrain.LensModeOverrideSettings[] brainLensModeSnapshots;
-    Camera[] brainOutputCameras;
-    bool[] outputCameraWasPhysical;
+    CameraShotHandle presentationShot;
+    CinemachineBrain presentationBrain;
+    CinemachineBrain.LensModeOverrideSettings savedLensMode;
+    bool savedPhysical;
+    bool uiShown;
     Renderer[] lockedPlayerRenderers;
     bool[] playerRendererWasEnabled;
     PlayerUIContext playerUiContext;
@@ -80,15 +81,36 @@ public sealed class NpcPresentationController : MonoBehaviour
             BeginClose();
     }
 
-    void OnDestroy()
+    void OnDisable()
     {
-        if (instance == this)
-            instance = null;
-
+        if (presentationShot == null) return;
+        StopAllCoroutines();
+        transitionRoutine = null;
+        HidePresentationUi();
+        GameplayCameraDirector.HideVirtualShot(presentationShot);
         RestoreBrainLensModes();
         RestoreUiLayout();
         RestoreHud();
         RestorePlayerControl();
+        if (fadeCanvasGroup != null)
+        {
+            fadeCanvasGroup.alpha = 0f;
+            fadeCanvasGroup.blocksRaycasts = false;
+        }
+        phase = PresentationPhase.Closed;
+        ClearActivePresentation();
+    }
+
+    void OnDestroy()
+    {
+        if (instance == this) instance = null;
+    }
+
+    void HidePresentationUi()
+    {
+        if (!uiShown) return;
+        uiShown = false;
+        hideUi?.Invoke();
     }
 
     public static bool TryOpen(
@@ -101,7 +123,9 @@ public sealed class NpcPresentationController : MonoBehaviour
             return false;
 
         NpcPresentationController controller = EnsureInstance();
-        if (controller.phase != PresentationPhase.Closed)
+        if (controller.phase != PresentationPhase.Closed || !controller.isActiveAndEnabled ||
+            GameplayCameraDirector.OutputBrain == null ||
+            !GameplayCameraDirector.TryBeginShot(controller, GameplayCameraShot.Npc, out controller.presentationShot))
             return false;
 
         controller.transitionRoutine = controller.StartCoroutine(
@@ -153,7 +177,7 @@ public sealed class NpcPresentationController : MonoBehaviour
         HideHud();
         yield return FadeTo(1f, FadeToBlackDuration);
 
-        if (target == null || uiSection == null)
+        if (target == null || uiSection == null || GameplayCameraDirector.OutputBrain == null)
         {
             RestoreHud();
             RestorePlayerControl();
@@ -165,6 +189,7 @@ public sealed class NpcPresentationController : MonoBehaviour
 
         ConfigurePresentationCamera(target);
         ApplyRightUiLayout(uiSection, target);
+        uiShown = true;
         showUi.Invoke();
 
         yield return null;
@@ -187,11 +212,9 @@ public sealed class NpcPresentationController : MonoBehaviour
         phase = PresentationPhase.Closing;
         yield return FadeTo(1f, FadeToBlackDuration);
 
-        hideUi?.Invoke();
-        if (presentationCamera != null)
-            presentationCamera.gameObject.SetActive(false);
+        HidePresentationUi();
+        GameplayCameraDirector.HideVirtualShot(presentationShot);
         RestoreBrainLensModes();
-        ResetActiveCinemachineBrains();
         RestoreUiLayout();
         RestoreHud();
 
@@ -208,9 +231,8 @@ public sealed class NpcPresentationController : MonoBehaviour
     {
         GameObject cameraObject = new("NPC Presentation Camera");
         cameraObject.transform.SetParent(transform, false);
-        presentationCamera = cameraObject.AddComponent<CinemachineCamera>();
-        presentationCamera.Priority = PresentationCameraPriority;
         cameraObject.SetActive(false);
+        presentationCamera = cameraObject.AddComponent<CinemachineCamera>();
 
         GameObject canvasObject = new(
             "NPC Presentation Fade",
@@ -257,68 +279,30 @@ public sealed class NpcPresentationController : MonoBehaviour
         lens.FieldOfView = target.FieldOfView;
         lens.ModeOverride = LensSettings.OverrideModes.Perspective;
         presentationCamera.Lens = lens;
-        presentationCamera.Priority = PresentationCameraPriority;
         EnableBrainLensModeOverrides();
-        presentationCamera.gameObject.SetActive(true);
-        ResetActiveCinemachineBrains();
+        GameplayCameraDirector.ShowVirtualShot(presentationShot, presentationCamera, PresentationCameraPriority);
+        GameplayCameraDirector.OutputBrain?.ResetState();
     }
 
     void EnableBrainLensModeOverrides()
     {
-        int count = CinemachineBrain.ActiveBrainCount;
-        presentationBrains = new CinemachineBrain[count];
-        brainLensModeSnapshots = new CinemachineBrain.LensModeOverrideSettings[count];
-        brainOutputCameras = new Camera[count];
-        outputCameraWasPhysical = new bool[count];
-
-        for (int i = 0; i < count; i++)
-        {
-            CinemachineBrain brain = CinemachineBrain.GetActiveBrain(i);
-            presentationBrains[i] = brain;
-            if (brain == null)
-                continue;
-
-            brainLensModeSnapshots[i] = brain.LensModeOverride;
-            CinemachineBrain.LensModeOverrideSettings settings = brain.LensModeOverride;
-            settings.Enabled = true;
-            brain.LensModeOverride = settings;
-
-            Camera outputCamera = brain.OutputCamera;
-            brainOutputCameras[i] = outputCamera;
-            outputCameraWasPhysical[i] = outputCamera != null && outputCamera.usePhysicalProperties;
-        }
+        presentationBrain = GameplayCameraDirector.OutputBrain;
+        if (presentationBrain == null) return;
+        savedLensMode = presentationBrain.LensModeOverride;
+        savedPhysical = presentationBrain.OutputCamera.usePhysicalProperties;
+        var mode = savedLensMode;
+        mode.Enabled = true;
+        presentationBrain.LensModeOverride = mode;
     }
 
     void RestoreBrainLensModes()
     {
-        if (presentationBrains == null || brainLensModeSnapshots == null)
-            return;
-
-        int count = Mathf.Min(presentationBrains.Length, brainLensModeSnapshots.Length);
-        for (int i = 0; i < count; i++)
-        {
-            CinemachineBrain brain = presentationBrains[i];
-            if (brain != null)
-                brain.LensModeOverride = brainLensModeSnapshots[i];
-
-            if (brainOutputCameras != null && outputCameraWasPhysical != null &&
-                i < brainOutputCameras.Length && i < outputCameraWasPhysical.Length &&
-                brainOutputCameras[i] != null)
-            {
-                brainOutputCameras[i].usePhysicalProperties = outputCameraWasPhysical[i];
-            }
-        }
-
-        presentationBrains = null;
-        brainLensModeSnapshots = null;
-        brainOutputCameras = null;
-        outputCameraWasPhysical = null;
-    }
-
-    static void ResetActiveCinemachineBrains()
-    {
-        for (int i = 0; i < CinemachineBrain.ActiveBrainCount; i++)
-            CinemachineBrain.GetActiveBrain(i)?.ResetState();
+        if (presentationBrain == null) return;
+        presentationBrain.LensModeOverride = savedLensMode;
+        if (presentationBrain.OutputCamera != null)
+            presentationBrain.OutputCamera.usePhysicalProperties = savedPhysical;
+        presentationBrain.ResetState();
+        presentationBrain = null;
     }
 
     void LockPlayerControl()
@@ -518,6 +502,8 @@ public sealed class NpcPresentationController : MonoBehaviour
 
     void ClearActivePresentation()
     {
+        GameplayCameraDirector.Release(presentationShot);
+        presentationShot = null;
         activeUiSection = null;
         hideUi = null;
     }

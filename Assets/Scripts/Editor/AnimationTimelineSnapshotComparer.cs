@@ -29,7 +29,11 @@ internal static class AnimationTimelineSnapshotComparer
         CompactNullCallbacks(before); CompactNullCallbacks(after);
         CompactDefaultCueShake(before); CompactDefaultCueShake(after);
         NormalizeHitLagFloats(before); NormalizeHitLagFloats(after);
+        NormalizeParryDistance(before); NormalizeParryDistance(after);
         CompactPlayerParryDefaults(before); CompactPlayerParryDefaults(after);
+        foreach (var root in new[] { before, after })
+            foreach (var p in root.Descendants().OfType<JProperty>().Where(p => p.Name == "endEventSteps" && p.Value is JArray a && a.Count == 0).ToArray())
+                p.Remove();
         return JToken.DeepEquals(before, after);
     }
 
@@ -53,6 +57,16 @@ internal static class AnimationTimelineSnapshotComparer
             foreach (string field in new[] { "hitLagDuration", "hitLagTimeScale" })
                 if (step[field]?.Type is JTokenType.Float or JTokenType.Integer)
                     step[field] = new JValue((double)(float)step[field]);
+    }
+
+    static void NormalizeParryDistance(JObject snapshot)
+    {
+        // Migrated open drafts can contain integer 0 for this float field,
+        // while Unity writes 0.0. Preserve the draft and compare stored precision.
+        foreach (var window in snapshot.DescendantsAndSelf().OfType<JObject>().Where(o =>
+            o["startNormalized"] != null && o["endNormalized"] != null && o["hitboxSteps"] != null))
+            if (window["maxCommandDistance"]?.Type is JTokenType.Float or JTokenType.Integer)
+                window["maxCommandDistance"] = new JValue((double)(float)window["maxCommandDistance"]);
     }
 
     static void CompactDefaultCueShake(JObject snapshot)

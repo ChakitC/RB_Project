@@ -28,7 +28,6 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
         ThirdPersonCharacterProfile.CreateDefault();
 
     Camera gameplayCamera;
-    GameplayCameraController cameraController;
     PlayerContext playerContext;
     int companionLayerMask;
     float nextActorRefresh;
@@ -45,9 +44,8 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
 
     void LateUpdate()
     {
-        cameraController = GameplayCameraController.Instance;
-        if (cameraController == null || !cameraController.isActiveAndEnabled ||
-            CutsceneDirector.IsCinematicPlaying || NpcPresentationController.IsActive)
+        if (!GameplayCameraDirector.RigRunning ||
+            GameplayCameraDirector.PresentationActive)
         {
             ReleaseAllFades();
             nextActorRefresh = 0f;
@@ -55,7 +53,7 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
         }
 
         if (gameplayCamera == null)
-            gameplayCamera = Camera.main;
+            gameplayCamera = GameplayCameraDirector.OutputCamera;
         if (gameplayCamera == null)
         {
             ReleaseAllFades();
@@ -161,7 +159,7 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
         if (companionLayerMask == 0)
             return;
 
-        float fadeRadius = cameraController.CompanionFadeRadius;
+        float fadeRadius = GameplayCameraDirector.CompanionFadeRadius;
         if (fadeRadius <= 0f)
             return;
 
@@ -194,7 +192,7 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
             }
         }
 
-        if (cameraController.IsDefensiveParryShotActive ||
+        if (GameplayCameraDirector.IsDefensiveParryShotActive ||
             (playerContext.WeaponSystem != null && playerContext.WeaponSystem.IsAiming))
         {
             ResolveCompanionVisualFades(
@@ -281,7 +279,7 @@ public sealed class ThirdPersonOcclusionFader : MonoBehaviour
         // Keep that actor visible for its whole execution, including shots that cannot start.
         return actor.TargetIdentity == AITargetIdentity.Companion &&
             ((actor.DefensiveParry != null && actor.DefensiveParry.IsExecuting) ||
-             (cameraController != null && cameraController.IsDefensiveParryParticipant(actor)));
+             GameplayCameraDirector.IsDefensiveParryParticipant(actor));
     }
 
     void ApplyFades()

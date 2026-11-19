@@ -601,7 +601,6 @@ public sealed class PlayerSlideTestFixture
 
     public void TearDown()
     {
-        if (keyboard != null) InputSystem.RemoveDevice(keyboard);
         if (oldInputSettings != null)
         {
             oldInputSettings.backgroundBehavior = oldBackground;
@@ -609,6 +608,8 @@ public sealed class PlayerSlideTestFixture
         }
         if (camera) camera.transform.rotation = oldCameraRotation;
         for (int i = owned.Count - 1; i >= 0; i--) if (owned[i]) Object.DestroyImmediate(owned[i]);
+        // Destroy PlayerInput before removing a device with held controls.
+        if (keyboard != null && keyboard.added) InputSystem.RemoveDevice(keyboard);
         if (!oldTime)
         {
             var value = Object.FindAnyObjectByType<GlobalTimeScaleManager>();

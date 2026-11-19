@@ -242,7 +242,7 @@ public sealed class AnimationVfxPresenter : MonoBehaviour
     static void PlayCameraShake(IAnimationVfxCue cue)
     {
         if (Application.isPlaying && !cue.CameraShakeDisabled && cue.CameraShakeStrength > 0f)
-            GameplayCameraController.Instance?.AddImpulse(cue.CameraShakeStrength, cue.CameraShakeDuration,
+            GameplayCameraDirector.AddImpulse(cue.CameraShakeStrength, cue.CameraShakeDuration,
                 cue.CameraShakeFrequency, cue.CameraShakeStrengthMode, cue.CameraShakeStrengthCurve);
     }
 

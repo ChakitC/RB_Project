@@ -112,7 +112,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     }
 
     [Test]
-    public void HitCopyRejectsOccupiedRangeMissingGroupAndStaleMenus()
+    public void HitCopyAllowsOverlapAndRejectsInvalidRangeMissingGroupAndStaleMenus()
     {
         string previous = SessionState.GetString(SkillHitboxTimelineAdapter.HitClipboardKey, "");
         try
@@ -121,8 +121,8 @@ public sealed partial class AnimationTimelineAuthoringTests
             var adapter = new SkillHitboxTimelineAdapter(); var draft = session.payloads[0];
             string id = session.Windows(draft)[0].Start.id;
             Assert.That(adapter.CopyHit(session, draft, id), Is.True);
+            Assert.That(adapter.PasteHit(session, draft, .15f, out var error), Is.True, error);
             string before = JsonUtility.ToJson(session);
-            Assert.That(adapter.PasteHit(session, draft, .15f, out var error), Is.False); StringAssert.Contains("overlaps", error);
             Assert.That(adapter.PasteHit(session, draft, .95f, out error), Is.False);
             Assert.That(JsonUtility.ToJson(session), Is.EqualTo(before));
             var stale = GroupMenuAction(adapter.CreateHitMenu(session, draft, id), "Copy as New Hit");

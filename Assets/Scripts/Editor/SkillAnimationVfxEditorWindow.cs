@@ -77,6 +77,8 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void OnEnable()
     {
+        SceneView.duringSceneGui -= DrawParryPositionScene;
+        SceneView.duringSceneGui += DrawParryPositionScene;
         wantsMouseMove = true;
         EnsureTimelineDraft();
         InitializeHitboxAuthoring();
@@ -109,6 +111,8 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void OnDisable()
     {
+        SceneView.duringSceneGui -= DrawParryPositionScene;
+        CleanupParryPositionPreview();
         EndTimelinePan();
         CancelBoxSelection();
         EndCameraShakeDrag();
@@ -164,6 +168,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         { EndCameraShakeDrag(); Event.current.Use(); }
         if (Event.current.type == EventType.Repaint) windowGuiOrigin = GUIUtility.GUIToScreenPoint(Vector2.zero);
         if (DrawInspectorRequest()) return;
+        HandleHitboxToolKey(this);
         HandlePreviewShortcuts();
         HandleTimelineEditKeys();
         ClearDestroyedAuthoringTarget();
@@ -1680,7 +1685,10 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
     void OnPlayModeStateChanged(PlayModeStateChange state)
     {
         if (state == PlayModeStateChange.ExitingEditMode || state == PlayModeStateChange.EnteredPlayMode)
+        {
+            CleanupParryPositionPreview();
             StopPreview(true);
+        }
     }
 
     void UpdateEditorUpdateSubscription()

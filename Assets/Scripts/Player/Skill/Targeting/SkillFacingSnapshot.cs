@@ -43,8 +43,8 @@ public readonly struct SkillFacingSnapshot
         player.ResolveReferences();
         Vector3 fallback = player.thirdPersonAim != null
             ? player.thirdPersonAim.GetPlanarCameraForward()
-            : GameplayCameraController.Instance != null
-                ? GameplayCameraController.Instance.PlanarForward
+            : GameplayCameraDirector.HasRig
+                ? GameplayCameraDirector.PlanarForward
                 : player.transform.forward;
 
         if (SkillTargetHandle.IsAssigned(preferredTarget) &&

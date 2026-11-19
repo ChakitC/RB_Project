@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Unity.Cinemachine;
 using UnityEngine;
 
 [DisallowMultipleComponent]
@@ -58,20 +57,20 @@ public sealed class PlayerTargetingController : MonoBehaviour
     {
         ResolveReferences();
         CharacterContextRegistry.ContextUnregistered += OnContextUnregistered;
-        CinemachineCore.CameraUpdatedEvent.AddListener(OnCameraUpdated);
+        GameplayCameraDirector.OutputUpdated += OnOutputUpdated;
     }
 
     void OnDisable()
     {
         CharacterContextRegistry.ContextUnregistered -= OnContextUnregistered;
-        CinemachineCore.CameraUpdatedEvent.RemoveListener(OnCameraUpdated);
+        GameplayCameraDirector.OutputUpdated -= OnOutputUpdated;
         CommitTarget(null);
         SelectionCommitted?.Invoke();
     }
 
     void Update()
     {
-        if (Camera.main != null || currentTarget == null)
+        if (GameplayCameraDirector.OutputCamera != null || currentTarget == null)
             return;
 
         lastCommittedFrame = Time.frameCount;
@@ -108,7 +107,7 @@ public sealed class PlayerTargetingController : MonoBehaviour
             return false;
         }
 
-        Camera camera = Camera.main;
+        Camera camera = GameplayCameraDirector.OutputCamera;
         return !requireLineOfSight ||
                (camera != null && HasLineOfSight(
                    UsesReticleSelection ? camera.transform.position : ResolveScoringPoint(owner),
@@ -121,7 +120,7 @@ public sealed class PlayerTargetingController : MonoBehaviour
         if (!TryReadCommittedTarget(out CharacteContext target))
             return false;
 
-        Camera camera = Camera.main;
+        Camera camera = GameplayCameraDirector.OutputCamera;
         if (camera == null)
             return false;
 
@@ -133,24 +132,9 @@ public sealed class PlayerTargetingController : MonoBehaviour
         return true;
     }
 
-    void OnCameraUpdated(CinemachineBrain brain)
+    void OnOutputUpdated(Camera camera)
     {
-        Camera mainCamera = Camera.main;
-        if (lastCommittedFrame == Time.frameCount)
-            return;
-
-        if (mainCamera == null)
-        {
-            lastCommittedFrame = Time.frameCount;
-            if (!IsMeleeTargetLocked) CommitTarget(null);
-            SelectionCommitted?.Invoke();
-            return;
-        }
-
-        Camera camera = brain != null ? brain.OutputCamera : mainCamera;
-        if (camera != mainCamera)
-            return;
-
+        if (lastCommittedFrame == Time.frameCount) return;
         lastCommittedFrame = Time.frameCount;
         TickSelection(camera);
         SelectionCommitted?.Invoke();
@@ -303,7 +287,7 @@ public sealed class PlayerTargetingController : MonoBehaviour
         if (owner == null || !owner.isActiveAndEnabled || !owner.gameObject.activeInHierarchy)
             return false;
 
-        if (Camera.main == null)
+        if (GameplayCameraDirector.OutputCamera == null)
             return false;
 
         if (owner.HealthSystem != null && !owner.HealthSystem.IsAlive)
@@ -312,8 +296,7 @@ public sealed class PlayerTargetingController : MonoBehaviour
         if (owner.stateHub != null && (!owner.stateHub.IsAlive || owner.stateHub.Isdown))
             return false;
 
-        GameplayCameraController cameraController = GameplayCameraController.Instance;
-        return cameraController == null || cameraController.GameplayInputEnabled;
+        return GameplayCameraDirector.GameplayInputEnabled;
     }
 
     CandidateCache ResolveCache(CharacteContext target)

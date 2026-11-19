@@ -1,5 +1,184 @@
 # Validation
 
+## Timeline Select Skill SO shortcut (2026-11-17)
+
+- Added Select Skill SO at the right end of the Save All toolbar. It selects and
+  pings the author's original SkillDefinition, not the temporary Timeline copy.
+- Compilation: native Unity Editor compile passed. Default-assembly build and
+  gameplay PlayMode tests are not applicable to this Editor-only shortcut.
+- Live UI: captured the Hitbox toolbar and clicked the actual button through
+  EditorWindow input. Selection resolved to
+  Assets/Data/Skills/Enemies/XGRH01/XGRH01_Action03.asset; the Timeline retained
+  its source and clean draft. Screenshot: ../BuildArtifacts/SelectSkillSO/toolbar.png.
+- Attempted StandardSkillParryDetailsLayoutAndInput through the pipeline runner;
+  it did not return a result. Its status remained running although native
+  TestRunnerApi.IsRunActive returned false. This automated check is unverified;
+  the compilation and direct button check above passed.
+
+## Custom Ally warp disappearance/appearance (2026-11-17)
+
+- Custom substitute warp shares the legacy CharacterVisibilityController path,
+  guard-profile fade durations and completion callback. Guard animation begins
+  during fade-out; both reserved positions are applied only after disappearance,
+  then the Ally fades in. Impact progression waits for arrival. Cooperative and
+  self-guard sliding retain their previous behavior.
+- Both landings are rechecked after fade-out. Cancellation removes the pending
+  warp callback, restores visibility and releases movement/reservation ownership.
+  Disabled/missing visibility retains immediate placement as a fallback.
+- Compilation: CheckAssemblyBuild.ps1 passed, 0 errors / 110 warnings; Unity
+  compiled runtime and Editor sources successfully.
+- Automated EditMode: ParryPositionRunnerTests 9/9 and
+  DefensiveParryPlayerRecoilRunnerTests 10/10 passed. Automated PlayMode:
+  DefensiveParryRangeRuntimeTests 3/3 passed.
+- Live custom FX checks passed Timed Approach, Contact, cancellation during
+  fade-out, obstruction inserted at the landing during fade-out, cancellation
+  during fade-in and disabled-visibility fallback. Probes verified hidden state
+  at the original position and at arrival, successful appearance, Player rear
+  ordering, cleanup, and no delayed teleport after cancellation.
+- Legacy normal warp also passed the same disappearance/appearance checks.
+  Contact, Timed Approach, Cooperative, post-arrival cancellation, self fallback
+  and invalid-ground regressions passed. Two initial regression commands missed
+  the live offer; the cancellation/self cases passed on isolated rerun.
+- Evidence is under ../BuildArtifacts/AllyCustomWarpFx/. An initial Contact
+  attempt using a mode-switched Action02 had no live offer; the Contact FX check
+  passed with the authored Action01 setup. These checks invoke runtime commands
+  through MCP; physical keyboard input and visual review of every character's
+  materials/effects were not performed. Source skill/prefab assets were not edited.
+
+## Immediate substitute Ally warp to custom position (2026-11-17)
+
+- Contact/Timed Approach substitute Allies now warp to the reserved custom point
+  in the accepted command and immediately report arrival/start guarding. A Player
+  already behind the Ally retains its position; otherwise it is placed at a safe
+  rear landing in the same command. Player facing and non-guard behavior remain.
+  Cooperative midpoint sliding and self-guard sliding retain their previous path.
+- Warp planning/revalidation checks both landings, physical support and reservations,
+  rather than requiring a walkable route. The existing duration still aligns the
+  attack impact; the non-Cooperative authoring label is now Impact timing (s).
+- Compilation: CheckAssemblyBuild.ps1 passed (0 errors / 110 warnings); native
+  Unity compilation passed after correcting a test fixture's reservation owner.
+- Automated EditMode: ParryPositionRunnerTests 9/9 and
+  DefensiveParryPlayerRecoilRunnerTests 10/10 passed. The new landing regression
+  accepts a safe destination behind a route wall and rejects a wall at the landing.
+- Automated PlayMode: DefensiveParryRangeRuntimeTests 3/3 passed.
+- Live saved Action02 at 6 m, eight angles and 15 FPS: 8/8 successful Parry.
+  Every command returned with the Ally already arrived at its exact custom point,
+  Player 1.1 m behind along the attack axis, and no Player guard animation.
+- Six live temporary-Action01 trials passed: Contact, Timed Approach, Cooperative,
+  cancellation after warp/before impact, self fallback and invalid ground. They
+  also checked damage protection and cleanup of guards/reservations/protection.
+- Evidence: ../BuildArtifacts/AllyCustomWarp/build.log, angles.txt, regression.txt
+  and adjacent probes. No skill assets were edited. Native input devices, every
+  terrain/skill variant and visual warp-effect tuning were not covered. Returned
+  live TestSkill to Action02, starting distance 2.5 m, manual Parry.
+
+## Ally arrives but custom Parry cancels (2026-11-17)
+
+- Reproduced with the saved XGRH01_Action02 at 6 m and 15 FPS. Five of eight
+  attack angles accepted an Ally guard but canceled during its slide. The native
+  CharacterController sweep reported Player contact despite separated current
+  locomotion bodies. Smaller steps and transform synchronization alone did not fix it.
+- Approach now uses the movement motor's current-body character query and keeps
+  native movement responsible for world collision. Paired slides also interleave
+  short swept steps. Diagnostics identify the failed actor and cause.
+- Compilation: CheckAssemblyBuild.ps1 passed with 0 errors / 110 warnings;
+  Unity compiled runtime, Editor and test sources successfully.
+- Automated EditMode: ParryPositionRunnerTests 9/9 and
+  DefensiveParryPlayerRecoilRunnerTests 9/9 passed. Added checks cover actual
+  character blockers, live pose changes, excluded layers, walls and missing floor.
+- Automated PlayMode: DefensiveParryRangeRuntimeTests 3/3 passed.
+- Live TestSkill: all eight Action02 attack angles at 15 FPS reached the Ally
+  destination and completed Parry successfully, using the saved skill unchanged.
+- Six additional live trials passed: Contact, Timed Approach, Cooperative,
+  mid-slide cancellation, self fallback and invalid-ground rejection. They checked
+  protection and reservation cleanup using temporary Action01 copies; results are
+  in ../BuildArtifacts/AllyCustomPosition/results.txt. No new Console errors appeared.
+- Evidence: ../BuildArtifacts/ParryInterrupted/build.log, angles-before.txt,
+  angles.txt and adjacent replay scripts. These angle trials invoke production
+  runtime commands through MCP; physical keyboard input and every skill/terrain
+  combination are not covered.
+
+## Substitute Ally position and protected Player ordering (2026-11-17)
+
+- Reproduced with saved `XGRH01_Action02`: at a 6 m caster distance its
+  local Z 8.857247 placed the Ally 2.857 m behind the Player. The authored point
+  was correct relative to the attacker; no protected-Player ordering rule existed.
+- Contact/Timed Approach now place only the guarding Ally at the authored point.
+  The Player does not enter a guard animation. If necessary it slides to a safe
+  rear position; if already safely behind it retains its approach position.
+  Cooperative retains its pair midpoint. Substitute recoil carries both actors.
+- Compilation: `CheckAssemblyBuild.ps1` passed, 0 errors / 110 warnings;
+  Unity compiled runtime, Editor and test sources with no errors.
+- Automated Unity EditMode: `ParryPositionRunnerTests` 8/8 and
+  `DefensiveParryPlayerRecoilRunnerTests` 8/8 passed. Coverage includes directional
+  ordering, crossing-path rejection, protection ownership, retained drafts, and
+  recoil/token cleanup after the source cast ends.
+- Live Play Mode via MCP: Contact, Timed Approach, Cooperative, mid-slide cancel,
+  self fallback and invalid-ground rejection passed with temporary Action01 copies.
+  Ally-only trials retained the Player's approach position/facing, used no Player
+  guard animation, protected both actors, and released reservations/protection.
+  Cooperative midpoint matched the authored point; the caster did not move during
+  preparation. Crossing routes correctly rejected the Ally and used self fallback.
+- Saved Action02 regression at 6 m passed without changing its asset: Ally arrived
+  at (-0.581, 0.083, -2.857), Player at (-2.848, 0.083, -3.811). Ally remained at
+  least 0.954 m ahead on the original attack axis through recovery; Player guard
+  stayed inactive. The lateral offset avoids intersecting the slide paths.
+  At 10 m the existing self fallback succeeded. Final reset had no active guards,
+  protection, party reservations or placement reservations; no new gameplay errors.
+- Evidence: `../BuildArtifacts/AllyCustomPosition/ordering-build.log`,
+  `results.txt`, `behind-player-before.txt`, `behind-player.txt` and adjacent probes.
+  These live checks are not a native PlayMode Test Runner suite. Arbitrary terrain,
+  all skill variants and physical keyboard/controller input were not exhaustively tested.
+
+## Parry distance snapshot false conflict (2026-11-16)
+
+- Reproduced in the open XGRH01_Action01 Timeline: its whole-asset baseline used
+  integer `0` for `maxCommandDistance`, while the unchanged source serialized
+  float `0.0`. The Parry draft itself had no external conflict.
+- Compilation: Unity compiled Editor/test changes with no errors. No default
+  Assembly-CSharp sources changed, so its separate build check was not needed.
+- Automated EditMode: `ParryPositionRunnerTests` 6/6 passed, including migrated
+  zero formatting, retained pending timing/position edits, and rejection of real
+  external distance/position changes.
+- Live Editor: backed up all open draft snapshots under
+  `../BuildArtifacts/TimelineConflict-20261116`, verified Parry values unchanged
+  after compilation/tests, rebound the same scene authoring component after the
+  test-runner scene reload, then invoked the normal Save All validation/commit.
+  Save succeeded, both conflict flags cleared, and `hasUnsavedChanges` became false.
+  Preserved max distance 7, local Y -0.367053, local Z 8.841469, yaw 180,
+  slide duration 0.22 and impact normalized time 0.26738563.
+- Runtime/PlayMode was not rerun: this change only affects Editor snapshot
+  comparison. It does not validate whether the user's authored position is a
+  safe runtime landing point.
+
+## Custom Parry standing positions (2026-11-16)
+
+- Compilation: `CheckAssemblyBuild.ps1` completed with 0 errors (110 existing
+  warnings); Unity also compiled runtime and Editor sources without errors.
+- Automated EditMode: `ParryPositionRunnerTests` 5/5,
+  `DefensiveParryRangeRunnerTests` 16/16, and
+  `TimelineAuthoringRunnerTests.StandardSkillParryDetailsLayoutAndInput` 1/1.
+  Coverage includes yaw/meters independent of model scale, deep copy, default-off
+  migration, invalid values, disabled-value persistence, Undo/Redo/Revert,
+  protection-token ownership and temporary Scene-marker reuse/cleanup. The real
+  IMGUI test edits Close time across all three modes, 1920/850 px widths, and
+  custom positioning both enabled and disabled. Its initial clipping failure was
+  fixed by keeping Open/Close above the expanded custom-position controls.
+- Automated PlayMode: `DefensiveParryRangeRuntimeTests` 3/3 passed.
+- Runtime through MCP in the existing TestSkill scene: XGRH01 Action01 custom
+  Contact, Timed Approach and Cooperative each succeeded. Both defenders arrived
+  at their authored midpoint sides; attacker displacement during preparation was
+  0; protection and cleanup passed. Additional trials passed invalid ground,
+  blocked path, a new obstacle during slide, explicit cancellation, single-player
+  fallback, Cooperative failure damage, and disabled/custom-off legacy behavior.
+  GRS02 Skill_1 Start-to-Loop custom impact also succeeded with 0 attacker
+  preparation displacement. Tests used temporary skill copies, not asset edits.
+- Evidence: `../BuildArtifacts/XGRH01/position-build.log`, `position-probe.txt`,
+  `position-safety.txt`, `rush-position.txt`, and their adjacent probe scripts.
+  No new Console errors were reported during the final checks. Play Mode is
+  stopped. Full visual tuning for every skill, arbitrary NavMesh layouts and all
+  cross-phase/Continue combinations remains outside this tested matrix.
+
 ## Per-window Parry command distance (2026-11-16)
 
 - Compilation: `CheckAssemblyBuild.ps1` passed, 0 errors / 110 warnings. Unity
@@ -9826,3 +10005,16 @@ The disabled case stays planar. Production skill/prefab assets are not modified.
   placement transforms all match the captured pre-change state exactly.
   Status remains `Unsaved: Timing · VFX`, with no conflict. No Save All was issued.
 - No runtime code changed; no default-assembly build or new PlayMode run required.
+
+## Gameplay camera ownership regressions
+
+Run the Edit Mode `DefensiveParryCameraRunnerTests` and `PartyFollowUpRunnerTests`
+for the shot transition matrix, stale/repeated release, parry framing and follow-up
+hold. Run `GameplayCameraDirectorRuntimeTests`, `GameplayCameraImpulseRuntimeTests`
+and `CameraOcclusionFadeRuntimeTests` in Play Mode. The director fixture loads the
+production CameraHolder and StageIntroRig prefabs, introduces a second tagged
+camera, attempts to open an NPC shop during the intro, and exercises normal
+cutscene end, skill cancellation, intro skip after the input hold completes, and additive
+scene unload. Play Mode also covers pooled target generation, melee target lock during
+a handoff and an output impulse during Hit Lag. Inspect the rendered output, input, HUD,
+lens, culling mask and return pose when adding a new shot type.

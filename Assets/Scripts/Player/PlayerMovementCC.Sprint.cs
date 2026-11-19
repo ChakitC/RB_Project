@@ -143,7 +143,7 @@ public partial class PlayerMovementCC
 
     void UpdateSprintDirection(float dt)
     {
-        var camera = Camera.main;
+        var camera = GameplayCameraDirector.OutputCamera;
         if (camera == null || !stateHub.CanRotate())
         {
             sprintTurnVelocity = 0f;

@@ -1,5 +1,83 @@
 # Defensive Parry — production and regression scene
 
+## Per-window custom standing position (2026-11-17)
+
+In Animation Event VFX Timeline, select a **Parry Window** marker and enable
+**Use Custom Parry Position**. In Cooperative mode, **Pair center (m)** is the
+midpoint of Player and participating Ally. In Contact and Timed Approach modes,
+**Defender position (m)** is the selected defender's exact standing point: an
+Ally substitute uses that point while the Player stays behind the Ally relative
+to the incoming attacker. A Player already safely behind keeps its approach
+position; otherwise the Player is placed at a grounded point behind the Ally, with
+lateral alternatives when needed for a safe landing. The Ally starts guarding
+while fading out through the same CharacterVisibilityController as legacy Parry.
+Both positions are applied when the Ally is hidden, then it fades in at the
+custom point. The guard profile owns the same warp fade-out/in durations (currently
+0.04/0.08 seconds). There is no travel slide or second animation startup. This does not
+start a Player guard animation or change its facing. Self guard moves the Player
+alone to the authored point. Coordinates use the
+attacker context root's yaw and meters, ignoring model scale/pitch/roll.
+**Facing Y** is relative yaw (180 faces back from local +Z). **Impact timing (s)**
+aligns the attack impact after an Ally has warped; it does not delay the warp or
+start of guarding. Self guard still slides over this duration. Cooperative shows
+**Slide duration (s)** and retains its timed pair movement.
+The old duration and stand-off controls do not control custom placement.
+
+**Create / Select Position** selects a temporary Scene handle. Move/rotate it
+while scrubbing the animation. Cooperative shows two approximate body circles;
+other modes show one defender circle. Runtime pair spacing uses the actual actors' footprints. This handle writes directly
+to the selected window's draft, never a scene Transform or a second position
+asset. Undo/Redo, Copy, Save All and Revert use that same data. Changing character,
+releasing the draft, closing the editor or entering Play Mode removes the handle.
+Disabling the checkbox retains the authored values and restores legacy placement.
+Existing windows default to disabled and require no prefab migration.
+
+At acceptance, runtime snapshots the world destinations. The attacker stays at
+its root position. Substitute Ally and protected Player use reserved, grounded
+landings and warp into position; self guard and the Cooperative pair still slide.
+Cooperative pair sides preserve their existing ordering when possible. Floor,
+NavMesh, footprints and actor separation must be safe at every landing. Sliding
+also requires a safe straight path; a warp does not require a walkable route. Invalid
+placement rejects the command; a newly blocked path cancels and releases its
+locks/reservations. Y is a nearby-ground hint, not permission to float. Collision
+remains enabled after placement. Start-to-Loop impact waits for Loop before its
+impact clock/sliding; a substitute Ally is already guarding at its custom point.
+The accepted attacker stays in place during that wait. Impact progression waits
+for warp arrival. Landings are revalidated after fade-out; cancellation before
+arrival removes the pending callback, restores visibility and releases reservations.
+Missing/disabled visibility falls back to immediate placement.
+
+Grounded approach checks character contact through
+`CharacterMovementMotor.CanTranslateWithoutCharacterContact`, using current
+locomotion bodies and their layer exclusions, including native-controller Allies.
+The subsequent move resolves world geometry without repeating a different native
+character sweep. Walls, floors, NavMesh and actual character blockers still apply.
+Two moving participants advance in interleaved steps of at most 0.05 m, so a slow
+frame cannot move one actor a whole frame ahead of the other's planned position.
+An interrupted slide reports its actor and reason (blocked path, external motion,
+missing floor, or playback interruption) in the attack's result diagnostic.
+
+Contact with custom placement confirms impact on arrival without requiring a
+physical hitbox intersection. Timed Approach uses its authored impact playback;
+Cooperative enters the existing struggle and still needs successful input.
+The checkbox changes standing/approach behavior, not command range or recoil.
+The authored point is relative to the attacker, so it can lie beyond a nearby
+Player. Substitute placement corrects the Player's ordering rather than changing
+the Ally's authored point. Both destinations must be safe and are revalidated
+after reservation before either actor moves;
+no safe rear position rejects that Ally candidate. Until impact the Player's
+movement and rear destination are reserved; completion/cancellation releases them.
+Substitute recoil then carries the Player with the Ally to preserve their ordering.
+Each window keeps its own custom position and range in `DefensiveParryWindow`.
+
+All accepted Parry modes protect the Player and participating defender from
+damage through their guard/recovery scope, including legacy placement. Each
+guard releases only its own HealthSystem invincibility tokens on end/cancel;
+this does not grant general status immunity. Cooperative retains its existing
+session protection, releasing it before failure damage is applied. In substitute
+mode the Ally owns protection for the protected Player as well as itself;
+success/recovery or cancellation releases both without removing other owners' tokens.
+
 ## Choose the Player character (2026-11-11)
 
 In TestSkill, press **F1**, open **Player**, then choose **Aires**, **Feno** or
@@ -8,11 +86,17 @@ and Three Beat panels. Selection resets the trial, replacing the party and enemy
 through the existing despawn/spawn path. Models, animation, weapon/skill loadout,
 camera and HUD bind through the normal production party lifecycle.
 
-The selected Player survives Reset, enemy selection and skill selection during
-that Play session. **Scene default** returns to the spawn point's normal roster
+In the Unity Editor, TestSkill remembers the last Player and Enemy chosen in the
+runtime pickers across Play sessions and Editor restarts. Choices are stored in
+local EditorPrefs, scoped to the project and scene, using asset GUIDs. Missing or
+removed choices fall back to the authored scene settings. The Skill picker remembers
+the last skill chosen for each enemy. Switching back to that enemy or starting Play
+again restores its skill. If the skill was removed from the enemy's list or became
+a combo container, the picker falls back to a compatible skill.
+**Scene default** is remembered too and returns to the spawn point's normal roster
 (Roma in the saved TestSkill scene). Playing this menu does not write the saved
-party, CharacterStats, loadout assets or scene. Exit Play Mode restores the authored
-selection. Switching also cancels an active aerial skill by destroying its old
+party, CharacterStats, loadout assets or scene. Other scenes and standalone builds
+keep their authored selection. Switching also cancels an active aerial skill by destroying its old
 actor; no gravity suspension or ground marker transfers to the new actor.
 
 `DefensiveParryTestHarness.testPlayers` holds scene-local choices; the optional
@@ -1498,11 +1582,13 @@ block-animation-profile-editmode.txt and block-animation-profile-playmode.txt.
 
 ## XGRH01 selectable enemy (2026-11-16)
 
-In TestSkill, press F1, choose Enemy > XGRH01 — 5 Actions, then choose any of
-Action.b.l, Action.b.r, Action01, Action02 or Action03 in Skill. Use Cast Skill or
+In TestSkill, press F1, choose Enemy > XGRH01 — 7 Actions, then choose Action.b.l,
+Action.b.r, or Action01 through Action05 in Skill. Use Cast Skill or
 C to play it. A 10 m starting distance is useful for viewing this large model.
-Action01 now has authored weapon hitboxes and Cooperative Parry; the other four
-actions remain animation-only until separately authored.
+Action01 has authored weapon hitboxes and Cooperative Parry. Action04 hits
+during the forward scythe swing (frames 38–51), and Action05 hits around the
+left foot as it lands (frames 49–56). Both use base damage 10. Position the target
+in the path of the scythe for Action04 or close to the planted foot for Action05.
 
 Action01 runtime repair (2026-11-16): its group uses the authored
 `root/c_traj/root.x/spine_01.x/spine_02.x/spine_03.x/shoulder.l/arm_stretch.l/forearm_stretch.l/hand.l/Weapon.L`

@@ -3,7 +3,7 @@ using UnityEngine;
 
 public sealed class PlayerTargetingLifecycleTests
 {
-    [Test]
+    // Invoked by the Play Mode runner so Unity executes the actor lifecycle callbacks.
     public void DisableEnable_InvalidatesOldLifeHandle_AndRegistryDoesNotDuplicate()
     {
         GameObject actor = new GameObject("Pooled Target");

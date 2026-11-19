@@ -20,13 +20,7 @@ public class Billboard : MonoBehaviour
 
     void ResolveMainCamera()
     {
-        // Bootstrap scenes can keep another MainCamera alive alongside the gameplay rig.
-        Camera mainCamera = GameplayCameraController.Instance != null
-            ? GameplayCameraController.Instance.GameplayCamera
-            : null;
-        if (mainCamera == null || !mainCamera.isActiveAndEnabled)
-            mainCamera = Camera.main;
-
+        Camera mainCamera = GameplayCameraDirector.OutputCamera;
         mainCameraTransform = mainCamera != null ? mainCamera.transform : null;
     }
 }

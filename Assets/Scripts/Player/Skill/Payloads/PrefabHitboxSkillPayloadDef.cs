@@ -146,6 +146,10 @@ public sealed class PrefabHitboxSkillPayloadDef : SkillPayloadDef
 
     public override bool RequiresSkillTimelineEvents => true;
 
+    // Empty for legacy clips, where an End closes the single open step.
+    [SerializeField, HideInInspector] private List<int> endEventSteps = new();
+    internal IReadOnlyList<int> EndEventSteps => endEventSteps;
+
     public IReadOnlyList<HitboxStep> Steps => steps;
     public LayerMask TargetMask => targetMask;
     public QueryTriggerInteraction QueryTriggers => queryTriggers;

@@ -22,6 +22,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
 
     void ReleaseParrySession()
     {
+        CleanupParryPositionPreview();
         EndParryDrag();
         if (parrySession != null) DestroyImmediate(parrySession);
         parrySession = null;

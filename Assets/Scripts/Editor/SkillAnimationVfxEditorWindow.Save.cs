@@ -80,6 +80,15 @@ public sealed partial class SkillAnimationVfxEditorWindow
                     EditorUtility.DisplayDialog("Revert All Timeline Changes", "Discard all Timing, VFX, Hitbox and Parry drafts for this source?", "Revert All", "Cancel")) DiscardChanges();
             }
             GUILayout.Label(PendingSections(), EditorStyles.miniLabel);
+            GUILayout.FlexibleSpace();
+            var skillAsset = authoringTarget.TimelineSourceAsset as SkillDefinition;
+            using (new EditorGUI.DisabledScope(skillAsset == null))
+                if (GUILayout.Button(new GUIContent("Select Skill SO", "Select the current skill asset in the Inspector and locate it in the Project window."),
+                    EditorStyles.toolbarButton, GUILayout.Width(110)))
+                {
+                    Selection.activeObject = skillAsset;
+                    EditorGUIUtility.PingObject(skillAsset);
+                }
         }
         if (!string.IsNullOrEmpty(timelineSaveError)) EditorGUILayout.HelpBox(timelineSaveError, MessageType.Error);
         else if (ReadAuthoringStatus().conflict)

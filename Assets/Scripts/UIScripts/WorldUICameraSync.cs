@@ -22,16 +22,18 @@ public sealed class WorldUICameraSync : MonoBehaviour
 
     void SyncCamera()
     {
-        if (sourceCamera == null || worldUICamera == null || sourceCamera == worldUICamera)
+        Camera source = GameplayCameraDirector.HasRig ? GameplayCameraDirector.OutputCamera : sourceCamera;
+        source = source != null ? source : GameplayCameraDirector.OutputCamera;
+        if (source == null || worldUICamera == null || source == worldUICamera)
             return;
 
         transform.SetPositionAndRotation(
-            sourceCamera.transform.position,
-            sourceCamera.transform.rotation);
+            source.transform.position,
+            source.transform.rotation);
 
-        worldUICamera.nearClipPlane = sourceCamera.nearClipPlane;
-        worldUICamera.farClipPlane = sourceCamera.farClipPlane;
-        worldUICamera.orthographic = sourceCamera.orthographic;
-        worldUICamera.projectionMatrix = sourceCamera.projectionMatrix;
+        worldUICamera.nearClipPlane = source.nearClipPlane;
+        worldUICamera.farClipPlane = source.farClipPlane;
+        worldUICamera.orthographic = source.orthographic;
+        worldUICamera.projectionMatrix = source.projectionMatrix;
     }
 }

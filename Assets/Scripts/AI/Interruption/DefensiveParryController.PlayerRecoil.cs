@@ -11,7 +11,8 @@ public sealed partial class DefensiveParryController
     void BeginPlayerRecoil()
     {
         EndPlayerRecoil();
-        // Self/cooperative guards already move the Player through their own recoil.
+        // Self/cooperative guards own their recoil. A substitute Ally carries the
+        // protected Player with its recoil so their front/back ordering is preserved.
         if (ctx == player || cooperativeSession != null || player == null || slideDistance <= 0f || slideSeconds <= 0f)
             return;
         player.EnsureMovementMotor();

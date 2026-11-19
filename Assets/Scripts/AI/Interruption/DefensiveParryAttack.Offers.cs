@@ -72,7 +72,7 @@ public sealed partial class DefensiveParryAttack
             reason = "No available defender or safe approach";
             return InterruptionCommandResult.NoAvailableAlly;
         }
-        if (profile.mode == DefensiveParryMode.Contact)
+        if (profile.mode == DefensiveParryMode.Contact && !UsesCustomPosition)
             TryPredictContactThreat(player, out impactSeconds);
         else
         {

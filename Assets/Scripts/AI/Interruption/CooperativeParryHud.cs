@@ -89,9 +89,8 @@ public sealed class CooperativeParryHud : MonoBehaviour
     }
     void Refresh()
     {
-        var camera = GameplayCameraController.Instance;
         SetMirroredLayout(session != null && session.State == CooperativeParryState.Struggling &&
-            camera != null && camera.IsCooperativeParryShotMirrored(session));
+            GameplayCameraDirector.IsCooperativeParryShotMirrored(session));
         if (group == null) return;
         group.alpha = session != null && (struggleOnly
             ? session.State == CooperativeParryState.Struggling

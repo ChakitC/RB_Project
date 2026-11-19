@@ -112,7 +112,7 @@ public sealed partial class SkillHitboxTimelineAdapter
         if (EditorApplication.isPlayingOrWillChangePlaymode || session == null || !session.payloads.Contains(draft)) return false;
         var window = session.Windows(draft).Find(w => w.Start.id == id);
         if (window.Start == null || !session.TryDuplicatePlacement(window, out _))
-        { HitCopyNotice("No free gap fits this Hit, or its timing needs repair."); return false; }
+        { HitCopyNotice("Repair this Hit's timing before copying it."); return false; }
         var connected = session.ConnectedWindowMarkers(window);
         var copies = new Dictionary<SkillHitboxAuthoringSession.PayloadDraft, List<SkillHitboxLayoutData.HitBoxGroupData>>();
         foreach (var payload in session.payloads)

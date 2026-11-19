@@ -243,7 +243,7 @@ public class DashSystem : MonoBehaviour
         }
 
         Vector2 input = ctx.moveInput;
-        Transform cam = Camera.main ? Camera.main.transform : null;
+        Transform cam = GameplayCameraDirector.OutputCamera ? GameplayCameraDirector.OutputCamera.transform : null;
         Transform root = ActorRoot;
 
         Vector3 camFwd = cam ? cam.forward : root.forward;

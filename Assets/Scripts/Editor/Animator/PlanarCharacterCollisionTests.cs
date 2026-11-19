@@ -155,4 +155,22 @@ public sealed class PlanarCharacterCollisionTests
         Assert.That(animated.enabled, Is.False);
         Assert.That(hit.enabled, Is.True);
     }
+
+    [Test] public void ApproachQueryTracksLiveBodiesWithoutMovingActors()
+    {
+        var source = Actor(Vector3.zero, true, true);
+        var target = Actor(Vector3.forward * 2, true);
+        // Custom approach also uses the body query for native CC companions.
+        typeof(CharacterMovementMotor).GetField("planarCharacterCollision", Hidden).SetValue(source.MovementMotor, false);
+        var start = source.transform.position; var targetStart = target.transform.position;
+        Assert.IsFalse(source.MovementMotor.CanTranslateWithoutCharacterContact(Vector3.forward * 4, ~0, .02f, out var blocker));
+        Assert.AreSame(target.cc, blocker);
+        Assert.AreEqual(start, source.transform.position); Assert.AreEqual(targetStart, target.transform.position);
+        target.transform.position += Vector3.right * 3; // No caller-side Physics.SyncTransforms.
+        Assert.IsTrue(source.MovementMotor.CanTranslateWithoutCharacterContact(Vector3.forward * 4, ~0, .02f, out _));
+        target.transform.position = targetStart;
+        Assert.IsFalse(source.MovementMotor.CanTranslateWithoutCharacterContact(Vector3.forward * 4, ~0, .02f, out _));
+        source.cc.excludeLayers = LayerMask.GetMask("Enemy");
+        Assert.IsTrue(source.MovementMotor.CanTranslateWithoutCharacterContact(Vector3.forward * 4, ~0, .02f, out _));
+    }
 }

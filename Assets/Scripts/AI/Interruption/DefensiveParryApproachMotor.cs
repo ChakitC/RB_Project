@@ -20,7 +20,24 @@ internal sealed class DefensiveParryApproachMotor
     float elapsed;
     bool released;
     public Vector3 Destination { get; }
+    public string FailureReason { get; private set; }
     public float Progress => Mathf.Clamp01(elapsed / duration);
+
+    internal static bool TryPlanStationary(CharacteContext actor, LayerMask world, out CharacterPlacementFootprint shape)
+    {
+        shape = default;
+        if (actor == null) return false;
+        var body = actor.cc != null && actor.cc.enabled ? actor.cc : actor.ColliderRefs?.CharacterPositionCollider;
+        return CharacterPlacementFootprintUtility.TryGetColliderFootprint(body, actor.transform, out shape, out _) &&
+            CanTravel(actor, shape, actor.transform.position, world);
+    }
+
+    internal static bool CanTravel(CharacteContext actor, CharacterPlacementFootprint shape, Vector3 destination, LayerMask world) =>
+        NavMesh.SamplePosition(actor.transform.position, out var start, .25f, NavMesh.AllAreas) &&
+        NavMesh.SamplePosition(destination, out var end, .25f, NavMesh.AllAreas) &&
+        Mathf.Abs(end.position.y - destination.y) <= .2f &&
+        !NavMesh.Raycast(start.position, end.position, out _, NavMesh.AllAreas) &&
+        HasGround(destination, world) && PathClear(actor, shape, destination, world);
 
     public static bool TryPlan(CharacteContext actor, Vector3 guardPosition, Quaternion guardRotation,
         float standOff, LayerMask world, out Vector3 destination, out CharacterPlacementFootprint shape)
@@ -57,10 +74,26 @@ internal sealed class DefensiveParryApproachMotor
     }
 
     static bool PathClear(CharacteContext actor, CharacterPlacementFootprint shape, Vector3 target, LayerMask world)
+        => PathClear(actor, shape, target, world, out _);
+
+    static bool PathClear(CharacteContext actor, CharacterPlacementFootprint shape, Vector3 target, LayerMask world, out Collider blocker)
     {
+        blocker = null;
         Vector3 delta = target - actor.transform.position;
         delta.y = 0f;
         if (delta.sqrMagnitude < .000001f) return true;
+        // A nested controller can move its context root after CC.Move. The next
+        // actor's cast must observe that pose, not the preceding physics tick.
+        Physics.SyncTransforms();
+        // Grounded approach uses the same live body geometry for characters in
+        // planning and movement, including companions with native CC locomotion.
+        // Native CC contacts can retain a different pose during a coordinated slide.
+        var motor = actor.MovementMotor;
+        if (motor != null && (motor.UsesPlanarCharacterCollision || actor.cc != null && actor.cc.enabled))
+        {
+            if (!motor.CanTranslateWithoutCharacterContact(delta, world, .02f, out blocker)) return false;
+            world &= ~LayerMask.GetMask("Player", "Enemy", "Ally");
+        }
         var sweep = DefensiveParrySlideMotor.ResolveShape(shape, actor.transform);
         // A controller initially touching the floor produces a zero-distance capsule hit.
         // Inset the probe by its padding; the actual controller still resolves the full body.
@@ -68,7 +101,8 @@ internal sealed class DefensiveParryApproachMotor
             sweep = new CharacterBodySweepShape(sweep.Kind, sweep.Point0, sweep.Point1,
                 Mathf.Max(.001f, sweep.Radius - .02f), sweep.HalfExtents, sweep.Rotation);
         float allowed = CharacterBodySweepUtility.ResolveAllowedDistance(sweep, delta.normalized,
-            delta.magnitude, .02f, world, QueryTriggerInteraction.Ignore, actor.transform);
+            delta.magnitude, .02f, world, QueryTriggerInteraction.Ignore, actor.transform, out var blockingHit);
+        blocker = blockingHit.collider;
         return allowed + .005f >= delta.magnitude;
     }
 
@@ -96,27 +130,36 @@ internal sealed class DefensiveParryApproachMotor
 
     public bool Advance(float dt)
     {
-        if (released || ctx == null || Vector3.Distance(ctx.transform.position, previous) > .15f) return false;
+        if (released || ctx == null) return Fail("Movement scope ended");
+        if (Vector3.Distance(ctx.transform.position, previous) > .15f) return Fail($"Actor moved externally from {previous:F3} to {ctx.transform.position:F3}");
         if (dt <= 0f) return true;
         elapsed = Mathf.Min(duration, elapsed + dt);
         Vector3 desired = Vector3.Lerp(origin, Destination, Progress);
-        if (!PathClear(ctx, footprint, desired, worldLayers) ||
-            NavMesh.Raycast(ctx.transform.position, desired, out _, NavMesh.AllAreas) ||
-            !NavMesh.SamplePosition(desired, out var floor, .2f, NavMesh.AllAreas) ||
-            Mathf.Abs(floor.position.y - desired.y) > .2f) return false;
+        if (!PathClear(ctx, footprint, desired, worldLayers, out var blocker))
+            return Fail($"Slide path blocked by '{blocker?.name}' at {ctx.transform.position:F3} toward {desired:F3}");
+        if (NavMesh.Raycast(ctx.transform.position, desired, out _, NavMesh.AllAreas)) return Fail("Slide crosses NavMesh edge");
+        if (!NavMesh.SamplePosition(desired, out var floor, .2f, NavMesh.AllAreas) ||
+            Mathf.Abs(floor.position.y - desired.y) > .2f) return Fail("Slide has no nearby NavMesh floor");
         // A stale NavMesh alone does not prove that a floor still exists.
-        if (!HasGround(floor.position, worldLayers)) return false;
+        if (!HasGround(floor.position, worldLayers)) return Fail("Slide has no physical floor");
         var settings = CharacterMovementSettings.Default;
         settings.CollisionMask = worldLayers;
+        // Character motion was swept above. Let CC resolve world contacts only,
+        // avoiding a second character sweep with different geometry/pose data.
+        if (movementMotor.UsesPlanarCharacterCollision || ctx.cc != null && ctx.cc.enabled)
+            settings.IgnoreLayers |= LayerMask.GetMask("Player", "Enemy", "Ally");
         settings.Slide = true;
         movementMotor.Move(floor.position - ctx.transform.position, settings);
         previous = ctx.transform.position;
         Vector3 error = previous - floor.position;
         float supportTolerance = ctx.cc != null ? Mathf.Max(.005f, ctx.cc.skinWidth + .02f) : .005f;
-        if (Vector3.ProjectOnPlane(error, Vector3.up).magnitude > .005f || Mathf.Abs(error.y) > supportTolerance) return false;
+        if (Vector3.ProjectOnPlane(error, Vector3.up).magnitude > .005f || Mathf.Abs(error.y) > supportTolerance)
+            return Fail($"Movement did not reach requested point: error={error:F4} desired={floor.position:F3} actual={previous:F3}");
         if (ownsAgent && agent != null && agent.enabled && agent.isOnNavMesh) agent.nextPosition = previous;
         return true;
     }
+
+    bool Fail(string reason) { FailureReason = (ctx != null ? ctx.name + ": " : "") + reason; return false; }
 
     public void Release()
     {

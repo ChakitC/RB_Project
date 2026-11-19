@@ -246,14 +246,13 @@ public partial class PlayerMovementCC : MonoBehaviour
             return;
         }
         Vector3 facingDirection = movementDirection;
-        GameplayCameraController gameplayCamera = GameplayCameraController.Instance;
-        bool combatAligned = gameplayCamera != null && gameplayCamera.HasCombatAlignment;
+        bool combatAligned = GameplayCameraDirector.HasCombatAlignment;
 
         // Slide facing follows Aim independently of its stored travel momentum.
-        if (gameplayCamera != null && (IsSliding || combatAligned))
-            facingDirection = gameplayCamera.PlanarForward;
-        else if (IsSliding && Camera.main != null)
-            facingDirection = Camera.main.transform.forward;
+        if (GameplayCameraDirector.HasRig && (IsSliding || combatAligned))
+            facingDirection = GameplayCameraDirector.PlanarForward;
+        else if (IsSliding && GameplayCameraDirector.OutputCamera != null)
+            facingDirection = GameplayCameraDirector.OutputCamera.transform.forward;
 
         facingDirection = Vector3.ProjectOnPlane(facingDirection, Vector3.up);
         if (facingDirection.sqrMagnitude <= 0.0001f)
@@ -302,7 +301,7 @@ public partial class PlayerMovementCC : MonoBehaviour
             return;
         }
 
-        var cameraMain = Camera.main;
+        var cameraMain = GameplayCameraDirector.OutputCamera;
         if (cameraMain == null)
             return;
 

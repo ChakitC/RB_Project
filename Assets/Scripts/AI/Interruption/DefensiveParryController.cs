@@ -44,7 +44,7 @@ public sealed partial class DefensiveParryController : MonoBehaviour
     DefensiveParryActorProfile loadedProfile;
     CharacterStats sessionDefinition;
     int playerLife;
-    GameplayCameraController shotCamera;
+    CameraShotHandle shotCamera;
     int selfControlToken;
     PlayerMovementCC selfMovement;
     bool selfMovementWasEnabled;
@@ -220,11 +220,11 @@ public sealed partial class DefensiveParryController : MonoBehaviour
         ResolveActiveGuardOffset();
         ctx.AnimBrain.PlaybackEvent += OnPlayback;
         if (!ctx.AnimDriver.TryBeginParry(id)) { Cancel(); return false; }
+        BeginDamageProtection();
         player?.interruptionCommand?.AcceptParryCommand();
         Accepted?.Invoke(this);
-        shotCamera = GameplayCameraController.Instance;
         TraceGuard("Accepted self guard");
-        shotCamera?.BeginDefensiveParryShot(this, player, ctx.transform, loadedProfile);
+        shotCamera = GameplayCameraDirector.BeginParry(this, player, ctx.transform, loadedProfile);
         Arrived?.Invoke(this);
         return active;
     }
@@ -267,6 +267,13 @@ public sealed partial class DefensiveParryController : MonoBehaviour
         pose = default;
         if (ctx == protectedPlayer || !CanStartGuard(protectedPlayer, source))
         { diagnostics?.AppendLine("  Rejected: companion guard state is not ready."); return false; }
+        if (source.UsesCustomPosition)
+        {
+            if (!source.TryPlanCustomPosition(protectedPlayer, this, out var custom))
+            { diagnostics?.AppendLine("  Rejected: custom Parry position or slide path is unsafe."); return false; }
+            placement = custom.PartnerRequest; pose = custom.PartnerPose;
+            return true;
+        }
         Vector3 direction = source.transform.position - protectedPlayer.transform.position;
         direction.y = 0f;
         if (direction.sqrMagnitude < 0.01f)
@@ -354,11 +361,18 @@ public sealed partial class DefensiveParryController : MonoBehaviour
         slideFootprint = placement.Footprint;
         ctx.AnimBrain.PlaybackEvent += OnPlayback;
         if (!ctx.AnimDriver.TryBeginParry(id)) { Cancel(); return false; }
+        BeginDamageProtection();
         player?.interruptionCommand?.AcceptParryCommand();
         Accepted?.Invoke(this);
         TraceGuard("Accepted companion; waiting for warp arrival");
         // Raise the guard while fading out, so the visual transition does not add another
         // startup delay. No interception is allowed until the actor has actually arrived.
+        BeginWarpVisibility();
+        return active;
+    }
+
+    void BeginWarpVisibility()
+    {
         warpVisibility = ctx.Visibility;
         if (warpVisibility != null && warpVisibility.isActiveAndEnabled)
         {
@@ -366,7 +380,6 @@ public sealed partial class DefensiveParryController : MonoBehaviour
             warpVisibility.Disappear(warpFadeOutSeconds);
         }
         else OnWarpHidden();
-        return active;
     }
 
     void OnWarpHidden()
@@ -374,22 +387,30 @@ public sealed partial class DefensiveParryController : MonoBehaviour
         if (warpVisibility != null) warpVisibility.Disappeared -= OnWarpHidden;
         if (!active || arrived) return;
         if (ctx == null || !ctx.isActiveAndEnabled || ctx.LifeGeneration != life ||
-            ctx.HealthSystem == null || !ctx.HealthSystem.IsAlive || attack == null || !attack.Matches(request) ||
-            pendingPlacement == null ||
-            !CharacterPlacementResolver.TryResolve(pendingPlacement, CharacterPlacementReservationRegistry.Shared, out var pose) ||
-            pose.Score.MaxWorldPenetration > PlacementContactTolerance)
+            ctx.HealthSystem == null || !ctx.HealthSystem.IsAlive || attack == null || !attack.Matches(request))
         { TraceGuard("Warp arrival rejected: actor/request changed or reserved landing no longer safe"); Cancel(); return; }
-        // Recheck the originally reserved point; never chase a moving player during fade-out.
-        ctx.transform.SetPositionAndRotation(pose.StartPosition, pose.StartRotation);
-        if (ctx is AllyContext companion && companion.agent != null && companion.agent.enabled && companion.agent.isOnNavMesh)
-            companion.agent.nextPosition = pose.StartPosition;
+        if (customWarpPlacement != null)
+        {
+            var place = customWarpPlacement; customWarpPlacement = null;
+            if (!place()) { TraceGuard("Custom warp landing became unavailable"); Cancel(); return; }
+        }
+        else
+        {
+            // Recheck the originally reserved point; never chase a moving player during fade-out.
+            if (pendingPlacement == null ||
+                !CharacterPlacementResolver.TryResolve(pendingPlacement, CharacterPlacementReservationRegistry.Shared, out var pose) ||
+                pose.Score.MaxWorldPenetration > PlacementContactTolerance)
+            { TraceGuard("Warp arrival rejected: reserved landing no longer safe"); Cancel(); return; }
+            ctx.transform.SetPositionAndRotation(pose.StartPosition, pose.StartRotation);
+            if (ctx is AllyContext companion && companion.agent != null && companion.agent.enabled && companion.agent.isOnNavMesh)
+                companion.agent.nextPosition = pose.StartPosition;
+        }
         Physics.SyncTransforms();
         arrived = true;
         ResolveActiveGuardOffset();
         pendingPlacement = null;
         if (warpVisibility != null) warpVisibility.Appear(warpFadeInSeconds);
-        shotCamera = GameplayCameraController.Instance;
-        shotCamera?.BeginDefensiveParryShot(this, player, ActorTransform, loadedProfile);
+        shotCamera = GameplayCameraDirector.BeginParry(this, player, ActorTransform, loadedProfile);
         Arrived?.Invoke(this);
         TraceGuard("Arrived at reserved guard position");
     }
@@ -407,7 +428,7 @@ public sealed partial class DefensiveParryController : MonoBehaviour
     {
         if (!IsReadyFor(source, id) || !ctx.AnimDriver.TryParryImpact(id, slideSeconds)) return;
         impact = true;
-        if (feedback && cooperativeSession == null) shotCamera?.PlayNormalParryImpact(this);
+        if (feedback && cooperativeSession == null) GameplayCameraDirector.PlayNormalParryImpact(shotCamera);
         if (feedback) PlayImpactCue(GuardCenter);
         Impacted?.Invoke(this);
         slideDirection = -ctx.transform.forward;
@@ -437,7 +458,7 @@ public sealed partial class DefensiveParryController : MonoBehaviour
             ctx.baseStats != sessionDefinition || player == null || !player.isActiveAndEnabled ||
             player.LifeGeneration != playerLife || player.HealthSystem == null || !player.HealthSystem.IsAlive ||
             (player.interruptionCommand == null || !player.interruptionCommand.defensiveParryEnabled) ||
-            CutsceneDirector.IsCinematicPlaying || NpcPresentationController.IsActive ||
+            GameplayCameraDirector.PresentationActive ||
             (!impact && cooperativeSession == null && (attack == null || !attack.Matches(request))))
         { TraceGuard("Cancelled: actor/player/request invalid, profile changed or cinematic active"); Cancel(); return; }
         elapsed += ActorDeltaTime;
@@ -449,7 +470,7 @@ public sealed partial class DefensiveParryController : MonoBehaviour
         if (shotCamera != null && (ctx.AnimBrain.ParryImpactProgress >= .8f ||
             ctx.AnimBrain.ParryPhase == ParryAnimationPhase.Exit))
         {
-            shotCamera.EndDefensiveParryShot(this, false);
+            GameplayCameraDirector.Release(shotCamera);
             shotCamera = null;
         }
     }
@@ -498,7 +519,9 @@ public sealed partial class DefensiveParryController : MonoBehaviour
         TraceGuard($"Finished impact={impact} arrived={arrived} attackResult='{attack?.LastResult}' probe='{attack?.LastProbe}'");
         restoring = true;
         active = false;
+        EndDamageProtection();
         EndPlayerRecoil();
+        customWarpPlacement = null;
         if (warpVisibility != null)
         {
             warpVisibility.Disappeared -= OnWarpHidden;
@@ -525,7 +548,7 @@ public sealed partial class DefensiveParryController : MonoBehaviour
         cooperativeMovementToken = 0;
         selfMovement = null;
         CharacterPlacementReservationRegistry.Shared.ReleaseOwner(this);
-        shotCamera?.EndDefensiveParryShot(this, impact);
+        GameplayCameraDirector.Release(shotCamera, impact ? CameraShotEnd.HoldAndBlend : CameraShotEnd.BlendOut);
         shotCamera = null;
         var coordinated = cooperativeSession;
         cooperativeSession = null;

@@ -39,7 +39,7 @@ public sealed class ThirdPersonAimController : WeaponAimSource
     public override bool TryGetAimSample(out WeaponAimSample sample)
     {
         sample = default;
-        if (!isActiveAndEnabled || Camera.main == null)
+        if (!isActiveAndEnabled || GameplayCameraDirector.OutputCamera == null)
             return false;
         TickAimPoint();
         sample = new WeaponAimSample(AimPoint, CameraRayDirection);
@@ -66,7 +66,7 @@ public sealed class ThirdPersonAimController : WeaponAimSource
     {
         ResolveReferences();
 
-        Camera gameplayCamera = Camera.main;
+        Camera gameplayCamera = GameplayCameraDirector.OutputCamera;
         if (gameplayCamera == null)
             return;
 

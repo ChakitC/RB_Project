@@ -163,6 +163,27 @@ public sealed partial class CharacterMovementMotor
         return allowed < distance - .001f;
     }
 
+    // Read-only counterpart to ResolveCharacterMotion for approach planning.
+    // Uses the same current locomotion bodies, layer exclusions and planar contacts.
+    public bool CanTranslateWithoutCharacterContact(Vector3 delta, int collisionMask, float padding, out Collider blocker)
+    {
+        blocker = null;
+        if (!TryGetPlanarBody(out var body)) return false;
+        int mask = collisionMask & CharacterLayers;
+        if (Controller) mask &= ~Controller.excludeLayers.value;
+        if (mask == 0) return true;
+        Vector3 travel = Vector3.ProjectOnPlane(delta, Vector3.up);
+        int count = QueryCharacters(body, travel, mask);
+        for (int i = 0; i < count; i++)
+        {
+            if (!ReadOtherBody(characterContacts[i], out var other, out _) ||
+                !Contact(body, other, travel, padding, out _, out _, out _)) continue;
+            blocker = other.Collider;
+            return false;
+        }
+        return true;
+    }
+
     Vector3 ResolveCharacterMotion(PlanarBody body, Vector3 delta, CharacterMovementSettings settings, int mask, int pushDepth)
     {
         Vector3 remaining = Vector3.ProjectOnPlane(delta, Vector3.up);

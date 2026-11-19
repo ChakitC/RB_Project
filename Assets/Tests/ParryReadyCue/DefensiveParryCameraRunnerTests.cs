@@ -10,7 +10,7 @@ public sealed class DefensiveParryCameraRunnerTests
     public static IEnumerable Cases()
     {
         foreach (string name in new[] { "DefensiveParryCameraSideTests", "DefensiveParryCameraTests",
-            "DefensiveParryCameraObstacleTests", "NormalParryShakeTests", "SpacebarParryHudTests" })
+            "GameplayCameraDirectorTests", "DefensiveParryCameraObstacleTests", "NormalParryShakeTests", "SpacebarParryHudTests" })
         {
             var type = Type.GetType(name + ", Assembly-CSharp-Editor", true);
             foreach (var method in type.GetMethods())

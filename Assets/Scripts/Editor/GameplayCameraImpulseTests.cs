@@ -17,7 +17,9 @@ public sealed class GameplayCameraImpulseTests
 
     public IEnumerator RuntimeRigModulation(bool zeroCurve) => RuntimeRig(1f, .6f, true, true, zeroCurve);
 
-    IEnumerator RuntimeRig(float strength, float duration, bool overlap, bool modulated, bool zeroCurve)
+    public IEnumerator DuringHitLag() => RuntimeRig(1f, .4f, false, false, false, true);
+
+    IEnumerator RuntimeRig(float strength, float duration, bool overlap, bool modulated, bool zeroCurve, bool hitLag = false)
     {
         var previousCamera = GameplayCameraController.Instance;
         var previousReticle = Object.FindAnyObjectByType<ThirdPersonReticleView>();
@@ -60,12 +62,17 @@ public sealed class GameplayCameraImpulseTests
             Assert.That(brain.ActiveVirtualCamera, Is.SameAs(vcam));
             Assert.That(vcam.State.PositionCorrection.magnitude, Is.LessThan(.0001f));
 
+            if (hitLag)
+            {
+                GlobalTimeScaleManager.Instance.RequestHitLag(.5f, .02f);
+                Assert.That(Time.timeScale, Is.LessThan(.1f));
+            }
             recording = true;
             signalStart = Time.time;
             if (modulated)
             {
                 var curve = zeroCurve ? AnimationCurve.Linear(0, 0, 1, 0) : AnimationCurve.Linear(0, 1, 1, 0);
-                controller.AddImpulse(strength, duration, 10f, CameraShakeStrengthMode.Curve, curve);
+                GameplayCameraDirector.AddImpulse(strength, duration, 10f, CameraShakeStrengthMode.Curve, curve);
                 var signal = events[0].SignalSource;
                 signal.GetSignal(.015f, out var early, out _);
                 signal.GetSignal(.115f, out var later, out _);
@@ -75,20 +82,20 @@ public sealed class GameplayCameraImpulseTests
                 curve.MoveKey(0, new Keyframe(0, 99));
                 signal.GetSignal(.015f, out var unchanged, out _);
                 Assert.That(unchanged, Is.EqualTo(early), "An in-flight signal owns a copy of its curve.");
-                controller.AddImpulse(strength, duration, 20f, CameraShakeStrengthMode.Constant, null);
+                GameplayCameraDirector.AddImpulse(strength, duration, 20f, CameraShakeStrengthMode.Constant, null);
                 events[1].SignalSource.GetSignal(.0075f, out var faster, out _);
                 if (!zeroCurve) Assert.That(early.magnitude, Is.EqualTo(faster.magnitude * (1f - .015f / duration)).Within(.00001f),
                     "Doubling frequency reaches the same waveform phase in half the time.");
                 events.RemoveAt(1); // Deterministic probe must not affect the output-camera assertion.
             }
-            else if (duration == 0f) controller.AddImpulse(strength);
-            else controller.AddImpulse(strength, duration);
+            else if (duration == 0f) GameplayCameraDirector.AddImpulse(strength);
+            else GameplayCameraDirector.AddImpulse(strength, duration);
             Assert.That(events.Count, Is.EqualTo(1), "Runtime rig must generate a signal without Inspector Reset.");
             if (overlap)
             {
                 var first = events[0].SignalSource;
-                if (modulated) controller.AddImpulse(strength, .1f, 4f, CameraShakeStrengthMode.Curve, AnimationCurve.Linear(0, 0, 1, 0));
-                else controller.AddImpulse(strength, .1f);
+                if (modulated) GameplayCameraDirector.AddImpulse(strength, .1f, 4f, CameraShakeStrengthMode.Curve, AnimationCurve.Linear(0, 0, 1, 0));
+                else GameplayCameraDirector.AddImpulse(strength, .1f);
                 Assert.That(first.SignalDuration, Is.EqualTo(duration), "A later shake must not retime the existing signal.");
                 Assert.That(events[1].SignalSource.SignalDuration, Is.EqualTo(.1f));
             }

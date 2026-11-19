@@ -64,6 +64,7 @@ public sealed partial class DefensiveParryController
         ResolveActiveGuardOffset();
         ctx.AnimBrain.PlaybackEvent += OnPlayback;
         if (!ctx.AnimDriver.TryBeginParry(request)) { Cancel(); return false; }
+        BeginDamageProtection();
         Accepted?.Invoke(this); Arrived?.Invoke(this);
         return active;
     }

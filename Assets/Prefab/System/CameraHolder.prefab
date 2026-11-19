@@ -60,6 +60,7 @@ MonoBehaviour:
   combatAlignmentDuration: 0.3
   shakeImpulsePerMarker: 0.55
   aimShakeMultiplier: 0.45
+  gameplayCamera: {fileID: 5478141767642294992}
 --- !u!114 &1234500000000000001
 MonoBehaviour:
   m_ObjectHideFlags: 0

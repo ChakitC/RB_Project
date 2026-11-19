@@ -137,10 +137,10 @@ public sealed partial class DefensiveParryTestHarness
                 bool slowed = Rector.DefensiveParryAttack.IsTimedApproach && Rector.DefensiveParryAttack.ApproachProgress - progress < .15f;
                 float hp = Player.HealthSystem.currentHealth;
                 Player.HealthSystem.TakeDamage(default(DamageContext).WithDamage(1));
-                bool vulnerable = Player.HealthSystem.currentHealth < hp;
+                bool protectedGuard = Mathf.Approximately(Player.HealthSystem.currentHealth, hp);
                 TimeSlowManager.Instance.StopSlow(slow); slow = 0;
                 yield return new WaitForSecondsRealtime(3f);
-                report.AppendLine($"{(paused && slowed && vulnerable && Rector.DefensiveParryAttack.SuccessCount == 1 ? "PASS" : "FAIL")} timed pause/slow/unrelated damage: paused={paused} slowed={slowed} vulnerable={vulnerable}");
+                report.AppendLine($"{(paused && slowed && protectedGuard && Rector.DefensiveParryAttack.SuccessCount == 1 ? "PASS" : "FAIL")} timed pause/slow/unrelated damage: paused={paused} slowed={slowed} protected={protectedGuard}");
             }
             finally
             {

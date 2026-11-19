@@ -57,7 +57,7 @@ internal sealed class DialogueInputController
     /// There is deliberately no hard-coded fallback key. One would paper over a broken Input Actions
     /// asset and ignore whatever the player rebound the interact key to.
     /// </summary>
-    public bool TryBind(CharacteContext playerContext)
+    public bool TryPrepare(CharacteContext playerContext)
     {
         if (playerContext == null)
             return false;
@@ -92,11 +92,14 @@ internal sealed class DialogueInputController
             return false;
         }
 
-        // Past this point the takeover is committed, and every step below cannot fail.
         playerInput = resolvedInput;
         dialogueAction = standalone;
         BindingLabel = ResolveBindingLabel(source);
+        return true;
+    }
 
+    public void TakeControl()
+    {
         playerInputWasActive = playerInput.inputIsActive;
         playerInputCaptured = true;
         playerInput.DeactivateInput();
@@ -104,7 +107,6 @@ internal sealed class DialogueInputController
         // The interact press that opened the conversation must not also advance its first line.
         armed = !dialogueAction.IsPressed();
         wasPressed = dialogueAction.IsPressed();
-        return true;
     }
 
     public void Tick(float unscaledDeltaTime)

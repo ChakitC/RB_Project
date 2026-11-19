@@ -103,7 +103,7 @@ public sealed class ThreeBeatParryTestController : MonoBehaviour
     void CheckActors()
     {
         if (!Alive() || harness.Rector != enemy || harness.Player != player) failure = "Actor unavailable";
-        else if (CutsceneDirector.IsCinematicPlaying || NpcPresentationController.IsActive) failure = "Cinematic takeover";
+        else if (GameplayCameraDirector.PresentationActive) failure = "Cinematic takeover";
     }
     bool Ready()
     {
@@ -115,7 +115,7 @@ public sealed class ThreeBeatParryTestController : MonoBehaviour
             !player.stateHub.CanUseSkill() || !player.stateHub.CanMove())) return false;
         if (!CharacterAnimationTransitionPolicy.CanStart(player.AnimBrain.CurrentAnimationMode, CharacterAnimationMode.Parry,
             CharacterAnimationTransitionReason.NormalCommand, player.AnimBrain.IsDowned)) return false;
-        if (GameplayCameraController.Instance != null && !GameplayCameraController.Instance.GameplayInputEnabled) return false;
+        if (!GameplayCameraDirector.GameplayInputEnabled) return false;
         if (Beat > 0 && !enemy.SkillManager.CanStartExternalSkill(beats[Beat - 1], SkillCastCostPolicy.Normal)) return false;
         foreach (var actor in harness.partySpawn.CurrentParty.Actors)
             if (actor.Context != null && actor.Context.DefensiveParry != null && actor.Context.DefensiveParry.IsExecuting) return false;

@@ -1180,7 +1180,9 @@ public sealed partial class AnimationTimelineAuthoringTests
         {
             foreach (var mode in new[] { DefensiveParryMode.Contact, DefensiveParryMode.TimedApproach, DefensiveParryMode.Cooperative })
             foreach (float width in new[] { 1920f, 850f })
+            foreach (bool customPosition in new[] { false, true })
             {
+                parry.windows[2].customPosition.enabled = customPosition;
                 parry.SetMode(mode);
                 Field(window, "eventTimeFieldRect", Rect.zero);
                 Field(window, "eventPanelScroll", Vector2.zero);
@@ -1189,7 +1191,7 @@ public sealed partial class AnimationTimelineAuthoringTests
                 var field = Field<Rect>(window, "eventTimeFieldRect");
                 var panel = Field<Rect>(window, "eventPanelRect");
                 Assert.That(field.width, Is.GreaterThan(100), $"Standard {mode} must draw Parry settings at {width}px.");
-                Assert.That(panel.Contains(field.center), Is.True, "Close time must be inside the settings panel.");
+                Assert.That(panel.Contains(field.center), Is.True, $"Close time must be inside the settings panel: {mode}, width={width}, custom={customPosition}, field={field}, panel={panel}.");
                 var offset = Field<Vector2>(window, "windowGuiOrigin") - window.position.position;
                 var click = new Vector2(field.xMax - 20, field.center.y) + offset;
                 window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = click });

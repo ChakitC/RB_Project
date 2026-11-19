@@ -145,7 +145,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     }
 
     [Test]
-    public void FirstHitboxReusesEmptyPayloadAndRejectsOverlaps()
+    public void NestedHitsKeepTheirOwnEndsAfterSave()
     {
         var skill = Skill(); var payload = Track(ScriptableObject.CreateInstance<PrefabHitboxSkillPayloadDef>());
         AssetDatabase.AddObjectToAsset(payload, skill); skill.payload = payload; EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
@@ -154,9 +154,19 @@ public sealed partial class AnimationTimelineAuthoringTests
         var session = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
         Assert.That(session.payloads.Single().source, Is.SameAs(payload));
         Assert.That(session.payloads[0].steps[0].GroupKeys.Count, Is.EqualTo(1));
-        Assert.That(window.TryAddHitAtPlayhead(out error), Is.False); StringAssert.Contains("overlaps", error);
+        Assert.That(window.TryAddHitAtPlayhead(out error), Is.True, error);
+        var inner = session.Windows(session.payloads[0])[1];
+        session.MoveWindow(inner.Start.id, inner.End.id, .42f, .02f);
         Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
-        Assert.That(skill.payload, Is.SameAs(payload)); Assert.That(payload.Steps.Count, Is.EqualTo(1));
+        var reopened = Track(SkillHitboxAuthoringSession.Create(skill));
+        var draft = reopened.payloads.Single();
+        var hits = reopened.Windows(draft);
+        Assert.That(hits.Count, Is.EqualTo(2));
+        Assert.That(hits[0].Start.time, Is.EqualTo(.4f).Within(.001f));
+        Assert.That(hits[0].End.time, Is.EqualTo(.5f).Within(.001f));
+        Assert.That(hits[1].Start.time, Is.EqualTo(.42f).Within(.001f));
+        Assert.That(hits[1].End.time, Is.EqualTo(.44f).Within(.001f));
+        Assert.That(draft.steps.Select(s => s.GroupKeys.Single()), Is.EqualTo(new[] { "Group01", "Group02" }));
     }
 
     [Test]

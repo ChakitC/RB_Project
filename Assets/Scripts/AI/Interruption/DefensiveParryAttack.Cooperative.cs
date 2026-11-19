@@ -37,6 +37,14 @@ public sealed partial class DefensiveParryAttack
         if (!helper.CanBeginCooperative(issuer, this)) return false;
         reason = "Cooperative approach playback unavailable";
         if (!CanPlanApproachPlayback()) return false;
+        if (UsesCustomPosition)
+        {
+            reason = "Custom Parry position or slide path unavailable";
+            if (!TryPlanCustomPosition(issuer, helper, out var custom)) return false;
+            playerPose = custom.PlayerRequest; allyPose = custom.PartnerRequest;
+            destination = ctx.transform.position; footprint = custom.CasterFootprint;
+            reason = "Ready"; return true;
+        }
         reason = "Player and attacker positions overlap";
         Vector3 forward = ctx.transform.position - issuer.transform.position; forward.y = 0f;
         if (forward.sqrMagnitude < .01f) return false;
@@ -68,10 +76,13 @@ public sealed partial class DefensiveParryAttack
             return Result(InterruptionCommandResult.TeleportFailed, reason);
         if (!TryCaptureCooperativeDamage(out var snapshot))
             return Result(InterruptionCommandResult.SkillRejected, "Cooperative damage snapshot unavailable");
+        ParryPositionPlan custom = null;
+        if (UsesCustomPosition && !TryPlanCustomPosition(issuer, helper, out custom))
+            return Result(InterruptionCommandResult.TeleportFailed, "Custom Parry position or path unavailable");
         acceptedWindow = WindowIndex; acceptedWindowEnd = CurrentWindowEnd; protectedPlayer = issuer;
         var session = new CooperativeParrySession(this, issuer, helper, snapshot, profile.cooperative);
         CooperativeSession = session;
-        if (!session.Begin(p, a, destination, footprint, profile.ApproachDuration))
+        if (!session.Begin(p, a, destination, footprint, custom != null ? custom.Seconds : profile.ApproachDuration, custom))
         { session.Cancel(); return Result(InterruptionCommandResult.SkillRejected, "Cooperative preparation cancelled"); }
         issuer.interruptionCommand.SetCooperativeSession(session);
         return Result(InterruptionCommandResult.Success, "Cooperative parry preparing");

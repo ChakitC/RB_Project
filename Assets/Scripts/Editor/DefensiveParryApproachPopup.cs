@@ -24,6 +24,11 @@ public sealed class DefensiveParryApproachPopup : PopupWindowContent
     {
         if (draft.mode != DefensiveParryMode.TimedApproach) return false;
         var window = draft.windows[index];
+        if (window.customPosition?.enabled == true)
+        {
+            EditorGUILayout.LabelField("Approach timing", "Uses Custom Parry Position slide duration");
+            return false;
+        }
         EditorGUI.BeginChangeCheck();
         var mode = (DefensiveParryTimingMode)EditorGUILayout.EnumPopup("Timing Mode", window.timingMode);
         float duration = window.approachDuration;
@@ -46,10 +51,15 @@ public sealed class DefensiveParryApproachPopup : PopupWindowContent
         GUILayout.Label(draft.mode == DefensiveParryMode.Cooperative ? "Cooperative Parry" : "Timed Approach", EditorStyles.boldLabel);
         int selected = Mathf.Clamp(draft.selectedWindow, 0, draft.WindowCount - 1);
         if (DrawWindowTiming(draft, selected)) changed?.Invoke();
+        bool customPosition = draft.windows[selected].customPosition?.enabled == true;
         EditorGUI.BeginChangeCheck();
-        float duration = EditorGUILayout.FloatField(new GUIContent("Skill Duration (seconds)",
+        float duration = draft.timedApproachSeconds, distance = draft.approachStandOff;
+        using (new EditorGUI.DisabledScope(customPosition))
+        {
+        duration = EditorGUILayout.FloatField(new GUIContent("Skill Duration (seconds)",
             "Inherited duration for non-Rush skills and Rush Hit. Custom windows use their own Approach Duration."), draft.timedApproachSeconds);
-        float distance = EditorGUILayout.FloatField("Stand-off distance", draft.approachStandOff);
+        distance = EditorGUILayout.FloatField("Stand-off distance", draft.approachStandOff);
+        }
         var window = draft.windows[selected];
         bool useImpact = EditorGUILayout.Toggle($"Window {selected + 1} Impact", window.useImpactMarker);
         float impact = window.impactNormalized;

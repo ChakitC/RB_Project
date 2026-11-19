@@ -135,7 +135,8 @@ public sealed class DefensiveParryRangeTests
             foreach (float invalid in new[] { -1f, float.NaN, float.PositiveInfinity })
                 Assert.IsFalse(new DefensiveParryWindow { maxCommandDistance = invalid }.IsValid);
             var json = UnityEngine.JsonUtility.ToJson(new DefensiveParryWindow());
-            var old = json.Replace(",\"maxCommandDistance\":0.0", "").Replace(",\"maxCommandDistance\":0", "");
+            var old = json.Replace(",\"customPosition\":" + JsonUtility.ToJson(new ParryPositionSettings()), "")
+                .Replace(",\"maxCommandDistance\":0.0", "").Replace(",\"maxCommandDistance\":0", "");
             Assert.AreEqual(json, DefensiveParryTimelineSession.UpgradeImpactPhaseSnapshot(old));
             draft.Reload(); Assert.IsFalse(draft.IsDirty); Assert.IsFalse(draft.HasConflict);
             skill.defensiveParry.windows = System.Array.Empty<DefensiveParryWindow>();

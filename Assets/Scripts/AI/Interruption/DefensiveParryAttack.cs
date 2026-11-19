@@ -52,7 +52,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         requestId > 0 && ctx.AnimBrain != null && ctx.AnimBrain.TryGetActiveSkillNormalizedTime(requestId, out _);
 
     internal bool CanChainRecovery(DefensiveParryController guard, PlayerContext issuer) =>
-        guard != null && defender == guard && protectedPlayer == issuer && WindowOpen &&
+        guard != null && (defender == guard || customPlayerGuard == guard) && protectedPlayer == issuer && WindowOpen &&
         acceptedWindow >= 0 && WindowIndex > acceptedWindow && ContinueAfterParry &&
         consumedWindows.Contains(acceptedWindow);
 
@@ -145,6 +145,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         var eligibility = EvaluateParryReadiness(player, out var selected, out _, out _, out string reason);
         if (eligibility != InterruptionCommandResult.Success) return Result(eligibility, reason);
         if (IsCooperative) return RequestCooperativeParry(player);
+        if (UsesCustomPosition) return RequestCustomPosition(player, selected);
         if (!TryGetApproachDuration(out float duration))
             return Result(InterruptionCommandResult.SkillRejected, "Rush travel time is no longer available");
         Vector3 guardPosition = default, destination = default;
@@ -233,7 +234,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         if (!HasParryOfferFor(player, requestId, life) || !WindowOpen) return false;
         if (requireReady)
             return EvaluateParryReadiness(player, out _, out _, out contactSeconds, out _) == InterruptionCommandResult.Success;
-        if (profile.mode != DefensiveParryMode.Contact)
+        if (UsesCustomPosition || profile.mode != DefensiveParryMode.Contact)
         {
             float scale = ctx.UsesWorldSlow ? TimeSlowManager.Instance.WorldTimeScale : 1f;
             if (!TryGetApproachDuration(out float duration)) return false;
@@ -250,19 +251,22 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         forward.y = 0f;
         if (forward.sqrMagnitude < 0.0001f) return false;
         forward.Normalize();
-        Bounds? activeBounds = null;
-        if (execution != null && profile.AllowsStep(WindowIndex, execution.ActiveStepIndex) &&
-            execution.TryGetActiveBounds(out Bounds bounds))
-        {
-            activeBounds = bounds;
-        }
         Collider body = player.cc != null && player.cc.enabled ? player.cc : player.ColliderRefs?.CharacterPositionCollider;
         bool hasBody = body != null && body.enabled;
         float speed = observedChargeSpeed > 0.1f ? observedChargeSpeed : profile.estimatedChargeSpeed;
-        return DefensiveParryGeometry.TryPredictThreat(ctx.transform.position, forward,
+        bool Predict(Bounds? activeBounds, out float seconds) => DefensiveParryGeometry.TryPredictThreat(ctx.transform.position, forward,
             hasBody ? body.bounds.center : player.transform.position,
             profile.threatHalfWidth, profile.threatForwardReach, speed, activeBounds,
-            hasBody ? body.bounds.extents : Vector3.zero, out contactSeconds);
+            hasBody ? body.bounds.extents : Vector3.zero, out seconds);
+        bool hasBoundStep = false;
+        for (int i = 0; execution != null && i < execution.ActiveStepCount; i++)
+        {
+            int index = execution.ActiveIndexAt(i);
+            if (!profile.AllowsStep(WindowIndex, index) || !execution.TryGetStepBounds(index, out var bounds)) continue;
+            hasBoundStep = true;
+            if (Predict(bounds, out float seconds)) contactSeconds = Mathf.Min(contactSeconds, seconds);
+        }
+        return hasBoundStep ? float.IsFinite(contactSeconds) : Predict(null, out contactSeconds);
     }
 
     InterruptionCommandResult EvaluateParryCommand(PlayerContext player, out string reason)
@@ -307,7 +311,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         reason = "Different floor";
         if (Mathf.Abs(delta.y) > 1f) return InterruptionCommandResult.NoValidTarget;
         reason = "Player outside incoming contact lane";
-        if (profile.mode == DefensiveParryMode.Contact && !TryPredictContactThreat(player, out _))
+        if (profile.mode == DefensiveParryMode.Contact && !UsesCustomPosition && !TryPredictContactThreat(player, out _))
             return InterruptionCommandResult.NoValidTarget;
         reason = "Obstructed";
         if (Physics.Linecast(player.transform.position + Vector3.up, ctx.transform.position + Vector3.up,
@@ -316,7 +320,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         { reason = "Player Parry command controller missing"; return InterruptionCommandResult.SkillRejected; }
         if (!player.interruptionCommand.isActiveAndEnabled || !player.interruptionCommand.defensiveParryEnabled)
         { reason = "Player Parry command disabled"; return InterruptionCommandResult.SkillRejected; }
-        if (GameplayCameraController.Instance != null && !GameplayCameraController.Instance.GameplayInputEnabled)
+        if (!GameplayCameraDirector.GameplayInputEnabled)
         { reason = "Gameplay input locked"; return InterruptionCommandResult.SkillRejected; }
         reason = "Ready";
         return InterruptionCommandResult.Success;
@@ -383,23 +387,28 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
             defender.transform.forward, defender.guardHalfWidth, defender.guardHalfDepth);
     }
 
-    public bool TryIntercept(SkillHitboxSequenceRuntime runtime) => TryIntercept(runtime, openingStep: false);
+    public bool TryIntercept(SkillHitboxSequenceRuntime runtime)
+    {
+        for (int i = 0; runtime != null && i < runtime.ActiveStepCount; i++)
+            if (TryInterceptStep(runtime, runtime.ActiveIndexAt(i), false)) return true;
+        return false;
+    }
 
-    internal bool TryIntercept(SkillHitboxSequenceRuntime runtime, bool openingStep)
+    internal bool TryInterceptStep(SkillHitboxSequenceRuntime runtime, int stepIndex, bool openingStep)
     {
         if (!isActiveAndEnabled || resolved || runtime != execution || ctx == null || !WindowOpen ||
             ctx.HealthSystem == null || !ctx.HealthSystem.IsAlive ||
-            ctx.LifeGeneration != life || !profile.AllowsStep(WindowIndex, runtime.ActiveStepIndex) ||
+            ctx.LifeGeneration != life || !profile.AllowsStep(WindowIndex, stepIndex) ||
             acceptedWindow != WindowIndex || defender == null ||
             !defender.IsReadyFor(this, requestId)) return false;
-        if (!runtime.TryGetActiveBounds(out Bounds bounds)) return false;
+        if (!runtime.TryGetStepBounds(stepIndex, out Bounds bounds)) return false;
         var guard = defender;
         if (HasPassedTarget(guard.ProtectedPlayer)) { RejectLateGuard(); return false; }
         Vector3 forward = guard.transform.forward;
         if (Vector3.Dot(previousRoot - guard.ActorContext.transform.position, forward) < 0f) return false;
         if (Vector3.Dot(ctx.transform.forward, forward) > -0.25f) return false;
         Vector3 previous = bounds.center + previousRoot - ctx.transform.position;
-        LastProbe = $"step={runtime.ActiveStepIndex} previous={previous:F2} current={bounds.center:F2} extents={bounds.extents:F2} guard={guard.GuardCenter:F2} forward={forward:F2}";
+        LastProbe = $"step={stepIndex} previous={previous:F2} current={bounds.center:F2} extents={bounds.extents:F2} guard={guard.GuardCenter:F2} forward={forward:F2}";
         if (!DefensiveParryGeometry.TrySweepGuard(previous, bounds.center, bounds.extents,
             guard.GuardCenter, forward, guard.guardHalfWidth, guard.guardHalfHeight, guard.guardHalfDepth,
             out float guardFraction)) return false;
@@ -484,6 +493,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         TraceParry("Execution reset/ended");
         ReleaseWindup();
         if (IsTimedApproach) { ReleaseApproach(); StopOwnedSkill(); }
+        CancelCustomGuards();
         if (ctx != null && ctx.LifeGeneration == life)
         {
             execution?.StopExecution(requestId);
@@ -505,6 +515,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
     }
     public void ReleaseDefender(DefensiveParryController released, int id)
     {
+        if (requestId == id && customPlayerGuard == released) customPlayerGuard = null;
         if (requestId == id && defender == released)
         {
             if (IsTimedApproach) CancelApproachPlayback();

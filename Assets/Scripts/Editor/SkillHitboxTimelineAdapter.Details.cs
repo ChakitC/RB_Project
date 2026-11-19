@@ -134,7 +134,7 @@ public sealed partial class SkillHitboxTimelineAdapter
             if (GUILayout.Button("Copy Hit")) CopyHit(session, draft, window.Start.id);
             Remember("copyHit");
             using (new EditorGUI.DisabledScope(!HasCopiedHit || CurrentTime == null))
-                if (GUILayout.Button(new GUIContent("Paste Hit", "Create an independent Hit at the playhead, keeping its copied duration in seconds. Choose a free gap first.")))
+                if (GUILayout.Button(new GUIContent("Paste Hit", "Create an independent Hit at the playhead, keeping its copied duration in seconds. Overlapping another Hit is allowed.")))
                 { PasteHitWithNotice(session, draft, CurrentTime()); GUIUtility.ExitGUI(); }
             Remember("pasteHit");
         }
@@ -200,10 +200,16 @@ public sealed partial class SkillHitboxTimelineAdapter
             if (GUILayout.Button("Focus Shape in Scene")) FrameSelected(session, target);
         }
         int mode = SceneHandles.Mode == SkillHitboxSceneHandles.EditMode.Scale ? -1 : (int)SceneHandles.Mode;
-        int next = GUILayout.Toolbar(mode, new[] { "Move", "Rotate", "Resize Collider" });
-        if (next >= 0 && next != mode) SceneHandles.Mode = (SkillHitboxSceneHandles.EditMode)next;
+        int next = GUILayout.Toolbar(mode, new[] { "Move (W)", "Rotate (E)", "Resize Collider (R)" });
+        if (next >= 0 && next != mode) SetShapeTool((SkillHitboxSceneHandles.EditMode)next);
         GUILayout.Label("Green = active · Gray = inactive · Outline/handles = selected", EditorStyles.wordWrappedMiniLabel);
     }
+    internal void SetShapeTool(SkillHitboxSceneHandles.EditMode mode)
+    {
+        SceneHandles.Mode = Workspace.editMode = mode;
+        SceneView.RepaintAll();
+    }
+
     SerializedProperty ShapeProperty(SerializedObject so, SkillHitboxAuthoringSession session, SkillHitboxAuthoringSession.PayloadDraft draft) =>
         so.FindProperty("payloads").GetArrayElementAtIndex(session.payloads.IndexOf(draft)).FindPropertyRelative("hitboxLayout").FindPropertyRelative("groups")
             .GetArrayElementAtIndex(GroupIndex).FindPropertyRelative("shapes").GetArrayElementAtIndex(ShapeIndex);

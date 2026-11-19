@@ -63,8 +63,10 @@ public partial class GameplayCameraController
     {
         if (settings != null && !settings.cameraEnabled) return false;
         if (owner == null || player == null || guard == null || !GameplayInputEnabled ||
-            player != playerContext || followUpProfile != null || virtualCamera == null ||
+            player != playerContext || virtualCamera == null ||
             (brain != null && brain.ActiveVirtualCamera != null && !ReferenceEquals(brain.ActiveVirtualCamera, virtualCamera))) return false;
+        if (!GameplayCameraDirector.TryBeginCombatShot(owner, GameplayCameraShot.Parry, out var handle)) return false;
+        parryShot = handle;
         // Snapshot all shot settings, including the return blend, so editing/replacing a
         // shared profile cannot change an in-flight shot or another guard's cleanup.
         if (settings != null)
@@ -138,10 +140,13 @@ public partial class GameplayCameraController
         parryShotActor = null;
         cooperativeShotAlly = cooperativeShotCaster = null;
         parryShotHold = hold ? parryHoldSeconds : 0f;
+        if (parryShotWeight <= 0f) ClearDefensiveParryShot();
     }
 
     void ClearDefensiveParryShot()
     {
+        GameplayCameraDirector.Finish(parryShot);
+        parryShot = null;
         ResetCooperativeShake();
         ResetNormalParryShake();
         parryShotOwner = null; parryShotActor = null;
@@ -152,7 +157,7 @@ public partial class GameplayCameraController
     void TickDefensiveParryShot()
     {
         if (!IsDefensiveParryShotActive) return;
-        if (!GameplayInputEnabled || followUpProfile != null || playerContext == null ||
+        if (!GameplayInputEnabled || playerContext == null ||
             playerContext.HealthSystem == null || !playerContext.HealthSystem.IsAlive ||
             (brain != null && brain.ActiveVirtualCamera != null && !ReferenceEquals(brain.ActiveVirtualCamera, virtualCamera)))
         { ClearDefensiveParryShot(); return; }
@@ -169,6 +174,7 @@ public partial class GameplayCameraController
         bool active = parryShotOwner != null;
         parryShotWeight = Mathf.MoveTowards(parryShotWeight, active ? 1f : 0f,
             delta / Mathf.Max(0.01f, active ? parryBlendInSeconds : parryBlendOutSeconds));
+        if (!active && parryShotWeight <= 0f) ClearDefensiveParryShot();
     }
 
     void TickCooperativeFraming(float deltaTime)

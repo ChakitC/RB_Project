@@ -340,7 +340,7 @@ public sealed class SpecialShootPointInstance : MonoBehaviour
             return;
         }
 
-        Camera cam = Camera.main;
+        Camera cam = GameplayCameraDirector.OutputCamera;
         if (cam == null)
         {
             _occludedStrength = 0f;

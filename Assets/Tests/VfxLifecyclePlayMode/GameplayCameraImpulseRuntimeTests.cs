@@ -11,6 +11,13 @@ public sealed class GameplayCameraImpulseRuntimeTests
     [UnityTest] public IEnumerator FrequencyAndCurveMoveOutputCamera() => RunModulation(false);
     [UnityTest] public IEnumerator ZeroCurveSuppressesOutputCameraMovement() => RunModulation(true);
 
+    [UnityTest]
+    public IEnumerator OutputImpulseSettlesDuringHitLag()
+    {
+        var type = Type.GetType("GameplayCameraImpulseTests, Assembly-CSharp-Editor", true);
+        return (IEnumerator)type.GetMethod("DuringHitLag").Invoke(Activator.CreateInstance(type), null);
+    }
+
     static IEnumerator RunModulation(bool zeroCurve)
     {
         var type = Type.GetType("GameplayCameraImpulseTests, Assembly-CSharp-Editor", true);

@@ -201,7 +201,8 @@ public sealed class CameraOcclusionFadeTests
         Set(camera, "parryShotOwner", this); Set(camera, "parryShotActor", player.transform);
         Set(camera, "cooperativeShotAlly", helper.transform);
         var fader = cameraRoot.AddComponent<ThirdPersonOcclusionFader>();
-        Set(fader, "gameplayCamera", output); Set(fader, "cameraController", camera);
+        cameraRoot.SetActive(true); // Register the fixture output through the production Awake path.
+        Set(fader, "gameplayCamera", output);
         Set(fader, "playerContext", player); Set(fader, "companionLayerMask", 1 << 30);
         Set(fader, "fadeSpeed", 10000f);
         Call(fader, "AddFadeActor", bystander); Call(fader, "AddFadeActor", helper);
@@ -245,7 +246,8 @@ public sealed class CameraOcclusionFadeTests
         var output = cameraRoot.AddComponent<Camera>();
         var camera = cameraRoot.AddComponent<GameplayCameraController>();
         var fader = cameraRoot.AddComponent<ThirdPersonOcclusionFader>();
-        Set(fader, "gameplayCamera", output); Set(fader, "cameraController", camera);
+        cameraRoot.SetActive(true); // Register the fixture output through the production Awake path.
+        Set(fader, "gameplayCamera", output);
         Set(fader, "playerContext", player); Set(fader, "companionLayerMask", 1 << 30);
         Set(fader, "fadeSpeed", 10000f);
         Call(fader, "AddFadeActor", actor); Call(fader, "AddFadeActor", bystander);

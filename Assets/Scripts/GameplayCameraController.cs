@@ -8,7 +8,11 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
 {
     static int? cameraPassThroughLayers;
 
-    public static GameplayCameraController Instance { get; private set; }
+    public static GameplayCameraController Instance
+    {
+        get => GameplayCameraDirector.Rig;
+        private set => GameplayCameraDirector.Register(value);
+    }
 
     [Header("Legacy Target")]
     public Transform taget;
@@ -28,7 +32,7 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
     [SerializeField] private float shakeImpulsePerMarker = 0.55f;
     [SerializeField, Range(0f, 1f)] private float aimShakeMultiplier = 0.45f;
 
-    Camera gameplayCamera;
+    [SerializeField] private Camera gameplayCamera;
     CinemachineBrain brain;
     CinemachineCamera virtualCamera;
     CinemachineThirdPersonFollow thirdPersonFollow;
@@ -51,6 +55,8 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
     bool cursorWasLocked;
     bool runtimeRigReady;
 
+    CameraShotHandle followUpShot;
+    CameraShotHandle parryShot;
     object followUpFocusOwner;
     Transform followUpActor;
     Transform followUpTarget;
@@ -66,8 +72,7 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
 
     public bool GameplayInputEnabled =>
         isActiveAndEnabled &&
-        !CutsceneDirector.IsCinematicPlaying &&
-        !NpcPresentationController.IsActive &&
+        !GameplayCameraDirector.PresentationActive &&
         !IsBlockingUiOpen();
 
     public float PlanarYaw => yaw;
@@ -121,7 +126,11 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
     {
         RefreshGameplayReferences(force: false);
         if (taget == null || cameraTarget == null || virtualCamera == null)
+        {
+            if (parryShot != null) ClearDefensiveParryShot();
+            if (followUpShot != null) ClearFollowUpFocus();
             return;
+        }
 
         if ((followUpProfile != null || IsDefensiveParryShotActive) && GlobalTimeScaleManager.Instance.IsPaused)
             return;
@@ -210,12 +219,13 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
     {
         if (owner == null || actor == null || presentation == null ||
             !isActiveAndEnabled || taget == null ||
-            CutsceneDirector.IsCinematicPlaying || NpcPresentationController.IsActive ||
             Vector3.Distance(taget.position, actor.position) > presentation.maximumActorDistance)
             return false;
 
+        if (!GameplayCameraDirector.TryBeginCombatShot(owner, GameplayCameraShot.FollowUp, out var handle)) return false;
+        followUpShot = handle;
+
         // Keep the current blend/offset when another ally takes over this shot.
-        ClearDefensiveParryShot();
         followUpFocusOwner = owner;
         followUpActor = actor;
         followUpTarget = target;
@@ -248,6 +258,8 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
 
     void ClearFollowUpFocus()
     {
+        GameplayCameraDirector.Finish(followUpShot);
+        followUpShot = null;
         followUpHoldRemaining = -1f;
         followUpFocusOwner = null;
         followUpActor = null;
@@ -262,7 +274,7 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
     {
         if (followUpProfile == null)
             return;
-        if (CutsceneDirector.IsCinematicPlaying || NpcPresentationController.IsActive)
+        if (GameplayCameraDirector.PresentationActive)
         {
             ClearFollowUpFocus();
             return;
@@ -304,6 +316,21 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
         }
     }
 
+    internal void CancelCombatShot(CameraShotHandle shot)
+    {
+        if (shot == followUpShot) ClearFollowUpFocus();
+        if (shot == parryShot) ClearDefensiveParryShot();
+    }
+
+    internal bool ReleaseCombatShot(CameraShotHandle shot, CameraShotEnd mode)
+    {
+        if (shot != followUpShot && shot != parryShot) return false;
+        if (mode == CameraShotEnd.Immediate) CancelCombatShot(shot);
+        else if (shot == followUpShot) EndFollowUpFocus(shot.Owner, mode == CameraShotEnd.HoldAndBlend);
+        else EndDefensiveParryShot(shot.Owner, mode == CameraShotEnd.HoldAndBlend);
+        return true;
+    }
+
     public void PrepareParty(PartyRuntime party)
     {
         BindPlayer(party?.Player);
@@ -328,12 +355,12 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
                 }
             }
 
-            if (gameplayCamera == null && cameras.Length > 0)
+            if (gameplayCamera == null && cameras.Length == 1)
                 gameplayCamera = cameras[0];
         }
 
         if (gameplayCamera == null)
-            gameplayCamera = Camera.main;
+            gameplayCamera = GameplayCameraDirector.StandaloneCamera;
     }
 
     void EnsureRuntimeRig()
@@ -667,7 +694,7 @@ public partial class GameplayCameraController : MonoBehaviour, IPartySpawnedRece
     void OnSkillTimelineEvent(int requestId, CombatTimelineEventName eventName)
     {
         if (eventName == CombatTimelineEventName.ShakeCamera)
-            AddImpulse(shakeImpulsePerMarker);
+            GameplayCameraDirector.AddImpulse(shakeImpulsePerMarker);
     }
 
     void OnAllyRegistered(ChainActorRole role, FieldAllyMember member)

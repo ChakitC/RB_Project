@@ -8,7 +8,7 @@ public class FollowWorldToScreenUI : MonoBehaviour
     [Header("Canvas")]
     public Canvas canvas;
     public Camera uiCamera;      // ใส่เฉพาะ Screen Space - Camera
-    public Camera worldCamera;   // กล้องที่มองโลก (ส่วนใหญ่ = Camera.main / กล้อง Cinemachine)
+    public Camera worldCamera;   // กล้องที่มองโลก (ส่วนใหญ่ = GameplayCameraDirector.OutputCamera / กล้อง Cinemachine)
 
     [Header("Offset")]
     public bool keepInitialOffset = true;   
@@ -36,7 +36,6 @@ public class FollowWorldToScreenUI : MonoBehaviour
         if (!canvasGroup) canvasGroup = visualRoot.GetComponent<CanvasGroup>();
         if (!canvasGroup) canvasGroup = visualRoot.AddComponent<CanvasGroup>();
 
-        if (!worldCamera) worldCamera = Camera.main;
 
         if (canvas && canvas.renderMode == RenderMode.ScreenSpaceCamera && !uiCamera)
             uiCamera = canvas.worldCamera;
@@ -56,7 +55,7 @@ public class FollowWorldToScreenUI : MonoBehaviour
     {
         if (!target || !canvasRect || !canvas) return;
 
-        var cam = worldCamera ? worldCamera : Camera.main;
+        var cam = worldCamera ? worldCamera : GameplayCameraDirector.OutputCamera;
         if (!cam) return;
 
         // 1) เช็คอยู่ในจอไหม (Viewport)
@@ -89,7 +88,7 @@ public class FollowWorldToScreenUI : MonoBehaviour
 
         if (!target || !canvasRect || !canvas) return;
 
-        var cam = worldCamera ? worldCamera : Camera.main;
+        var cam = worldCamera ? worldCamera : GameplayCameraDirector.OutputCamera;
         if (!cam) return;
 
         Vector2 targetLocal = GetTargetLocalOnCanvas(cam);

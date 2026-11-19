@@ -49,9 +49,8 @@ public sealed class DefensiveParryCameraShot : MonoBehaviour
     }
 
     bool CanOwnCamera() => output != null &&
-        !CutsceneDirector.IsCinematicPlaying && !NpcPresentationController.IsActive &&
-        (GameplayCameraController.Instance == null || !GameplayCameraController.Instance.isActiveAndEnabled ||
-         GameplayCameraController.Instance.GameplayCamera != output) &&
+        !GameplayCameraDirector.PresentationActive &&
+        (!GameplayCameraDirector.RigRunning || GameplayCameraDirector.OutputCamera != output) &&
         (brain == null || !brain.isActiveAndEnabled || brain.ActiveVirtualCamera == null);
 
     void LateUpdate()

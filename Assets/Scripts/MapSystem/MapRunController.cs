@@ -491,7 +491,7 @@ public class MapRunController : MonoBehaviour
 
         // The warp faces the party into the new room, and each room carries its own yaw, so the
         // camera has to be re-aligned or it keeps pointing the way the previous room faced.
-        GameplayCameraController.Instance?.SnapYawToPlayer();
+        GameplayCameraDirector.SnapYawToPlayer();
 
         Session.Commit(nextEntry, nextNode);
         nextNode.Visit();

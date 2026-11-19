@@ -8,7 +8,7 @@ internal sealed class PartyFollowUpPresentationScope : IDisposable
     readonly CharacteContext actor;
     readonly CharacterSkillManager manager;
     readonly CharacterAnimBrain brain;
-    readonly GameplayCameraController camera;
+    readonly CameraShotHandle cameraShot;
     readonly TimeSlowManager slow;
     readonly PartyFollowUpPresentationProfile profile;
     readonly int requestId;
@@ -30,11 +30,10 @@ internal sealed class PartyFollowUpPresentationScope : IDisposable
         brain = cast.AnimationDriver != null ? cast.AnimationDriver.Brain : null;
         requestId = cast.RequestId;
         castPoint = cast.CastPointNormalized;
+        cameraShot = GameplayCameraDirector.BeginFollowUp(this, actor.transform, target, profile);
         actor.PushWorldSlowExemption();
         slow = TimeSlowManager.Instance;
         slowHandle = slow.BeginPresentationSlow(profile.EvaluateWorldScale(0f));
-        camera = GameplayCameraController.Instance;
-        camera?.BeginFollowUpFocus(this, actor.transform, target, profile);
         manager.CastReleased += OnReleased;
     }
 
@@ -45,7 +44,7 @@ internal sealed class PartyFollowUpPresentationScope : IDisposable
         if (actor == null || !actor.isActiveAndEnabled ||
             actor.LifeGeneration != actorLife ||
             actor.HealthSystem == null || !actor.HealthSystem.IsAlive ||
-            CutsceneDirector.IsCinematicPlaying || NpcPresentationController.IsActive)
+            GameplayCameraDirector.PresentationActive)
         {
             Dispose();
             return;
@@ -81,8 +80,7 @@ internal sealed class PartyFollowUpPresentationScope : IDisposable
             manager.CastReleased -= OnReleased;
         if (slow != null)
             slow.EndPresentationSlow(slowHandle);
-        if (camera != null)
-            camera.EndFollowUpFocus(this, holdCamera);
+        GameplayCameraDirector.Release(cameraShot, holdCamera ? CameraShotEnd.HoldAndBlend : CameraShotEnd.BlendOut);
         if (actor != null)
             actor.PopWorldSlowExemption();
     }

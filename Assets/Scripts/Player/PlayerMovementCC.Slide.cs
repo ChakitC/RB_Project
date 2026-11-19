@@ -112,7 +112,7 @@ public partial class PlayerMovementCC
         float speed = slideVelocity.magnitude;
         Vector3 direction = slideVelocity.normalized;
         Vector3 input = Vector3.zero;
-        var camera = Camera.main;
+        var camera = GameplayCameraDirector.OutputCamera;
         if (camera != null)
         {
             Vector2 axes = _characteContext.moveInput;

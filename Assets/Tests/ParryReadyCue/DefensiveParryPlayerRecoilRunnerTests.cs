@@ -3,6 +3,7 @@ using NUnit.Framework;
 
 public sealed class DefensiveParryPlayerRecoilRunnerTests
 {
+    [TestCase("CustomWarpValidatesLandingInsteadOfTravelPath")]
     [TestCase("FollowsRequestedPlanarDistance")]
     [TestCase("SkillRecoilIsSharedAndCapturedPerGuard")]
     [TestCase("SkillRecoilCopyAndValidation")]
@@ -10,6 +11,8 @@ public sealed class DefensiveParryPlayerRecoilRunnerTests
     [TestCase("NavMeshEdgeCapsRecoil")]
     [TestCase("MissingNavMeshDoesNotMovePlayer")]
     [TestCase("RecoilCleanupPreservesOtherControlOwnersAndSkipsSelfGuard")]
+    [TestCase("CustomAllyPreservesPlayerFollowRecoilAfterSourceEnds")]
+    [TestCase("ApproachStillRejectsWallsAndMissingFloor")]
     public void Run(string name)
     {
         var type = Type.GetType("DefensiveParryPlayerRecoilTests, Assembly-CSharp-Editor", true);

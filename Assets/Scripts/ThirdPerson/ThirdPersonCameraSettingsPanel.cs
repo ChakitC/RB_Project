@@ -92,26 +92,25 @@ public sealed class ThirdPersonCameraSettingsPanel : MonoBehaviour
 
     void OnSensitivityXChanged(float value)
     {
-        ThirdPersonCameraSettings.SensitivityX = value;
+        GameplayCameraDirector.SetSensitivity(value, ThirdPersonCameraSettings.SensitivityY);
         RefreshLabels();
     }
 
     void OnSensitivityYChanged(float value)
     {
-        ThirdPersonCameraSettings.SensitivityY = value;
+        GameplayCameraDirector.SetSensitivity(ThirdPersonCameraSettings.SensitivityX, value);
         RefreshLabels();
     }
 
     void OnFieldOfViewChanged(float value)
     {
-        ThirdPersonCameraSettings.FieldOfView = value;
-        GameplayCameraController.Instance?.SetFieldOfView(value);
+        GameplayCameraDirector.SetFieldOfView(value);
         RefreshLabels();
     }
 
     void OnInvertYChanged(bool value)
     {
-        ThirdPersonCameraSettings.InvertY = value;
+        GameplayCameraDirector.SetInvertY(value);
     }
 
     void RefreshLabels()

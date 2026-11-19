@@ -19,7 +19,7 @@ public sealed class SpecialShootPointOffscreenIndicator : MonoBehaviour
     [Tooltip("Marker prefab. One is pooled per concurrent off-screen point.")]
     [SerializeField] private RectTransform markerPrefab;
 
-    [Tooltip("Camera used for the projection. Falls back to Camera.main.")]
+    [Tooltip("Camera used for the projection. Falls back to GameplayCameraDirector.OutputCamera.")]
     [SerializeField] private Camera worldCamera;
 
     [Header("Layout")]
@@ -65,7 +65,7 @@ public sealed class SpecialShootPointOffscreenIndicator : MonoBehaviour
         if (_bound == null || !_bound.IsRoundActive)
             return;
 
-        Camera cam = worldCamera != null ? worldCamera : Camera.main;
+        Camera cam = worldCamera != null ? worldCamera : GameplayCameraDirector.OutputCamera;
         if (cam == null || markerRoot == null || markerPrefab == null)
             return;
 

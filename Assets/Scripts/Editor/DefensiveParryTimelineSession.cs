@@ -53,8 +53,10 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
         // retaining dirty draft edits and real external conflicts through a domain reload.
         json = System.Text.RegularExpressions.Regex.Replace(json, "(\\\"onSuccess\\\":-?\\d+)(?=})",
             "$1,\"timingMode\":0,\"approachDuration\":0.25");
-        return System.Text.RegularExpressions.Regex.Replace(json, "(\\\"approachDuration\\\":[^,}]+)(?=})",
+        json = System.Text.RegularExpressions.Regex.Replace(json, "(\\\"approachDuration\\\":[^,}]+)(?=})",
             "$1,\"maxCommandDistance\":0.0");
+        return System.Text.RegularExpressions.Regex.Replace(json, "(\\\"maxCommandDistance\\\":[^,}]+)(?=})",
+            match => match.Value + ",\"customPosition\":" + JsonUtility.ToJson(new ParryPositionSettings()));
     }
 
     public bool IsEnabled => parryEnabled;
@@ -262,6 +264,8 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
                 var window = windows[i].Copy(); window.startNormalized = StartAt(i); window.endNormalized = EndAt(i);
                 if (!window.CommandDistanceIsValid)
                     return "Max Parry Distance must be finite and non-negative. Zero means unlimited.";
+                if (window.customPosition != null && !window.customPosition.IsValid)
+                    return "Custom Parry Position needs finite coordinates/yaw and a positive slide duration.";
                 if (!window.TimingIsValid)
                     return "Choose Inherit or Custom timing. Custom Approach Duration must be finite and greater than zero.";
                 string impactError = ImpactValidationError(i);
@@ -328,6 +332,7 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
         target.windowStartNormalized = start;
         target.windowEndNormalized = end;
         if (destination.UsesTargetRush || windows.Count > 1 || target.HasMultipleWindowData || windows[0].useImpactMarker ||
+            (windows[0].customPosition != null && JsonUtility.ToJson(windows[0].customPosition) != JsonUtility.ToJson(new ParryPositionSettings())) ||
             windows[0].maxCommandDistance > 0f || windows[0].UsesCustomTiming || windows[0].onSuccess != DefensiveParryOutcome.InterruptSkill)
         {
             target.windows = windows.Select(w => w.Copy()).ToArray();

@@ -32,8 +32,9 @@ any of these fails:
   dashing / stunned / knocked back, not firing / reloading / in melee, and with no skill playback
   still running. Everything is read from the existing `StateHub` and character modules; dialogue adds
   no new gameplay flag.
-- **`CutsceneDirector.TryBegin`** — exclusive ownership of the single cinematic stage. Busy means
-  **reject**; nothing is queued.
+- **Cinematic ownership** uses `GameplayCameraDirector.TryBeginShot` with the Dialogue kind.
+  Resolve the cast and prepare the input bindings first. Once granted, take control and
+  start the conversation. An active shop or cinematic rejects the request immediately.
 - **Sequence validity** — a sequence with no `dialogueId` or no lines is unplayable.
 - **Required cast** — every opening cast entry with `optional` off must resolve to a real visual.
 - **Interact input** — the initiator's `PlayerInput`, its `Interract` action, and at least one usable

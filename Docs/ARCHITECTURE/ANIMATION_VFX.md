@@ -535,12 +535,14 @@ the empty destination slot from a cue snapshot without replacing existing entrie
 
 ## Hit insertion and unpaired markers (2026-10-29)
 
-`+ Hit` and `Add Hit Here` reject ranges that overlap or touch an existing Hit,
-including payloads connected through shared Start/End event names. The session
-guards `AddWindow` too: a rejected insertion creates no markers, steps or Undo
-entry. The UI explains the rejection without moving existing Hits. The default
-new range remains 10% of the clip (clipped at its end); it must fit in a free gap.
-Simultaneous hitboxes belong to multiple Groups in a single Hit.
+Use `+ Hit` at the playhead, or `Add Hit Here`, to add an independent row even
+inside another Hit. A new row spans 10% of the clip, clipped at the end. Drag
+either endpoint or the entire bar to overlap, nest, or align Hits. Each row
+keeps its own start, end, damage multiplier, groups and hit policy. With
+Once Per Step, two overlapping rows can each damage the same target once.
+Multiple shapes in a single row share that row's hit policy. The payload records
+which step each chronological HitEnd closes. Older sequential payloads use
+their original event ordering until their window timings are edited.
 
 Malformed or legacy drafts retain their data. The HITS browser now lists every
 unpaired marker omitted from the Hit bars, with seconds and clip-relative frames.
@@ -768,13 +770,13 @@ VFX settings. Every assigned group, its Follow/Bone and all shapes are copied
 with unique keys, so editing the new geometry or curves leaves the original
 untouched. Shared timing duplicates all connected payload steps together and
 copies each payload's own assigned groups. The new Hit and its first shape are
-selected automatically. No free gap or invalid assignments means no change.
+selected automatically. If no gap fits, the copy shares the original timing.
 
 `Copy Hit` snapshots the selected Hit; `Paste Hit` in HIT details or `Paste Hit
 at Playhead` in its context menu places an independent new Hit at the playhead.
 Right-click an empty timeline area for `Paste Hit Here`. Paste preserves duration
-in **seconds**, including across animation clips, and refuses overlaps, touching
-endpoints or ranges outside the destination clip without shifting or shortening
+in **seconds**, including across animation clips. It allows overlaps and touching
+endpoints, and rejects ranges outside the destination clip without shortening
 the copied Hit. Cross-source paste into a payload with shared timing is rejected;
 use `Copy as New Hit` there to preserve all connected payload settings. Copy
 does not edit the draft. Each creation is one Undo and stays pending until Save
@@ -813,7 +815,10 @@ Hit. Group details contain Follow/Bone, shared Hit names,
 `Solo Group` and `Focus Shape in Scene`. Shape details expose type, transform and
 collider dimensions. `Resize Collider` changes collider geometry; Transform Scale,
 Collider Center, hit policy, hit-cache reset and `Repair markers` are under
-the initially collapsed `Advanced` section.
+the initially collapsed `Advanced` section. With a Shape selected in Hitbox mode,
+press **W** to move, **E** to rotate, or **R** to resize its collider. The keys
+work in the focused Timeline or Scene View. Text entry, handle drags and Scene
+camera navigation retain their keyboard input.
 
 Transport, frame stepping, playhead, Snap, Zoom and Fit sit above the timeline.
 When Hit timing changes, merging markers back into the working sequence reuses
@@ -975,7 +980,10 @@ markers, ruler, playhead, context insertion and Hitbox. Main and Cutscene use
 their own rates. Invalid duration/rate disables frame controls with a reason.
 
 The Source Asset picker maps items using their final IDs after `AddChild` (Unity
-assigns hierarchy-derived IDs). VFX dirty
+assigns hierarchy-derived IDs). Reopening the picker restores the last search
+text and filters the list immediately, including after restarting Unity. Selecting
+an asset or dismissing the popup remembers the query for this user and project.
+Clearing the search restores the unfiltered list on the next open. VFX dirty
 detection ignores preview transform round-off up to 0.0001 units (position/scale)
 or degrees (rotation); other cue settings are compared exactly. Actual pending
 edits still require Save All, Discard, or Cancel before switching sources.
@@ -1065,8 +1073,8 @@ the toolbar's **+ Hit** create a draft payload, a Hit at the playhead, `Group01`
 and one Capsule, selected for editing. The initial shape uses CasterRoot with no
 bone path and a local offset of (0, 1, 1); adjust its attachment and dimensions for
 the attack. The initial window spans 0.1 normalized time, clipped to the animation
-end. Existing windows must leave a free gap; invalid or overlapping markers block
-creation without changing the source. Existing unassigned HitStart/HitEnd pairs
+end. Existing Hits may overlap the new Hit. Unpaired markers require repair
+before creation. Existing unassigned HitStart/HitEnd pairs
 are retained with their callbacks and receive steps in the new payload.
 
 If a Hitbox payload already exists, **+ Hit** reuses the payload and adds a new

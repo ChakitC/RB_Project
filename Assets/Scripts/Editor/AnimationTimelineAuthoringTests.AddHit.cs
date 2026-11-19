@@ -72,16 +72,77 @@ public sealed partial class AnimationTimelineAuthoringTests
     }
 
     [Test]
-    public void AddHitRejectedPlacementDoesNotCreateOrSelectGroup()
+    public void AddHitInsideAnotherHitSelectsIndependentGroup()
     {
         var window = Window(WorkspaceSkill(), out _);
         var session = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
         var panel = Field<SkillHitboxTimelineAdapter>(window, "hitboxPanel");
         panel.GroupIndex = panel.ShapeIndex = -1; Field(window, "normalizedTime", .15f);
-        string before = JsonUtility.ToJson(session);
-        Assert.That(window.TryAddHitAtPlayhead(out var error), Is.False); StringAssert.Contains("overlaps", error);
-        Assert.That(JsonUtility.ToJson(session), Is.EqualTo(before));
-        Assert.That(panel.GroupIndex, Is.EqualTo(-1)); Assert.That(panel.ShapeIndex, Is.EqualTo(-1));
+        Assert.That(window.TryAddHitAtPlayhead(out var error), Is.True, error);
+        Assert.That(session.ValidateSave(), Is.Empty);
+        Assert.That(panel.GroupIndex, Is.EqualTo(1)); Assert.That(panel.ShapeIndex, Is.Zero);
+    }
+
+    public IEnumerator HitboxShapeToolKeysWorkInTimelineAndScene()
+    {
+        var previous = EditorWindow.focusedWindow;
+        var window = Window(WorkspaceSkill(), out _);
+        Field(window, "selectionLocked", true);
+        Field(window, "hitboxMode", true);
+        // Window() detaches scene callbacks for headless fixtures.
+        Call(window, "InitializeHitboxAuthoring");
+        var panel = Field<SkillHitboxTimelineAdapter>(window, "hitboxPanel");
+        var session = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+        var scene = EditorWindow.GetWindow<SceneView>();
+        var originalRotation = scene.rotation;
+        var originalPivot = scene.pivot;
+        var originalTool = Tools.current;
+        void Key(EditorWindow owner, KeyCode code, EventModifiers modifiers = EventModifiers.None)
+        {
+            owner.SendEvent(new Event { type = EventType.KeyDown, keyCode = code, modifiers = modifiers });
+            owner.SendEvent(new Event { type = EventType.KeyUp, keyCode = code, modifiers = modifiers });
+        }
+        try
+        {
+            window.Show(); window.position = new Rect(40, 40, 1500, 900); window.Focus();
+            yield return null; yield return null;
+            panel.GroupIndex = panel.ShapeIndex = 0;
+            string before = JsonUtility.ToJson(session);
+            Key(window, KeyCode.E);
+            Assert.That(panel.SceneHandles.Mode, Is.EqualTo(SkillHitboxSceneHandles.EditMode.Rotate), "Timeline E");
+            Key(window, KeyCode.R, EventModifiers.Shift);
+            Assert.That(panel.SceneHandles.Mode, Is.EqualTo(SkillHitboxSceneHandles.EditMode.Rotate), "Modified key");
+            EditorGUIUtility.editingTextField = true;
+            try { Key(window, KeyCode.W); }
+            finally { EditorGUIUtility.editingTextField = false; }
+            Assert.That(panel.SceneHandles.Mode, Is.EqualTo(SkillHitboxSceneHandles.EditMode.Rotate), "Text entry");
+            scene.Focus(); yield return null;
+            var point = new Vector2(100, 100);
+            scene.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = point });
+            scene.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = point });
+            Assert.That(EditorWindow.focusedWindow, Is.SameAs(scene), "Focus the scene viewport");
+            Key(scene, KeyCode.R);
+            Assert.That(panel.SceneHandles.Mode, Is.EqualTo(SkillHitboxSceneHandles.EditMode.Size), "Scene R");
+            Key(scene, KeyCode.W);
+            Assert.That(panel.SceneHandles.Mode, Is.EqualTo(SkillHitboxSceneHandles.EditMode.Move), "Scene W");
+            scene.SendEvent(new Event { type = EventType.MouseDown, button = 1, mousePosition = point });
+            var delta = new Vector2(24, 8);
+            try
+            {
+                scene.SendEvent(new Event { type = EventType.MouseDrag, button = 1, mousePosition = point + delta, delta = delta });
+                Key(scene, KeyCode.E);
+            }
+            finally { scene.SendEvent(new Event { type = EventType.MouseUp, button = 1, mousePosition = point + delta }); }
+            Assert.That(panel.SceneHandles.Mode, Is.EqualTo(SkillHitboxSceneHandles.EditMode.Move), "Right mouse navigation");
+            Assert.That(JsonUtility.ToJson(session), Is.EqualTo(before), "Changing tools must preserve the draft.");
+        }
+        finally
+        {
+            scene.rotation = originalRotation;
+            scene.pivot = originalPivot;
+            Tools.current = originalTool;
+            if (previous != null) previous.Focus();
+        }
     }
 
     public IEnumerator AddHitToolbarSelectsNewShapeOnEveryClick()

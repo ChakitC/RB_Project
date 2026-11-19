@@ -13,8 +13,9 @@ public sealed class CooperativeParrySession
     readonly CharacterStats playerDefinition, allyDefinition, casterDefinition;
     CooperativeParryProtection playerProtection, allyProtection, casterProtection;
     DefensiveParryApproachMotor motor;
+    ParryPositionMovement customMovement;
     CooperativeParryMeter meter;
-    GameplayCameraController camera;
+    CameraShotHandle cameraShot;
     VfxLease contactVfx;
     PlayerScreenEffectHandle struggleWind;
     GlobalTimeScaleManager clock;
@@ -22,6 +23,7 @@ public sealed class CooperativeParrySession
     int slowHandle;
     double lastTime, preparingElapsed, finishingElapsed;
     float finishingTimeout;
+    float preparingTimeout;
     bool committed, resolving, cleaned, paused;
     Vector3 playerPosition, allyPosition;
     public PlayerContext Player { get; }
@@ -47,14 +49,19 @@ public sealed class CooperativeParrySession
     }
 
     internal bool Begin(CharacterPlacementRequest playerPose, CharacterPlacementRequest allyPose,
-        Vector3 destination, CharacterPlacementFootprint footprint, float approachSeconds)
+        Vector3 destination, CharacterPlacementFootprint footprint, float approachSeconds, ParryPositionPlan custom = null)
     {
         lastTime = Time.realtimeSinceStartupAsDouble;
+        preparingTimeout = Mathf.Max(2f, approachSeconds + 1f);
         clock = GlobalTimeScaleManager.Instance; paused = clock.IsPaused;
         clock.PauseChanged += OnPauseChanged;
         UnityEngine.SceneManagement.SceneManager.activeSceneChanged += OnSceneChanged;
-        if (!playerGuard.TryBeginCooperative(this, Player, source, playerPose) ||
-            !allyGuard.TryBeginCooperative(this, Player, source, allyPose) || !IsActive) return false;
+        bool began = custom != null
+            ? playerGuard.TryBeginCustomSlide(this, Player, source, playerPose) &&
+                allyGuard.TryBeginCustomSlide(this, Player, source, allyPose)
+            : playerGuard.TryBeginCooperative(this, Player, source, playerPose) &&
+                allyGuard.TryBeginCooperative(this, Player, source, allyPose);
+        if (!began || !IsActive) return false;
         playerPosition = Player.transform.position; allyPosition = Ally.transform.position;
         if (!source.BeginCooperativeApproach(request, approachSeconds)) return false;
         committed = true;
@@ -62,9 +69,13 @@ public sealed class CooperativeParrySession
         allyProtection = new CooperativeParryProtection(Ally);
         casterProtection = new CooperativeParryProtection(caster);
         motor = new DefensiveParryApproachMotor(caster, footprint, destination, approachSeconds, source.worldLayers);
+        if (custom != null)
+        {
+            customMovement = new ParryPositionMovement(custom);
+            if (!customMovement.TryBegin()) return false;
+        }
+        cameraShot = GameplayCameraDirector.BeginCooperativeParry(this, Player, Ally.transform, caster.transform, playerGuard.Settings);
         slow = TimeSlowManager.Instance; slowHandle = slow.BeginPresentationSlow(settings.worldScale);
-        camera = GameplayCameraController.Instance;
-        camera?.BeginCooperativeParryShot(this, Player, Ally.transform, caster.transform, playerGuard.Settings);
         return true;
     }
 
@@ -77,7 +88,7 @@ public sealed class CooperativeParrySession
         ValidActor(Player, playerLife, playerDefinition) && ValidActor(Ally, allyLife, allyDefinition) &&
         ValidActor(caster, casterLife, casterDefinition) && Player.interruptionCommand != null &&
         Player.interruptionCommand.isActiveAndEnabled && Player.interruptionCommand.defensiveParryEnabled &&
-        !CutsceneDirector.IsCinematicPlaying && !NpcPresentationController.IsActive;
+        !GameplayCameraDirector.PresentationActive;
 
     void OnPauseChanged(bool value)
     {
@@ -96,7 +107,7 @@ public sealed class CooperativeParrySession
         if (State == CooperativeParryState.Struggling)
         {
             meter.Advance(delta);
-            camera?.AdvanceCooperativeParryShake(this, (float)delta);
+            GameplayCameraDirector.AdvanceCooperativeParryShake(cameraShot, (float)delta);
             struggleWind?.Advance((float)delta);
         }
         return delta;
@@ -110,7 +121,7 @@ public sealed class CooperativeParrySession
         if (State == CooperativeParryState.Success)
         {
             if (paused) return;
-            camera?.AdvanceCooperativeParryShake(this, (float)delta);
+            GameplayCameraDirector.AdvanceCooperativeParryShake(cameraShot, (float)delta);
             if (!playerGuard.IsExecuting || Player.AnimBrain.ParryImpactProgress >= .8f ||
                 Player.AnimBrain.ParryPhase == ParryAnimationPhase.Exit) ReleasePresentation();
             // Active guards are World Slow exempt. Match their animation clock so HitLag
@@ -130,8 +141,11 @@ public sealed class CooperativeParrySession
         if (State == CooperativeParryState.Preparing)
         {
             preparingElapsed += delta;
-            if (preparingElapsed > 2d || Vector3.Distance(playerPosition, Player.transform.position) > .15f ||
-                Vector3.Distance(allyPosition, Ally.transform.position) > .15f || !motor.Advance((float)delta))
+            bool guardsValid = customMovement != null ? customMovement.Advance((float)delta) :
+                Vector3.Distance(playerPosition, Player.transform.position) <= .15f &&
+                Vector3.Distance(allyPosition, Ally.transform.position) <= .15f;
+            if (preparingElapsed > preparingTimeout ||
+                !guardsValid || !motor.Advance((float)delta))
             { Cancel(); return; }
             if (!source.AdvanceApproachPlayback(motor.Progress, out bool impactReady)) { Cancel(); return; }
             if (motor.Progress >= 1f && impactReady)
@@ -142,7 +156,7 @@ public sealed class CooperativeParrySession
                     if (!caster.AnimDriver.TryBeginEnemyCooperativeStruggle(request, settings.enemyStruggleClip, settings.enemyStruggleFadeSeconds))
                     { Cancel(); return; }
                     meter = new CooperativeParryMeter(settings); State = CooperativeParryState.Struggling;
-                    camera?.BeginCooperativeParryStruggle(this);
+                    GameplayCameraDirector.BeginCooperativeParryStruggle(cameraShot);
                     Vector3 windDirection = caster.transform.position - Player.transform.position;
                     struggleWind = Player.UIManager?.BeginScreenWindFullscreenEffect(windDirection, settings.duration);
                     Vector3 contactPoint = (playerGuard.GuardCenter + allyGuard.GuardCenter) * .5f;
@@ -182,17 +196,18 @@ public sealed class CooperativeParrySession
         resolving = true;
         Outcome = result; State = result;
         struggleWind?.Dispose(); struggleWind = null;
-        camera?.EndCooperativeParryStruggle(this);
+        GameplayCameraDirector.EndCooperativeParryStruggle(cameraShot);
         source.ResolveCooperative(request, result);
         if (!IsValid)
         {
             Outcome = null; resolving = false; Cancel(); return;
         }
         motor?.Release(); motor = null;
+        customMovement?.Dispose(); customMovement = null;
         casterProtection?.Dispose(); casterProtection = null;
         if (result == CooperativeParryState.Success)
         {
-            camera?.PlayCooperativeParrySuccess(this);
+            GameplayCameraDirector.PlayCooperativeParrySuccess(cameraShot);
             var kb = KnockbackData.FromOrigin((Player.transform.position + Ally.transform.position) * .5f,
                 caster.transform.position, source.knockbackDistance, source.knockbackSeconds, ImpactReactionKind.MiniStun, true, null);
             caster.KnockbackMotor?.ApplyKnockback(kb, forceReplace: true);
@@ -228,8 +243,8 @@ public sealed class CooperativeParrySession
 
     void ReleasePresentation()
     {
-        camera?.EndDefensiveParryShot(this, false);
-        camera = null;
+        GameplayCameraDirector.Release(cameraShot);
+        cameraShot = null;
         // The boss resumes normal speed as the shot returns, even while the Ally recovers.
         // Release only this session's handle; other slow effects retain their ownership.
         if (slow != null) slow.EndPresentationSlow(slowHandle);
@@ -274,6 +289,7 @@ public sealed class CooperativeParrySession
         contactVfx = default;
         playerGuard?.Cancel(); allyGuard?.Cancel();
         motor?.Release(); motor = null;
+        customMovement?.Dispose(); customMovement = null;
         ReleaseProtection();
         if (clock != null) clock.PauseChanged -= OnPauseChanged;
         UnityEngine.SceneManagement.SceneManager.activeSceneChanged -= OnSceneChanged;

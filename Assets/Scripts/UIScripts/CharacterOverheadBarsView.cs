@@ -219,7 +219,7 @@ public sealed class CharacterOverheadBarsView : MonoBehaviour
 
         nextVisibilityCheck = Time.unscaledTime + 0.1f;
 
-        Camera camera = Camera.main;
+        Camera camera = GameplayCameraDirector.OutputCamera;
         if (camera == null)
         {
             canvasGroup.alpha = 1f;

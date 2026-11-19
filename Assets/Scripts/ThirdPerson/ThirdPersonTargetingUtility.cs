@@ -121,8 +121,8 @@ public static class ThirdPersonTargetingUtility
         playerContext.ResolveReferences();
         Vector3 fallbackForward = playerContext.thirdPersonAim != null
             ? playerContext.thirdPersonAim.GetPlanarCameraForward()
-            : GameplayCameraController.Instance != null
-                ? GameplayCameraController.Instance.PlanarForward
+            : GameplayCameraDirector.HasRig
+                ? GameplayCameraDirector.PlanarForward
                 : playerContext.transform.forward;
 
         Vector3 facing = fallbackForward;
@@ -137,7 +137,7 @@ public static class ThirdPersonTargetingUtility
         if (facing.sqrMagnitude > 0.0001f)
             playerContext.transform.rotation = Quaternion.LookRotation(facing.normalized, Vector3.up);
 
-        GameplayCameraController.Instance?.RequestCombatAlignment();
+        GameplayCameraDirector.RequestCombatAlignment();
     }
 
     public static void FacePlayerTowardSoftTarget(

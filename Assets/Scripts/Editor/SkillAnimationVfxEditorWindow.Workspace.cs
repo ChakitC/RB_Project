@@ -431,23 +431,41 @@ public sealed partial class SkillAnimationVfxEditorWindow
         int track = GetTrackIndex(CombatTimelineEventName.HitStart);
         if (track < 0 || GetTrackIndex(CombatTimelineEventName.HitEnd) != track) return;
         var row = GetTrackContentRect(area, track);
-        TimelineEvent? open = null;
-        foreach (var item in items.OrderBy(e => e.NormalizedTime))
+        var payload = !cutscene && hitboxSession != null && hitboxSession.skill == source?.SourceAsset
+            ? hitboxSession.payloads.FirstOrDefault(p => p.source != null &&
+                p.source.HitboxStartEventName == CombatTimelineEventName.HitStart &&
+                p.source.HitboxEndEventName == CombatTimelineEventName.HitEnd) : null;
+        var ordered = items.OrderBy(e => e.NormalizedTime);
+        if (payload?.endEventSteps?.Count > 0)
         {
-            // Match the authoring session's first-open/next-close pairing. Main
-            // and Cutscene are drawn separately so ranges never cross entries.
+            var starts = ordered.Where(e => e.EventName == CombatTimelineEventName.HitStart).ToArray();
+            int endIndex = 0;
+            foreach (var end in ordered.Where(e => e.EventName == CombatTimelineEventName.HitEnd))
+            {
+                if (endIndex >= payload.endEventSteps.Count) break;
+                int index = payload.endEventSteps[endIndex++];
+                if (index >= 0 && index < starts.Length) DrawRange(starts[index], end);
+            }
+            return;
+        }
+        TimelineEvent? open = null;
+        foreach (var item in ordered)
+        {
             if (item.EventName == CombatTimelineEventName.HitStart)
             {
                 open ??= item;
                 continue;
             }
             if (item.EventName != CombatTimelineEventName.HitEnd || !open.HasValue) continue;
-            var start = open.Value;
+            DrawRange(open.Value, item);
             open = null;
+        }
+        void DrawRange(TimelineEvent start, TimelineEvent item)
+        {
             int dragged = cutscene ? _draggingCutsceneEventIndex : draggingEventIndex;
             float startTime = markerDidDrag && dragged == start.SerializedIndex ? draggedNormalizedTime : start.NormalizedTime;
             float endTime = markerDidDrag && dragged == item.SerializedIndex ? draggedNormalizedTime : item.NormalizedTime;
-            if (endTime <= startTime) continue;
+            if (endTime <= startTime) return;
             var first = cutscene ? GetCutsceneMarkerRect(row, startTime) : GetMarkerRect(row, startTime);
             var last = cutscene ? GetCutsceneMarkerRect(row, endTime) : GetMarkerRect(row, endTime);
             var color = GetEventColor(CombatTimelineEventName.HitStart);

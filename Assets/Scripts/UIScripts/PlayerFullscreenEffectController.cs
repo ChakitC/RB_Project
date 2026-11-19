@@ -58,8 +58,6 @@ public class PlayerFullscreenEffectController : MonoBehaviour, IPlayerFullscreen
         if (playerContext != null && playerUIContext != null)
             playerContext.playerUIContext = playerUIContext;
 
-        if (targetCamera == null && isActiveAndEnabled)
-            targetCamera = Camera.main;
     }
 
     void ResolveReferences()
@@ -79,8 +77,6 @@ public class PlayerFullscreenEffectController : MonoBehaviour, IPlayerFullscreen
                 playerContext.playerUIContext = playerUIContext;
         }
 
-        if (targetCamera == null)
-            targetCamera = Camera.main;
     }
 
     void ResolveLocalReferences()
@@ -178,10 +174,8 @@ public class PlayerFullscreenEffectController : MonoBehaviour, IPlayerFullscreen
 
     Camera ResolveEffectCamera()
     {
-        if (targetCamera == null)
-            targetCamera = Camera.main;
 
-        return targetCamera;
+        return targetCamera != null ? targetCamera : GameplayCameraDirector.OutputCamera;
     }
 
     void ConfigureScreenEffectInstance(GameObject instance, Camera effectCamera, float localRotationZ)

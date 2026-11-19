@@ -272,7 +272,7 @@ public sealed class PerfectDashScreenFx : MonoBehaviour
             return Vector2.up;
 
         worldDashDirection.Normalize();
-        Camera mainCamera = Camera.main;
+        Camera mainCamera = GameplayCameraDirector.OutputCamera;
         if (mainCamera == null)
             return new Vector2(worldDashDirection.x, worldDashDirection.z).normalized;
 

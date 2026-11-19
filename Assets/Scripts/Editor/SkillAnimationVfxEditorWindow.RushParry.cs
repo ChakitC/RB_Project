@@ -174,6 +174,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         GUILayout.Label(isRush ? window.phase + " · Close" : "Close"); float to = DrawTimeFields(parrySession.EndAt(index), GetClip(ownerSource));
         if (from != parrySession.StartAt(index) || to != parrySession.EndAt(index))
         { PausePreview(); parrySession.SetRange(index, Mathf.Clamp01(from), Mathf.Clamp01(to)); }
+        DrawCustomParryPosition(index);
         DrawRushParryTiming(ownerSource, index);
         EditorGUI.BeginChangeCheck();
         var outcome = (DefensiveParryOutcome)EditorGUILayout.EnumPopup("On success", window.onSuccess);

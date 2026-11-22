@@ -7558,9 +7558,6 @@ MonoBehaviour:
   transitionFromUpperClip: {fileID: 0}
   baseTransitionWeight: 1
   upperTransitionWeight: 1
-  applyPairBoneOffsets: 0
-  pairOffsetProfileAsset: {fileID: 0}
-  pairOffsetProfiles: []
   normalizedStartTime: 0
   speed: 1
   applyRootMotion: 0

@@ -55,6 +55,12 @@ public sealed class StageRunProgressionService
         if (!IsTestStage || graph == null)
             return;
 
+        if (config.IsTraining)
+        {
+            stageEnemyLevel = config.GetEnemyLevel(0);
+            return;
+        }
+
         if (SaveManager.Instance != null)
         {
             int savedProgress = SaveManager.Instance.LoadStageProgress(runConfig.StageId, runConfig.LegacyStageIds);
@@ -116,7 +122,7 @@ public sealed class StageRunProgressionService
 
     public void GrantStageEnemyXp(int amount)
     {
-        if (!IsTestStage || amount <= 0)
+        if (!IsTestStage || runConfig.IsTraining || amount <= 0)
             return;
 
         GrantXpToDeployedParty(amount);
@@ -140,6 +146,9 @@ public sealed class StageRunProgressionService
     {
         if (!CanCompleteStageRun)
             return false;
+
+        if (runConfig.IsTraining)
+            return ReturnFromTraining();
 
         SaveManager saveManager = SaveManager.Instance;
         if (saveManager == null)
@@ -172,6 +181,34 @@ public sealed class StageRunProgressionService
 
         Log($"Completed '{runConfig.StageId}'. Progress {nextProgress}/{runConfig.TargetRunCount}.");
         sceneLoader.LoadBasement();
+        return true;
+    }
+
+    public void CheckTrainingDefeat()
+    {
+        if (stageCompletionCommitted || runConfig == null || !runConfig.IsTraining)
+            return;
+
+        PartyRuntime party = resolveParty?.Invoke();
+        if (party == null || party.Actors.Count == 0)
+            return;
+
+        foreach (PartyRuntimeActor actor in party.Actors)
+        {
+            var member = actor.Context;
+            if (member != null && member.gameObject.activeInHierarchy && member.ParticipatesInPartyRuntime &&
+                (member.HealthSystem == null || member.HealthSystem.IsAlive))
+                return;
+        }
+        ReturnFromTraining();
+    }
+
+    bool ReturnFromTraining()
+    {
+        if (SceneLoaderSystem.Instance == null)
+            return false;
+        stageCompletionCommitted = true;
+        SceneLoaderSystem.Instance.LoadBasementWithoutSaving();
         return true;
     }
 

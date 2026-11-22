@@ -102,8 +102,10 @@ public class SceneLoaderSystem : MonoBehaviour
         else
             Debug.LogWarning("[SceneLoaderSystem] SaveManager is missing; returning to Basement without saving.", this);
 
-        SceneManager.LoadScene("Basement");
+        LoadBasementWithoutSaving();
     }
+
+    public void LoadBasementWithoutSaving() => SceneManager.LoadScene("Basement");
 
     void ApplySceneAudio(string sceneName)
     {

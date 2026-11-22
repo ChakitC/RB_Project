@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 351903b7dde783b4c9fc7af84c44e233, type: 3}
+  m_Name: XGRH01 Training
+  m_EditorClassIdentifier: 
+  generationProfile: {fileID: 11400000, guid: 9b6c3cd553a542e448b2dc8b1e60a31f, type: 2}
+  contentPool: {fileID: 11400000, guid: afa1ba86a4d02174eb5e2e07b0cdf17f, type: 2}
+  progressionProfile: {fileID: 11400000, guid: 79a20d5e4007c4e429c959e2b0a5d118, type: 2}
+  stageId: xgrh01_training
+  legacyStageIds: []
+  stageDisplayName: XGRH01 TRAINING
+  skyboxMaterial: {fileID: 2100000, guid: 83bff2eee83af0d468c53b875263db3b, type: 2}
+  overrideDirectionalLight: 1
+  directionalLightColor: {r: 0.98249, g: 1, b: 0.8509433, a: 1}
+  directionalLightIntensity: 1
+  directionalLightEulerAngles: {x: 48.000008, y: 325, z: -0.0000012759447}
+  directionalLightShadows: 0
+  directionalLightShadowStrength: 1
+  directionalLightUseColorTemperature: 0
+  directionalLightColorTemperature: 6570

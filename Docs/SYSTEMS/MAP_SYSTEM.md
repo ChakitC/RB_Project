@@ -237,6 +237,86 @@ The authored Test Stage configs are under `Assets/Data/Map/TestStages`:
 
 ### Direct-to-Boss stages
 
+The **XGRH01 TRAINING** placard shares the Boss Rush page of the Basement
+Mobiliz board. Take the Start room door into the 40 × 40 m arena. Defeating
+XGRH01 opens its return portal. If every deployed combatant falls, the run
+returns to Basement automatically. The training progression profile suppresses
+enemy XP, enemy drops, room rewards and saved clears. Returning discards the
+practice session. Its content and baked NavMesh are in
+`Assets/Data/Map/XGRH01Training`.
+
+The Basement training boss and the Skill Zone unit inherit `EnemyContext.baseStats`
+from `XGRH01_TestEnemy`. Tune their shared base HP and other character stats in
+`Assets/Character/XGRH_01/ChaDef.XGRH01.asset`.
+
+The base prefab's `AITargetInfo.Model Aim Bone Path` points to
+`root/c_traj/root.x/spine_01.x/spine_02.x` under the spawned model.
+Each model build or replacement rebinds incoming weapon aim to that torso bone.
+The actor root is the fallback until the model is available.
+
+The training boss inherits slots 0–4 from `XGRH01_TestUnit` and adds Action01,
+Action02 and Action03 in slots 5, 6 and 7, plus XGRH01_Dash.b in slot 8. When no
+attack is available the boss approaches to `Patrol Entry Distance` (7 m),
+circles while facing its target, then closes to `Approach Stop Distance`
+(4 m). It also circles after a basic attack. Each orbit chooses a direction,
+a radius of 5–7 m and a walking distance of 2.5–4 m. Tune these limits
+with the `Patrol Min/Max Radius` and `Patrol Min/Max Travel` variables.
+The Behavior Designer window warns about reversed orbit radii and graph float
+pairs named with matching Min and Max words, such as Patrol Min/Max Travel
+and Action04 Min/Max Cast Range. Both random and fixed-radius orbits use the smaller and
+larger endpoints in order at runtime and preserve the values entered in the graph.
+In the `XGRH01_Combat` graph, `Orbit Turn Speed` (45°/s) controls facing while
+circling the target, including the orbit after a basic attack. `Turn Speed`
+(180°/s) controls approach, melee facing, Action04 aim and Action06 tracking
+through projectile release. The training boss's NavMeshAgent has zero angular speed
+so path steering cannot add yaw while these tasks control facing.
+The basic range gate and facing task both measure live horizontal root distance.
+Inside `Basic Attack Min Range` to `Basic Attack Max Range` (3.75–4.25 m)
+the boss faces the target and tries the three basic attacks in random order.
+If the player crowds the weapon, the movement branch backs away to recover
+striking distance.
+The combat model uses Always Animate so its weapon hitboxes follow the clip off camera.
+Action02 deals 10 damage before armor with a base damage of 10 and a hitbox multiplier of 1.
+Once Action05 starts, its `SkillReady` waits for an accepted Action01, Action02
+or Action03 before another stomp. These four cast tasks share the graph variable
+`Basic Required After Stomp`, which records the current actor life until a basic
+starts. Retreating targets can still trigger the ranged and rear-zone attacks
+during this interval. Action05 also checks its own four-second cooldown.
+In `XGRH01_Combat`, Action04 (slot 0) uses `Castinrange`. Tune the shared
+`Action04 Min Cast Range` and `Action04 Max Cast Range` variables for its
+12.25–13.25 m sensor-distance band. At that distance the boss stops and turns
+to face its target directly before lunging (0° strike yaw).
+`Strike Yaw` on **Face scythe strike** adjusts this angle. The shared
+`FaceSkillTarget` task rechecks the target, range and line of sight while
+turning. After alignment, `TryCastSkillFromSlot` casts on that same target.
+Under **Choose backstep, rear swing or stomp**, the boss first checks whether
+Action05 has spent its last charge and is still cooling down. If the nearest
+eligible player or companion is within `Backstep Range` (2 m) and slot 8 is
+ready, the boss faces that character at `Turn Speed` and plays the backward
+root motion from XGRH01_Dash.b. The party member may differ from the sensor's
+current target. Adjust the backstep's own four-second cooldown on its skill asset.
+Otherwise the boss tries Action.b.r (slot 2), then
+Action.b.l (slot 3), then Action05 (slot 1). A ready rear swing interrupts an
+ongoing orbit when the current sensor target's position enters that swing's
+activation zone. Other actors entering the zone cannot trigger it while the
+sensor is tracking someone else. The rear/stomp and ranged selectors use
+`LowerPriority` conditional aborts so a newly eligible attack can take over
+while the movement branch is running. Action05 casts directly after its line of sight,
+range and readiness checks. Tune its 0–3 m range via `Action05 Min Cast Range`
+and `Action05 Max Cast Range`.
+Action06 (slot 4) uses `Castinrange` with line of sight. Set its sensor-distance
+band with `Action06 Min Cast Range` and `Action06 Max Cast Range` (7.2–11.2 m).
+**Face projectile target** aligns the boss at 0°. A Parallel node then runs
+**Cast slot 4** alongside a second `FaceSkillTarget` with `Track Until Release`
+enabled. Bind the facing and casting tasks to the same graph-local `Skill Aim`
+variable so the tracker follows this cast's target and stops at release.
+The projectile travels in a straight line from the authored
+launch point toward the target's position at that instant. Action04, Action05
+and Action06 use the skill assets' `Base Cooldown` values of 8, 4 and 6 seconds,
+respectively. The stationary Skill Zone trial uses the original zone-based
+subtree. Action04's zone is disabled there. The stomp, rear swings and projectile
+can still be triggered by entering their authored zones.
+
 `criticalPathNodeCount` accepts a minimum of `2`, which produces a critical path
 of exactly `Start -> Boss` with no intermediate room. BOSS RUSH 01 uses that
 shape. A direct-to-boss config must also set `minBranchCount` and

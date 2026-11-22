@@ -22,6 +22,9 @@ public class StageProgressionProfileSO : ScriptableObject
     [SerializeField, Range(0f, 1f)] private float regularEnemyXpShare = 0.6f;
     [SerializeField, Range(0f, 1f)] private float bossXpShare = 0.2f;
     [SerializeField] private GameObject stageExitPrefab;
+    [Tooltip("Practice with the deployed party, without loot, XP or saved clears.")]
+    [SerializeField] private bool training;
+    public bool Training => training;
 
     public LevelTableSO LevelTable => levelTable;
     public int StartLevel => Mathf.Max(1, startLevel);

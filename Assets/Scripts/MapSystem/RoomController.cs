@@ -411,6 +411,8 @@ public class RoomController : MonoBehaviour
 
     void SpawnClearRewards()
     {
+        if (runController != null && runController.RunConfig != null && runController.RunConfig.IsTraining)
+            return;
         RoomDefinitionSO definition = node != null ? node.RoomDefinition : null;
         if (definition == null || !definition.HasClearReward || ItemDropManager.Instance == null)
             return;

@@ -61,6 +61,7 @@ public class MapRunConfigSO : ScriptableObject
     public MapGenerationProfileSO GenerationProfile => generationProfile;
     public MapContentPoolSO ContentPool => contentPool;
     public StageProgressionProfileSO ProgressionProfile => progressionProfile;
+    public bool IsTraining => progressionProfile != null && progressionProfile.Training;
     public Material SkyboxMaterial => skyboxMaterial;
     public bool OverrideDirectionalLight => overrideDirectionalLight;
     public Color DirectionalLightColor => directionalLightColor;
@@ -144,7 +145,7 @@ public class MapRunConfigSO : ScriptableObject
     public int GetXpBudgetPerRun()
     {
         LevelTableSO table = LevelTable;
-        if (table == null)
+        if (IsTraining || table == null)
             return 0;
 
         long startXp = table.GetTotalXpToReach(StartLevel);

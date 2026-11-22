@@ -188,6 +188,12 @@ public class MapRunController : MonoBehaviour
         StartRun();
     }
 
+    void LateUpdate()
+    {
+        if (runConfig != null && runConfig.IsTraining && CurrentNode != null)
+            StageProgression.CheckTrainingDefeat();
+    }
+
     [ContextMenu("Start Run")]
     public void StartRun()
     {

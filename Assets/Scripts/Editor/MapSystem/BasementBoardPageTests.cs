@@ -114,6 +114,14 @@ public sealed class BasementBoardPageTests
             var expected = AssetDatabase.LoadAssetAtPath<MapRunConfigSO>(BossRushConfigPath);
             Assert.That(expected, Is.Not.Null, $"Missing Boss Rush config at '{BossRushConfigPath}'.");
             Assert.That(placard.RunConfig, Is.SameAs(expected), "The BOSS RUSH placard lost its run config.");
+
+            var training = bossRushPage.Find("XGRH01 TRAINING").GetComponent<StagePlacardButton>();
+            Assert.That(training.RunConfig.StageId, Is.EqualTo("xgrh01_training"));
+            Assert.That(training.RunConfig.IsTraining, Is.True);
+            Assert.That(training.RunConfig.GetXpBudgetPerRun(), Is.Zero);
+            var click = training.GetComponent<UnityEngine.UI.Button>().onClick;
+            Assert.That(click.GetPersistentTarget(0), Is.SameAs(training));
+            Assert.That(click.GetPersistentMethodName(0), Is.EqualTo(nameof(StagePlacardButton.EnterStage)));
         }
         finally
         {

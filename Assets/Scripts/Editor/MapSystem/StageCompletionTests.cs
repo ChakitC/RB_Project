@@ -13,6 +13,7 @@ using UnityEngine.TestTools;
 public sealed class StageCompletionTests
 {
     MapRunTestFixture fixture;
+    const string MissingSave = "[MapRunController] SaveManager is missing; Stage Progress cannot be saved. The Stage Exit stays usable.";
 
     [SetUp]
     public void SetUp()
@@ -44,6 +45,7 @@ public sealed class StageCompletionTests
     {
         RunToClearedBoss();
 
+        LogAssert.Expect(LogType.Error, MissingSave);
         bool completed = fixture.Controller.TryCompleteStageRunAndReturn();
 
         Assert.That(completed, Is.False, "Completion must be refused while its dependencies are missing.");
@@ -55,6 +57,7 @@ public sealed class StageCompletionTests
     {
         StageExitInteractable stageExit = RunToClearedBoss();
 
+        LogAssert.Expect(LogType.Error, MissingSave);
         stageExit.Interact(null);
 
         Assert.That(stageExit.CanInteract(null), Is.True, "The portal must stay usable after a refused completion.");
@@ -67,7 +70,10 @@ public sealed class StageCompletionTests
         StageExitInteractable stageExit = RunToClearedBoss();
 
         for (int i = 0; i < 5; i++)
+        {
+            LogAssert.Expect(LogType.Error, MissingSave);
             stageExit.Interact(null);
+        }
 
         Assert.That(fixture.Controller.CanCompleteStageRun, Is.True, "Nothing may be granted while completion is refused.");
     }

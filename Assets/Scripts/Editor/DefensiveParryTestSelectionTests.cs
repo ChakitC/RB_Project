@@ -57,6 +57,30 @@ public sealed class DefensiveParryTestSelectionTests
     }
 
     [Test]
+    public void CombatPickerUsesEncounterAIAndKeepsManualSkillSelection()
+    {
+        var host = new GameObject("AI Combat selection test");
+        host.SetActive(false);
+        try
+        {
+            var harness = host.AddComponent<DefensiveParryTestHarness>();
+            var manual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Tests/XGRH01/XGRH01_TestEnemy.prefab");
+            var boss = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Data/Map/XGRH01Training/XGRH01_TrainingBoss.prefab");
+            Assert.That(manual, Is.Not.Null);
+            harness.testEnemies = new[] { new DefensiveParryTestEnemy { prefab = manual },
+                new DefensiveParryTestEnemy { prefab = manual, combatPrefab = boss } };
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(DefensiveParryTestHarness).GetField("combatTabOpen", flags).SetValue(harness, true);
+            Assert.That(harness.SelectEnemy(0), Is.False);
+            Assert.That(harness.SelectEnemy(1), Is.True);
+            Assert.That(harness.testEnemies[1].CombatPrefab, Is.SameAs(boss));
+            Assert.That(harness.rectorPrefab, Is.Null);
+            Assert.That(harness.chargeSkill, Is.Null);
+        }
+        finally { UnityEngine.Object.DestroyImmediate(host); }
+    }
+
+    [Test]
     public void SwitchingEnemySelectsItsOwnSkillAndRejectsForeignOrInvalidChoices()
     {
         var host = new GameObject("Parry selection test");

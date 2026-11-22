@@ -857,10 +857,21 @@ markers have white outlines. Drag any selected marker to translate the group;
 plain-clicking another marker starts a new selection, and Escape clears it.
 Select both Hit endpoints to move a complete Hit. The same event selection works
 in Rush All within one phase; switching phase or Main/Cutscene starts a new group.
-AudioCue, Parry, range-lane handles and the dedicated Hitbox workspace retain
-their existing individual/window controls. For multiple selected event markers,
-Event Details presents **Edit Selected · Camera Shake** with event, Hit and VFX
-effect counts. **Edit Active Event Only** returns to individual details.
+AudioCue markers also participate in click selection, box selection and group dragging.
+Parry and range-lane handles retain their window controls. Event Details groups the
+available fields by Hit, VFX and AudioCue. Each section shows its applicable target
+count. **Edit Active Event Only** opens the active marker's individual controls.
+Within one VFX marker, **Edit all effects together** edits its whole slot.
+
+Choose **VFX → Choose Bone / Socket** to attach the selected spawn effects to a
+bone. The editor samples each marker at its event time, preserves the effect's
+world position, rotation and scale, then returns to the playhead. Effects moving
+together keep their slot. Moving a subset to a different bone creates one marker
+at the same time for that subset. An unavailable anchor cancels the entire edit.
+Each transform axis is editable independently. Playback and lifetime fields show
+the number of effects with the matching action. Stop Loop cues participate in
+loop settings. Hit settings include damage, feedback and knockback. Audio cues
+share action, clip reference, loop key, follow, volume and pitch controls.
 
 The shared panel edits **Enable, Strength, Duration, Frequency, Strength Mode,
 and Curve** across the selected Hit/VFX settings. Values that differ display
@@ -877,7 +888,10 @@ read-only events and events without shake settings are skipped. HitStart and
 HitEnd resolve to their owning Hit step and count once when both are selected.
 Bindings are resolved again from the current stable event IDs before writing,
 and edits remain confined to the selected Main/Cutscene/Rush phase. Source assets
-are unchanged until Save All. Other event properties still use individual editing.
+are updated by Save All.
+
+**Align selected markers to playhead** places them at one time. The editor rejects
+an alignment that would give a Hit a zero or negative duration.
 
 Group dragging snapshots stable event IDs and initial times. Frame snap applies
 to the dragged anchor; one shared delta is clamped at the clip/phase boundaries,
@@ -895,7 +909,7 @@ or Shift adds to the existing selection; a plain box replaces it. A plain empty
 click clears selection without seeking. Dragging a marker still moves the
 selected group. The ruler and animation strip always scrub in either mode.
 Box selection is confined to the clip/phase where the gesture begins; read-only
-markers and AudioCue/Parry/range controls keep their existing behavior. Escape,
+markers, Parry and range controls keep their existing behavior. Escape,
 focus loss, Stop, closing the window or switching source releases the box's mouse
 capture. Selection itself never retimes events, moves the playhead, or dirties
 the authored data.
@@ -1081,8 +1095,10 @@ If a Hitbox payload already exists, **+ Hit** reuses the payload and adds a new
 group/shape for the new Hit, including when unused groups already exist. For
 other payload types, creation appends to an existing
 Composite or wraps the previous root, preserving its execution settings and child
-bindings. The Composite validator still rejects incompatible combinations such as
-Projectile plus Hitbox sharing the same stat channel. No runtime rule is relaxed.
+bindings. On a projectile skill such as XGRH01_Action06, **Create First Hitbox**
+keeps the projectile, its launch position, Cast Point and Projectile Parry window.
+Place HitStart after Cast Point on this skill so the sequence is armed when the
+marker fires. Use **+ Hit** for subsequent strikes in the same sequence.
 
 First creation is one Undo operation. The payload and any new Composite remain
 transient until **Save All**, which embeds them in the owning execution Skill

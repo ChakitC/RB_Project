@@ -62,17 +62,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
             if (Event.current.type == EventType.Repaint) eventPrefabFieldRect = LastControlWindowRect();
             if (EditorGUI.EndChangeCheck())
             {
-                var placement = entry.GetPlacementTransform();
-                var pos = placement.position; var rot = placement.rotation; var scale = placement.localScale;
-                var data = entry.CreateAnimationData(); data.prefab = prefab;
-                Undo.IncrementCurrentGroup(); int group = Undo.GetCurrentGroup();
-                Undo.RecordObject(entry, "Change VFX Prefab");
-                entry.StopVisualPreview();
-                if (placement != entry.transform) Undo.DestroyObjectImmediate(placement.gameObject);
-                entry.Configure(data); entry.CreateAuthoredPrefabInstance("Change VFX Prefab");
-                placement = entry.GetPlacementTransform(); Undo.RecordObject(placement, "Change VFX Prefab");
-                placement.SetPositionAndRotation(pos, rot); placement.localScale = scale;
-                Undo.CollapseUndoOperations(group); so.Update();
+                EditSelection("Change VFX Prefab", () => ReplaceEffectPrefab(entry, prefab));
+                so.Update();
             }
             EditorGUILayout.PropertyField(so.FindProperty("action"));
             var action = (AnimationVfxAction)so.FindProperty("action").enumValueIndex;
@@ -121,31 +112,17 @@ public sealed partial class SkillAnimationVfxEditorWindow
                 }
             }
             state.playback = DrawVfxDetailsFoldout(entry, "Playback", "Playback / Lifetime", state.playback);
+            bool changed = so.ApplyModifiedProperties();
             if (state.playback)
             {
-                if (action != AnimationVfxAction.StopLoop) EditorGUILayout.PropertyField(so.FindProperty("animClip"));
-                if (action != AnimationVfxAction.OneShot) EditorGUILayout.PropertyField(so.FindProperty("loopKey"));
-                if (action == AnimationVfxAction.OneShot)
-                {
-                    EditorGUILayout.PropertyField(so.FindProperty("lifetimeMode"));
-                    if ((VfxLifetimeMode)so.FindProperty("lifetimeMode").enumValueIndex == VfxLifetimeMode.Explicit) EditorGUILayout.PropertyField(so.FindProperty("explicitLifetime"));
-                    else EditorGUILayout.PropertyField(so.FindProperty("extraLife"));
-                }
-                else if (action == AnimationVfxAction.StartLoop) EditorGUILayout.PropertyField(so.FindProperty("sessionEndMode"));
-                else { EditorGUILayout.PropertyField(so.FindProperty("allowParticlesToFinish")); EditorGUILayout.PropertyField(so.FindProperty("extraLife")); }
+                DrawPlaybackFields(new[] { entry });
+                so.Update();
             }
-            bool changed = so.ApplyModifiedProperties();
             if (action != AnimationVfxAction.StopLoop)
                 state.transform = DrawVfxDetailsFoldout(entry, "Transform", "Transform", state.transform);
             if (action != AnimationVfxAction.StopLoop && state.transform)
             {
-                var placement = entry.GetPlacementTransform();
-                using var transform = new SerializedObject(placement);
-                EditorGUILayout.PropertyField(transform.FindProperty("m_LocalPosition"), new GUIContent("Local Position"));
-                EditorGUI.BeginChangeCheck(); var euler = EditorGUILayout.Vector3Field("Local Rotation", placement.localEulerAngles);
-                if (EditorGUI.EndChangeCheck()) { Undo.RecordObject(placement, "Rotate VFX"); placement.localEulerAngles = euler; changed = true; }
-                EditorGUILayout.PropertyField(transform.FindProperty("m_LocalScale"), new GUIContent("Local Scale"));
-                changed |= transform.ApplyModifiedProperties();
+                DrawPlacementFields(new[] { entry });
             }
             if (changed) RefreshVfxPreviewAtPlayhead();
         }

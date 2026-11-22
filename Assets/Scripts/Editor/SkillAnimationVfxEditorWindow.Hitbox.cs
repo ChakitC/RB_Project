@@ -44,7 +44,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
             hitboxValidationDirty = true;
             UpdateAuthoringDirtyState(); Repaint();
         };
-        saveChangesMessage = "Save all pending VFX, Hitbox and Parry changes for this entry?";
+        saveChangesMessage = "Save all pending Timeline changes for this skill or entry?";
     }
 
     void StopHitboxAuthoring()
@@ -201,7 +201,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
     void HandleHitboxToolKey(EditorWindow owner)
     {
         var e = Event.current;
-        if (e.type != EventType.KeyDown || focusedWindow != owner || !hitboxMode ||
+        if (e.type != EventType.KeyDown || focusedWindow != owner || !hitboxMode || EditingActivationZone ||
             hitboxSession == null || authoringTarget == null || EditorUtility.IsPersistent(authoringTarget) ||
             EditorApplication.isPlayingOrWillChangePlaymode || EditorGUIUtility.editingTextField ||
             GUIUtility.hotControl != 0 || e.alt || e.control || e.command || e.shift) return;
@@ -227,7 +227,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
 
     void DrawHitboxScene(SceneView view)
     {
-        if (!hitboxMode || hitboxSession == null || authoringTarget == null || Application.isPlaying || EditorUtility.IsPersistent(authoringTarget)) return;
+        if (!hitboxMode || hitboxSession == null || authoringTarget == null || Application.isPlaying ||
+            EditorUtility.IsPersistent(authoringTarget) || EditingActivationZone) return;
         using var read = new TimelineReadScope(this, Event.current.type == EventType.Layout ||
             Event.current.type == EventType.Repaint || Event.current.type == EventType.MouseMove);
         if (IsRushPrefix(GetSource())) return;

@@ -30,11 +30,28 @@ internal static class AnimationTimelineSnapshotComparer
         CompactDefaultCueShake(before); CompactDefaultCueShake(after);
         NormalizeHitLagFloats(before); NormalizeHitLagFloats(after);
         NormalizeParryDistance(before); NormalizeParryDistance(after);
+        CompactReleaseDefaults(before); CompactReleaseDefaults(after);
         CompactPlayerParryDefaults(before); CompactPlayerParryDefaults(after);
         foreach (var root in new[] { before, after })
             foreach (var p in root.Descendants().OfType<JProperty>().Where(p => p.Name == "endEventSteps" && p.Value is JArray a && a.Count == 0).ToArray())
                 p.Remove();
         return JToken.DeepEquals(before, after);
+    }
+
+    static void CompactReleaseDefaults(JObject snapshot)
+    {
+        var root = snapshot["MonoBehaviour"] as JObject ?? snapshot;
+        if (root["projectileReleases"] is not JArray releases) return;
+        foreach (var marker in releases.OfType<JObject>())
+        {
+            if ((bool?)marker["overrideLaunchOffset"] != true)
+            {
+                marker.Remove("overrideLaunchOffset");
+                marker.Remove("launchOffset");
+            }
+            if (marker["projectileConfig"] is JObject config && (int?)config["instanceID"] == 0)
+                marker.Remove("projectileConfig");
+        }
     }
 
     static void CompactPlayerParryDefaults(JObject snapshot)

@@ -11,5 +11,13 @@ public sealed partial class CharacterAnimBrain
         {
             owner.presentation.FadeOutActions();
         }
+
+        public override void Update()
+        {
+            if (!owner.AnimProfile.useWeaponAimIK) return;
+            var weapon = owner.ctx ? owner.ctx.WeaponSystem : null;
+            owner.presentation.SetAimPose(weapon && weapon.IsAiming &&
+                owner.CurrentAnimationMode == CharacterAnimationMode.Locomotion);
+        }
     }
 }

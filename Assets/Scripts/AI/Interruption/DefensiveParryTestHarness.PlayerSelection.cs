@@ -23,7 +23,7 @@ public sealed partial class DefensiveParryTestHarness
         SaveTestSelection("Player", next);
         if (playerDefinition == next) return true;
         playerDefinition = next;
-        if (Application.isPlaying) ResetTrial();
+        if (Application.isPlaying && !combatTabOpen) ResetTrial();
         return true;
     }
 
@@ -33,11 +33,11 @@ public sealed partial class DefensiveParryTestHarness
         GUI.enabled = previous && TestControlsOpen && validation == null && !resetting;
         string label = PlayerLabel(playerDefinition);
         if (playerDefinition == null && Player != null) label += " (" + PlayerLabel(Player.baseStats) + ")";
-        if (GUILayout.Button("Player: " + label)) TogglePicker(Picker.Player);
+        if (DrawPickerRow("Player", label)) TogglePicker(Picker.Player);
         if (picker == Picker.Player)
         {
             GUILayout.BeginVertical(GUI.skin.box);
-            GUILayout.Label("Select character (resets this trial)");
+            GUILayout.Label(combatTabOpen ? "Select character for the next fight" : "Select character (resets this trial)");
             selectionSearch = GUILayout.TextField(selectionSearch);
             selectionScroll = GUILayout.BeginScrollView(selectionScroll, GUILayout.Height(125));
             if (MatchesSearch("Scene default") && GUILayout.Button("Scene default")) SelectPlayer(-1);

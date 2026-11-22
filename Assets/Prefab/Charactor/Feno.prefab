@@ -2520,6 +2520,11 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6557261358173935261, guid: 593976350e751b340bc9e474264dda15, type: 3}
   m_PrefabInstance: {fileID: 8992242283508790738}
   m_PrefabAsset: {fileID: 0}
+--- !u!4 &2964044215397641805 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -3032969613318415457, guid: 593976350e751b340bc9e474264dda15, type: 3}
+  m_PrefabInstance: {fileID: 8992242283508790738}
+  m_PrefabAsset: {fileID: 0}
 --- !u!137 &4430476662667053358 stripped
 SkinnedMeshRenderer:
   m_CorrespondingSourceObject: {fileID: 4735231250059787516, guid: 593976350e751b340bc9e474264dda15, type: 3}
@@ -2533,6 +2538,11 @@ Transform:
 --- !u!137 &5553171104679179883 stripped
 SkinnedMeshRenderer:
   m_CorrespondingSourceObject: {fileID: -5631171872649100359, guid: 593976350e751b340bc9e474264dda15, type: 3}
+  m_PrefabInstance: {fileID: 8992242283508790738}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &7693155213451718166 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -7635484424570528828, guid: 593976350e751b340bc9e474264dda15, type: 3}
   m_PrefabInstance: {fileID: 8992242283508790738}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &8073746211628435587 stripped
@@ -2569,6 +2579,31 @@ MonoBehaviour:
   spine: {fileID: 1109229822447006666}
   chest: {fileID: 4688929635969402934}
   upperChest: {fileID: 0}
+  rightMount: {fileID: 2964044215397641805}
+  leftMount: {fileID: 0}
+  rightFiringHand: {fileID: 7693155213451718166}
+  primaryChain:
+  - transform: {fileID: 1109229822447006666}
+    weight: 0.5
+    solverPosition: {x: 0, y: 0, z: 0}
+    solverRotation: {x: 0, y: 0, z: 0, w: 1}
+    defaultLocalPosition: {x: 0, y: 0, z: 0}
+    defaultLocalRotation: {x: 0, y: 0, z: 0, w: 0}
+    length: 0
+    sqrMag: 0
+    axis: {x: -1, y: -0, z: -0}
+  - transform: {fileID: 4688929635969402934}
+    weight: 1
+    solverPosition: {x: 0, y: 0, z: 0}
+    solverRotation: {x: 0, y: 0, z: 0, w: 1}
+    defaultLocalPosition: {x: 0, y: 0, z: 0}
+    defaultLocalRotation: {x: 0, y: 0, z: 0, w: 0}
+    length: 0
+    sqrMag: 0
+    axis: {x: -1, y: -0, z: -0}
+  secondaryChain: []
+  yawLimit: 65
+  pitchLimit: 55
 --- !u!114 &240923137088551053
 MonoBehaviour:
   m_ObjectHideFlags: 0

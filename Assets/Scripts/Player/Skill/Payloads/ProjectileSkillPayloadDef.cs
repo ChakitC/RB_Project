@@ -41,6 +41,18 @@ public class ProjectileSkillPayloadDef : SkillPayloadDef
     [SerializeField, BoxGroup("Execution"), LabelText("Spread Angle"), MinValue(0f), SuffixLabel("deg")]
     private float spreadAngle = 10f;
 
+    [SerializeField, BoxGroup("Execution"), Tooltip("Local offset in metres from the cast origin, rotated with the origin.")]
+    private Vector3 launchOffset;
+
+    public Vector3 LaunchOffset => launchOffset;
+    public Vector3 ResolveLaunchOffset(ProjectileReleaseMarker marker) =>
+        marker != null && marker.overrideLaunchOffset ? marker.launchOffset : launchOffset;
+    public Vector3 ResolveLaunchPosition(Transform castOrigin) => ResolveLaunchPosition(castOrigin, null);
+    public Vector3 ResolveLaunchPosition(Transform castOrigin, ProjectileReleaseMarker marker) =>
+        castOrigin.position + castOrigin.rotation * ResolveLaunchOffset(marker);
+    public ProjectileConfig DefaultProjectileConfig => projectileConfigOverride != null
+        ? projectileConfigOverride : projectilePrefab != null ? projectilePrefab.config : null;
+
     [PropertyOrder(-17)]
     [ShowInInspector, ReadOnly, BoxGroup("Execution"), LabelText("Resolution Rule")]
     private string ResolutionRuleLabel =>
@@ -125,22 +137,39 @@ public class ProjectileSkillPayloadDef : SkillPayloadDef
             ? Mathf.Max(1, context.SkillStats.projectileCount)
             : 1;
 
+        var volley = context.CasterContext?.DefensiveParryAttack?.GetProjectileVolley(context.ProjectileReleaseId);
+        if (volley != null && !volley.Matches(context)) volley = null;
+        var marker = context.ProjectileRelease;
+        var config = marker?.projectileConfig != null ? marker.projectileConfig : DefaultProjectileConfig;
+        Vector3 origin = ResolveLaunchPosition(context.CastOrigin, marker);
+        Vector3 aim = context.AimDirection;
+        var target = context.PrimaryTargetContext;
+        var dodge = context.CasterContext?.TargetIdentity == AITargetIdentity.Enemy &&
+            target != null && target.TargetIdentity == AITargetIdentity.Player ? target.DashSystem : null;
+        if ((context.ProjectileReleaseId != null || context.SkillDef?.defensiveParry?.mode == DefensiveParryMode.Projectile) &&
+            target != null)
+        {
+            var body = target.ColliderRefs?.CharacterPositionCollider;
+            if (body == null || !body.enabled) body = target.cc;
+            Vector3 toTarget = (body != null && body.enabled ? body.bounds.center : target.transform.position) - origin;
+            if (toTarget.sqrMagnitude > .0001f) aim = toTarget.normalized;
+        }
         int spawned = 0;
 
         for (int i = 0; i < projectileCount; i++)
         {
-            Vector3 dir = ComputeDirection(context.AimDirection, i, projectileCount);
+            Vector3 dir = ComputeDirection(aim, i, projectileCount);
             // Atomic spawn: AcquireInactive hands back a reset-but-inactive instance, so the
             // skill's context, stats, layer, and VFX are all in place before anything runs.
             Projectile projectileInstance = pool.AcquireInactive(
                 prefab,
-                context.CastOrigin.position,
+                origin,
                 Quaternion.LookRotation(dir, Vector3.up));
             if (projectileInstance == null) continue;
             ProjectileLayerUtility.ApplyForSkillUser(projectileInstance.gameObject, context.User);
 
             projectileInstance.InitFromSkillExecution(
-                projectileConfigOverride != null ? projectileConfigOverride : projectileInstance.config,
+                config,
                 context.User,
                 context.SkillDef,
                 this,
@@ -149,15 +178,22 @@ public class ProjectileSkillPayloadDef : SkillPayloadDef
                 prefab,
                 context.CombatChainId,
                 context.CombatDepth,
-                context.FollowUpProvenance);
+                context.FollowUpProvenance,
+                marker?.SpeedOverride);
 
+            projectileInstance.BindDodgeTarget(context.PrimaryTarget, dodge);
+            projectileInstance.BindParryVolley(volley);
             pool.ActivateForSpawn(projectileInstance);
             spawned++;
         }
 
         if (spawned > 0)
+        {
+            context.CasterContext?.SkillManager?.NotifyProjectileReleased(context.RequestId, context.ProjectileReleaseId);
             return SkillExecutionResult.Succeeded;
+        }
 
+        volley?.FinishRelease();
         return SkillExecutionResult.Failed(
             SkillExecutionFailureReason.NoEffect,
             "Projectile payload could not spawn a single projectile.");

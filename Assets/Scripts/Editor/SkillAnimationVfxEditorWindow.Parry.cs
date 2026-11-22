@@ -106,16 +106,26 @@ public sealed partial class SkillAnimationVfxEditorWindow
                 menu.AddDisabledItem(new GUIContent("Parry/" + draft.ValidationError));
             if (draft.IsEnabled)
             {
+                if (draft.mode == DefensiveParryMode.Projectile && source.EntryId == "main" && ReleaseSkill(source)?.HasProjectileReleases != true)
+                    menu.AddItem(new GUIContent("Parry/Projectile/Set Release Here"), false, () =>
+                    {
+                        if (!CanEdit()) return;
+                        timelineDraft.Record(source, "Set Projectile Release");
+                        source.SetPointValue(SnapTime(source, time, .999f));
+                        UpdateAuthoringDirtyState(); Repaint();
+                    });
                 foreach (DefensiveParryMode mode in System.Enum.GetValues(typeof(DefensiveParryMode)))
                 {
                     var value = mode;
-                    string label = value == DefensiveParryMode.Contact ? "Contact" : value == DefensiveParryMode.Cooperative ? "Cooperative" : "Timed Approach";
+                    string label = value == DefensiveParryMode.Projectile ? "Projectile" : value == DefensiveParryMode.Contact ? "Contact" : value == DefensiveParryMode.Cooperative ? "Cooperative" : "Timed Approach";
+                    if (value == DefensiveParryMode.Projectile && (draft.skill.UsesTargetRush || !draft.skill.TryFindPayload(out ProjectileSkillPayloadDef _)))
+                    { menu.AddDisabledItem(new GUIContent("Parry/Mode/Projectile")); continue; }
                     if (draft.skill.UsesTargetRush && value == DefensiveParryMode.Cooperative)
                     { menu.AddDisabledItem(new GUIContent("Parry/Mode/Cooperative (requires released damage)")); continue; }
                     menu.AddItem(new GUIContent("Parry/Mode/" + label), draft.mode == value, () =>
                     { if (CanEdit()) { EndParryDrag(); draft.SetMode(value); UpdateAuthoringDirtyState(); Repaint(); } });
                 }
-                if (draft.mode != DefensiveParryMode.Contact)
+                if (draft.mode == DefensiveParryMode.TimedApproach || draft.mode == DefensiveParryMode.Cooperative)
                     menu.AddItem(new GUIContent("Parry/Timed Approach Settings..."), false, () =>
                     { if (CanEdit()) DefensiveParryApproachPopup.Show(draft, () => { UpdateAuthoringDirtyState(); Repaint(); }); });
                 menu.AddItem(new GUIContent("Parry/Disable Parry"), false, () =>
@@ -141,6 +151,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         }
         if (!draft.Contains(time))
         {
+            if (draft.mode == DefensiveParryMode.Projectile) { AddSaveCommands(); return; }
             AddParryImpactContextItems(menu, draft, time, CanEdit);
             menu.AddItem(new GUIContent("Parry/Add Parry Window Here"), false, () =>
             { if (CanEdit()) { EndParryDrag(); draft.AddWindow(time); UpdateAuthoringDirtyState(); Repaint(); } });
@@ -162,6 +173,12 @@ public sealed partial class SkillAnimationVfxEditorWindow
             { if (CanEdit() && time >= draft.StartAt(selected)) SetParryWindow(draft.StartAt(selected), time); });
         else menu.AddDisabledItem(new GUIContent("Parry/Set Parry Close Here", "Close must be after or at Open."));
         menu.AddSeparator("Parry/");
+        if (draft.mode == DefensiveParryMode.Projectile)
+        {
+            menu.AddDisabledItem(new GUIContent("Parry/Impact on projectile contact"));
+            AddSaveCommands();
+            return;
+        }
         foreach (DefensiveParryOutcome outcome in System.Enum.GetValues(typeof(DefensiveParryOutcome)))
         {
             var value = outcome;
@@ -208,6 +225,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
 
     void AddParryImpactContextItems(GenericMenu menu, DefensiveParryTimelineSession draft, float time, System.Func<bool> canEdit)
     {
+        if (draft.mode == DefensiveParryMode.Projectile) return;
         for (int i = 0; i < draft.WindowCount; i++)
         {
             var phase = draft.activePhase;

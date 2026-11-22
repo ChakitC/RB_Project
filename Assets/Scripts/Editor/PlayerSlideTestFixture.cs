@@ -24,14 +24,16 @@ public sealed class PlayerSlideTestFixture
     InputSettings.BackgroundBehavior oldBackground;
     InputSettings.EditorInputBehaviorInPlayMode oldEditorInput;
     float originalTimeScale;
+    float originalCaptureDelta;
     const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
     T Own<T>(T value) where T : Object { owned.Add(value); return value; }
 
-    IEnumerator Setup(bool nested = false, bool production = false)
+    IEnumerator Setup(bool nested = false, bool production = false, string character = "Roma")
     {
         oldTime = Object.FindAnyObjectByType<GlobalTimeScaleManager>();
         oldSlow = Object.FindAnyObjectByType<TimeSlowManager>();
         originalTimeScale = Time.timeScale;
+        originalCaptureDelta = Time.captureDeltaTime;
         camera = Camera.main;
         if (!camera)
         {
@@ -56,7 +58,7 @@ public sealed class PlayerSlideTestFixture
             ctx = root.GetComponentInChildren<PlayerContext>(true);
             root.GetComponentInChildren<CharacterContextPartyLoader>(true).ConfigureRuntimeDefinitionOverride(
                 UnityEditor.AssetDatabase.LoadAssetAtPath<CharacterStats>(
-                    "Assets/Scripts/CharacterStats/Asosiation/ChaDef.Roma.asset"));
+                    $"Assets/Scripts/CharacterStats/Asosiation/ChaDef.{character}.asset"));
             root.GetComponentInChildren<PlayerInput>(true).enabled = false;
             root.GetComponentInChildren<CharacterVerticalMotor>(true).enabled = false;
         }
@@ -116,6 +118,64 @@ public sealed class PlayerSlideTestFixture
         return go;
     }
 
+    IEnumerator BackpedalAimRelease(bool checkDualWield)
+    {
+        var previousRig = GameplayCameraController.Instance;
+        var instance = typeof(GameplayCameraController).GetProperty("Instance");
+        var cameraRoot = Own(new GameObject("Aim release camera"));
+        cameraRoot.SetActive(false);
+        var rig = cameraRoot.AddComponent<GameplayCameraController>();
+        typeof(GameplayCameraController).GetField("playerContext", Hidden).SetValue(rig, ctx);
+        var oldPosition = camera.transform.position;
+        instance.SetValue(null, rig);
+        try
+        {
+            camera.transform.position = root.transform.position + new Vector3(0f, 1.5f, -24f);
+            var chest = ctx.Visual.ModelAnimator.GetComponent<ThirdPersonAimBoneMap>().Chest;
+            Transform[] muzzles = checkDualWield
+                ? new[] { ctx.Visual.RightMuzzle?.FirePoint, ctx.Visual.LeftMuzzle?.FirePoint }
+                : System.Array.Empty<Transform>();
+            foreach (var muzzle in muzzles) Assert.That(muzzle, Is.Not.Null, "Both SMGs must be mounted.");
+            var previousRotations = new Quaternion[muzzles.Length];
+            foreach (int hz in new[] { 30, 60 })
+            {
+                Time.captureDeltaTime = 1f / hz;
+                ctx.moveInput = Vector2.down;
+                ctx.WeaponSystem.OnAim(true);
+                yield return new WaitForSeconds(1f);
+                Assert.That(ctx.Visual.animancer.Layers[1].Weight, Is.GreaterThan(.99f));
+                Assert.That(ctx.AnimBrain.MoveDirLocal.y, Is.LessThan(-.98f));
+                for (int hand = 0; hand < muzzles.Length; hand++)
+                    previousRotations[hand] = muzzles[hand].rotation;
+                ctx.WeaponSystem.OnAim(false);
+                for (int i = 0; i < hz; i++)
+                {
+                    var before = root.transform.rotation;
+                    var chestBefore = chest.rotation;
+                    yield return null;
+                    Assert.That(Quaternion.Angle(before, root.transform.rotation), Is.LessThan(301f / hz));
+                    Assert.That(Quaternion.Angle(chestBefore, chest.rotation), Is.LessThan(1200f / hz),
+                        $"Upper body jumped on ADS release at {hz} Hz, frame {i}.");
+                    for (int hand = 0; hand < muzzles.Length; hand++)
+                    {
+                        var rotation = muzzles[hand].rotation;
+                        Assert.That(Quaternion.Angle(previousRotations[hand], rotation), Is.LessThan(810f / hz),
+                            $"SMG {hand} jumped on ADS release at {hz} Hz, frame {i}.");
+                        previousRotations[hand] = rotation;
+                    }
+                }
+                Assert.That(Vector3.Angle(root.transform.forward, Vector3.back), Is.LessThan(2f));
+                Assert.That(ctx.Visual.animancer.Layers[1].Weight, Is.LessThan(.01f));
+            }
+        }
+        finally
+        {
+            camera.transform.position = oldPosition;
+            ctx.WeaponSystem.OnAim(false);
+            instance.SetValue(null, previousRig);
+        }
+    }
+
     IEnumerator BeginSlide()
     {
         ctx.moveInput = Vector2.up;
@@ -135,11 +195,28 @@ public sealed class PlayerSlideTestFixture
 
     public IEnumerator Run(string scenario)
     {
+        const string releaseScenario = "BackpedalAimRelease";
+        bool backpedal = scenario.StartsWith(releaseScenario);
         yield return Setup(scenario == "NestedPeers" || scenario == "DashEntryNested" || scenario == "StaminaRates",
             scenario == "RomaPrefab" || scenario == "DashEntryRoma" || scenario == "StaminaRoma" ||
-            scenario == "ReloadRoma" || scenario == "ReloadEntryRoma" || scenario == "AimFacingRoma");
+            scenario == "ReloadRoma" || scenario == "ReloadEntryRoma" || scenario == "AimFacingRoma" ||
+            backpedal, backpedal ? scenario.Substring(releaseScenario.Length) : "Roma");
+        if (backpedal)
+        {
+            bool dualWield = scenario == "BackpedalAimReleaseRoma";
+            string gun = dualWield ? "WeponStats/Smg_Roma/SMG_RB01" :
+                scenario == "BackpedalAimReleaseFeno" ? "ScriptableObject/Weapon/HMG/HMG.RB.01" :
+                "ScriptableObject/Weapon/AR/SMG_RB02";
+            ctx.WeaponSystem.Equip(UnityEditor.AssetDatabase.LoadAssetAtPath<GunConfig>(
+                $"Assets/Scripts/{gun}.asset"), null);
+            yield return BackpedalAimRelease(dualWield);
+            yield break;
+        }
         if (scenario == "ReloadRoma" || scenario == "ReloadEntryRoma")
         {
+            Time.captureDeltaTime = 1f / 60f;
+            // The first dash displacement uses this frame's delta, which changes on the next tick.
+            yield return null;
             var weapon = ctx.WeaponSystem;
             var gun = Own(Object.Instantiate(weapon.CurrentWeapon));
             gun.reloadTime = 0.6f;
@@ -164,11 +241,13 @@ public sealed class PlayerSlideTestFixture
                 ctx.stateHub.RequestReload();
                 Assert.That(movement.PlanarVelocityWorld, Is.EqualTo(momentum));
             }
-            Assert.That(weapon.IsReloading && movement.IsSliding, Is.True);
+            Assert.That(weapon.IsReloading && movement.IsSliding, Is.True,
+                $"reload={weapon.IsReloading}, slide={movement.IsSliding}, dash={ctx.DashSystem.IsDashing}, speed={movement.PlanarVelocityWorld.magnitude}, grounded={ctx.stateHub.IsGrounded}");
             Vector3 start = root.transform.position;
             float stamina = ctx.StaminaSystem.Current;
             yield return new WaitForSeconds(0.15f);
-            Assert.That(weapon.IsReloading && movement.IsSliding, Is.True);
+            Assert.That(weapon.IsReloading && movement.IsSliding, Is.True,
+                $"reload={weapon.IsReloading}, slide={movement.IsSliding}, dash={ctx.DashSystem.IsDashing}, speed={movement.PlanarVelocityWorld.magnitude}, grounded={ctx.stateHub.IsGrounded}");
             Assert.That(Vector3.Distance(root.transform.position, start), Is.GreaterThan(0.1f));
             Assert.That(ctx.StaminaSystem.Current, Is.LessThan(stamina));
             Assert.That(ctx.Visual.animancer.Layers[0].CurrentState.Clip.name, Is.EqualTo("Roma_Slide"));
@@ -357,6 +436,11 @@ public sealed class PlayerSlideTestFixture
             Cube(Vector3.down * 0.5f, new Vector3(50, 1, 50));
             ctx.VerticalMotor.enabled = true;
             yield return new WaitForSeconds(0.1f);
+        }
+        if (scenario == "AimFacingRoma")
+        {
+            Time.captureDeltaTime = 1f / 60f;
+            yield return null;
         }
         yield return BeginSlide();
         Vector3 heading = movement.PlanarVelocityWorld.normalized;
@@ -620,6 +704,7 @@ public sealed class PlayerSlideTestFixture
             var value = Object.FindAnyObjectByType<TimeSlowManager>();
             if (value) Object.DestroyImmediate(value.gameObject);
         }
+        Time.captureDeltaTime = originalCaptureDelta;
         Time.timeScale = originalTimeScale;
     }
 }

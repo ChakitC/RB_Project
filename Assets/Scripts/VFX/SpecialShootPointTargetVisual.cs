@@ -59,18 +59,24 @@ public sealed class SpecialShootPointTargetVisual : MonoBehaviour
 
     void OnEnable()
     {
+        RestartAppearance(Random.Range(0f, Mathf.PI * 2f));
+    }
+
+    void RestartAppearance(float phase)
+    {
         // Pooled markers come back from the pool, so the punch-in has to restart every time rather
         // than only on first spawn.
         _appearTime = 0f;
         _burstRemaining = 0f;
         _burstDuration = 0f;
-        _phase = Random.Range(0f, Mathf.PI * 2f);
+        _phase = phase;
         ApplyScale(appearSeconds > 0f ? appearFromScale : 1f);
     }
 
-    void LateUpdate()
+    void LateUpdate() => AdvanceAnimation(ResolveDeltaTime());
+
+    void AdvanceAnimation(float dt)
     {
-        float dt = ResolveDeltaTime();
         if (dt <= 0f)
             return;
 
@@ -153,6 +159,18 @@ public sealed class SpecialShootPointTargetVisual : MonoBehaviour
     {
         _baseScale = scale;
     }
+
+#if UNITY_EDITOR
+    // The authoring preview supplies its own clock and operates on a transient clone.
+    public void RestartEditorPreview()
+    {
+        _spinTarget = transform;
+        _baseScale = transform.localScale;
+        RestartAppearance(0f);
+    }
+
+    public void AdvanceEditorPreview(float deltaSeconds) => AdvanceAnimation(deltaSeconds);
+#endif
 
     /// <summary>
     /// Plays the break flourish: a quick punch outward with a spin kick, timed to land inside the

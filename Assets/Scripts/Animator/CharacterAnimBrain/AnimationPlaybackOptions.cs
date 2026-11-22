@@ -7,7 +7,7 @@ internal struct AnimationPlaybackOptions
     internal ClipTransition Transition;
     internal AnimancerState PreparedState;
     internal Layer TargetLayer;
-    internal PairOffsetUpperAction PairAction;
+    internal UpperBodyAction UpperAction;
     internal PlaybackChannel Channel;
     internal AnimationVfxTrack Vfx;
     internal float? FadeDuration, NormalizedStart, Duration, Speed;

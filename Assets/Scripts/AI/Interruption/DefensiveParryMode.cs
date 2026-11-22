@@ -2,5 +2,6 @@ public enum DefensiveParryMode
 {
     Contact,
     TimedApproach,
-    Cooperative
+    Cooperative,
+    Projectile
 }

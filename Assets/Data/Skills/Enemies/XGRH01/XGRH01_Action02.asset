@@ -19,6 +19,15 @@ MonoBehaviour:
   comboGraphEdges: []
   placementTimingSource: 0
   placementPointNormalized: 0.35
+  activationZone:
+    enabled: 0
+    direction: 0
+    gap: 0
+    sideOffset: 0
+    width: 2
+    depth: 2
+    minHeight: -0.25
+    maxHeight: 2
   parrySettings:
     enabled: 1
     mode: 1
@@ -68,16 +77,15 @@ MonoBehaviour:
   displayName: XGRH01_Action02
   skillId: xgrh01_action02
   tags: 0
-  description: XGRH01 standalone animation skill. Gameplay hitboxes, damage and VFX
-    are not authored.
-  baseDamage: 0
+  description: XGRH01 weapon sweep dealing 10 base damage before armor.
+  baseDamage: 10
   damageCoefficient: 0
   baseStaggerPower: 0
   baseManaCost: 0
   baseCastTime: 0.5
   baseCooldown: 0
   baseMaxCharges: 1
-  baseCritChance: 5
+  baseCritChance: 0
   baseProjectilesCount: 1
   projectileSpeed: 5
   AreaofEffec: 0
@@ -96,11 +104,14 @@ MonoBehaviour:
     _Speed: 1
     _Events:
       _NormalizedTimes:
+      - 0.40317023
       - 0.43158785
       - 0.566216
       - NaN
-      _Callbacks: []
+      _Callbacks:
+      - rid: -2
       _Names:
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
       - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
       - {fileID: 11400000, guid: b2e8d6c4a1b347c98d0e1f2a34567890, type: 2}
     _Clip: {fileID: -2447758950453274709, guid: 013d474d794d82d429e27c20f8658d4a, type: 3}
@@ -181,8 +192,37 @@ MonoBehaviour:
     castTurnEndNormalized: 0.2
   ignoreCharacterCollisionDuringRootMotion: 1
   preserveVerticalRootMotion: 0
-  castPointNormalized: 0
-  skillVfxEvents: []
+  applyClipRootYaw: 0
+  castPointNormalized: 0.0048242593
+  skillVfxEvents:
+  - cueIndex: 0
+    action: 0
+    prefab: {fileID: 2623033350783969472, guid: c08f5557c700dff44b9099343fc77954, type: 3}
+    anchor: 5
+    customAnchorPath: root/c_traj
+    humanoidBone: 18
+    localPosition: {x: 0.5300011, y: 2.6600003, z: 0.6199984}
+    localEulerAngles: {x: 29.616041, y: 271.86584, z: 253.83951}
+    localScale: {x: 6.776462, y: 6.776464, z: 6.7764616}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
   hitLagDuration: 0.06
   hitLagTimeScale: 0.05
   hitLagShape:
@@ -219,7 +259,9 @@ MonoBehaviour:
   cancelPreCastOnStagger: 1
   references:
     version: 2
-    RefIds: []
+    RefIds:
+    - rid: -2
+      type: {class: , ns: , asm: }
 --- !u!114 &1017821024317417773
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -335,7 +377,7 @@ MonoBehaviour:
   steps:
   - groupKeys:
     - Group01
-    damageMultiplier: 100
+    damageMultiplier: 1
     hitPolicy: 1
     clearHitCacheOnEnter: 1
     hitLagEnabled: 0

@@ -7,13 +7,16 @@ internal sealed class SkillCastAnimationBinding
 {
     readonly Action<int> castMomentReached;
     readonly Action<int> interrupted;
+    readonly Action<int, CombatTimelineEventName> timelineEvent;
     CharacterAnimBrain subscribedBrain;
     int requestId;
 
-    public SkillCastAnimationBinding(Action<int> castMomentReached, Action<int> interrupted)
+    public SkillCastAnimationBinding(Action<int> castMomentReached, Action<int> interrupted,
+        Action<int, CombatTimelineEventName> timelineEvent)
     {
         this.castMomentReached = castMomentReached;
         this.interrupted = interrupted;
+        this.timelineEvent = timelineEvent;
     }
 
     public bool TryPlaySkill(CharacterAnimDriver driver, int id, SkillDefinition skill,
@@ -39,6 +42,7 @@ internal sealed class SkillCastAnimationBinding
             return;
         subscribedBrain.SkillCastMomentReached += OnCastMomentReached;
         subscribedBrain.SkillCastInterrupted += OnInterrupted;
+        subscribedBrain.SkillTimelineEventRaised += timelineEvent;
     }
 
     public void Unbind()
@@ -48,6 +52,7 @@ internal sealed class SkillCastAnimationBinding
         {
             subscribedBrain.SkillCastMomentReached -= OnCastMomentReached;
             subscribedBrain.SkillCastInterrupted -= OnInterrupted;
+            subscribedBrain.SkillTimelineEventRaised -= timelineEvent;
         }
         subscribedBrain = null;
         requestId = 0;

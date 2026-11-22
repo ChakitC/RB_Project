@@ -53,6 +53,9 @@ public class CharacterVisualController : MonoBehaviour, IGameSaveAble, ISaveOrde
     private GameObject _rightObj;
     private GameObject _leftObj;
 
+    public WeaponMuzzleBinding RightMuzzle { get; private set; }
+    public WeaponMuzzleBinding LeftMuzzle { get; private set; }
+
     public int LoadOrder => 100;
     public Transform ModelRoot => modelRoot;
     public Animator ModelAnimator
@@ -306,6 +309,7 @@ public class CharacterVisualController : MonoBehaviour, IGameSaveAble, ISaveOrde
         Avatar avatarOverride = null)
     {
         _weaponSystem?.BindFirePoint(null);
+        RightMuzzle = LeftMuzzle = null;
         DestroyHealthBarInstance();
         ClearCurrentModelReferences();
 
@@ -336,6 +340,7 @@ public class CharacterVisualController : MonoBehaviour, IGameSaveAble, ISaveOrde
 
     void ClearCurrentModelReferences()
     {
+        _ctx?.TargetInfo?.BindAimPointToModel(null);
         if (_ctx == null || _ctx.ColliderRefs == null)
             return;
 
@@ -352,6 +357,7 @@ public class CharacterVisualController : MonoBehaviour, IGameSaveAble, ISaveOrde
         if (_ctx == null || _currentModel == null)
             return;
 
+        _ctx.TargetInfo?.BindAimPointToModel(_currentModel.transform);
         CharacterColliderRefs colliderRefs = _currentModel.GetComponentInChildren<CharacterColliderRefs>(true);
         if (colliderRefs != null)
         {
@@ -617,10 +623,13 @@ public class CharacterVisualController : MonoBehaviour, IGameSaveAble, ISaveOrde
         if (_weaponSystem == null) _weaponSystem = _ctx != null ? _ctx.WeaponSystem : null;
         if (_weaponSystem == null) return false;
         _weaponSystem.BindFirePoint(null);
+        RightMuzzle = LeftMuzzle = null;
         if (!isActiveAndEnabled || _currentModel == null || _weaponSystem.CurrentWeapon == null ||
             _weaponSystem.CurrentWeapon.WeaponPrefab == null)
             return false;
 
+        RightMuzzle = _rightObj ? _rightObj.GetComponent<WeaponMuzzleBinding>() : null;
+        LeftMuzzle = _leftObj ? _leftObj.GetComponent<WeaponMuzzleBinding>() : null;
         WeaponMuzzleBinding binding = _currentModel.GetComponent<WeaponMuzzleBinding>();
         if (binding == null)
         {
@@ -639,6 +648,8 @@ public class CharacterVisualController : MonoBehaviour, IGameSaveAble, ISaveOrde
 
     void OnDisable()
     {
+        RightMuzzle = null;
+        LeftMuzzle = null;
         _weaponSystem?.BindFirePoint(null);
     }
 

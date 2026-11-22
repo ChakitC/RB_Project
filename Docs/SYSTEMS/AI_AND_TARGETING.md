@@ -84,6 +84,23 @@ memory. Common identity should come from `CharacteContext.TargetIdentity`.
 - `Assets\Scripts\AI\ChainAttack`
 - `Assets\Scripts\AI\Helper Proc`
 
+## Skill activation zones
+
+Use `IsTargetInSkillZone` with the graph's `Ctx` binding. It evaluates the standing
+point of the sensor's current eligible target against the pre-cast box on the
+skill currently assigned to its Slot Index. Missing body binding, invalid target
+life, empty slot, disabled or invalid zone return Failure. Each reevaluation uses
+the current slot and sensor snapshot. Other actors inside the volume do not count.
+
+Place the zone check after any wait or turn, immediately before `SkillReady`
+and `TryCastSkillFromSlot`, all with the same Slot Index. Add
+`IsCurrentTargetVisible` where the attack requires sight. Use a Sequence with
+no conditional abort for the cast so leaving the box does not interrupt playback.
+The two example prefabs under `Assets/Tests/SkillActivationZone` use separate
+test trees. Rector casts slot 0. XGRH01 checks slots 1 (left stomp), 0 (scythe),
+2 (XGRH01_Action.b.r), and 3 (XGRH01_Action.b.l) in that order, then waits
+briefly if no branch can start.
+
 ## Skill Readiness Condition
 
 `SkillReady` is a Behavior Designer conditional node. Set its `Slot Index`
@@ -653,7 +670,17 @@ binding. Keep only one active `BehaviorTree` component for each authored AI
 graph on a GameObject, and remove any `UnknownSharedVariable` entry after its
 original variable type or obsolete authoring data has been verified.
 
-### Target Orbit Action
+### Approaching and circling a target
+
+`ApproachTarget` under **AI/Movement** follows the current sensor target using
+the actor's NavMeshAgent. Bind `context` to the graph variable `Ctx` after
+`InitializeAIContext`. Set `Stopping Distance` in horizontal metres between
+actor roots. By default the action succeeds inside that distance (0.12 m arrival
+tolerance). Set an optional `Minimum Distance` to start a retreat when a target
+gets closer. Retreat aims for `Stopping Distance` and uses the normal NavMesh path.
+For melee, enable `Use Planar Actor Distance` on both `Castinrange` and
+`FaceSkillTarget` so range checks use the same actor roots as movement.
+The caller's attack branches own skill readiness, range and zone checks.
 
 `Assets\Scripts\AI\Movement\TargetOrbitNavMesh.cs` provides the
 `TargetOrbitNavMesh` Behavior Designer action for controlled movement around a
@@ -662,11 +689,17 @@ shared `GameObject` target. It keeps the actor inside a configured
 waypoints, and continuously replans so a moving target remains the orbit
 center. `Random` direction is chosen once when the task starts.
 
+Enable `Use Sensor Target` to follow the owning actor's current target.
+Enable `Randomize Radius` to pick a radius inside the band once per run.
+Set `Min Travel Distance` and `Max Travel Distance` to pick the length of each
+orbit in horizontal metres actually walked. With both limits at zero,
+duration or a tree abort ends the orbit.
+
 The action can optionally face the actor toward the target while strafing.
 When facing is disabled, the action leaves `NavMeshAgent.updateRotation`
-unchanged. `duration = 0` runs until the tree aborts the action; a positive
-duration returns success after that much active actor time. Movement locks and
-root motion pause the action and its duration instead of failing it.
+unchanged. A positive `duration` also ends the orbit after that much active
+actor time. Set it to zero for distance-only patrols. Movement locks and
+root motion pause the action and its timer.
 
 Navigation feel is controlled by `repathInterval` and `lookAheadAngle`. Failed
 probes retry progressively shorter look-ahead angles without reversing the

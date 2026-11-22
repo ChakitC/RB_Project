@@ -184,16 +184,72 @@ public sealed partial class AnimationTimelineAuthoringTests
     }
 
     [Test]
-    public void FirstHitboxRejectsCompetingPayloadWithoutChanges()
+    public void FirstHitboxPreservesAction06ProjectileAndParry()
     {
-        var skill = Skill(); var payload = Track(ScriptableObject.CreateInstance<ProjectileSkillPayloadDef>());
-        AssetDatabase.AddObjectToAsset(payload, skill); skill.payload = payload; EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
-        var window = Window(skill, out _); Field(window, "normalizedTime", .4f);
-        string before = EditorJsonUtility.ToJson(skill);
-        Assert.That(window.TryAddHitAtPlayhead(out var error), Is.False); StringAssert.Contains("stat channel", error);
-        Assert.That(Field<SkillHitboxAuthoringSession>(window, "hitboxSession").payloads, Is.Empty);
-        Assert.That(Field<AnimationTimelineDraftSession>(window, "timelineDraft").IsDirty, Is.False);
-        Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(before));
+        var skill = Action06ProjectileCopy(out var projectile);
+        string projectileBefore = EditorJsonUtility.ToJson(projectile);
+        string parryBefore = JsonUtility.ToJson(skill.ParrySettings);
+        float release = skill.castPointNormalized;
+        var window = Window(skill, out _);
+        Field(window, "normalizedTime", release + .05f);
+        Assert.That(window.TryAddHitAtPlayhead(out var error), Is.True, error);
+        Assert.That(skill.payload, Is.SameAs(projectile), "Creating the draft must leave the saved skill intact.");
+        Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
+        Assert.That(skill.payload, Is.TypeOf<CompositeSkillPayloadDef>());
+        Assert.That(skill.TryFindPayload(out ProjectileSkillPayloadDef saved), Is.True);
+        Assert.That(saved, Is.SameAs(projectile));
+        Assert.That(EditorJsonUtility.ToJson(saved), Is.EqualTo(projectileBefore));
+        Assert.That(skill.TryFindPayload(out PrefabHitboxSkillPayloadDef hitbox), Is.True);
+        Assert.That(hitbox.Steps, Is.Not.Empty);
+        Assert.That(skill.castPointNormalized, Is.EqualTo(release));
+        Assert.That(JsonUtility.ToJson(skill.ParrySettings), Is.EqualTo(parryBefore));
+        Assert.That(skill.ValidateExecution(SkillExecutionKind.StandardSkill, out error), Is.True, error);
+    }
+
+    [Test]
+    public void FirstHitboxRevertKeepsProjectileLaunchEdits()
+    {
+        var skill = Action06ProjectileCopy(out var projectile);
+        var window = Window(skill, out _);
+        var working = Field<AnimationTimelineDraftSession>(window, "timelineDraft").Working(projectile);
+        var edited = projectile.LaunchOffset + Vector3.up;
+        Call(window, "SetLaunchOffset", working, edited);
+        Assert.That(window.TryAddHitAtPlayhead(out var error), Is.True, error);
+        window.RevertHitboxChanges();
+        Assert.That(working.LaunchOffset, Is.EqualTo(edited));
+        Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
+        Assert.That(skill.payload, Is.SameAs(projectile));
+        Assert.That(projectile.LaunchOffset, Is.EqualTo(edited));
+    }
+
+    public static void PrepareAction06MixedFlight()
+    {
+        var fixture = new AnimationTimelineAuthoringTests();
+        fixture.Setup();
+        try
+        {
+            fixture.FirstHitboxPreservesAction06ProjectileAndParry();
+            string path = AssetDatabase.GenerateUniqueAssetPath("Assets/__Action06MixedFlight.asset");
+            Assert.IsEmpty(AssetDatabase.MoveAsset(fixture.folder + "/Action06.asset", path));
+            SessionState.SetString(ProjectileParryChecks.MixedFlightKey, path);
+        }
+        finally { fixture.Cleanup(); }
+    }
+
+    [TestCase(typeof(ProjectileSkillPayloadDef), "one projectile payload")]
+    [TestCase(typeof(PrefabHitboxSkillPayloadDef), "one hitbox payload")]
+    public void FirstHitboxCompositeRejectsRepeatedPayloadType(System.Type type, string message)
+    {
+        var composite = Track(ScriptableObject.CreateInstance<CompositeSkillPayloadDef>());
+        for (int i = 0; i < 2; i++)
+        {
+            var step = new PayloadStep();
+            step.SetPayload((SkillPayloadDef)Track(ScriptableObject.CreateInstance(type)));
+            composite.AddStep(step);
+        }
+        var issues = new System.Collections.Generic.List<string>();
+        composite.CollectValidationIssues(issues);
+        Assert.That(issues.Any(issue => issue.Contains(message)), Is.True);
     }
 
     public IEnumerator FirstHitboxEmptyStateButtonCreatesEditableShape()

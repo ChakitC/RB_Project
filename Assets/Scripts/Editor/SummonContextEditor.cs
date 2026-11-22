@@ -8,7 +8,7 @@ public sealed class SummonContextEditor : Editor
     static readonly string[] HiddenInheritedFields =
     {
         "currentWeapon", "CharacterLoad", "Equipment", "AccessoryLoadout",
-        "WeaponSystem", "AnimBrain", "AnimDriver", "PairOffsetApplier", "MeleeController",
+        "WeaponSystem", "AnimBrain", "AnimDriver", "MeleeController",
         "AimRig", "UIManager", "StatusEffects", "levelSystem", "StaminaSystem", "DashSystem",
         "KnockbackMotor", "PassiveController", "ActiveSkillProgress", "EnegySystem", "Interactor",
         "SkillManager", "moveInput", "lookInput"

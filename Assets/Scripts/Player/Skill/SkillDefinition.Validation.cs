@@ -20,6 +20,12 @@ public partial class SkillDefinition
         if (includeAuthoring && !HasSkillId())
             Add("skill.id", "Skill ID is required.");
 
+        if (defensiveParry?.mode == DefensiveParryMode.Projectile &&
+            (UsesTargetRush || !HasProjectilePayload || !defensiveParry.IsConfigured))
+            Add("parry.projectile", "Projectile Parry needs a projectile payload and valid main-clip windows.");
+
+        if (ProjectileReleaseValidationError(kind) is string releaseError) Add("projectile.release", releaseError);
+
         var messages = new List<string>();
         if (UsesAerial)
         {
@@ -173,6 +179,36 @@ public partial class SkillDefinition
                 ? $"Payload step {i + 1}" : $"{location} / Payload step {i + 1}";
             AddPayload(step.Payload, childLocation, step.RequiredUpgradeId);
         }
+    }
+
+    public string ProjectileReleaseValidationError(SkillExecutionKind kind = SkillExecutionKind.StandardSkill)
+    {
+        if (HasProjectileReleases)
+        {
+            if (!SupportsProjectileReleases || kind != SkillExecutionKind.StandardSkill)
+                return "ProjectileRelease needs a StandardSkill main clip and projectile payload.";
+            var ids = new HashSet<string>();
+            float start = skillClip?.NormalizedStartTime ?? float.NaN;
+            float end = skillClip?.Events?.NormalizedEndTime ?? float.NaN;
+            foreach (var marker in projectileReleases)
+            {
+                if (marker == null || string.IsNullOrWhiteSpace(marker.id) || !ids.Add(marker.id) ||
+                    !float.IsFinite(marker.normalizedTime) || marker.normalizedTime < (float.IsFinite(start) ? start : 0f) ||
+                    marker.normalizedTime >= (float.IsFinite(end) ? Math.Min(1f, end) : 1f))
+                    return "Each release needs a unique ID and a time inside the playable clip.";
+                if (marker.overrideLaunchOffset && (!float.IsFinite(marker.launchOffset.x) ||
+                    !float.IsFinite(marker.launchOffset.y) || !float.IsFinite(marker.launchOffset.z)))
+                    return "The release Launch Offset must be finite.";
+            }
+            if (defensiveParry?.mode == DefensiveParryMode.Projectile && defensiveParry.windows != null)
+                foreach (var window in defensiveParry.windows)
+                    if (window == null || !ids.Contains(window.projectileReleaseId))
+                        return "Assign each Projectile Parry window to an existing release.";
+        }
+        else if (defensiveParry?.mode == DefensiveParryMode.Projectile && defensiveParry.windows?.Length != 1)
+            return "Cast Point supports one Projectile Parry window.";
+
+        return null;
     }
 
     public bool ValidateExecution(SkillExecutionKind kind, out string reason)

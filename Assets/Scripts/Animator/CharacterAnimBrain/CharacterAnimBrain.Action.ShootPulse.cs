@@ -33,7 +33,7 @@ public sealed partial class CharacterAnimBrain
         playback.Play(new AnimationPlaybackOptions
         {
             Transition = owner.ShootPulseClip, TargetLayer = AnimationPlaybackOptions.Layer.UpperAction,
-            PairAction = PairOffsetUpperAction.ShootPulse,
+            UpperAction = UpperBodyAction.ShootPulse,
         }, onEnd: endCallback);
     }
 

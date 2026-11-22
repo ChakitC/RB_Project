@@ -63,6 +63,53 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
     CombatAttributionSnapshot _attribution;
 
     // lifetime
+    ProjectileParryVolley parryVolley;
+    DashSystem dodgeTarget;
+    SkillTargetHandle dodgeTargetLife;
+    ulong previousStepDash;
+    Vector3 previousStepStart;
+    Vector3 previousDashDisplacement;
+    ulong sampledDash;
+    HealthSystem dodgedHealth;
+    internal bool TracksDodgeFor(DashSystem dash) => dodgeTarget == dash;
+
+    internal void BindDodgeTarget(SkillTargetHandle target, DashSystem dash)
+    {
+        if (dash == null) return;
+        dodgeTarget = dash;
+        dodgeTargetLife = target;
+        _ctx.attackId = $"projectile:{CombatEventBus.NextAttackExecutionId()}";
+    }
+
+    void CheckTravelDuringDash()
+    {
+        ulong stepDash = previousStepDash;
+        previousStepDash = 0;
+        if (stepDash == 0 || dodgeTarget == null) return;
+        var dash = dodgeTarget;
+        // Physics has finished the previous step. A wall, barrier or successful parry
+        // that consumed the shot has already removed it from play.
+        if (stepDash == dash.ExecutionId &&
+            dash.CrossesDashingBody(previousStepStart, _rb.position, previousDashDisplacement, GetSweepRadius()) &&
+            dodgeTargetLife.TryResolveEffectTarget(out var target) && target.DashSystem == dash)
+        {
+            var shotEvent = new PassiveEventContext(PassiveEventType.None, ResolveSourceObject(),
+                ResolveSourceObject(), target.gameObject, _ctx.damageSourceId, _ctx.attackId, 0f,
+                Time.timeAsDouble, _ctx.chainId, _ctx.depth, _ctx.origin, _ctx.originPassiveId,
+                _ctx.originRuleId, _ctx.combatMetadata, CombatEventBus.NextFactId(), _ctx.followUpProvenance);
+            // Collision can resume while this slow shot still overlaps a forward dash.
+            // Once evaded, it can only hit other actors for this target's lifetime.
+            dodgedHealth = target.HealthSystem;
+            dash.RegisterPerfectDodge(shotEvent);
+        }
+        previousDashDisplacement = dash.DashDisplacement;
+    }
+    internal void BindParryVolley(ProjectileParryVolley volley)
+    {
+        parryVolley = volley;
+        volley?.AddShot(this);
+    }
+
     float _age;
 
     // physics + collision ignore
@@ -88,6 +135,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
     public bool AreaExploded => _areaExploded;
 
     public Vector3 Direction => _ctx.dir;
+    internal float FlightSpeed => _ctx.stats.speed;
 
     public void SetDirection(Vector3 dir)
     {
@@ -148,6 +196,11 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
         }
 
         config = cfg;
+        dodgeTarget = null;
+        dodgeTargetLife = null;
+        previousStepDash = 0;
+        dodgedHealth = null;
+        sampledDash = 0;
         _ctx = ctx;
         _attribution = ctx.attribution.HasPhysicalActor || ctx.attribution.HasCredit
             ? ctx.attribution
@@ -206,7 +259,8 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
         Projectile prefabProjectileForChildren = null,
         ulong combatChainId = 0,
         int combatDepth = 0,
-        FollowUpExecutionProvenance followUpProvenance = default
+        FollowUpExecutionProvenance followUpProvenance = default,
+        float? releaseSpeed = null
     )
     {
         // mark source
@@ -283,7 +337,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
             stats = new ProjectileStats
             {
                 damage = (skillStats != null) ? skillStats.damage : 0f,
-                speed  = (def != null) ? def.projectileSpeed : 20f,
+                speed  = releaseSpeed ?? (def != null ? def.projectileSpeed : 20f),
                 staggerPower = (skillStats != null) ? skillStats.staggerPower : 0f
             },
             damageSourceId = def != null ? $"skill:{def.name}" : "skill",
@@ -354,6 +408,9 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
         if (_isDespawning)
             return;
 
+        // Consume the final simulated step before the dash coroutine expires its
+        // invincibility in the same render frame, even if there is no next fixed step yet.
+        if (previousStepDash != 0) CheckTravelDuringDash();
         Vector3 face = _ctx.dir;
         if (face.sqrMagnitude > 0.0001f)
         {
@@ -370,6 +427,17 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
             return;
 
         _sweptDamageablesThisStep.Clear();
+        if (previousStepDash != 0) CheckTravelDuringDash();
+        if (dodgedHealth == null && dodgeTarget != null && dodgeTarget.IsPerfectDodgeWindowActive)
+        {
+            previousStepDash = dodgeTarget.ExecutionId;
+            if (sampledDash != previousStepDash)
+            {
+                previousDashDisplacement = Vector3.zero;
+                sampledDash = previousStepDash;
+            }
+            previousStepStart = _rb.position;
+        }
         _overrideVelThisFrame = false;
         _overridePosThisFrame = false;
 
@@ -491,6 +559,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
         if (_shooterRoot && other.transform.root == _shooterRoot) return;
 
         var target = DamageableResolver.ResolveFrom(other);
+        if (AlreadyDodgedBy(target)) return;
         // A sweep may already have applied this impact before PhysX reports its trigger.
         if (target != null && _sweptDamageablesThisStep.Contains(target))
             return;
@@ -499,6 +568,13 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
             return;
         
         
+        if (parryVolley != null && target != null &&
+            parryVolley.TryIntercept(target, other.ClosestPoint(_rb.position)))
+        {
+            Despawn();
+            return;
+        }
+
         // Debug.Log($"[Projectile] Hit: {other.name} root={other.transform.root.name}");
         // Debug.Log($"[Projectile] target={(target==null ? "NULL" : target.GetType().Name)}");
         
@@ -684,6 +760,9 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
 
     bool _lastDamageWasCritical;
 
+    bool AlreadyDodgedBy(IDamageable target) => dodgedHealth != null &&
+        ReferenceEquals(target, dodgedHealth) && dodgeTargetLife.TryResolveLiveContext(out _);
+
     float CalcFinalDamage(IDamageable target)
     {
         float armor = 0f;
@@ -825,7 +904,13 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
 
     float DistanceFromSpawn() => Vector3.Distance(_spawnPos, transform.position);
 
-    void OnDisable() => RestoreIgnoredCollisions();
+    void OnDisable()
+    {
+        var volley = parryVolley;
+        parryVolley = null;
+        volley?.RemoveShot(this);
+        RestoreIgnoredCollisions();
+    }
     void OnDestroy() => RestoreIgnoredCollisions();
 
     void RestoreIgnoredCollisions()
@@ -1464,7 +1549,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
         bool showDamageNumber,
         CharacterHitZone hitZone)
     {
-        if (target == null || finalDamage <= 0f)
+        if (target == null || finalDamage <= 0f || AlreadyDodgedBy(target))
             return default;
 
         bool wasAliveBeforeDamage = target.IsAlive;

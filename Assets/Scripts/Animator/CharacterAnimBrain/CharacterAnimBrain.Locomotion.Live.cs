@@ -59,8 +59,10 @@ public sealed partial class CharacterAnimBrain
             if (mixerState == null) return;
 
             // magnitude = speed, direction = MoveDirLocal
+            // A held key sweeps continuously through local headings during an aim-release turn.
+            bool turningFromAim = owner.ctx is PlayerContext player && player.movement && player.movement.IsTurningFromAim;
             current = AnimationMixerInput.Smooth(current, owner.MoveDirLocal, owner.MoveSpeed01,
-                owner.SnapTo8Directions, owner.LocomotionParamLerp, owner.AnimationDeltaTime);
+                owner.SnapTo8Directions && !turningFromAim, owner.LocomotionParamLerp, owner.AnimationDeltaTime);
 
             mixerState.ParameterX = current.x;
             mixerState.ParameterY = current.y;

@@ -16,6 +16,9 @@ public sealed class WeaponAimRuntimeTests
         catch (TargetInvocationException e) { throw e.InnerException; }
         while (run.MoveNext()) yield return run.Current;
     }
+    [UnityTest] public IEnumerator PlayerAimIK() => Run(nameof(PlayerAimIK));
+    [UnityTest] public IEnumerator RomaReviewResumesPoseAfterReload() => Run(nameof(RomaReviewResumesPoseAfterReload));
+    [UnityTest] public IEnumerator AllyAimIK() => Run(nameof(AllyAimIK));
     [UnityTest] public IEnumerator PlayerSwitchAndPool() => Run(nameof(PlayerSwitchAndPool));
     [UnityTest] public IEnumerator AllySwitchAndPool() => Run(nameof(AllySwitchAndPool));
     [UnityTest] public IEnumerator EnemySwitchAndPool() => Run(nameof(EnemySwitchAndPool));

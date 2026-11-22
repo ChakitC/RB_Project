@@ -540,6 +540,7 @@ GameObject:
   - component: {fileID: 9043564988778993000}
   - component: {fileID: 2736467193589123426}
   - component: {fileID: 8180050972637074888}
+  - component: {fileID: 7360169170771594558}
   m_Layer: 9
   m_Name: Combat_System
   m_TagString: Untagged
@@ -764,6 +765,23 @@ MonoBehaviour:
   targetMask:
     serializedVersion: 2
     m_Bits: 64
+--- !u!114 &7360169170771594558
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4333090465982264428}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 80941230a8174af4194ef7a4a6fb734b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SpecialShootPointController
+  profile: {fileID: 11400000, guid: b4ca8893df0556a4b82aadc4653a6f3e, type: 2}
+  anchorSet: {fileID: 0}
+  anchors: []
+  ctx: {fileID: 6057287515821574821}
+  poolRoot: {fileID: 0}
 --- !u!1 &5039940478251826983
 GameObject:
   m_ObjectHideFlags: 0
@@ -1301,7 +1319,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c1df90f5d9330d940824f7369eec314f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  baseStats: {fileID: 11400000, guid: fc8db219c9979fd44a84019a8137fffd, type: 2}
+  baseStats: {fileID: 11400000, guid: cd3c798c537d20a45bc618b8dc6991c9, type: 2}
   currentWeapon: {fileID: 0}
   stateHub: {fileID: 6920049859727206934}
   StatsHub: {fileID: 5397173839757357783}
@@ -1321,7 +1339,6 @@ MonoBehaviour:
   AnimBrain: {fileID: 1052298949838075404}
   AnimDriver: {fileID: 5806040617718325832}
   RootMotionDriver: {fileID: 0}
-  PairOffsetApplier: {fileID: 4680811523755324995}
   MeleeController: {fileID: 8180050972637074888}
   AudioEmitter: {fileID: 0}
   AimRig: {fileID: 0}
@@ -1349,7 +1366,7 @@ MonoBehaviour:
   lookInput: {x: 0, y: 0}
   StaggerMeter: {fileID: 3731687580201032780}
   EnemyLevelSystem: {fileID: 0}
-  SpecialShootPoints: {fileID: 0}
+  SpecialShootPoints: {fileID: 7360169170771594558}
   Agent: {fileID: 4486091062920391464}
   dropper: {fileID: 826620751666411139}
   animator: {fileID: 6212562373887254948}
@@ -1403,6 +1420,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   aimPoint: {fileID: 2748046044123753396}
+  modelAimBonePath: root/c_traj/root.x/spine_01.x/spine_02.x
   chainAttackPoint: {fileID: 2748046044123753396}
   teamId: 0
   targetRole: 0
@@ -1426,7 +1444,6 @@ GameObject:
   - component: {fileID: 3690036604856126897}
   - component: {fileID: 1052298949838075404}
   - component: {fileID: 5806040617718325832}
-  - component: {fileID: 4680811523755324995}
   m_Layer: 9
   m_Name: CharacterVisual_System
   m_TagString: Untagged
@@ -1535,21 +1552,3 @@ MonoBehaviour:
   _HealthSystem: {fileID: 7151277718341404437}
   _WeaponSystem: {fileID: 5960189590804486524}
   CTX: {fileID: 6057287515821574821}
---- !u!114 &4680811523755324995
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 9088069998813688315}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 02bf62edce9240d5a0ab14964e067c2a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ctx: {fileID: 6057287515821574821}
-  brain: {fileID: 1052298949838075404}
-  animator: {fileID: 0}
-  applyPairOffsets: 1
-  showDebugState: 0
-  debugState: 

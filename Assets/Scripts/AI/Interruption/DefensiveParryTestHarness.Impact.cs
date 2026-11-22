@@ -84,7 +84,7 @@ public sealed partial class DefensiveParryTestHarness
                 {
                     Rector.AnimBrain.TryGetActiveSkillNormalizedTime(session.RequestId, out float held);
                     exact = !marked || Mathf.Abs(held - .7f) < .0001f;
-                    loopState = EnemyStruggleState();
+                    loopState = Rector.AnimBrain.ActiveEnemyStrugglePose;
                     float loopBefore = loopState != null ? loopState.NormalizedTime : 0f;
                     wind = CooperativeWind(session);
                     var windParticle = WindParticle(wind);
@@ -158,7 +158,7 @@ public sealed partial class DefensiveParryTestHarness
                 bool clean = !Player.DefensiveParry.IsExecuting && !Ally.DefensiveParry.IsExecuting &&
                     !Player.FieldAllyMember.IsReserved && !Ally.FieldAllyMember.IsReserved && CameraReturned &&
                     Player.interruptionCommand.ActiveCooperativeParry == null;
-                if (enemyLoop) clean &= EnemyStruggleState() == null && loopState != null && !loopState.Playable.IsValid();
+                if (enemyLoop) clean &= Rector.AnimBrain.ActiveEnemyStrugglePose == null && loopState != null && !loopState.Playable.IsValid();
                 clean &= CooperativeCameraShake() == Vector3.zero;
                 clean &= CooperativeContactVfx(session) == null && contactEffect == null;
                 clean &= CooperativeWind(session) == null && (wind == null || !wind.IsActive);
@@ -176,13 +176,6 @@ public sealed partial class DefensiveParryTestHarness
             validation = null;
         }
         Debug.Log("Parry Impact PlayMode\n" + ValidationReport);
-    }
-
-    Animancer.AnimancerState EnemyStruggleState()
-    {
-        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-        var skillState = typeof(CharacterAnimBrain).GetField("skill", flags).GetValue(Rector.AnimBrain);
-        return skillState?.GetType().GetField("_enemyStruggleState", flags).GetValue(skillState) as Animancer.AnimancerState;
     }
 
     Vector3 CooperativeCameraShake() => LiveCamera == null ? Vector3.zero :

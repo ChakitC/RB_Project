@@ -222,6 +222,7 @@ MonoBehaviour:
   rampUpTime: 0.25
   rampDownTime: 0.2
   rotationSharpness: 14
+  aimReleaseTurnSpeed: 300
   aimSpeedMult: 0.8
   fireSpeedMult: 0.65
   backwardSpeedMult: 0.6
@@ -1107,7 +1108,6 @@ MonoBehaviour:
   AnimBrain: {fileID: 7895287034516787951}
   AnimDriver: {fileID: 3933203452649057500}
   RootMotionDriver: {fileID: 0}
-  PairOffsetApplier: {fileID: 3853088793137968342}
   MeleeController: {fileID: 4440949455955109371}
   AudioEmitter: {fileID: 0}
   AimRig: {fileID: 3900802803091656922}
@@ -1256,7 +1256,6 @@ GameObject:
   - component: {fileID: 7383821111389677251}
   - component: {fileID: 7895287034516787951}
   - component: {fileID: 3933203452649057500}
-  - component: {fileID: 3853088793137968342}
   m_Layer: 6
   m_Name: CharacterVisual_System
   m_TagString: Untagged
@@ -1488,24 +1487,6 @@ MonoBehaviour:
   _HealthSystem: {fileID: 1629402543204886545}
   _WeaponSystem: {fileID: 4048141596046314092}
   CTX: {fileID: 1638387977988830713}
---- !u!114 &3853088793137968342
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6953770066960445021}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 02bf62edce9240d5a0ab14964e067c2a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ctx: {fileID: 1638387977988830713}
-  brain: {fileID: 7895287034516787951}
-  animator: {fileID: 0}
-  applyPairOffsets: 1
-  showDebugState: 0
-  debugState: 
 --- !u!1 &7099621951742700281
 GameObject:
   m_ObjectHideFlags: 0

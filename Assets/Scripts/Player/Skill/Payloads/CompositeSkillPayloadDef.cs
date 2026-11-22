@@ -144,7 +144,8 @@ public sealed class CompositeSkillPayloadDef : SkillPayloadDef
         if (issues == null)
             return;
 
-        bool sawProjectileOrHitboxPayload = false;
+        bool sawProjectilePayload = false;
+        bool sawHitboxPayload = false;
         bool sawAnimationOwningPayload = false;
         int placementProviders = 0;
         var ownedPayloads = new HashSet<SkillPayloadDef>();
@@ -184,11 +185,17 @@ public sealed class CompositeSkillPayloadDef : SkillPayloadDef
                 continue;
             }
 
-            if (wrapped is ProjectileSkillPayloadDef || wrapped is PrefabHitboxSkillPayloadDef)
+            if (wrapped is ProjectileSkillPayloadDef)
             {
-                if (sawProjectileOrHitboxPayload)
-                    issues.Add("More than one wrapped payload competes for the same stat channel (projectile / hitbox).");
-                sawProjectileOrHitboxPayload = true;
+                if (sawProjectilePayload)
+                    issues.Add("A composite can contain only one projectile payload. Set the projectile count on the skill.");
+                sawProjectilePayload = true;
+            }
+            else if (wrapped is PrefabHitboxSkillPayloadDef)
+            {
+                if (sawHitboxPayload)
+                    issues.Add("A composite can contain only one hitbox payload. Add Hits to its existing sequence.");
+                sawHitboxPayload = true;
             }
 
             if (!overrideTargetPlacement && wrapped.TryGetTargetPlacement(out _))
@@ -244,6 +251,8 @@ public sealed class CompositeSkillPayloadDef : SkillPayloadDef
             if (step == null || !step.IsEnabled(context))
                 continue;
 
+            if (context.ScheduledCastPoint && GetStepPayload(step) is ProjectileSkillPayloadDef or PrefabHitboxSkillPayloadDef)
+                continue;
             anyEnabled = true;
 
             SkillExecutionResult stepResult;

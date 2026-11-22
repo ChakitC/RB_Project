@@ -7,6 +7,8 @@ public class AITargetInfo : MonoBehaviour, IAITargetable
     const string DefaultAimPointBoneName = "spine_02.x";
 
     [SerializeField] private Transform aimPoint;
+    [SerializeField, Tooltip("Optional path from the spawned model to its aim bone. Aim Point is the fallback.")]
+    private string modelAimBonePath;
     [SerializeField] private Transform chainAttackPoint;
     [SerializeField] private int teamId = 0;
     [SerializeField, HideInInspector] private AITargetRole targetRole = AITargetRole.Auto;
@@ -24,12 +26,14 @@ public class AITargetInfo : MonoBehaviour, IAITargetable
     public static event Action<AITargetInfo> GlobalTargetStateChanged;
 
     CharacteContext _characterContext;
+    Transform _modelAimPoint;
     Transform _fallbackAimPoint;
     bool _hasResolvedFallbackAimPoint;
     bool _hasRuntimeTeamId;
     int _runtimeTeamId;
 
-    public Transform AimPoint => aimPoint != null ? aimPoint : ResolveFallbackAimPoint();
+    public Transform AimPoint => _modelAimPoint != null ? _modelAimPoint :
+        aimPoint != null ? aimPoint : ResolveFallbackAimPoint();
     public Transform ChainAttackPoint => chainAttackPoint != null ? chainAttackPoint : AimPoint;
     public bool IsAlive => isAlive;
     public bool IsTargetable => isTargetable && _untargetableTokens.Count == 0;
@@ -38,6 +42,12 @@ public class AITargetInfo : MonoBehaviour, IAITargetable
     public CharacterCombatRole CombatRole => ResolveCombatRole();
     public float BaseTargetPriority => baseTargetPriority;
     public float ThreatMultiplier => Mathf.Max(0f, threatMultiplier);
+
+    internal void BindAimPointToModel(Transform model)
+    {
+        _modelAimPoint = model != null && !string.IsNullOrEmpty(modelAimBonePath)
+            ? model.Find(modelAimBonePath) : null;
+    }
 
     public void SetRuntimeTeamId(int value)
     {

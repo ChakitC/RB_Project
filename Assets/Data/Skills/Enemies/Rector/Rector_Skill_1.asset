@@ -16,6 +16,15 @@ MonoBehaviour:
   comboSteps: []
   placementTimingSource: 0
   placementPointNormalized: 0.35
+  activationZone:
+    enabled: 1
+    direction: 0
+    gap: 0
+    sideOffset: 0
+    width: 2
+    depth: 2
+    minHeight: -0.25
+    maxHeight: 2
   parrySettings:
     enabled: 1
     mode: 1

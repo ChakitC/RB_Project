@@ -37,6 +37,13 @@ public partial class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISave
 
     public event Action<ActiveSkillCastInfo> CastStarted;
     public event Action<ActiveSkillCastInfo> CastReleased;
+    public event Action<int, string> ProjectileReleased;
+    internal void NotifyProjectileReleased(int requestId, string markerId)
+    {
+        castOrchestrator?.CommitProjectileRelease(requestId, markerId);
+        SafeAnimationEvents.Invoke(ProjectileReleased, requestId, markerId);
+    }
+    public bool ShouldTrackSkillTarget(int requestId) => castOrchestrator?.ShouldTrackSkillTarget(requestId) == true;
     public event Action<ActiveSkillCastInfo> CastCommitted;
     public event Action<ActiveSkillCastInfo, SkillCastCancelReason> CastCancelled;
 
@@ -939,7 +946,7 @@ public partial class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISave
 
     private void OnCastReleased(ActiveSkillCastInfo castInfo)
     {
-        pendingSlot = null;
+        if (castInfo.SkillDef?.HasProjectileReleases != true) pendingSlot = null;
         CastReleased?.Invoke(castInfo);
     }
 

@@ -123,6 +123,266 @@ public sealed class WeaponAimTestFixture
     public IEnumerator EnemySwitchAndPool() => ProductionSwitchAndPool("Assets/Prefab/GameEnemy/Enemy_Base.prefab", false);
     public IEnumerator TurretSwitchAndPool() => ProductionSwitchAndPool("Assets/Prefab/Player/MinigunTerret_Summon.prefab", false);
 
+    public IEnumerator PlayerAimIK() => AimIKMatrix(true);
+    public IEnumerator AllyAimIK() => AimIKMatrix(false);
+
+    public IEnumerator RomaReviewResumesPoseAfterReload()
+    {
+        var root = Own(new GameObject("Roma reload review"));
+        var review = root.AddComponent<WeaponAimReview>();
+        var character = AssetDatabase.LoadAssetAtPath<CharacterStats>(
+            "Assets/Scripts/CharacterStats/Asosiation/ChaDef.Roma.asset");
+        review.loadouts = new[] { new WeaponAimReview.Loadout
+        {
+            character = character,
+            weapon = AssetDatabase.LoadAssetAtPath<GunConfig>("Assets/Scripts/WeponStats/Smg_Roma/SMG_RB01.asset")
+        } };
+        review.target = Own(new GameObject("Reload review target")).transform;
+        review.target.position = new Vector3(0f, 1.4f, 8f);
+        typeof(WeaponAimReview).GetField("cycle", Hidden).SetValue(review, false);
+        yield return null;
+        var brain = root.GetComponentInChildren<CharacterAnimBrain>();
+        var upper = brain.GetComponent<Animancer.AnimancerComponent>().Layers[1];
+        foreach (int pose in new[] { 0, 1, 2 })
+        {
+            review.SetPose(pose);
+            float speed = brain.MoveSpeed01;
+            Vector2 direction = brain.MoveDirLocal;
+            bool sliding = brain.IsSliding;
+            review.SetPose(3);
+            Assert.That(brain.DesiredFireHold, Is.False);
+            Assert.That(brain.MoveSpeed01, Is.EqualTo(speed));
+            Assert.That(brain.IsSliding, Is.EqualTo(sliding));
+            yield return new WaitForSeconds(.6f);
+            Assert.That(brain.DesiredFireHold, Is.False, "The reload must finish before fire resumes.");
+            yield return new WaitForSeconds(2.5f);
+            Assert.That(brain.DesiredFireHold, Is.True);
+            Assert.That(brain.MoveSpeed01, Is.EqualTo(speed));
+            Assert.That(brain.MoveDirLocal, Is.EqualTo(direction));
+            Assert.That(brain.IsSliding, Is.EqualTo(sliding));
+            Assert.That(upper.CurrentState?.Clip, Is.SameAs(character.animProfile.shootHoldLoop.Clip));
+            Assert.That(upper.Weight, Is.EqualTo(1f).Within(.01f));
+        }
+    }
+
+    IEnumerator AimIKMatrix(bool player)
+    {
+        string actorPath = player ? "Assets/Prefab/Player/Player.prefab" : "Assets/Prefab/Player/Ally_Stryker.prefab";
+        var cameraObject = Own(new GameObject("Aim matrix camera"));
+        cameraObject.tag = "MainCamera";
+        var camera = cameraObject.AddComponent<Camera>();
+        var guns = new[] { "WeponStats/Smg_Roma/SMG_RB01", "ScriptableObject/Weapon/AR/SMG_RB02",
+            "ScriptableObject/Weapon/HMG/HMG.RB.01" };
+        var characters = new[] { "Roma", "Aires", "Feno" };
+        for (int index = 0; index < characters.Length; index++)
+        {
+            var stats = AssetDatabase.LoadAssetAtPath<CharacterStats>(
+                $"Assets/Scripts/CharacterStats/Asosiation/ChaDef.{characters[index]}.asset");
+            var parent = Own(new GameObject("Aim matrix actor"));
+            parent.SetActive(false);
+            var actor = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(actorPath), parent.transform);
+            var ctx = actor.GetComponent<CharacteContext>();
+            actor.GetComponentInChildren<CharacterContextPartyLoader>(true).ConfigureRuntimeDefinitionOverride(stats);
+            foreach (var agent in actor.GetComponentsInChildren<UnityEngine.AI.NavMeshAgent>(true)) agent.enabled = false;
+            foreach (var component in actor.GetComponentsInChildren<MonoBehaviour>(true))
+                if (component is UnityEngine.InputSystem.PlayerInput || component is CharacterVerticalMotor ||
+                    component is AgentMoveDriver || component.GetType().Name == "BehaviorTree") component.enabled = false;
+            parent.SetActive(true);
+            yield return null;
+            yield return null;
+            ctx.ResolveReferences();
+            ctx.WeaponSystem.Equip(AssetDatabase.LoadAssetAtPath<GunConfig>("Assets/Scripts/" + guns[index] + ".asset"), null);
+            var brain = ctx.AnimBrain;
+            // Drive the normal Brain commands and the real actor's aim source at a deterministic graph rate.
+            ctx.AnimDriver.enabled = false;
+            Vector3 point = ctx.transform.TransformPoint(new Vector3(.7f, 1.7f, 12f));
+            camera.transform.position = ctx.transform.TransformPoint(new Vector3(0, 1.6f, -3f));
+            camera.transform.LookAt(point);
+            if (!player) ((AIAimTargetDriver)ctx.WeaponAim).SetOverridePoint(point);
+            var visual = ctx.Visual;
+            var graph = visual.animancer.Graph;
+            var aimMap = brain.BoundAnimator.GetComponent<ThirdPersonAimBoneMap>();
+            var romaUpperArm = characters[index] == "Roma"
+                ? aimMap.primaryChain[aimMap.primaryChain.Length - 1].transform : null;
+            GameObject firingSource = null;
+            Transform sourceMount = null, sourceLeftHand = null, modelLeftHand = null;
+            var firingClip = stats.animProfile.shootHoldLoop.Clip;
+            if (characters[index] == "Feno")
+            {
+                firingSource = Own(Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GetAssetPath(firingClip))));
+                firingSource.SetActive(false);
+                var sourceBones = firingSource.GetComponentsInChildren<Transform>(true);
+                sourceMount = sourceBones.Single(t => t.name == "Weapon.R");
+                sourceLeftHand = sourceBones.Single(t => t.name == "hand.l");
+                modelLeftHand = aimMap.transform.Find(AnimationUtility.CalculateTransformPath(sourceLeftHand, firingSource.transform));
+                Assert.That(aimMap.rightFiringHand && modelLeftHand, Is.True);
+            }
+            var apply = typeof(ThirdPersonAimRigController).GetMethod("LateUpdate", Hidden);
+            foreach (int hz in new[] { 30, 60 })
+            {
+                var tick = typeof(CharacterAnimBrain).GetMethod("Update", Hidden);
+                brain.MoveSpeed01 = 1f;
+                brain.MoveDirLocal = new Vector2(1, 1).normalized;
+                brain.SetFireHoldContext(false, true);
+                ctx.WeaponSystem.OnAim(true);
+                int ammoBeforeAim = ctx.WeaponSystem.CurrentAmmo;
+                for (int frame = 0; frame < hz; frame++)
+                {
+                    tick.Invoke(brain, null);
+                    graph.Evaluate(1f / hz);
+                    apply.Invoke(ctx.AimRig, null);
+                }
+                var upper = visual.animancer.Layers[1];
+                Assert.That(upper.Weight, Is.GreaterThan(.99f), "ADS without a shot must raise the gun.");
+                Assert.That(upper.CurrentState.Clip, Is.SameAs(firingClip));
+                Assert.That(upper.CurrentState.NormalizedTime, Is.EqualTo(0f).Within(.001f));
+                Assert.That(brain.DesiredFireHold, Is.False);
+                Assert.That(ctx.WeaponSystem.CurrentAmmo, Is.EqualTo(ammoBeforeAim));
+                if (firingSource)
+                {
+                    firingClip.SampleAnimation(firingSource, 0f);
+                    Assert.That(Vector3.Distance(aimMap.rightMount.InverseTransformPoint(modelLeftHand.position),
+                        sourceMount.InverseTransformPoint(sourceLeftHand.position)), Is.LessThan(.015f));
+                    // A reticle just beyond a long barrel must converge without folding the torso back.
+                    var muzzle = visual.RightMuzzle.FirePoint;
+                    var pivot = aimMap.Chest.position;
+                    Vector3 nearPoint = pivot + Quaternion.AngleAxis(25f, ctx.transform.up) *
+                        (muzzle.position + muzzle.forward * .35f - pivot);
+                    var grip = stats.animProfile.firingRecoil.Single(s => s.clip == firingClip).rightGrip[0];
+                    typeof(ThirdPersonAimRigController).GetMethod("ApplyWeaponAim", Hidden).Invoke(ctx.AimRig,
+                        new object[] { ctx.transform, nearPoint, 1f, Quaternion.identity, Quaternion.identity, grip, 1f });
+                    Assert.That(Vector3.Angle(muzzle.forward, nearPoint - muzzle.position), Is.LessThan(2f));
+                }
+                ctx.WeaponSystem.OnAim(false);
+                int releaseFrames = Mathf.CeilToInt(stats.animProfile.aimReleaseFade * hz);
+                for (int frame = 0; frame < releaseFrames; frame++)
+                {
+                    tick.Invoke(brain, null);
+                    graph.Evaluate(1f / hz);
+                }
+                Assert.That(upper.Weight, Is.LessThan(.01f), "Releasing ADS must return the arms to locomotion.");
+                brain.SetFireHoldContext(true, true);
+                for (int pose = 0; pose < 10; pose++)
+                {
+                    bool sliding = pose == 9;
+                    if (sliding && !stats.animProfile.slide.IsValid) continue;
+                    float angle = (pose - 1) * Mathf.PI / 4f;
+                    brain.MoveDirLocal = pose == 0 ? Vector2.zero : new Vector2(Mathf.Sin(angle), Mathf.Cos(angle));
+                    brain.MoveSpeed01 = pose == 0 ? 0 : 1;
+                    brain.IsSliding = sliding;
+                    for (int frame = 0; frame < hz; frame++)
+                    {
+                        tick.Invoke(brain, null);
+                        graph.Evaluate(1f / hz);
+                        apply.Invoke(ctx.AimRig, null);
+                    }
+                    var state = visual.animancer.Layers[1].CurrentState;
+                    Assert.That(state.Clip, Is.EqualTo(stats.animProfile.shootHoldLoop.Clip));
+                    foreach (float phase in new[] { 0f, .25f, .5f, .75f })
+                    {
+                        state.NormalizedTime = phase;
+                        graph.Evaluate(0);
+                        var animatedArm = romaUpperArm ? romaUpperArm.localRotation : Quaternion.identity;
+                        apply.Invoke(ctx.AimRig, null);
+                        if (firingSource)
+                        {
+                            firingClip.SampleAnimation(firingSource, phase * firingClip.length);
+                            Assert.That(Vector3.Distance(aimMap.rightFiringHand.InverseTransformPoint(aimMap.rightMount.position),
+                                sourceMount.localPosition), Is.LessThan(.01f), "Trigger hand must hold the authored grip.");
+                            Assert.That(Vector3.Distance(aimMap.rightMount.InverseTransformPoint(modelLeftHand.position),
+                                sourceMount.InverseTransformPoint(sourceLeftHand.position)), Is.LessThan(.015f),
+                                $"Support hand left the HMG: pose={pose} phase={phase} rate={hz}");
+                        }
+                        if (romaUpperArm && pose > 0 && !sliding)
+                            Assert.That(Quaternion.Angle(animatedArm, romaUpperArm.localRotation), Is.LessThan(8f),
+                                $"Roma walking fire distorted the right upper arm: pose={pose} phase={phase} rate={hz}");
+                        Assert.That(ctx.WeaponAim.TryGetAimSample(out var sample), Is.True);
+                        var map = brain.BoundAnimator.GetComponent<ThirdPersonAimBoneMap>();
+                        Check(visual.RightMuzzle, map.rightMount, false);
+                        if (stats.weaponHandMode == CharacterWeaponHandMode.BothHands)
+                            Check(visual.LeftMuzzle, map.leftMount, true);
+                        void Check(WeaponMuzzleBinding binding, Transform mount, bool left)
+                        {
+                            Assert.That(binding && binding.IsValid, Is.True);
+                            var muzzle = binding.FirePoint;
+                            var kick = stats.animProfile.SampleRecoil(state.Clip, phase, left);
+                            var barrel = Quaternion.Inverse(mount.rotation) * muzzle.rotation;
+                            Vector3 neutral = mount.rotation * Quaternion.Inverse(kick) * barrel * Vector3.forward;
+                            float error = Vector3.Angle(neutral, sample.Point - muzzle.position);
+                            Assert.That(error, Is.LessThanOrEqualTo(2f),
+                                $"{characters[index]} player={player} pose={pose} phase={phase} rate={hz} left={left} angle={error}");
+                        }
+                    }
+                }
+                // Losing the aim source while the firing animation is still visible must release all solved bones.
+                var source = ctx.WeaponAim;
+                source.enabled = false;
+                var barrel = visual.RightMuzzle.FirePoint;
+                for (int frame = 0; frame < hz; frame++)
+                {
+                    graph.Evaluate(1f / hz);
+                    var sampled = barrel.rotation;
+                    if (firingSource && frame == hz - 1)
+                    {
+                        // The firing pose still owns the grip without a target. Only aim correction should be gone.
+                        float phase = Mathf.Repeat(visual.animancer.Layers[1].CurrentState.NormalizedTime, 1f);
+                        firingClip.SampleAnimation(firingSource, phase * firingClip.length);
+                        sampled = aimMap.transform.rotation * Quaternion.Inverse(firingSource.transform.rotation) *
+                            sourceMount.rotation * Quaternion.Inverse(aimMap.rightMount.rotation) * barrel.rotation;
+                    }
+                    apply.Invoke(ctx.AimRig, null);
+                    if (frame == hz - 1)
+                        Assert.That(Quaternion.Angle(sampled, barrel.rotation), Is.LessThan(firingSource ? 1f : .1f));
+                }
+                source.enabled = true;
+                if (source is AIAimTargetDriver ai) ai.SetOverridePoint(point);
+                brain.SetFireHoldContext(false, false);
+                brain.NotifyShotFired();
+                graph.Evaluate(1f / hz);
+                brain.PlayReload(1f);
+                graph.Evaluate(.6f);
+                Assert.That(brain.GetWeaponAim(true, out _, out _), Is.LessThan(.01f));
+                brain.StopReloadAction();
+                brain.IsSliding = false;
+                graph.Evaluate(.6f);
+                if (stats.animProfile.commanParry.IsValid)
+                {
+                    Assert.That(brain.TryPlayCommanParry());
+                    for (int frame = 0; frame < hz / 5; frame++) graph.Evaluate(1f / hz);
+                    Assert.That(brain.GetWeaponAim(true, out _, out _), Is.LessThan(.01f));
+                    graph.Evaluate(stats.animProfile.commanParry.Clip.length + 1f);
+                    graph.Evaluate(.6f);
+                }
+            }
+            if (stats.CharacterWeaponType == WeaponType.Hmg)
+            {
+                var original = ctx.WeaponSystem.CurrentWeapon;
+                var turret = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Character/Feno/Porp/MinigunTerret 1.prefab");
+                var turretProfile = AssetDatabase.LoadAssetAtPath<CharacterAnimProfileSO>(
+                    "Assets/Data/Animation/Feno/MinigunTerret_AnimProfile.asset");
+                brain.SetAnimProfileOverride(turretProfile);
+                visual.ApplyFormOverride(turret);
+                ctx.WeaponSystem.Equip(AssetDatabase.LoadAssetAtPath<GunConfig>(
+                    "Assets/Scripts/ScriptableObject/Weapon/HMG/HMG.RB.MiniGunTerret.asset"), null);
+                yield return null;
+                Assert.That(brain.ActiveProfile, Is.SameAs(turretProfile));
+                var integrated = ctx.WeaponSystem.FirePoint;
+                Assert.That(integrated, Is.Not.Null);
+                Assert.That(visual.RightMuzzle, Is.Null);
+                Assert.That(integrated.IsChildOf(visual.ModelAnimator.transform));
+                brain.ClearAnimProfileOverride();
+                visual.RestoreDefaultForm();
+                ctx.WeaponSystem.Equip(original, null);
+                yield return null;
+                Assert.That(brain.ActiveProfile, Is.SameAs(stats.animProfile));
+                Assert.That(ctx.WeaponSystem.FirePoint, Is.SameAs(visual.RightMuzzle.FirePoint));
+                Assert.That(ctx.WeaponSystem.FirePoint.IsChildOf(visual.ModelAnimator.transform));
+            }
+            parent.SetActive(false);
+            Object.DestroyImmediate(parent);
+        }
+    }
+
     IEnumerator ProductionSwitchAndPool(string path, bool player)
     {
         Assert.That(Application.isPlaying, Is.True);

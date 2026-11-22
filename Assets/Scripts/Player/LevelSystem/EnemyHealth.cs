@@ -88,7 +88,7 @@ public class EnemyHealth : HealthSystem
         {
             EnemyContextCTX.ColliderRefs?.SetCollidersEnabled(false);
 
-            if (EnemyContextCTX.dropper != null)
+            if (EnemyContextCTX.dropper != null && !(_stageRun != null && _stageRun.RunConfig != null && _stageRun.RunConfig.IsTraining))
                 EnemyContextCTX.dropper.DropItem();
         }
     }

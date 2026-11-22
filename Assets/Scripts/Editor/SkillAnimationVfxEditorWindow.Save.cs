@@ -77,7 +77,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
             {
                 if (GUILayout.Button("Save All", EditorStyles.toolbarButton, GUILayout.Width(80))) SaveAllWithDialog();
                 if (GUILayout.Button("Revert All", EditorStyles.toolbarButton, GUILayout.Width(80)) &&
-                    EditorUtility.DisplayDialog("Revert All Timeline Changes", "Discard all Timing, VFX, Hitbox and Parry drafts for this source?", "Revert All", "Cancel")) DiscardChanges();
+                    EditorUtility.DisplayDialog("Revert All Timeline Changes", "Discard all Timeline edits for this source, including its Activation Zone?", "Revert All", "Cancel")) DiscardChanges();
             }
             GUILayout.Label(PendingSections(), EditorStyles.miniLabel);
             GUILayout.FlexibleSpace();

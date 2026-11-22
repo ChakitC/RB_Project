@@ -167,8 +167,12 @@ toward world origin.
 
 Pitch is clamped by `maximumUpperBodyPitch` (default `55` degrees) and
 distributed across only the resolved Spine, Chest, and UpperChest bones.
-It is applied after `CharacterPairOffsetApplier`, so authored locomotion/action
-pair corrections remain part of the final pose.
+Profiles with weapon AimIK use the current weapon aim sample and the evaluated animation weights to aim the barrel after blending. Other profiles use the procedural torso pitch described above.
+When the stationary ADS pose fades on release, its last aim direction follows the
+actor through the turn back to travel. PlayerMovementCC caps that turn with
+Aim Release Turn Speed (300 degrees/second by default) and reports the walk
+direction in the actor's new facing frame. While turning, the locomotion mixer
+uses the continuous angle between the directional clips.
 The muzzle is authored on the weapon model and follows the animated hand/model
 directly. The rig no longer creates a FirePoint pivot or changes muzzle transforms.
 `WeaponAimResolver` computes trajectory independently from that muzzle to the

@@ -187,9 +187,9 @@ public class SkillInstance
         int requestId,
         out SkillExecutionResult result)
     {
-        if (def != null && def.UsesTargetRush)
+        if (def != null && (def.UsesTargetRush || def.HasProjectileReleases))
         {
-            result = SkillExecutionResult.Failed(SkillExecutionFailureReason.Rejected, "Target Rush must start through the skill cast orchestrator.");
+            result = SkillExecutionResult.Failed(SkillExecutionFailureReason.Rejected, "Timeline-driven releases must start through the skill cast orchestrator.");
             return false;
         }
         if (!TryReserveCast(user, ignoreResourceCosts: false, stampCooldown: true, out SkillCastReservation reservation))
@@ -215,9 +215,9 @@ public class SkillInstance
         bool stampCooldown,
         out SkillExecutionResult result)
     {
-        if (def != null && def.UsesTargetRush)
+        if (def != null && (def.UsesTargetRush || def.HasProjectileReleases))
         {
-            result = SkillExecutionResult.Failed(SkillExecutionFailureReason.Rejected, "Target Rush must start through the skill cast orchestrator.");
+            result = SkillExecutionResult.Failed(SkillExecutionFailureReason.Rejected, "Timeline-driven releases must start through the skill cast orchestrator.");
             return false;
         }
         if (!TryReserveCast(user, ignoreResourceCosts: true, stampCooldown, out SkillCastReservation reservation))
@@ -365,7 +365,7 @@ public class SkillInstance
             followUpProvenance,
             facingSnapshot,
             executionKind,
-            meleeType);
+            meleeType) { WindupHitbox = reservation.WindupHitbox };
 
         result = execution.ExecuteWithResult(castContext);
         return result.Success;

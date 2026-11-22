@@ -9,7 +9,7 @@ public sealed partial class CharacterAnimBrain
     {
         if (!TryInitialize() || !TryGetAnimProfile(out var profile) ||
             profile.commanParry == null || !profile.commanParry.IsValid ||
-            !CharacterAnimationTransitionPolicy.AllowsAction(CurrentAnimationMode, PairOffsetUpperAction.None, true)) return false;
+            !CharacterAnimationTransitionPolicy.AllowsAction(CurrentAnimationMode, UpperBodyAction.None, true)) return false;
 
         commanParryState ??= new Action_CommanParry(this);
         return actionSM.TryResetState(commanParryState);

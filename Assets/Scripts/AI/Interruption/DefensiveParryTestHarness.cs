@@ -42,7 +42,7 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
     [ContextMenu("Run Play Mode Validation")]
     public void RunValidation()
     {
-        if (!Application.isPlaying || validation != null) return;
+        if (!Application.isPlaying || validation != null || SkillZoneTrialActive || combatTabOpen) return;
         savedFrameRate = Application.targetFrameRate; savedVSync = QualitySettings.vSyncCount;
         ValidationReport = "Running";
         validation = StartCoroutine(ValidateTrials());
@@ -236,6 +236,7 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
     public void ResetTrial()
     {
         if (!Application.isPlaying) return;
+        UnbindZoneCast();
         UnbindTestFacing();
         GetComponent<ThreeBeatParryTestController>()?.CancelRound();
         GetComponent<TargetRushTestController>()?.ResetTrial();
@@ -251,8 +252,18 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
         if (Ally != null) Ally.DefensiveParry?.Cancel();
         if (actors != null) { actors.gameObject.SetActive(false); Destroy(actors.gameObject); }
         if (partySpawn != null) partySpawn.DespawnParty();
+        pausedAllyTrees.Clear();
         Player = null; Ally = null; Rector = null;
-        if (partySpawn == null || rectorPrefab == null || rectorPrefab.GetComponentInChildren<EnemyContext>(true) == null)
+        if (combatTabOpen && !fightStarted)
+        {
+            Status = "Choose the fighters and press Start Fight.";
+            resetting = false; reset = null; yield break;
+        }
+        var rush = GetComponent<TargetRushTestController>();
+        bool rushTrial = CurrentTab(rush) == TrialTab.TargetRush;
+        var enemyPrefab = combatTabOpen ? combatEnemy?.CombatPrefab : SkillZoneTrialActive ? zoneEnemy :
+            rushTrial && rush.rushEnemyPrefab != null ? rush.rushEnemyPrefab : rectorPrefab;
+        if (partySpawn == null || enemyPrefab == null || enemyPrefab.GetComponentInChildren<EnemyContext>(true) == null)
         { Status = "Assign a PartySpawnPoint and an Enemy prefab with EnemyContext."; resetting = false; reset = null; yield break; }
         yield return null; // Allow deferred destruction before the spawn point validates the scene.
         if (!partySpawn.TrySpawnNow(playerDefinition, out string error))
@@ -260,25 +271,41 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
         actors = new GameObject("Trial Actors").transform;
         Player = partySpawn.CurrentParty.Player;
         Ally = partySpawn.CurrentParty.GetActor(ChainActorRole.PartySlot1).Context as AllyContext;
-        Vector3 position = Player.transform.position + partySpawn.transform.forward * startDistance;
-        Rector = Instantiate(rectorPrefab, position, Quaternion.LookRotation(-partySpawn.transform.forward), actors).GetComponentInChildren<EnemyContext>(true);
+        float distance = SkillZoneTrialActive ? 5f : startDistance;
+        Vector3 position = Player.transform.position + partySpawn.transform.forward * distance;
+        Rector = Instantiate(enemyPrefab, position, Quaternion.LookRotation(-partySpawn.transform.forward), actors).GetComponentInChildren<EnemyContext>(true);
         Player.ResolveReferences(); Ally?.ResolveReferences(); Rector.ResolveReferences();
-        ConfigureCooperativeTrial();
+        if (combatTabOpen)
+        {
+            if (!allyAIEnabled) PauseCombatAllies();
+            Status = "Fight started";
+            resetting = false; reset = null;
+            SetTestControlsOpen(false);
+            yield break;
+        }
         if (Rector.SkillManager == null)
         { Status = "Selected Enemy has no SkillManager."; resetting = false; reset = null; yield break; }
         Rector.SkillManager.CastStarted += _ => autoRequested = false;
-        BindTestFacing(Rector);
-        if (pauseAutomaticCombat)
+        if (SkillZoneTrialActive)
         {
-            PauseAI(Rector);
-            foreach (var actor in partySpawn.CurrentParty.Actors) PauseAI(actor.Context);
+            ConfigureSkillZoneTrial();
+        }
+        else
+        {
+            if (!rushTrial) ConfigureCooperativeTrial();
+            BindTestFacing(Rector);
+            if (pauseAutomaticCombat || rushTrial)
+            {
+                PauseAI(Rector);
+                foreach (var actor in partySpawn.CurrentParty.Actors) PauseAI(actor.Context);
+            }
         }
         LastDamage = "none";
         if (Ally != null && Ally.HealthSystem != null) Ally.HealthSystem.DamageTaken += RecordAllyDamage;
         autoRequested = false;
         autoWindow = -1;
         spawnFrame = Time.frameCount;
-        Status = "Ready: " + SelectedEnemyName + " / " + SkillLabel(chargeSkill);
+        Status = SkillZoneTrialActive ? "Ready: " + ZoneEnemyName : "Ready: " + SelectedEnemyName + " / " + SkillLabel(chargeSkill);
         resetting = false; reset = null;
     }
     static void PauseAI(CharacteContext actor)
@@ -302,6 +329,7 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
     }
     public void StartCharge()
     {
+        if (combatTabOpen || zoneTabOpen || SkillZoneTrialActive) return;
         var rush = GetComponent<TargetRushTestController>();
         if (rush != null && rush.isActiveAndEnabled && rush.showRushPanel) { rush.StartRush(); return; }
         var threeBeat = GetComponent<ThreeBeatParryTestController>();
@@ -343,12 +371,22 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
             Player.interruptionCommand.logDefensiveParry = logDefensiveParry;
         HandleTestControlsInput();
         Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && picker == Picker.None && validation == null)
+        if (combatTabOpen)
+        {
+            if (!allyAIEnabled) PauseCombatAllies();
+            if (fightStarted && TrialShortcutsEnabled && keyboard != null && keyboard.rKey.wasPressedThisFrame) StartFight();
+            return;
+        }
+        if (keyboard != null && TrialShortcutsEnabled)
         {
             if (keyboard.cKey.wasPressedThisFrame) StartCharge();
-            if (keyboard.rKey.wasPressedThisFrame) ResetTrial();
+            if (keyboard.rKey.wasPressedThisFrame && (!zoneTabOpen || SkillZoneTrialActive)) ResetTrial();
+            if (keyboard.spaceKey.wasPressedThisFrame && TestControlsOpen && UsesParryTab)
+                RequestParry();
         }
+        if (zoneTabOpen || SkillZoneTrialActive) return;
         TickTestFacing();
+        if (GetComponent<TargetRushTestController>() is { isActiveAndEnabled: true, showRushPanel: true }) return;
         var attack = Rector != null ? Rector.DefensiveParryAttack : null;
         if (!resetting && autoParry && attack != null && attack.WindowOpen)
         {
@@ -363,6 +401,8 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
     void OnGUI() => DrawTrialPanel();
     void OnDisable()
     {
+        ResumeAllyTrees();
+        UnbindZoneCast();
         UnbindTestFacing();
         ReleaseTestControls();
         if (reset != null) StopCoroutine(reset);

@@ -33,6 +33,28 @@ public sealed class SkillHitboxBonePickerWindow : EditorWindow
     bool vfxMode;
     Func<bool> vfxBindingValid;
     Func<string, bool> vfxSelected;
+    Func<bool> modelBindingValid;
+    // An empty result accepts the selection. Otherwise show the reason in the picker.
+    Func<Transform, string> modelSelected;
+    Transform rejectedBone;
+    string selectionError;
+
+    internal static SkillHitboxBonePickerWindow OpenForShootPoint(Transform modelRoot,
+        Transform currentBone, Func<bool> bindingValid, Func<Transform, string> selectBone)
+    {
+        foreach (var existing in Resources.FindObjectsOfTypeAll<SkillHitboxBonePickerWindow>()) existing.Close();
+        var window = CreateInstance<SkillHitboxBonePickerWindow>();
+        window.root = modelRoot;
+        window.selected = currentBone;
+        window.modelBindingValid = bindingValid;
+        window.modelSelected = selectBone;
+        window.titleContent = new GUIContent("Bone Picker — Shoot Point");
+        window.minSize = new Vector2(740, 520);
+        window.Rebuild();
+        window.ShowUtility();
+        window.position = new Rect(150, 100, 980, 720);
+        return window;
+    }
 
     internal static SkillHitboxBonePickerWindow OpenForVfx(SetAnimationVfxData target,
         string path, Func<bool> bindingValid, Func<string, bool> selected)
@@ -86,11 +108,16 @@ public sealed class SkillHitboxBonePickerWindow : EditorWindow
         if (dragControl != 0 && GUIUtility.hotControl == dragControl) GUIUtility.hotControl = 0;
         applied = null; currentCharacter = null; characterSelected = null;
         vfxBindingValid = null; vfxSelected = null;
+        modelBindingValid = null; modelSelected = null;
     }
 
     void PlayModeChanged(PlayModeStateChange state) { if (state != PlayModeStateChange.EnteredEditMode) Close(); }
     void OnInspectorUpdate() { if (!ValidBinding()) Close(); else Repaint(); }
-    bool ValidBinding() => vfxMode
+    bool ValidBinding() => modelSelected != null
+        ? !EditorApplication.isPlayingOrWillChangePlaymode && root != null && modelBindingValid()
+        : ValidTimelineBinding();
+
+    bool ValidTimelineBinding() => vfxMode
         ? !EditorApplication.isPlayingOrWillChangePlaymode && target != null && root != null &&
             target.PreviewAnimator?.transform == root && vfxBindingValid?.Invoke() == true
         : !EditorApplication.isPlayingOrWillChangePlaymode && session != null && target != null &&
@@ -136,7 +163,9 @@ public sealed class SkillHitboxBonePickerWindow : EditorWindow
         listScroll = pan = Vector2.zero; zoom = 1; Rebuild();
     }
 
-    bool CanSelect(Transform bone) => SkillHitboxTimelineAdapter.TryBoneDropPath(root, new UnityEngine.Object[] { bone }, out var path) &&
+    bool CanSelect(Transform bone) => modelSelected != null
+        ? root != null && bone != null && bone.IsChildOf(root)
+        : SkillHitboxTimelineAdapter.TryBoneDropPath(root, new UnityEngine.Object[] { bone }, out var path) &&
         (!vfxMode || bone != root) &&
         (anchor == SkillHitboxLayoutData.AnchorSpace.AnimatorRoot || SkillHitboxRuntimeAnchorValidation.TryResolve(character,
             new SkillHitboxLayoutData.HitBoxGroupData { Anchor = anchor, AnchorPath = path }, out _));
@@ -168,6 +197,13 @@ public sealed class SkillHitboxBonePickerWindow : EditorWindow
     internal bool ApplySelection()
     {
         if (!ValidBinding()) return false;
+        if (modelSelected != null)
+        {
+            if (!CanSelect(selected)) return false;
+            selectionError = modelSelected(selected);
+            rejectedBone = selected;
+            return string.IsNullOrEmpty(selectionError);
+        }
         if (vfxMode)
             return CanSelect(selected) && vfxSelected?.Invoke(AnimationUtility.CalculateTransformPath(selected, root)) == true;
         var selection = new UnityEngine.Object[] { selected };
@@ -181,9 +217,14 @@ public sealed class SkillHitboxBonePickerWindow : EditorWindow
 
     void OnGUI()
     {
-        if (!ValidBinding()) { EditorGUILayout.HelpBox("The source or model changed. Reopen Bone Picker from the Timeline.", MessageType.Info); return; }
+        if (!ValidBinding()) { EditorGUILayout.HelpBox("The source or model changed. Reopen Bone Picker.", MessageType.Info); return; }
         if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Escape) { Event.current.Use(); Close(); return; }
-        if (vfxMode)
+        if (modelSelected != null)
+        {
+            if (selected == rejectedBone && !string.IsNullOrEmpty(selectionError))
+                EditorGUILayout.HelpBox(selectionError, MessageType.Warning);
+        }
+        else if (vfxMode)
         {
             using (new EditorGUI.DisabledScope(true))
                 EditorGUILayout.ObjectField("Timeline Character", target.CharacterRoot, typeof(Transform), true);
@@ -216,7 +257,7 @@ public sealed class SkillHitboxBonePickerWindow : EditorWindow
         using (new EditorGUI.DisabledScope(true)) EditorGUILayout.ObjectField("Model / Root", root, typeof(Transform), true);
         using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
         {
-            GUILayout.Label(root.name + " · " + anchor, EditorStyles.boldLabel);
+            GUILayout.Label(modelSelected != null ? root.name : root.name + " · " + anchor, EditorStyles.boldLabel);
             GUILayout.FlexibleSpace();
             bool showAll = GUILayout.Toggle(allTransforms, "All transforms", EditorStyles.toolbarButton);
             if (showAll != allTransforms) { allTransforms = showAll; Rebuild(); }

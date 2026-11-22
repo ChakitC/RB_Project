@@ -1,4 +1,3 @@
-using Animancer;
 using UnityEngine;
 
 public sealed partial class CharacterAnimBrain
@@ -35,64 +34,5 @@ public sealed partial class CharacterAnimBrain
         if (!IsAerialSkillActive || skill.Aerial.Phase != SkillAnimationPhase.Hit) return false;
         snapshot = SkillFacingSnapshot.ForDirection(skill.Aerial.CastForward);
         return true;
-    }
-
-    private sealed partial class Locomotion_Skill
-    {
-        internal SkillAerialRuntime Aerial { get; private set; }
-
-        void BeginAerial(SkillDefinition definition)
-        {
-            Aerial = new SkillAerialRuntime(owner.ctx, definition, owner.animancer.Animator);
-            _rushPhase = SkillAnimationPhase.Start;
-            _state = playback.Play(new AnimationPlaybackOptions
-            {
-                Transition = definition.Aerial.startClip, NormalizedStart = 0f,
-                Channel = owner._skillChannel, HoldLastFrame = true,
-            }, null, BeginAerialLoop);
-        }
-
-        void BeginAerialLoop()
-        {
-            if (owner.locomotionSM.CurrentState != this || Aerial == null || Aerial.Phase != SkillAnimationPhase.Start) return;
-            Aerial.BeginLoop();
-            _rushPhase = SkillAnimationPhase.Loop;
-            owner.SetRootMotionActive(false);
-            _state = playback.Play(new AnimationPlaybackOptions
-            {
-                Transition = owner._skillChannel.Request.Definition.Aerial.loopClip,
-                NormalizedStart = 0f, Channel = owner._skillChannel,
-            });
-            owner.ApplyFireHoldContext();
-        }
-
-        void UpdateAerial()
-        {
-            if (Aerial == null) return;
-            if (owner.ctx == null || owner.ctx.stateHub == null || !owner.ctx.stateHub.CanContinue(CharacterAction.Skill) || Aerial.IsBlocked)
-            {
-                owner.TrySetLocomotionState(owner.IsDowned ? owner.crawlState : owner.locomotion);
-                return;
-            }
-            if (owner.AnimationDeltaTime <= 0f || GlobalTimeScaleManager.IsCurrentlyPaused) return;
-            Aerial.Tick(owner.AnimationDeltaTime);
-            if (Aerial.Phase != SkillAnimationPhase.Loop || (!Aerial.CastQueued && !Aerial.Expired)) return;
-            if (!Aerial.TryBeginCast())
-            {
-                if (Aerial.Expired) owner.TrySetLocomotionState(owner.locomotion);
-                return;
-            }
-            owner.SuspendFireHoldIntent();
-            owner.ClearActionLayerForExclusiveLocomotion();
-            owner.ApplyActiveSkillRootMotionPolicy();
-            owner.SetRootMotionActive(true);
-            StartMainSkillPhase();
-        }
-
-        void EndAerial()
-        {
-            Aerial?.Dispose();
-            Aerial = null;
-        }
     }
 }

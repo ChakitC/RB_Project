@@ -28,6 +28,7 @@ public sealed class SkillCastReservation
     public bool StampCooldown { get; }
 
     public bool IsSettled { get; private set; }
+    internal PrefabHitboxSkillPayloadDef WindupHitbox { get; set; }
 
     /// <summary>Caster this hold belongs to. The payload runs against this same user.</summary>
     public ISkillUser User => user;

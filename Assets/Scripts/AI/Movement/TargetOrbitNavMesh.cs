@@ -27,10 +27,13 @@ public class TargetOrbitNavMesh : Action
 
     [Header("Target")]
     public SharedVariable<GameObject> target;
+    [Tooltip("Orbit the actor selected by the owner's target sensor. End the task if the sensor changes target.")]
+    public bool useSensorTarget;
 
     [Header("Orbit Radius")]
     public SharedVariable<float> minRadius;
     public SharedVariable<float> maxRadius;
+    public bool randomizeRadius;
 
     [Header("Direction")]
     public TargetOrbitDirection direction = TargetOrbitDirection.Random;
@@ -42,6 +45,9 @@ public class TargetOrbitNavMesh : Action
     [Header("Timing")]
     [Tooltip("0 keeps the task running until it is aborted.")]
     public SharedVariable<float> duration;
+    [Tooltip("Sample a travel distance in metres once per orbit. Zero disables the distance limit.")]
+    public SharedVariable<float> minTravelDistance = 0f;
+    public SharedVariable<float> maxTravelDistance = 0f;
 
     [Tooltip("0 uses the speed already owned by the character movement system.")]
     public SharedVariable<float> moveSpeed;
@@ -73,29 +79,40 @@ public class TargetOrbitNavMesh : Action
     float _activeElapsed;
     float _repathElapsed;
     float _pathFailureElapsed;
+    float _chosenRadius;
+    float _travelLimit;
+    float _travelled;
+    Vector3 _previousPosition;
+
+    float LowerRadius => Mathf.Min(minRadius.Value, maxRadius.Value);
+    float UpperRadius => Mathf.Max(minRadius.Value, maxRadius.Value);
+
+    Transform OrbitCenter => useSensorTarget
+        ? (p0Target.IsLive ? p0Target.Context.transform : null)
+        : (target?.Value != null ? target.Value.transform : null);
 
     public override void OnStart()
     {
         CacheReferences();
         ResetRuntimeState();
+        p0Sensor = _ctx != null ? _ctx.AITargetSensor : null;
+        p0Target = p0Sensor != null ? p0Sensor.ReadSnapshot.Target : default;
 
         _configurationValid = ValidateConfiguration();
         if (!_configurationValid)
             return;
 
-        if (combatState != null && combatState.Value != null)
+        _cachedUpdateRotation = _agent.updateRotation;
+        if (useSensorTarget || combatState?.Value != null)
         {
-            p0Sensor = _ctx.AITargetSensor;
-            p0Target = p0Sensor != null ? p0Sensor.ReadSnapshot.Target : default;
-            combatState.Value.ObserveTarget(p0Target);
-            combatState.Value.BeginNavigation("Orbit", p0Target, _actorTransform.position);
-            p0Navigation = new AICombatNavigation(_ctx, combatState.Value);
+            combatState?.Value?.ObserveTarget(p0Target);
+            combatState?.Value?.BeginNavigation("Orbit", p0Target, _actorTransform.position);
+            p0Navigation = new AICombatNavigation(_ctx, combatState?.Value);
             if (!AICombatTaskUtility.CanAct(_ctx)) { _configurationValid = false; return; }
             if (faceTarget && _ctx.MovementMotor != null)
                 rotationToken = _ctx.MovementMotor.AcquireAgentSuspension(_agent, false, true);
         }
 
-        _cachedUpdateRotation = _agent.updateRotation;
         _cachedStoppingDistance = _agent.stoppingDistance;
         _cachedSpeed = _agent.speed;
         _agentStateCaptured = true;
@@ -119,6 +136,11 @@ public class TargetOrbitNavMesh : Action
         }
 
         _orbitSign = ResolveOrbitSign();
+        if (randomizeRadius) _chosenRadius = Random.Range(LowerRadius, UpperRadius);
+        float maxTravel = maxTravelDistance?.Value ?? 0f;
+        _travelLimit = maxTravel > 0f ? Random.Range(minTravelDistance?.Value ?? 0f, maxTravel) : 0f;
+        _travelled = 0f;
+        _previousPosition = _actorTransform.position;
         _repathElapsed = repathInterval.Value;
         ResumeAgent();
     }
@@ -129,7 +151,7 @@ public class TargetOrbitNavMesh : Action
         if (!_configurationValid)
             return TaskStatus.Failure;
 
-        if (!CanUseAgent() || target == null || target.Value == null)
+        if (!CanUseAgent() || OrbitCenter == null)
             return TaskStatus.Failure;
 
         if (p0Navigation != null)
@@ -140,10 +162,10 @@ public class TargetOrbitNavMesh : Action
             if (!AICombatTaskUtility.CanAct(_ctx)) return TaskStatus.Failure;
             if (AICombatTaskUtility.IsPaused || !AICombatTaskUtility.CanMove(_ctx))
             {
-                p0Navigation.Tick(combatState.Value.Destination, .1f, false);
+                _previousPosition = _actorTransform.position;
                 return TaskStatus.Running;
             }
-            if (combatState.Value.NavigationFailure != null) return TaskStatus.Failure;
+            if (combatState?.Value?.NavigationFailure != null) return TaskStatus.Failure;
             if (_agent.hasPath)
             {
                 p0Navigation.TrackExisting(_agent.destination);
@@ -155,6 +177,7 @@ public class TargetOrbitNavMesh : Action
         float deltaTime = GetActorDeltaTime();
         if (!CanControlMovement())
         {
+            _previousPosition = _actorTransform.position;
             PauseAgent();
             return TaskStatus.Running;
         }
@@ -178,6 +201,9 @@ public class TargetOrbitNavMesh : Action
             ApplyDirectSpeedOverride(moveSpeed.Value);
 
         _activeElapsed += deltaTime;
+        _travelled += AICombatTaskUtility.PlanarDistance(_previousPosition, _actorTransform.position);
+        _previousPosition = _actorTransform.position;
+        if (_travelLimit > 0f && _travelled >= _travelLimit) return TaskStatus.Success;
         if (duration.Value > 0f && _activeElapsed >= duration.Value)
             return TaskStatus.Success;
 
@@ -230,8 +256,12 @@ public class TargetOrbitNavMesh : Action
             if (rotationToken != 0 && executionMotor != null)
                 executionMotor.ReleaseAgentSuspension(rotationToken);
             rotationToken = 0;
-            if (_agent != null && _agentStateCaptured && AICombatTaskUtility.CanAct(_ctx))
+            if (_agent != null && _agentStateCaptured)
+            {
                 _agent.stoppingDistance = _cachedStoppingDistance;
+                if (executionMotor == null && faceTarget) _agent.updateRotation = _cachedUpdateRotation;
+                if (_directSpeedOverride) _agent.speed = _cachedSpeed;
+            }
             if (_moveDriver != null && _speedOverrideToken != 0)
                 _moveDriver.ReleaseMoveSpeedOverride(_speedOverrideToken);
             _speedOverrideToken = 0;
@@ -266,6 +296,10 @@ public class TargetOrbitNavMesh : Action
     public override void Reset()
     {
         target = null;
+        useSensorTarget = false;
+        randomizeRadius = false;
+        minTravelDistance = 0f;
+        maxTravelDistance = 0f;
         minRadius = 2f;
         maxRadius = 4f;
         direction = TargetOrbitDirection.Random;
@@ -309,15 +343,18 @@ public class TargetOrbitNavMesh : Action
         if (!CanUseAgent())
             return FailConfiguration("A valid NavMeshAgent on a NavMesh is required.");
 
-        if (target == null || target.Value == null)
+        if (OrbitCenter == null)
             return FailConfiguration("Target is not assigned.");
+        float minTravel = minTravelDistance?.Value ?? 0f;
+        float maxTravel = maxTravelDistance?.Value ?? 0f;
+        if (!float.IsFinite(minTravel) || !float.IsFinite(maxTravel) || minTravel < 0f || maxTravel < minTravel)
+            return FailConfiguration("Travel distance requires 0 <= minimum <= maximum.");
 
         if (minRadius == null || maxRadius == null ||
-            minRadius.Value < 0f ||
-            maxRadius.Value <= 0f ||
-            maxRadius.Value < minRadius.Value)
+            !float.IsFinite(minRadius.Value) || !float.IsFinite(maxRadius.Value) ||
+            LowerRadius < 0f || UpperRadius <= 0f)
         {
-            return FailConfiguration("Radius requires 0 <= minRadius <= maxRadius and maxRadius > 0.");
+            return FailConfiguration("Orbit radii must be finite and nonnegative, with at least one positive radius.");
         }
 
         if (turnSpeed == null || turnSpeed.Value < 0f)
@@ -394,7 +431,7 @@ public class TargetOrbitNavMesh : Action
 
     bool TrySetOrbitPath()
     {
-        Transform targetTransform = target.Value.transform;
+        Transform targetTransform = OrbitCenter;
         Vector3 targetPosition = targetTransform.position;
         Vector3 actorPosition = _actorTransform.position;
         Vector3 radial = actorPosition - targetPosition;
@@ -409,10 +446,10 @@ public class TargetOrbitNavMesh : Action
         }
 
         float currentRadius = radial.magnitude;
-        float desiredRadius = Mathf.Clamp(
+        float desiredRadius = randomizeRadius ? _chosenRadius : Mathf.Clamp(
             currentRadius,
-            minRadius.Value,
-            maxRadius.Value);
+            LowerRadius,
+            UpperRadius);
         float sampleRadius = Mathf.Max(0.5f, _agent.radius * 2f);
 
         for (int attempt = 0; attempt < PathProbeAttempts; attempt++)
@@ -465,7 +502,7 @@ public class TargetOrbitNavMesh : Action
         }
 
         Vector3 directionToTarget =
-            target.Value.transform.position - _actorTransform.position;
+            OrbitCenter.position - _actorTransform.position;
         directionToTarget.y = 0f;
         if (directionToTarget.sqrMagnitude <= 0.0001f)
             return;

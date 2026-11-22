@@ -4,10 +4,15 @@ using UnityEngine;
 
 public sealed partial class CharacterAnimBrain
 {
-    private sealed partial class Locomotion_Skill : LocomotionState
+    private sealed class Locomotion_Skill : LocomotionState
     {
         private readonly CharacterAnimBrain owner;
         private AnimancerState _state;
+        private TargetRushPlayback rushPlayback;
+        private AerialSkillPlayback aerialPlayback;
+        internal SkillAerialRuntime Aerial => aerialPlayback?.Runtime;
+        private AnimationAudioSession skillAudio;
+        private SkillAnimationPhase CurrentPhase => rushPlayback?.Phase ?? Aerial?.Phase ?? SkillAnimationPhase.Hit;
         private readonly AnimationPlayback playback;
         private bool _prevApplyRootMotion;
         private bool _completedNormally;
@@ -16,20 +21,9 @@ public sealed partial class CharacterAnimBrain
         private readonly Action _onSkillEndCache;
         private readonly System.Action<int> _raiseCutsceneVfxCueCache;
 
-        private bool _holdActive;
-        private int _holdId;
-        private float _holdCeilingNormalized;
-        private float _holdSpeedMultiplier;
-        private float _originalStateSpeed = 1f;
-        private bool _approachActive;
-        private float _approachOriginalSpeed;
-        private bool _impactApproachActive;
-        private float _impactApproachStart, _impactApproachTarget, _impactApproachProgress;
-        private int _impactArrivalFrame;
-        private AnimancerState _enemyStruggleState;
-        private float _enemyStruggleElapsed;
-        private float _enemyStruggleAttackTime;
-        private static int _nextHoldId = 1;
+        private SkillPlaybackTiming timing;
+        private SkillPlaybackTiming Timing => timing ??= new SkillPlaybackTiming();
+        internal AnimancerState EnemyStrugglePose => timing?.StrugglePose;
 
         public Locomotion_Skill(CharacterAnimBrain owner)
         {
@@ -55,14 +49,6 @@ public sealed partial class CharacterAnimBrain
         {
             _completedNormally = false;
             _inCutscenePhase = false;
-            _rushPhase = SkillAnimationPhase.Hit;
-            _rushStartReady = false;
-            _rushPreblendSuppressed = false;
-            _rushGameplayEvents = null; _rushGameplayFired.Clear(); _rushGameplayTime = -Mathf.Epsilon;
-            var rush = owner._skillChannel.Request.Definition?.TargetRush;
-            _rushPreblendMode = rush != null ? rush.hitPreblendMode : SkillHitPreblendMode.HoldFirstPose;
-            _rushHitLeadSeconds = rush != null ? Mathf.Min(rush.hitBlendLeadTime, rush.travelDuration) : 0f;
-            _rushHitSpeed = owner.SkillClip != null ? owner.SkillClip.Speed : 1f;
             playback.Stop();
             _state = null;
 
@@ -80,15 +66,21 @@ public sealed partial class CharacterAnimBrain
             owner.EmitPlaybackSignal(owner.ActiveSkillPlaybackKind, PlaybackPhase.Started, owner._skillChannel.Request.RequestId);
 
             var skillDef = owner._skillChannel.Request.Definition;
-            _audio = new AnimationAudioSession(owner.ctx != null ? owner.ctx.transform : owner.transform);
-            if (skillDef != null && skillDef.UsesAerial)
+            var audioOrigin = owner.ctx != null ? owner.ctx.transform : owner.transform;
+            if (owner._skillChannel.Request.TargetRushPrepared && !skillDef.UsesAerial)
             {
-                BeginAerial(skillDef);
+                rushPlayback = new TargetRushPlayback(playback, owner.sessions, owner.Timeline,
+                    owner.presentation, audioOrigin, ConfigureMainEvents);
+                _state = rushPlayback.PlayPrefix(SkillAnimationPhase.Start);
                 return;
             }
-            if (owner._skillChannel.Request.TargetRushPrepared)
+
+            skillAudio = new AnimationAudioSession(audioOrigin);
+            if (skillDef != null && skillDef.UsesAerial)
             {
-                PlayRushPrefix(SkillAnimationPhase.Start);
+                aerialPlayback = new AerialSkillPlayback(playback, owner._skillChannel, owner.ctx,
+                    owner.animancer.Animator, () => owner.SetRootMotionActive(false), OnAerialLoopPlaying);
+                _state = aerialPlayback.PlayStart();
                 return;
             }
             if (skillDef != null && skillDef.IsCutsceneSkill)
@@ -143,7 +135,6 @@ public sealed partial class CharacterAnimBrain
         private void StartMainSkillPhase(bool skipFade = false, float normalizedStart = 0f, bool continueHitMedia = false,
             AnimancerState preparedState = null)
         {
-            _rushPhase = SkillAnimationPhase.Hit;
             var skillClip = owner.SkillClip;
             if (skillClip == null || !skillClip.IsValid)
             {
@@ -166,14 +157,13 @@ public sealed partial class CharacterAnimBrain
                 if (duration > 0.01f) options.Duration = duration;
                 else options.Speed = 1f;
             }
-            if (continueHitMedia) AdoptRushHitMedia();
-            else BeginPhaseMedia(owner._skillChannel.Request.TargetRushPrepared
-                    ? new SkillVfxCueSource(owner._skillChannel.Request.Definition.SkillVfxEvents) : null,
-                    owner._skillChannel.Request.Definition?.SkillAudio);
+            if (rushPlayback != null) rushPlayback.BeginHitMedia(continueHitMedia);
+            else skillAudio?.BeginPhase(owner._skillChannel.Request.Definition?.SkillAudio);
             _state = playback.Play(options, events =>
             {
                 ConfigureMainEvents(events);
-                BindPhaseMedia(events);
+                if (rushPlayback != null) rushPlayback.BindPhaseMedia(events);
+                else skillAudio?.Bind(events);
             }, _onSkillEndCache);
         }
 
@@ -182,33 +172,7 @@ public sealed partial class CharacterAnimBrain
             if (owner.HasPendingSkillReleaseRequest)
                 events.Add(owner.ActiveSkillCastPointNormalized, owner.NotifySkillCastMoment);
             owner.BindActiveSkillTimelineEvents(events);
-            if (owner._skillChannel.Request.TargetRushPrepared)
-            {
-                // A HitStart at the cast point must see the payload's new listener even
-                // when the authored marker sorts before the added cast-point callback.
-                int rushRequestId = owner._skillChannel.RequestId;
-                for (int i = 0; i < events.Count; i++)
-                {
-                    if (Mathf.Abs(events[i].normalizedTime - owner.ActiveSkillCastPointNormalized) > .000001f) continue;
-                    var callback = events[i].callback;
-                    events.SetCallback(i, () =>
-                    {
-                        owner.NotifySkillCastMoment();
-                        if (owner._skillChannel.IsActive && owner._skillChannel.RequestId == rushRequestId) callback?.Invoke();
-                    });
-                }
-                // The same Hit timeline is sampled during Play Hit and later by
-                // Animancer. Preserve event identity across arrival and Parry.
-                for (int i = 0; i < events.Count; i++)
-                {
-                    int index = i;
-                    var callback = events[i].callback;
-                    events.SetCallback(i, owner.Timeline.Guard(owner._skillChannel, () =>
-                    {
-                        if (_rushGameplayFired.Add(index)) callback?.Invoke();
-                    }));
-                }
-            }
+            rushPlayback?.GuardHitEvents(events, owner.NotifySkillCastMoment);
             if (!owner.IsBasicMeleeExecution) return;
 
             int requestId = owner._skillChannel.Request.RequestId;
@@ -224,24 +188,17 @@ public sealed partial class CharacterAnimBrain
 
         public override void OnExitState()
         {
-            EndAerial();
-            _rushGameplayEvents = null;
-            EndRushHitPreblend(true);
-            EndRequestMedia(!_completedNormally);
-            ReleaseEnemyStruggle();
-            _holdActive = false;
-            _holdId = 0;
-
-            if (_state != null)
-            {
-                if (_approachActive && UnityEngine.Playables.PlayableExtensions.IsValid(_state.Playable)) _state.Speed = _approachOriginalSpeed;
-            }
+            aerialPlayback?.Dispose();
+            aerialPlayback = null;
+            rushPlayback?.EndRequestMedia(!_completedNormally);
+            skillAudio?.End(!_completedNormally);
+            skillAudio = null;
+            timing?.EndPlayback(_state, owner.presentation);
+            timing = null;
             playback.Stop();
-            EndRushHitPreblend(false);
+            rushPlayback?.EndPreblend(false);
+            rushPlayback = null;
             _state = null;
-
-            _approachActive = false;
-            _impactApproachActive = false;
 
             _inCutscenePhase = false;
             owner.ExitExclusiveLocomotion(_prevApplyRootMotion);
@@ -249,16 +206,55 @@ public sealed partial class CharacterAnimBrain
             owner.NotifySkillStateExited(_completedNormally);
         }
 
+        internal bool TryGetPhase(out SkillAnimationPhase phase, out float normalizedTime)
+        {
+            phase = CurrentPhase;
+            normalizedTime = _state != null ? _state.NormalizedTime : 0f;
+            return _state != null;
+        }
+
+        internal bool RushStartReady => rushPlayback?.StartReady == true;
+
+        internal bool AdvanceRush(SkillAnimationPhase next)
+        {
+            if (rushPlayback == null || !rushPlayback.CanAdvance(next)) return false;
+            if (next == SkillAnimationPhase.Loop) _state = rushPlayback.PlayPrefix(next);
+            else
+            {
+                owner.ApplyActiveSkillRootMotionPolicy();
+                owner.SetRootMotionActive(true);
+                rushPlayback.EnterHit(false, StartMainSkillPhase);
+            }
+            return _state != null;
+        }
+
+        internal bool UpdateRushHitPreblend(float progress) =>
+            rushPlayback != null && rushPlayback.UpdatePreblend(progress, timing?.ApproachActive == true);
+
+        internal void CancelRushHitPreblend() => rushPlayback?.CancelPreblend(owner.NotifyRushHitPreblendCancelled);
+
+        internal bool CanBeginRushHitImpact(float impact) =>
+            timing?.ApproachActive != true && timing?.HoldActive != true && rushPlayback != null && rushPlayback.CanBeginHitImpact(impact);
+
+        internal bool BeginRushHitImpact(float impact)
+        {
+            if (!CanBeginRushHitImpact(impact)) return false;
+            rushPlayback.EnterHit(true, StartMainSkillPhase);
+            if (!TryBeginImpactApproach(impact)) return false;
+            rushPlayback.BeginImpactBlend();
+            return true;
+        }
+
         internal bool TryGetNormalizedTime(out float normalizedTime)
         {
-            if (_enemyStruggleState != null)
+            if (EnemyStrugglePose != null)
             {
                 // Fading the original state out may stop/reset its cached clip. Request
                 // time remains the accepted impact time, never the looping presentation.
-                normalizedTime = _enemyStruggleAttackTime;
+                normalizedTime = timing.StruggleAttackTime;
                 return true;
             }
-            if (_inCutscenePhase || _rushPhase != SkillAnimationPhase.Hit)
+            if (_inCutscenePhase || CurrentPhase != SkillAnimationPhase.Hit)
             {
                 normalizedTime = 0f;
                 return _state != null;
@@ -276,99 +272,48 @@ public sealed partial class CharacterAnimBrain
 
         internal bool TryBeginApproach(float endNormalized, float duration)
         {
-            if (_approachActive || _holdActive || _inCutscenePhase || _state == null ||
-                _state.Length <= 0f || endNormalized <= _state.NormalizedTime + .01f) return false;
+            if (_inCutscenePhase || !Timing.CanBeginApproach(_state, endNormalized)) return false;
+            var activeTiming = timing;
             CancelRushHitPreblend();
-            _approachOriginalSpeed = _state.Speed;
-            // Keep normal motion when possible; a late command stretches the remaining charge
-            // segment instead of playing the following strike or freezing on a single pose.
-            float end = Mathf.Min(endNormalized, _state.NormalizedTime + duration * _approachOriginalSpeed / _state.Length);
-            _state.Speed = (end - _state.NormalizedTime) * _state.Length / duration;
-            _approachActive = true;
+            if (activeTiming != timing) return false;
+            activeTiming.BeginApproach(_state, endNormalized, duration);
             return true;
         }
 
         internal bool TryEndApproach()
         {
-            if (!_approachActive || _state == null || _enemyStruggleState != null) return false;
-            _state.Speed = _approachOriginalSpeed;
-            _approachActive = false;
-            _impactApproachActive = false;
-            if (_rushHitImpactBlend) { ApplyRushHitImpactBlend(1f); _rushHitImpactBlend = false; }
+            if (timing == null || !timing.TryEndApproach(_state)) return false;
+            rushPlayback?.FinishImpactBlend();
             return true;
         }
 
         internal bool CanBeginImpactApproach(float impactNormalized) =>
-            !_approachActive && !_inCutscenePhase && _state != null && _state.Length > 0f &&
-            float.IsFinite(impactNormalized) && impactNormalized > _state.NormalizedTime + .001f &&
-            impactNormalized < (owner != null && owner._skillChannel.Request.TargetRushPrepared && _rushPhase == SkillAnimationPhase.Loop
-                ? Mathf.Floor(_state.NormalizedTime) + 1f : _state.NormalizedEndTime);
+            !_inCutscenePhase && Timing.CanBeginImpact(_state, impactNormalized, rushPlayback?.Phase == SkillAnimationPhase.Loop);
 
         internal bool TryBeginImpactApproach(float impactNormalized)
         {
-            if (_holdActive || !CanBeginImpactApproach(impactNormalized)) return false;
+            if (timing?.HoldActive == true || !CanBeginImpactApproach(impactNormalized)) return false;
+            var activeTiming = timing;
             CancelRushHitPreblend();
-            _approachOriginalSpeed = _state.Speed;
-            _impactApproachStart = _state.NormalizedTime;
-            _impactApproachTarget = impactNormalized;
-            _impactApproachProgress = 0f;
-            _impactArrivalFrame = -1;
-            _approachActive = _impactApproachActive = true;
-            // The approach motor supplies the clock. MoveTime preserves intervening timeline
-            // events and prevents low-frame-rate overshoot into the strike or clip end.
-            _state.Speed = 0f;
+            if (activeTiming != timing) return false;
+            activeTiming.BeginImpact(_state, impactNormalized);
             return true;
         }
 
         internal bool TryAdvanceImpactApproach(float progress, out bool ready)
         {
             ready = false;
-            if (!_impactApproachActive || !_approachActive || _state == null || !float.IsFinite(progress)) return false;
+            if (timing == null || !timing.CanAdvanceImpact(_state, progress)) return false;
             progress = Mathf.Clamp01(progress);
-            if (_rushHitImpactBlend) ApplyRushHitImpactBlend(progress);
-            if (progress > _impactApproachProgress)
-            {
-                _impactApproachProgress = progress;
-                _state.MoveTime(Mathf.Lerp(_impactApproachStart, _impactApproachTarget, progress), true);
-                if (progress >= 1f) _impactArrivalFrame = Time.frameCount;
-            }
-            // Allow the graph and its event invoker to observe the final advance before
-            // resolving/stopping the request, including when called from LateUpdate.
-            ready = _impactArrivalFrame >= 0 && Time.frameCount > _impactArrivalFrame + 1;
+            rushPlayback?.UpdateImpactBlend(progress);
+            ready = timing.AdvanceImpact(_state, progress);
             return true;
         }
 
-        internal bool TryHoldApproach()
-        {
-            if (!_approachActive || _state == null) return false;
-            _state.Speed = 0f;
-            return true;
-        }
+        internal bool TryHoldApproach() => timing?.TryHoldApproach(_state) == true;
 
-        internal bool TryBeginEnemyStruggle(AnimationClip clip, float fadeSeconds)
-        {
-            if (!_approachActive || _state == null || _state.Speed != 0f) return false;
-            if (_enemyStruggleState != null) return _enemyStruggleState.Clip == clip;
-            if (clip == null) return true;
-            if (clip.legacy || clip.length <= 0f || !float.IsFinite(fadeSeconds) || fadeSeconds < 0f) return false;
-            // Use a distinct state even if the author chose the attack clip itself. The
-            // original state remains frozen for request timing; no skill events are rebound.
-            _enemyStruggleAttackTime = _state.NormalizedTime;
-            _enemyStruggleState = owner.presentation.PlayLocomotionTransition(new ClipState(clip), fadeSeconds);
-            _enemyStruggleState.SharedEvents = null;
-            _enemyStruggleState.Speed = 0f;
-            _enemyStruggleState.NormalizedTime = 0f;
-            _enemyStruggleElapsed = 0f;
-            return true;
-        }
-
-        void ReleaseEnemyStruggle()
-        {
-            var state = _enemyStruggleState;
-            _enemyStruggleState = null;
-            _enemyStruggleElapsed = 0f;
-            owner.presentation.RetireTemporaryState(state);
-        }
+        internal bool TryBeginEnemyStruggle(AnimationClip clip, float fadeSeconds) =>
+            timing?.TryBeginStruggle(_state, clip, fadeSeconds, owner.presentation) == true;
 
         internal bool TryGetPlaybackTiming(out float remainingDuration, out float totalDuration)
         {
@@ -377,7 +322,7 @@ public sealed partial class CharacterAnimBrain
 
             // A cutscene skill continues into its main skill clip, so the cutscene phase alone is
             // not a valid point from which to schedule the actor's final fade-out.
-            if (_inCutscenePhase || _rushPhase != SkillAnimationPhase.Hit || _state == null || !_state.IsPlaying)
+            if (_inCutscenePhase || CurrentPhase != SkillAnimationPhase.Hit || _state == null || !_state.IsPlaying)
                 return false;
 
             float speed = Mathf.Abs(_state.Speed);
@@ -401,17 +346,40 @@ public sealed partial class CharacterAnimBrain
                 owner.TrySetLocomotionState(owner.locomotion);
         }
 
+        private void OnAerialLoopPlaying(AnimancerState loop)
+        {
+            _state = loop;
+            owner.ApplyFireHoldContext();
+        }
+
+        private void UpdateAerial()
+        {
+            if (aerialPlayback == null) return;
+            bool canContinue = owner.ctx != null && owner.ctx.stateHub != null &&
+                owner.ctx.stateHub.CanContinue(CharacterAction.Skill);
+            switch (aerialPlayback.Tick(owner.AnimationDeltaTime, GlobalTimeScaleManager.IsCurrentlyPaused, canContinue))
+            {
+                case AerialSkillPlayback.NextAction.Cast:
+                    owner.SuspendFireHoldIntent();
+                    owner.ClearActionLayerForExclusiveLocomotion();
+                    owner.ApplyActiveSkillRootMotionPolicy();
+                    owner.SetRootMotionActive(true);
+                    StartMainSkillPhase();
+                    break;
+                case AerialSkillPlayback.NextAction.Interrupt:
+                    owner.TrySetLocomotionState(owner.IsDowned ? owner.crawlState : owner.locomotion);
+                    break;
+                case AerialSkillPlayback.NextAction.Expire:
+                    owner.TrySetLocomotionState(owner.locomotion);
+                    break;
+            }
+        }
+
         public override void Update()
         {
             UpdateAerial();
-            if (_enemyStruggleState != null)
-            {
-                _enemyStruggleElapsed = Mathf.Repeat(_enemyStruggleElapsed + owner.AnimationDeltaTime, _enemyStruggleState.Length);
-                // Sampling skips both authored events and root displacement in the loop.
-                _enemyStruggleState.NormalizedTime = _enemyStruggleElapsed / _enemyStruggleState.Length;
-            }
-            if (_holdActive && _state != null)
-                EnforceHold(_state.NormalizedTime);
+            if (EnemyStrugglePose != null) timing.AdvanceStruggle(owner.AnimationDeltaTime);
+            timing?.ApplyHold(_state);
         }
 
         internal bool TryBeginPreCastHold(int requestId, float speedMultiplier, float safetyMargin, out SkillPreCastHoldHandle handle)
@@ -420,42 +388,10 @@ public sealed partial class CharacterAnimBrain
             if (owner._skillChannel.Request.TargetRushPrepared || _inCutscenePhase || _state == null) return false;
             if (requestId != owner._skillChannel.Request.RequestId) return false;
 
-            float castPoint = owner.ActiveSkillCastPointNormalized;
-            float currentNt = _state.NormalizedTime;
-            float margin = Mathf.Max(0.005f, safetyMargin);
-            float ceiling = Mathf.Max(castPoint - margin, currentNt);
-
-            _holdActive = true;
-            _holdId = _nextHoldId++;
-            _holdCeilingNormalized = ceiling;
-            _holdSpeedMultiplier = Mathf.Clamp01(speedMultiplier);
-            _originalStateSpeed = _state.Speed;
-
-            EnforceHold(currentNt);
-            handle = new SkillPreCastHoldHandle(requestId, _holdId);
+            handle = Timing.BeginHold(_state, requestId, owner.ActiveSkillCastPointNormalized, speedMultiplier, safetyMargin);
             return true;
         }
 
-        internal void ReleasePreCastHold(SkillPreCastHoldHandle handle)
-        {
-            if (!_holdActive || handle.HoldId != _holdId) return;
-            if (_state != null) _state.Speed = _originalStateSpeed;
-            _holdActive = false;
-            _holdId = 0;
-        }
-
-        private void EnforceHold(float currentNt)
-        {
-            if (_state == null) return;
-            if (currentNt >= _holdCeilingNormalized)
-            {
-                _state.NormalizedTime = _holdCeilingNormalized;
-                _state.Speed = 0f;
-            }
-            else
-            {
-                _state.Speed = _originalStateSpeed * _holdSpeedMultiplier;
-            }
-        }
+        internal void ReleasePreCastHold(SkillPreCastHoldHandle handle) => timing?.ReleaseHold(_state, handle);
     }
 }

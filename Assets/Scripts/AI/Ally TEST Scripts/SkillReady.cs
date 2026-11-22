@@ -10,6 +10,8 @@ public class SkillReady : ConditionalNode
 {
     public SharedVariable<CharacteContext> context;
     [SerializeField, Min(0)] int SlotIndex;
+    [Tooltip("Optional graph binding set by a cast that requires a follow-up. Blocks this slot until the follow-up starts in this actor's current life.")]
+    public SharedVariable<int> followUpPendingGeneration;
 
     private CharacteContext ctx;
 
@@ -19,7 +21,9 @@ public class SkillReady : ConditionalNode
 
         if (ctx == null)
             return TaskStatus.Failure;
-
+        if (followUpPendingGeneration?.Scope == SharedVariable.SharingScope.Graph &&
+            followUpPendingGeneration.Value == ctx.LifeGeneration)
+            return TaskStatus.Failure;
 
         return ctx.SkillManager != null && ctx.SkillManager.CanStartCastSlot(SlotIndex)
             ? TaskStatus.Success

@@ -288,7 +288,8 @@ public sealed partial class AICombatP0Checks
         state.Value.RecoveryAttempts = 2;
         Vector3 before = owner.transform.position;
         var recover = Bind(new RecoverNavigation()); recover.OnStart(); result = TaskStatus.Running;
-        for (int i = 0; i < 120 && result == TaskStatus.Running; i++) { result = recover.OnUpdate(); yield return null; }
+        float recoveryDeadline = Time.time + recover.cooldown + 1f;
+        while (Time.time < recoveryDeadline && result == TaskStatus.Running) { result = recover.OnUpdate(); yield return null; }
         Assert.AreEqual(TaskStatus.Failure, result); recover.OnEnd();
         Assert.Less(Vector3.Distance(before, owner.transform.position), .1f, "Exhausted recovery cannot teleport.");
     }

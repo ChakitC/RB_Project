@@ -82,6 +82,20 @@ public sealed class SkillDefensiveParrySettings
     {
         get
         {
+            if (mode == DefensiveParryMode.Projectile)
+            {
+                if (!HasMultipleWindowData) return false;
+                for (int i = 0; i < windows.Length; i++)
+                {
+                    var w = windows[i];
+                    if (w == null || !w.IsValidForHitbox(false) || w.phase != SkillAnimationPhase.Hit ||
+                        w.useImpactMarker || w.customPosition?.enabled == true ||
+                        (windows.Length > 1 && string.IsNullOrEmpty(w.projectileReleaseId))) return false;
+                    for (int j = 0; j < i; j++)
+                        if (windows[j].projectileReleaseId == w.projectileReleaseId) return false;
+                }
+                return true;
+            }
             if (!HasMultipleWindowData) return windowStartNormalized >= 0f && windowEndNormalized <= 1f &&
                 windowEndNormalized >= windowStartNormalized && hitboxSteps != null && hitboxSteps.Length > 0 &&
                 System.Array.TrueForAll(hitboxSteps, step => step >= 0);

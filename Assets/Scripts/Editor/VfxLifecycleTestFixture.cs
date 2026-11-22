@@ -286,6 +286,34 @@ public sealed class VfxLifecycleTestFixture
         finally { entry.DestroyVisualPreview(); }
     }
 
+    public IEnumerator EditorCleansOnlyUnownedPlayback()
+    {
+        var prefab = ParticlePrefab();
+        var entry = New("VFX preview owner").AddComponent<SkillVfxAuthoringEntry>();
+        entry.Configure(new AnimationVfxCue { prefab = prefab, lifetimeMode = VfxLifetimeMode.Explicit, explicitLifetime = 1f });
+        Assert.That(entry.SampleTimelinePreview(.1f, -1, false, 0, true), Is.True);
+        var owned = (GameObject)typeof(SkillVfxAuthoringEntry).GetField("visualPreviewRoot", Hidden).GetValue(entry);
+        var orphan = Object.Instantiate(owned);
+        created.Add(orphan);
+        orphan.name = owned.name;
+        orphan.hideFlags = owned.hideFlags;
+        var authored = New(owned.name);
+        Assert.That(orphan.scene.IsValid(), Is.True);
+        double deadline = EditorApplication.timeSinceStartup + 5d;
+        while (orphan != null && EditorApplication.timeSinceStartup < deadline)
+            yield return null;
+
+        Assert.That(orphan == null, Is.True, "The Editor should retire the unowned copy while the timeline is paused.");
+        Assert.That(owned != null && owned.activeSelf, Is.True, "Keep the sampled effect.");
+        entry.StopTimelinePreview();
+        Assert.That(owned.activeSelf, Is.False);
+        var legacy = New(owned.name);
+        legacy.hideFlags = owned.hideFlags;
+        SkillVfxAuthoringEntry.CleanupOrphanedVisualPreviews();
+        Assert.That(legacy == null, Is.True, "Clean unmarked previews from older sessions.");
+        Assert.That(authored != null && owned != null, Is.True, "Keep authored objects and owned inactive previews.");
+    }
+
     public void ProductionCartoonFxReuse()
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(

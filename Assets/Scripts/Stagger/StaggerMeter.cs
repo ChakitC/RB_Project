@@ -11,6 +11,7 @@ using UnityEngine.UI;
 public sealed class StaggerMeter : MonoBehaviour
 {
     [Header("Profile")]
+    [Tooltip("Used when the actor's Character Stats has no Stagger Profile.")]
     [SerializeField] private StaggerProfileSO profile;
 
     [SerializeField, FoldoutGroup("Fallback Values"), Min(1f)] private float maxStagger = 100f;
@@ -782,13 +783,23 @@ public sealed class StaggerMeter : MonoBehaviour
             RestoreAgent();
     }
 
-    float ResolveMaxStagger() => Mathf.Max(1f, profile != null ? profile.maxStagger : maxStagger);
-    float ResolveGainMultiplier() => Mathf.Max(0f, profile != null ? profile.staggerGainMultiplier : staggerGainMultiplier);
-    float ResolveStaggerDuration() => Mathf.Max(0.01f, profile != null ? profile.staggerDuration : staggerDuration);
-    float ResolveDamageTakenMultiplier() => Mathf.Max(1f, profile != null ? profile.damageTakenMultiplierWhileStaggered : damageTakenMultiplierWhileStaggered);
-    float ResolvePostStaggerImmunity() => Mathf.Max(0f, profile != null ? profile.postStaggerImmunity : postStaggerImmunity);
-    float ResolveChainReadyDuration() => Mathf.Max(0.01f, profile != null ? profile.chainReadyDuration : chainReadyDuration);
-    float ResolveChainExecutionTimeout() => Mathf.Max(0.1f, profile != null ? profile.chainExecutionTimeoutSeconds : chainExecutionTimeoutSeconds);
-    float ResolveDecayDelay() => Mathf.Max(0f, profile != null ? profile.decayDelay : decayDelay);
-    float ResolveDecayPerSecond() => Mathf.Max(0f, profile != null ? profile.decayPerSecond : decayPerSecond);
+    StaggerProfileSO ActiveProfile
+    {
+        get
+        {
+            if (ctx != null && ctx.baseStats != null && ctx.baseStats.staggerProfile != null)
+                return ctx.baseStats.staggerProfile;
+            return profile != null ? profile : null;
+        }
+    }
+
+    float ResolveMaxStagger() => Mathf.Max(1f, ActiveProfile?.maxStagger ?? maxStagger);
+    float ResolveGainMultiplier() => Mathf.Max(0f, ActiveProfile?.staggerGainMultiplier ?? staggerGainMultiplier);
+    float ResolveStaggerDuration() => Mathf.Max(0.01f, ActiveProfile?.staggerDuration ?? staggerDuration);
+    float ResolveDamageTakenMultiplier() => Mathf.Max(1f, ActiveProfile?.damageTakenMultiplierWhileStaggered ?? damageTakenMultiplierWhileStaggered);
+    float ResolvePostStaggerImmunity() => Mathf.Max(0f, ActiveProfile?.postStaggerImmunity ?? postStaggerImmunity);
+    float ResolveChainReadyDuration() => Mathf.Max(0.01f, ActiveProfile?.chainReadyDuration ?? chainReadyDuration);
+    float ResolveChainExecutionTimeout() => Mathf.Max(0.1f, ActiveProfile?.chainExecutionTimeoutSeconds ?? chainExecutionTimeoutSeconds);
+    float ResolveDecayDelay() => Mathf.Max(0f, ActiveProfile?.decayDelay ?? decayDelay);
+    float ResolveDecayPerSecond() => Mathf.Max(0f, ActiveProfile?.decayPerSecond ?? decayPerSecond);
 }

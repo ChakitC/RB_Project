@@ -23,6 +23,7 @@ internal sealed class ProjectilePayloadDesignerDescriptor : PayloadDesignerDescr
         EditorGUILayout.PropertyField(serialized.FindProperty("projectilePrefab"));
         EditorGUILayout.PropertyField(serialized.FindProperty("projectileConfigOverride"));
         EditorGUILayout.PropertyField(serialized.FindProperty("spreadAngle"));
+        EditorGUILayout.PropertyField(serialized.FindProperty("launchOffset"));
 
         EditorGUILayout.Space();
         EditorGUILayout.LabelField("Presentation", EditorStyles.boldLabel);

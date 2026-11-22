@@ -325,6 +325,9 @@ public class CharacterStats : ScriptableObject
     [FoldoutGroup("Base Stats", Expanded = true), LabelText("Slide Stamina / Unit"), Min(0f)]
     [Tooltip("Stamina spent per world unit of actual planar Slide movement. Zero makes Slide free.")]
     public float slideStaminaPerUnit = 2f;
+
+    [PropertyOrder(-111), FoldoutGroup("Base Stats"), AssetsOnly, InlineEditor]
+    public StaggerProfileSO staggerProfile;
     
     [PropertyOrder(-100)]
     [FoldoutGroup("Base Stats Down", Expanded = false), LabelText("Down Move Speed")]

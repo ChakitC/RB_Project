@@ -6,6 +6,14 @@ using UnityEngine;
 public class TryCastSkillFromSlot : ActionNode
 {
     public SharedVariable<CharacteContext> context;
+    [Tooltip("Optional graph target for a cast selected independently of the target sensor.")]
+    public SharedVariable<CharacteContext> castTarget;
+    [Tooltip("Optional graph variable shared with FaceSkillTarget.")]
+    public SharedVariable<AISkillAim> aim;
+    [Tooltip("Optional graph binding shared by casts that start and satisfy a follow-up requirement.")]
+    public SharedVariable<int> followUpPendingGeneration;
+    [Tooltip("Set the requirement on an accepted cast. Leave off on the follow-up casts to clear it.")]
+    public bool requireFollowUpOnCast;
     [SerializeField] int SlotIndex;
 
     private CharacteContext CTX;
@@ -28,7 +36,22 @@ public class TryCastSkillFromSlot : ActionNode
 
         observedSkillManager = CTX.SkillManager;
         var target = CTX.AITargetSensor != null ? CTX.AITargetSensor.CurrentTargetContext : null;
-        var result = CTX.SkillManager.TryStartCastSlot(SlotIndex, SkillTargetHandle.For(target));
+        if (castTarget?.Scope == SharedVariable.SharingScope.Graph)
+        {
+            target = castTarget.Value;
+            if (!AICombatTaskUtility.IsEligible(CTX, new AITargetHandle(target))) return;
+        }
+        AISkillAim aligned = null;
+        if (aim != null && aim.Scope == SharedVariable.SharingScope.Graph)
+        {
+            aligned = aim.Value;
+            if (aligned == null || !aligned.Target.TryResolveLiveContext(out var aimedTarget) || aimedTarget != target)
+                return;
+        }
+        var result = CTX.SkillManager.TryStartCastSlot(SlotIndex, aligned?.Target ?? SkillTargetHandle.For(target));
+        if (result.Started && followUpPendingGeneration?.Scope == SharedVariable.SharingScope.Graph)
+            followUpPendingGeneration.Value = requireFollowUpOnCast ? executionGeneration : 0;
+        aligned?.RecordCast(result.RequestId);
         switch (result.Kind)
         {
             case SkillCastStartKind.ImmediateSuccess:

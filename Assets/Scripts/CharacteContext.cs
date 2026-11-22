@@ -29,7 +29,6 @@ public abstract class CharacteContext : MonoBehaviour
     public CharacterAnimBrain AnimBrain;
     public CharacterAnimDriver AnimDriver;
     public RootMotionCCDriver RootMotionDriver;
-    public CharacterPairOffsetApplier PairOffsetApplier;
     public MeleeController MeleeController;
     public CharacterAudioEmitter AudioEmitter;
     bool runtimeModulesPrepared;
@@ -174,15 +173,6 @@ public abstract class CharacteContext : MonoBehaviour
         AnimBrain = ResolveStatePeer(AnimBrain);
         AnimDriver = ResolveActorComponent(AnimDriver);
         RootMotionDriver = ResolveActorComponent(RootMotionDriver);
-        PairOffsetApplier = ResolveActorComponent(PairOffsetApplier);
-        if (PairOffsetApplier == null &&
-            Application.isPlaying &&
-            baseStats != null &&
-            baseStats.animProfile != null &&
-            baseStats.animProfile.pairOffsetProfiles != null)
-        {
-            PairOffsetApplier = gameObject.AddComponent<CharacterPairOffsetApplier>();
-        }
         MeleeController = ResolveStatePeer(MeleeController);
         AudioEmitter = ResolveStatePeer(AudioEmitter);
         AimRig = ResolveActorComponent(AimRig);

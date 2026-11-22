@@ -32,15 +32,10 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (EditorApplication.isPlayingOrWillChangePlaymode ||
             (field != "Enabled" && field != "Duration" && field != "TimeScale" && field != "UseCurve" && field != "Curve") ||
             value is float n && !float.IsFinite(n)) return false;
-        string previous = authoringTarget?.ActiveAuthoringEntryId;
-        System.Collections.Generic.List<BatchShakeTarget> targets;
-        try { targets = CollectSelectedShakeTargets(SelectedSource()).Where(t => t.Hit).ToList(); }
-        finally { if (authoringTarget) authoringTarget.SetActiveAuthoringEntry(previous); }
+        var targets = CurrentShakeTargets().Where(t => t.Hit).ToList();
         if (targets.Count == 0) return false;
-        Undo.IncrementCurrentGroup(); int undo = Undo.GetCurrentGroup();
-        Undo.SetCurrentGroupName("Edit Selected Hit Lag " + field);
         bool changed = false;
-        try
+        bool applied = EditSelection("Edit Selected Hit Lag " + field, () =>
         {
             foreach (var group in targets.GroupBy(t => t.Owner))
             {
@@ -60,14 +55,12 @@ public sealed partial class SkillAnimationVfxEditorWindow
                 }
                 changed |= so.ApplyModifiedProperties();
             }
-        }
-        finally { Undo.CollapseUndoOperations(undo); }
-        if (changed) { InvalidateAuthoringStatus(); Repaint(); }
-        return changed;
+        });
+        return applied && changed;
     }
 
     [SerializeField] bool batchHitLagExpanded = true;
-    void DrawBatchHitLag(System.Collections.Generic.List<BatchShakeTarget> targets)
+    void DrawBatchHitLag(System.Collections.Generic.List<EventDetailsTarget> targets)
     {
         var hits = targets.Where(t => t.Hit).ToList();
         if (hits.Count == 0) return;

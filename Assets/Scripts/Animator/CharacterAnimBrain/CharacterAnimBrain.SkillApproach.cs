@@ -2,6 +2,7 @@ using UnityEngine;
 
 public sealed partial class CharacterAnimBrain
 {
+    internal Animancer.AnimancerState ActiveEnemyStrugglePose => skill?.EnemyStrugglePose;
     RootMotionPolicy skillApproachRootMotion;
     // The original skill/timeline keeps running, so release and costs still settle normally.
     // Only its displacement is handed to the approach motor. The owner must end this request.

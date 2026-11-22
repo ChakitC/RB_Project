@@ -1,0 +1,342 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4908a749936f00646bc80d640180d618, type: 3}
+  m_Name: GR_NM_DualSMG_AnimProfile
+  m_EditorClassIdentifier: 
+  upperBodyMask: {fileID: 31900000, guid: f72e7e1d22577b3478c2d74cad0fc9a7, type: 2}
+  actionFadeIn: 0.1
+  actionFadeOut: 0.5
+  aimReleaseFade: 0.85
+  sprint:
+    _FadeDuration: 0.15
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 8986417993994883236, guid: 27dea92a073ad6a4da84e336aba86abb, type: 3}
+    _NormalizedStartTime: 0
+  crouchIdle:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 8221136704592694172, guid: 2023e436a8781b14f972fc8dd3e0f437, type: 3}
+    _NormalizedStartTime: NaN
+  crouchMove:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 6226944748583922729, guid: b053f8ccd55b9644aa4bccabb1593d79, type: 3}
+    _NormalizedStartTime: NaN
+  slide:
+    _FadeDuration: 0.15
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 4008094416722107070, guid: 7f935d58dafaa654cb79a33eea4f5bf3, type: 3}
+    _NormalizedStartTime: 0.05
+  locomotionDirectionalClips:
+    idle: {fileID: 5487989288048153974, guid: 0fe0a7dc98bb2fa4a9ff7d5be7eb0ab6, type: 3}
+    forward: {fileID: 1606450360269762143, guid: 58a826f5004c5a54893b807d6696dc4e, type: 3}
+    backward: {fileID: 3630704421837926502, guid: f802650346e12374780da059cd43d325, type: 3}
+    left: {fileID: 583729431000011259, guid: 0404bea5c3932cc438487112ccc8bb28, type: 3}
+    right: {fileID: 4506590830449897675, guid: 3d62fd3d33a5f894fbb72ce5a71bbc78, type: 3}
+    forwardLeft: {fileID: -7521650866325861691, guid: 2f7eebb131feaaa4bbf82ad500e7b5f7, type: 3}
+    forwardRight: {fileID: 3417370728480570267, guid: 36884d3b49f8382478ae7bcd52068933, type: 3}
+    backwardLeft: {fileID: -596120106417223001, guid: 954ede865601d5d47836d4fa3bf822e8, type: 3}
+    backwardRight: {fileID: -8557995361944161523, guid: b1110dabcc4788949b033d3cd4190a53, type: 3}
+  locomotionParamLerp: 14
+  snapTo8Directions: 0
+  locomotionFadeDuration: 0.35
+  locomotionPlaybackSpeed: 1
+  stageIntroClip:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: -7178895758330835300, guid: d60f6d5e4ff81d247a91cab3cfe760c5, type: 3}
+    _NormalizedStartTime: NaN
+  parry:
+    beginClip: {fileID: -2639457781765362822, guid: 1dfe50ae56ca8c54f95a5fce4f6fb19d, type: 3}
+    loopClip: {fileID: 0}
+    impactClip: {fileID: -6348440289532276459, guid: 39cd4cbc56cd3b14dad9d63ebaf3b60b, type: 3}
+    exitClip: {fileID: 0}
+    cooperativeStruggleClip: {fileID: 0}
+    beginStartNormalized: 0.55
+    guardPoseNormalized: 0.65
+    impactStartNormalized: 0.55
+    impactEndNormalized: 0.68
+    beginSeconds: 0.12
+    impactSeconds: 0.35
+    exitSeconds: 0.12
+    fadeSeconds: 0.06
+  commanParry:
+    _FadeDuration: 0.06
+    _Speed: 1
+    _Events:
+      _NormalizedTimes:
+      - 0.43671644
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: -8639649847514424906, guid: b5af178043895c342b963ffc99079b5c, type: 3}
+    _NormalizedStartTime: NaN
+  miniStune:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 4416735731402809383, guid: 1dc3e7f8dbc8a284bb8820b6b4bc209e, type: 3}
+    _NormalizedStartTime: NaN
+  stune:
+    _FadeDuration: 0.26666668
+    _Speed: 1
+    _Events:
+      _NormalizedTimes:
+      - 0.62
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: -6872203247307310684, guid: c36420492fe95f642b8d87ab669217a5, type: 3}
+    _NormalizedStartTime: NaN
+  root:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  freez:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: -6872203247307310684, guid: c36420492fe95f642b8d87ab669217a5, type: 3}
+    _NormalizedStartTime: NaN
+  chainReady:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 0}
+    _NormalizedStartTime: NaN
+  knockback:
+    _FadeDuration: 0.056666676
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: -1394427322518207577, guid: f657920fa56763f40a1898ba624cc555, type: 3}
+    _NormalizedStartTime: NaN
+  dashF:
+    _FadeDuration: 0.017
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: -4318181112641634211, guid: 6d4cacf853de87b4c968c8571e243b6d, type: 3}
+    _NormalizedStartTime: NaN
+  dashForwardVfxTrack:
+    cues: []
+  dashB:
+    _FadeDuration: 0.017
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 5497984355698264363, guid: 89321007994bd7949b41972c701a8a4b, type: 3}
+    _NormalizedStartTime: NaN
+  dashBackwardVfxTrack:
+    cues: []
+  dead:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 8354638251797088515, guid: 252d4fb362435ff49bb2fa0b3f592932, type: 3}
+    _NormalizedStartTime: NaN
+  shootPulse:
+    _FadeDuration: 0.080000006
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: -2031786773799853965, guid: d911c1b6dff0a0b46959d0d115a9b1f6, type: 3}
+    _NormalizedStartTime: NaN
+  shootHoldLoop:
+    _FadeDuration: 0.080000006
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: -2031786773799853965, guid: d911c1b6dff0a0b46959d0d115a9b1f6, type: 3}
+    _NormalizedStartTime: NaN
+  holdPulseMinInterval: 0.08
+  useWeaponAimIK: 1
+  firingRecoil:
+  - clip: {fileID: -2031786773799853965, guid: d911c1b6dff0a0b46959d0d115a9b1f6, type: 3}
+    right:
+    - {x: 0, y: 0, z: 0, w: 1.0000004}
+    - {x: 0.017284568, y: -0.039391898, z: -0.0137555245, w: 0.9989802}
+    - {x: 0.0032188112, y: -0.07283313, z: -0.035737697, w: 0.99669886}
+    - {x: -0.01404216, y: -0.06696434, z: -0.057697635, w: 0.9959873}
+    - {x: -0.018980948, y: -0.042943522, z: -0.071875386, w: 0.9963082}
+    - {x: 0.004386415, y: -0.030298565, z: -0.057745833, w: 0.99786234}
+    - {x: 0.036507104, y: -0.01843558, z: -0.026366143, w: 0.99881583}
+    - {x: 0.04408572, y: -0.0042449483, z: 0.008431314, w: 0.99898374}
+    - {x: 0.04179487, y: -0.0011829181, z: 0.042191263, w: 0.99823487}
+    - {x: 0.0460368, y: -0.036323424, z: 0.03404999, w: 0.99769866}
+    - {x: 0.04508122, y: -0.093921915, z: -0.005520779, w: 0.99454373}
+    - {x: 0.04319719, y: -0.10313215, z: -0.024841173, w: 0.9934193}
+    - {x: 0.046890233, y: -0.06734452, z: -0.029086128, w: 0.99620336}
+    - {x: 0.056520313, y: -0.03218915, z: -0.023238763, w: 0.99761224}
+    - {x: 0.068809755, y: 0.0055625606, z: -0.007269277, w: 0.99758834}
+    - {x: 0.061700173, y: 0.020729499, z: 0.008826153, w: 0.9978409}
+    - {x: 0.03318539, y: 0.010823273, z: 0.028003866, w: 0.9989987}
+    - {x: 0.019524164, y: -0.020864038, z: 0.028576333, w: 0.9991837}
+    - {x: 0.017720291, y: -0.08318222, z: 0.00013880152, w: 0.99637717}
+    - {x: 0.011922266, y: -0.115640335, z: -0.022873392, w: 0.992957}
+    - {x: 0.019649185, y: -0.090194, z: -0.028112981, w: 0.99533397}
+    - {x: 0.031570964, y: -0.053828016, z: -0.029627072, w: 0.99761164}
+    - {x: 0.04208675, y: -0.017775469, z: -0.035112143, w: 0.99833906}
+    - {x: 0.0340194, y: 0.00867076, z: -0.03876572, w: 0.99863183}
+    - {x: 0.018605566, y: 0.009122798, z: -0.022262616, w: 0.9995378}
+    - {x: 0.0000016527752, y: -0.00000090490494, z: 0.000012237352, w: 1.0000004}
+    left:
+    - {x: 0, y: 0, z: 0, w: 1.0000006}
+    - {x: 0.002572826, y: -0.0009427561, z: -0.0035110041, w: 0.99999076}
+    - {x: 0.006878141, y: -0.0038020355, z: -0.010992518, w: 0.99990934}
+    - {x: 0.023641115, y: -0.008935212, z: -0.028527176, w: 0.9992742}
+    - {x: 0.039709993, y: -0.0060791997, z: -0.041341763, w: 0.99833786}
+    - {x: 0.026484778, y: 0.027516842, z: -0.02792129, w: 0.998881}
+    - {x: -0.0021241042, y: 0.0682225, z: 0.001908902, w: 0.9976668}
+    - {x: -0.013696438, y: 0.05438823, z: 0.038409747, w: 0.9976875}
+    - {x: -0.015471151, y: 0.0073187957, z: 0.07758012, w: 0.99684}
+    - {x: -0.018891498, y: -0.009238689, z: 0.073077716, w: 0.99710524}
+    - {x: -0.025719922, y: -0.0063906256, z: 0.03725403, w: 0.9989552}
+    - {x: -0.03553912, y: 0.027725859, z: 0.015301056, w: 0.9988672}
+    - {x: -0.04343142, y: 0.08716075, z: 0.0064290506, w: 0.9952268}
+    - {x: -0.031104036, y: 0.07509388, z: 0.020312805, w: 0.9964849}
+    - {x: 0.0041521983, y: 0.0004955394, z: 0.05537626, w: 0.9984575}
+    - {x: 0.019774253, y: -0.038356114, z: 0.0711052, w: 0.99653566}
+    - {x: 0.0098054595, y: -0.034976386, z: 0.060613483, w: 0.99750084}
+    - {x: 0.00091161544, y: -0.025824223, z: 0.04513148, w: 0.99864745}
+    - {x: -0.006030002, y: -0.013912418, z: 0.02702746, w: 0.99952036}
+    - {x: -0.014644183, y: 0.011313554, z: 0.004006855, w: 0.9998214}
+    - {x: -0.032103375, y: 0.062814, z: -0.028389748, w: 0.9971054}
+    - {x: -0.045293607, y: 0.09277493, z: -0.04848604, w: 0.9934746}
+    - {x: -0.031676695, y: 0.07849835, z: -0.04601383, w: 0.9953485}
+    - {x: -0.014457766, y: 0.052539397, z: -0.034482922, w: 0.99791914}
+    - {x: -0.006195444, y: 0.027678087, z: -0.01903169, w: 0.99941707}
+    - {x: 0.000000086474635, y: 0.00000013315557, z: -0.000000099572624, w: 1.0000006}
+    rightGrip: []
+  slidingReload: {fileID: 7400000, guid: 919f585c678992144b01aa7a9afbbbfc, type: 2}
+  reload:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes:
+      - 0.7670236
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 3744762482871154653, guid: c3112324236f1cb4295770ec4e8c8276, type: 3}
+    _NormalizedStartTime: NaN
+  reloadVfxTrack:
+    cues: []
+  reloadBodyMode: 0
+  meleeSkill: {fileID: 11400000, guid: 90face92d03f49548abc6fbd0c35b109, type: 2}
+  lightMeleeSkill: {fileID: 11400000, guid: a6c329f9efbddad47979a7daf7daa4ea, type: 2}
+  heavyMeleeSkill: {fileID: 11400000, guid: 90face92d03f49548abc6fbd0c35b109, type: 2}
+  meleeCanInterruptReload: 1
+  crawling:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 4853811506057843666, guid: 8800c18f377c3044f9bd08d310b91205, type: 3}
+    _NormalizedStartTime: NaN
+  crawlMixer:
+    _FadeDuration: 0.25
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Animations:
+    - {fileID: -5108874112516170377, guid: aae20cb189c84434b8af6bddd860dde6, type: 3}
+    - {fileID: 8706233961271216418, guid: e30bdc35299abd04a9b2b476c44d278b, type: 3}
+    - {fileID: -4703732091659865656, guid: db4ef795ecb96db49b9f0f37216be8ef, type: 3}
+    - {fileID: 8706233961271216418, guid: e30bdc35299abd04a9b2b476c44d278b, type: 3}
+    - {fileID: 8706233961271216418, guid: e30bdc35299abd04a9b2b476c44d278b, type: 3}
+    _Speeds: []
+    _SynchronizeChildren: 
+    _Thresholds:
+    - {x: 0, y: 0}
+    - {x: 1, y: 0}
+    - {x: -1, y: 0}
+    - {x: 0, y: 1}
+    - {x: 0, y: -1}
+    _DefaultParameter: {x: 0, y: 0}
+    _Type: 0
+    _ParameterNameX: {fileID: 0}
+    _ParameterNameY: {fileID: 0}
+  crawlParamLerp: 10
+  crawlSpeedMultiplier01: 1
+  utilityWarpOutClip:
+    _FadeDuration: 0
+    _Speed: 1
+    _Events:
+      _NormalizedTimes: []
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: 2548037273130504702, guid: 4f569030b89d30644aafd5e41f7017fb, type: 3}
+    _NormalizedStartTime: NaN
+  utilityWarpOutCastPointNormalized: 0.95
+  utilityWarpInClip:
+    _FadeDuration: 0
+    _Speed: 1
+    _Events:
+      _NormalizedTimes:
+      - 1
+      _Callbacks: []
+      _Names: []
+    _Clip: {fileID: -8821902106451663880, guid: e791be750e102ee4883a2b8987f3c7aa, type: 3}
+    _NormalizedStartTime: NaN
+  utilityWarpInCastPointNormalized: 0.95
+  references:
+    version: 2
+    RefIds: []

@@ -120,8 +120,12 @@ public static class DefensiveParryTestSceneBuilder
             if (old?.prefab == null) continue;
             var current = choices.Find(choice => choice.prefab == old.prefab);
             if (current == null) choices.Add(old);
-            else current.skills = current.skills.Concat(old.skills ?? Array.Empty<SkillDefinition>())
-                .Where(skill => skill != null && !skill.IsCombo).Distinct().ToArray();
+            else
+            {
+                current.combatPrefab = old.combatPrefab;
+                current.skills = current.skills.Concat(old.skills ?? Array.Empty<SkillDefinition>())
+                    .Where(skill => skill != null && !skill.IsCombo).Distinct().ToArray();
+            }
         }
         return choices.OrderBy(choice => choice.prefab == AssetDatabase.LoadAssetAtPath<GameObject>(DefensiveParryProductionAuthoring.RectorPath) ? 0 : 1)
             .ThenBy(choice => choice.DisplayName, StringComparer.OrdinalIgnoreCase).ToArray();

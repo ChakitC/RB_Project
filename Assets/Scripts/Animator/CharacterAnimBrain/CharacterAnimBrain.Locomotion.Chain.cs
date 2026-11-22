@@ -1,163 +1,60 @@
-using System;
-using Animancer;
-using UnityEngine;
-
 public sealed partial class CharacterAnimBrain
 {
     private sealed class Locomotion_Chain : LocomotionState
     {
-        private readonly CharacterAnimBrain owner;
-        private readonly AnimationPlayback playback;
-        private AnimancerState state => playback.State;
-        private bool _prevApplyRootMotion;
-        private bool _completedNormally;
-        private readonly AnimationPlaybackWatchdog watchdog = new();
-        private readonly Action _onEndCache;
+        readonly CharacterAnimBrain owner;
+        readonly ChainPlayback playback;
+        bool previousRootMotion;
+        bool completedNormally;
 
-        public Locomotion_Chain(CharacterAnimBrain owner)
+        internal Locomotion_Chain(CharacterAnimBrain owner, ChainPlayback playback)
         {
             this.owner = owner;
-            playback = owner.CreatePlayback();
-            _onEndCache = OnChainEnd;
+            this.playback = playback;
         }
 
-        public override bool CanEnterState
-        {
-            get
-            {
-                if (!owner.HasActiveChainClip) return false;
-                if (owner.IsDowned) return false;
-                if (owner.locomotionSM.CurrentState == owner.deadState) return false;
-                return true;
-            }
-        }
-
-        public override bool CanExitState => owner.CanExitChainState;
+        public override bool CanEnterState => playback.Clip != null && playback.Clip.IsValid &&
+            !owner.IsDowned && owner.locomotionSM.CurrentState != owner.deadState;
+        public override bool CanExitState => playback.CanExit;
 
         public override void OnEnterState()
         {
-            _completedNormally = false;
-            ClipTransition chainClip = owner.ActiveChainClip;
-
-            if (chainClip == null || !chainClip.IsValid)
+            completedNormally = false;
+            if (playback.Clip == null || !playback.Clip.IsValid)
             {
-                owner.AllowChainStateExit();
-                owner.InterruptActiveChainRequest();
+                playback.AllowExit();
+                playback.Close(false);
                 owner.TrySetLocomotionState(owner.locomotion);
                 return;
             }
 
             owner.ApplyActiveChainRootMotionPolicy();
-            _prevApplyRootMotion = owner.EnterExclusiveLocomotion(
-                usesRootMotion: owner.ActiveChainUsesRootMotion,
-                preserveFireHoldIntent: true);
-            owner.EmitPlaybackSignal(owner.ResolveActiveChainPlaybackKind(), PlaybackPhase.Started, owner.ActiveChainRequestId);
-
-            playback.Play(new AnimationPlaybackOptions
-            {
-                Transition = chainClip, NormalizedStart = 0f,
-                Channel = owner._chainChannel, InvokeAuthoredEnd = true,
-            }, owner.BindActiveChainTimelineEvents, _onEndCache);
-            watchdog.Start(ResolveWatchdogDuration(state) + owner.ChainPlaybackWatchdogGraceSeconds);
+            previousRootMotion = owner.EnterExclusiveLocomotion(playback.UsesRootMotion, preserveFireHoldIntent: true);
+            playback.Start(owner.ChainPlaybackWatchdogGraceSeconds, Complete, owner.RaiseChainSkillTimelineEvent,
+                owner.RaiseChainVfxTimelineEvent);
         }
 
         public override void Update()
         {
-            if (state == null)
-                return;
+            if (!playback.Tick(owner.AnimationDeltaTime, out bool complete)) return;
+            if (complete) Complete();
+            else owner.CancelChainPlaybackRequest(owner.ActiveChainRequestId);
+        }
 
-            var token = owner.sessions.Capture(owner._chainChannel);
-            owner.PollActiveChainPlayback(state);
-            if (!owner.sessions.IsCurrent(token)) return;
-
-            if (watchdog.HasExpired(owner.AnimationDeltaTime))
-                ForceExitFromWatchdog();
+        void Complete()
+        {
+            if (owner.locomotionSM.CurrentState != this) return;
+            completedNormally = true;
+            playback.AllowExit();
+            owner.TrySetLocomotionState(owner.IsDowned ? owner.crawlState : owner.locomotion);
         }
 
         public override void OnExitState()
         {
-            watchdog.Stop();
-
-            playback.Stop();
-
-            owner.ExitExclusiveLocomotion(_prevApplyRootMotion);
-            owner.ClearActiveChainRootMotionPolicy();
-            owner.NotifyChainPlaybackStateExited(_completedNormally);
-        }
-
-        internal bool TryGetNormalizedTime(out float normalizedTime)
-        {
-            if (state != null)
-            {
-                normalizedTime = state.NormalizedTime;
-                return true;
-            }
-
-            normalizedTime = 0f;
-            return false;
-        }
-
-        internal bool TryGetPlaybackTiming(out float remainingDuration, out float totalDuration)
-        {
-            remainingDuration = 0f;
-            totalDuration = 0f;
-
-            if (state == null || !state.IsPlaying)
-                return false;
-
-            float speed = Mathf.Abs(state.Speed);
-            if (speed < 0.0001f)
-                return false;
-
-            remainingDuration = state.RemainingDuration;
-            totalDuration = state.Length / speed;
-            return float.IsFinite(remainingDuration) && float.IsFinite(totalDuration);
-        }
-
-        private void OnChainEnd()
-        {
-            if (owner.locomotionSM.CurrentState != this)
-                return;
-
-            _completedNormally = true;
-            owner.CompleteActiveChainPlayback();
-        }
-
-        private float ResolveWatchdogDuration(AnimancerState playingState)
-        {
-            if (playingState == null)
-                return 0.01f;
-
-            float speed = Mathf.Abs(playingState.Speed);
-            if (speed < 0.0001f)
-                speed = 1f;
-
-            return Mathf.Max(0.01f, playingState.Length / speed);
-        }
-
-        private void ForceExitFromWatchdog()
-        {
-            if (owner.locomotionSM.CurrentState != this)
-                return;
-
-            watchdog.Stop();
-
-            bool castReleased = owner._chainChannel.Request.Released;
-            int requestId = owner.ActiveChainRequestId;
-
-            Debug.LogWarning(
-                $"[CharacterAnimBrain] Chain playback watchdog forced {(castReleased ? "completion" : "interruption")} " +
-                $"for request {requestId} on '{owner.name}'.",
-                owner);
-
-            if (castReleased)
-            {
-                _completedNormally = true;
-                owner.CompleteActiveChainPlayback();
-                return;
-            }
-
-            owner.CancelChainPlaybackRequest(requestId);
+            playback.StopClip();
+            owner.ExitExclusiveLocomotion(previousRootMotion);
+            owner.ClearActiveRootMotionPolicy();
+            playback.Close(completedNormally);
         }
     }
 }

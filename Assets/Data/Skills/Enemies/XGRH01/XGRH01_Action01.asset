@@ -52,6 +52,15 @@ MonoBehaviour:
   comboGraphEdges: []
   placementTimingSource: 0
   placementPointNormalized: 0.35
+  activationZone:
+    enabled: 0
+    direction: 0
+    gap: 0
+    sideOffset: 0
+    width: 2
+    depth: 2
+    minHeight: -0.25
+    maxHeight: 2
   parrySettings:
     enabled: 1
     mode: 2
@@ -129,14 +138,15 @@ MonoBehaviour:
     _Speed: 1
     _Events:
       _NormalizedTimes:
+      - 0.2226051
       - 0.23986486
-      - 0.25158057
       - 0.4293919
       - NaN
-      _Callbacks: []
+      _Callbacks:
+      - rid: -2
       _Names:
-      - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
       - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+      - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
       - {fileID: 11400000, guid: b2e8d6c4a1b347c98d0e1f2a34567890, type: 2}
     _Clip: {fileID: 2921551614974358414, guid: 219c7833493bdef49853fece2e6849b1, type: 3}
     _NormalizedStartTime: 0
@@ -216,8 +226,37 @@ MonoBehaviour:
     castTurnEndNormalized: 0.2
   ignoreCharacterCollisionDuringRootMotion: 1
   preserveVerticalRootMotion: 0
+  applyClipRootYaw: 0
   castPointNormalized: 0
-  skillVfxEvents: []
+  skillVfxEvents:
+  - cueIndex: 0
+    action: 0
+    prefab: {fileID: 4365864182934703594, guid: ffbec1b4818bc1e4aa50356fe5c5ef02, type: 3}
+    anchor: 0
+    customAnchorPath: 
+    humanoidBone: 18
+    localPosition: {x: -0.7100008, y: 2.86, z: 3.2900014}
+    localEulerAngles: {x: 291.1826, y: 329.51855, z: 97.9588}
+    localScale: {x: 7.5832047, y: 11.140483, z: 7.5832024}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
   hitLagDuration: 0.06
   hitLagTimeScale: 0.05
   hitLagShape:
@@ -254,7 +293,9 @@ MonoBehaviour:
   cancelPreCastOnStagger: 1
   references:
     version: 2
-    RefIds: []
+    RefIds:
+    - rid: -2
+      type: {class: , ns: , asm: }
 --- !u!114 &3955211701195336498
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -387,3 +428,4 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
+  endEventSteps: 

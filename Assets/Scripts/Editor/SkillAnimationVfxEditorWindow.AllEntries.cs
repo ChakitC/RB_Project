@@ -198,10 +198,9 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (!float.IsFinite(time) || time < segment.Start || time > segment.End) return;
         Rect marker = new(x(segment.MarkerTime(time)) - 4, RulerHeight + row * TrackHeight + 6, 8, TrackHeight - 12);
         if ((row == 1 && cameraShakeRows.Exists(r => !r.Hit)) || (row == 5 && cameraShakeRows.Exists(r => r.Hit))) marker.yMin += 11;
-        if (index >= 0 && !audio) AddBoxMarker(segment.Source, timelineDraft.IdAt(segment.Source, index), marker, false);
-        bool selected = allSelectedEntry == segment.Id && index >= 0 && (audio
-            ? selectedAudioCue == index && selectedEventId == null
-            : selectedEventId == timelineDraft.IdAt(segment.Source, index) || IsGroupMarkerSelected(segment.Source, timelineDraft.IdAt(segment.Source, index)));
+        var id = index < 0 ? null : audio ? timelineDraft.AudioId(segment.Source, index) : timelineDraft.IdAt(segment.Source, index);
+        if (id != null) AddBoxMarker(segment.Source, id, marker, false);
+        bool selected = id != null && allSelectedEntry == segment.Id && (selectedEventId == id || IsGroupMarkerSelected(segment.Source, id));
         if (selected) EditorGUI.DrawRect(new Rect(marker.x - 2, marker.y - 2, marker.width + 4, marker.height + 4), Color.white);
         EditorGUI.DrawRect(marker, color);
         GUI.Label(new Rect(marker.xMax + 3, marker.y, 130, 22), new GUIContent(label, segment.Label + " / " + label), EditorStyles.miniLabel);
@@ -209,7 +208,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (index >= 0 && Event.current.type == EventType.MouseDown && Event.current.button == 0 && MarkerHit(marker, Event.current.mousePosition))
         {
             SelectAllMarker(segment.Id, index, audio);
-            if (!EditorApplication.isPlayingOrWillChangePlaymode && (audio || selectedEventId == timelineDraft.IdAt(segment.Source, index)))
+            if (!EditorApplication.isPlayingOrWillChangePlaymode && selectedEventId == id)
             {
                 BeginAllMarkerDrag(); GUIUtility.hotControl = allMarkerControl;
                 allMarkerMouseDown = Event.current.mousePosition;

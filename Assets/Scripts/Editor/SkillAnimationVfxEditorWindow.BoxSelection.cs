@@ -95,7 +95,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         var scope = boxSelectionSource;
         markerSelectionOwner = scope.SourceAsset; markerSelectionEntry = scope.EntryId;
         selectedMarkerIds.Clear();
-        selectedMarkerIds.AddRange(boxSelectionBase.Where(id => timelineDraft.IndexOf(scope, id) >= 0));
+        selectedMarkerIds.AddRange(boxSelectionBase.Where(id => timelineDraft.IndexOf(scope, id) >= 0 || TryGetAudioIndex(scope, id, out _)));
         foreach (var marker in boxMarkers)
             if (marker.source.SourceAsset == scope.SourceAsset && marker.source.EntryId == scope.EntryId &&
                 BoxSelectionRect.width > 3 && BoxSelectionRect.height > 3 && BoxSelectionRect.Overlaps(marker.rect) &&
@@ -103,7 +103,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (!selectedMarkerIds.Contains(selectedEventId)) selectedEventId = selectedMarkerIds.LastOrDefault();
         selectedEventIndex = timelineDraft.IndexOf(scope, selectedEventId);
         selectedEventCutscene = scope.EntryId == "cutscene";
-        selectedLaneIndex = -1; selectedAudioCue = -1;
+        selectedAudioCue = TryGetAudioIndex(scope, selectedEventId, out int index) ? index : -1;
+        selectedLaneIndex = selectedAudioCue >= 0 ? FindTrack(TrackKind.Audio) : -1;
         if (ShowingAllEntries) { allSelectedEntry = scope.EntryId; allParrySelected = false; }
     }
 }

@@ -6,6 +6,7 @@ public sealed class DefensiveParryWindow
 {
     [Tooltip("Target Rush phase. Existing skills and windows use Hit.")]
     public SkillAnimationPhase phase = SkillAnimationPhase.Hit;
+    [HideInInspector] public string projectileReleaseId;
     public int PhaseOrder => phase == SkillAnimationPhase.Start ? 0 : phase == SkillAnimationPhase.Loop ? 1 : 2;
     [Range(0f, 1f)] public float startNormalized;
     [Range(0f, 1f)] public float endNormalized = 0.62f;
@@ -41,18 +42,19 @@ public sealed class DefensiveParryWindow
 
     public bool Contains(float time) => time >= startNormalized && time <= endNormalized;
     public bool AllowsStep(int step) => step >= 0 && hitboxSteps != null && Array.IndexOf(hitboxSteps, step) >= 0;
-    public bool IsValid => !float.IsNaN(startNormalized) && !float.IsNaN(endNormalized) &&
+    public bool IsValid => IsValidForHitbox(true);
+    public bool IsValidForHitbox(bool requireHitbox) => !float.IsNaN(startNormalized) && !float.IsNaN(endNormalized) &&
         startNormalized >= 0f && endNormalized <= 1f && startNormalized <= endNormalized &&
         Enum.IsDefined(typeof(DefensiveParryImpactPhase), impactPhase) &&
         (!useImpactMarker || ((ImpactPhase == phase || HasCrossPhaseImpact) &&
             impactNormalized >= 0f && impactNormalized < 1f && (HasCrossPhaseImpact ? impactNormalized > .001f : impactNormalized >= endNormalized))) &&
         Enum.IsDefined(typeof(SkillAnimationPhase), phase) &&
-        hitboxSteps != null && (phase != SkillAnimationPhase.Hit || hitboxSteps.Length > 0) && Array.TrueForAll(hitboxSteps, step => step >= 0) &&
+        hitboxSteps != null && (!requireHitbox || phase != SkillAnimationPhase.Hit || hitboxSteps.Length > 0) && Array.TrueForAll(hitboxSteps, step => step >= 0) &&
         Enum.IsDefined(typeof(DefensiveParryOutcome), onSuccess) && TimingIsValid && CommandDistanceIsValid &&
         (customPosition == null || customPosition.IsValid);
     public DefensiveParryWindow Copy() => new DefensiveParryWindow
     {
-        phase = phase, startNormalized = startNormalized, endNormalized = endNormalized,
+        projectileReleaseId = projectileReleaseId, phase = phase, startNormalized = startNormalized, endNormalized = endNormalized,
         useImpactMarker = useImpactMarker, impactPhase = impactPhase, impactNormalized = impactNormalized,
         hitboxSteps = hitboxSteps != null ? (int[])hitboxSteps.Clone() : null, onSuccess = onSuccess,
         timingMode = timingMode, approachDuration = approachDuration, maxCommandDistance = maxCommandDistance,

@@ -452,12 +452,11 @@ action layer; CommanParry plays on the separate full-body layer. No extra prefab
 component or per-animation list is required. `actionFadeIn`/`actionFadeOut` apply
 to both action layers, while locomotion transitions retain their own fade settings.
 Set CommanParry's End Time to the desired completion point: its movement/rotation
-lock ends there and the remaining pose fades out. Pair Offset corrections blend
+lock ends there and the remaining pose fades out. Weapon aim weights blend
 per upper-body state and are suppressed by full-body action coverage.
 
 Keep Driver/Brain execution orders at **1000/1100**; movement writers must run
-before Driver.Update. Pair offsets restore before Animancer evaluates and apply
-once afterward, including manual evaluation. New internal animation modules do
+before Driver.Update. Weapon aim runs after animation evaluation. New internal animation modules do
 not require Inspector bindings. Keep `CharacteContext.AnimDriver`/`AnimBrain` and
 the Brain's explicit Animancer reference correct for root and nested model layouts.
 After rebuilding a rig, invalidate the animation binding through Driver. Explicit
@@ -623,6 +622,18 @@ panels at 1280 x 720 and 1920 x 1080 after changing these settings.
 
 ## Character Prefab Context
 
+### GR_NM01 and GR_NM02 death ragdolls
+
+The TEST STAGE 01 combat encounter uses the Enemy_M_GR_01 and Enemy_M_GR_02
+variants. Each variant has an EnemyDeathRagdoll on its actor root referencing a
+RagdollAnimator on its nested Generic model. Both components are authored on the
+enemy variant. The ragdoll starts disabled, with Free Fall off and blend zero,
+so normal movement, targeting and projectile hit zones use the living rig.
+On CharacterDead, the rig initializes while the existing death clip plays.
+After 0.25 seconds, the driver releases the rig and fades the physics blend to
+one and muscle strength to zero over 0.2 seconds. Adjust both timings on the
+actor component. The standard enemy death cleanup also releases the dummy.
+
 ### Stable movement bodies and planar contact
 
 `CharacterMovementMotor.planarCharacterCollision` enables XZ character blocking
@@ -675,7 +686,7 @@ prefab component is required; references continue through the context hub.
 | `GamePlayStats_System` | Health, Stamina, Level, CombatEventBus, StatsHub, StateHub/debug view, StatusEffects and Passives |
 | `Movement_System` | Movement, Dash, Knockback, VerticalMotor, PlayerInput/handler and interaction |
 | `Combat_System` | Weapon/affix/upgrade, Melee, SkillManager/SkillUser/progression, aim/targeting, interruption and defensive block/cue |
-| `CharacterVisual_System` | Visual/model binding, visibility, status/cutscene presentation, Animancer, animation Brain/Driver, pair offsets and aim rig |
+| `CharacterVisual_System` | Visual/model binding, visibility, status/cutscene presentation, Animancer, animation Brain/Driver and aim rig |
 | `Character_Equipment` | Equipment, accessories and inventory |
 | `Party_System` | Character loader, formation, commands, helper, field allies, chains and follow-up controller/executor |
 
@@ -719,7 +730,7 @@ variants linked to Enemy_Base when editing their systems.
 | `GamePlayStats_System` | Health/EnemyHealth, Stamina, Level, CombatEventBus, StatsHub, StateHub/debug view, StatusEffects and Passives; Enemy also owns StaggerMeter, EnemyDropper and variant EnemyLevelSystem |
 | `Movement_System` | AgentMoveDriver, RootMotionNavMeshDriver, Dash, Knockback and VerticalMotor; Ally also owns Interactor/InteractableLink |
 | `Combat_System` | Weapon/affix/upgrade, SkillManager/SkillUser/progression, Melee, DefensiveParry, PreCastParry and variant SpecialShootPointController |
-| `CharacterVisual_System` | Visual/model binding, animation Brain/Driver, Animancer, pair offsets, aim rig, visibility and status/cutscene presentation |
+| `CharacterVisual_System` | Visual/model binding, animation Brain/Driver, Animancer, aim rig, visibility and status/cutscene presentation |
 | `Character_Equipment` | Equipment and existing accessories |
 | `AI_System` | BehaviorTree, GameObjectSharedVariables and their authoring layers, target sensor and aim driver; Ally also owns the party loader, FieldAllyMember, ChainSkillUserProxy and interruption |
 
@@ -791,7 +802,6 @@ Common references should be assigned on the context when possible:
 - `WeaponSystem`
 - `CharacterAnimBrain`
 - `CharacterAnimDriver`
-- `CharacterPairOffsetApplier`
 - `ThirdPersonAimRigController` (runtime fallback is available)
 - `HealthSystem`
 - `StaminaSystem`
@@ -1632,8 +1642,7 @@ controller:
 
 The default initialized profile is a valid fallback. Player and companion
 contexts add the procedural upper-body aim component at runtime, so dynamically
-spawned helpers and character model swaps use the same profile. Upper-body aim
-uses pitch only while character root rotation owns yaw. It follows the validated
+spawned helpers and character model swaps use the same profile. Weapon AimIK profiles use yaw and pitch within the visual rig limits. Other profiles use torso pitch while character root rotation owns yaw. It follows the validated
 Aim Point during Shoulder Aim, Hip Fire combat alignment, and companion weapon
 activity, then blends back when alignment ends or a rotation-locking/full-body
 state takes ownership.
@@ -2773,6 +2782,11 @@ marker reorders their cue indices. Removing a VFX marker also removes entries in
 that cue group and shifts later cue indices down.
 Stopping or closing the window stops VFX previews and exits Unity Animation Mode
 so the sampled character pose is restored.
+The Editor removes temporary VFX playback clones when their authoring entry
+no longer owns them, even if a clone still renders after losing its scene and
+disappearing from the Hierarchy. It checks once per second while previews exist,
+after closing a scene and after Undo/Redo. Paused timeline effects and inactive
+clones kept by an entry for reuse stay available.
 
 ### VFX lifetime and pooling authoring
 
@@ -2880,104 +2894,49 @@ In `Upper Body` mode:
 Leaving `Upper Body Mask` empty makes the overlay affect the full body, which is
 only appropriate for intentional full-body preview checks.
 
-Generic rigs can use pair-specific rotation offsets when the same upper-body
-clip needs different corrections for different locomotion clips. Enable
-`Apply Pair Bone Offsets`, then create one profile per `Base Clip` plus
-`Upper Body Clip` pair. For example, `WalkForward + Shoot` and
-`WalkBackward + Shoot` should be separate profiles when they need different
-spine or chest correction.
+### Weapon aim with Final IK
 
-Pair offset profiles store bone paths relative to the Animator root, so they do
-not require Humanoid bone mappings. Select generic rig bones in the hierarchy,
-use `Add Selected Bones`, then tune each bone's local Euler rotation offset and
-weight. The preview restores the previously applied offsets before each
-animation sample, then reapplies the active profile after sampling so offsets do
-not accumulate frame by frame.
+Enable `useWeaponAimIK` on the animation profile. On the visual prefab's Animator,
+assign a `ThirdPersonAimBoneMap`. Set the primary chain in parent-to-child order
+and bind the weapon mount used by the visual controller. A single rifle uses
+the spine and chest so both arms follow the torso. A second gun uses a separate
+shoulder/arm chain after the primary solve. A sibling weapon mount (Feno) follows
+the solved chest through a runtime reference. Set yaw and pitch limits on the map.
+Each mounted weapon requires a valid `WeaponMuzzleBinding` with local +Z along the barrel.
+While aiming without firing, the masked upper body holds frame zero of the
+profile's `shootHoldLoop`. Author that frame as the neutral grip before recoil.
+Locomotion continues beneath it, and reload and other actions take over the upper body.
+Use the profile's Aim Release Fade to tune how long the character takes to lower
+the weapon when the player releases ADS while walking. Roma uses 0.85 seconds
+so both SMGs blend back to the arm swing through a backpedal turn. Aires and
+Feno use 0.4 seconds. Other actions use their own fade settings.
 
-The custom inspector is organized into `Preview Setup`, `Playback`,
-`Pair Offset Library`, `Current Working Profile`, and `Advanced` sections. The
-raw local profile list is intentionally hidden in `Advanced`; normal tuning
-should use `Current Working Profile` so only the active clip pair is edited.
+Feno's locomotion and full-body reload animate the HMG mount under `c_traj`.
+The firing FBX keys a mount of the same name under `hand.r`. Assign that hand to
+`Right Firing Hand` on the model's bone map, with the masked spine as the first
+primary bone, and bake weapon recoil from CharacterStats. The bake reads the
+spine, hand-relative grip and recoil at each firing phase. The displayed shot
+weight blends the gun between these two authored spaces while the feet keep
+the locomotion pose. Leave the hand field empty for rigs with a shared mount path.
 
-After tuning pair offset values, use `Capture Pose` to record the current
-preview bone pose back into `Local Euler Offset`. Use `Save To SO` or
-`Save Current Pair` to commit the current profile and write it into the assigned
-`PairOffsetProfilesSO` asset. Save also records prefab instance overrides when
-applicable and saves the owning scene or asset.
+Roma's two spine bones carry most of the primary aim correction. The right
+shoulder and upper arm make small adjustments so the firing pose stays visible
+as the hips turn during diagonal steps. Check this on the moving rig before
+increasing the arm weights.
 
-Use `Load Current Pair` to copy the profile matching the current `Base Clip`
-plus `Upper Body Clip` from the assigned asset back into the preview component.
-Use `Load All` to merge every asset profile back into the preview component. The
-`SO Profiles` browser lists each asset element with `Select` and `Load` buttons;
-loading one SO element switches the preview to that profile's `Base Clip` and
-`Upper Body Clip`. Loading overwrites matching component profiles but does not
-delete component profiles that are not present in the asset.
+The GR_NM01 and GR_NM02 enemy variants use `GR_NM_DualSMG_AnimProfile` and
+the GR upper-body mask. Both mount `Enemy_SMG_GR01` directly under `hand.r`
+and `hand.l`. Their firing clip produces the same recoil on both rigs, so the
+profile can be baked from either enemy's TestStage stats. Each visual prefab
+owns its bone map. On the actor variant, bind the aim rig on the root and point
+the Visual, Animancer and EnemyContext Animator fields at the nested GR model.
+Set the stats Avatar and controller to the matching GR model.
 
-The current profile's bone editor shows each bone offset with its enabled state,
-resolved transform, stored bone path, local Euler offset, and weight. Use
-`Add Selected Bones`, `Refresh Paths`, and `Remove Missing` to maintain the
-generic-rig bone path list.
-
-Pair offset data that should live outside a preview component can be authored in
-a `PairOffsetProfilesSO` asset. Create it from `Game > Characters > Pair Offset
-Profiles`. The asset stores a runtime `Base Pose` enum, an `Upper Action` enum,
-the preview `Base Clip`, the preview `Upper Body Clip`, profile weight, and
-per-bone path, local Euler offset, and weight. Runtime animation lookup uses the
-enum pair, not clip names or clip references. The clip references are retained
-for preview load/save workflows.
-
-For sliding while shooting, preview the
-slide clip with the shooting clip and save a profile with `Base Pose = Slide`
-and the matching `Upper Action`. Runtime selects `Slide` when a valid slide
-clip is active and maps it to `CharacterAnimProfileSO.slide.Clip`. Existing
-clip-keyed slide profiles also work through the clip-reference fallback; they
-do not need to be recreated. Without a valid slide clip, locomotion keeps its
-normal directional offset selection.
-
-### Previewing offset fades
-
-`SoloRootMotionPreview > Transition Preview` accepts optional `From Base Clip`
-and `From Upper Clip`. The normal Base/Upper clips are the destinations. Move
-`Base Fade To Current` and `Upper Fade To Current` from 0 to 1 independently to
-inspect a transition; clearing a source clip fixes that channel at the destination.
-The time scrubber samples all participating clips at the same time in seconds.
-Each pair uses its local working profile if present, otherwise its saved SO
-profile. Missing/disabled pairs contribute zero correction. `Upper Body Weight`
-also scales the correction, using the same rotation evaluator as runtime.
-
-During a transition, Capture Pose does nothing and Save keeps authored values
-without baking the blended pose into one profile. Set both fade weights to 1
-before capturing a destination pose. Existing SO entries remain valid. New
-runtime Base Pose keys include Slide, Sprint, CrouchIdle and CrouchMove.
-`Show Debug State` on the runtime applier lists evaluated base/action weights.
-Runtime fades include every still-weighted state and actual mixer child weights;
-offsets are not switched immediately when movement intent changes.
-
-Runtime pair offsets are applied by `CharacterPairOffsetApplier`. Add it to
-character prefabs that use pair offsets and bind it on the context when possible.
-When a character's anim profile has a `PairOffsetProfilesSO` assigned but the
-component is missing, `CharacteContext` can add the applier at runtime. Assign
-the `PairOffsetProfilesSO` asset on the character's `CharacterAnimProfileSO`
-under `Pair Offsets`. At runtime, `CharacterAnimBrain` reports the active
-locomotion `Base Pose`, upper-body action (`ShootPulse`, `ShootHold`, or
-`Reload`), and action-layer weight. The applier finds the matching enum-keyed SO
-profile and applies bone rotations after animation sampling. The applier uses
-the `Animator` assigned on the character's `AnimancerComponent` as the skeleton
-root, so it follows the active model instance instead of a parent placeholder
-Animator. Runtime lookup checks the enum pair first, then falls back to the
-actual evaluated base/action clip references, so older
-clip-keyed `PairOffsetProfilesSO` entries can still work while they are being
-migrated to explicit enum keys. While an upper-body action is held, changing
-movement direction changes the active locomotion blend. The applier uses the
-evaluated mixer child weights to blend multiple `Base Pose` profiles in the same
-frame, so offsets can follow transitions such as `Forward + ShootHold` blending
-into `ForwardRight + ShootHold` or `Right + ShootHold`. Author one profile per
-locomotion direction that needs a different correction. Profiles with
-`Base Pose = None` or `Upper Action = None` are authoring-only and will not be
-used by enum lookup, but may still match through clip-reference fallback. Enable
-`Show Debug State` on the applier in Play Mode to see whether the active pair is
-missing, the profile is missing, or a stored bone path cannot be resolved under
-the active Animator root.
+Select the character's CharacterStats asset and use **Assets > Animation > Bake
+weapon recoil** after changing firing clips or mounts. This samples each clip
+once per hand, relative to its first frame. For an upper-body reload that needs
+a different slide pose, assign an equal-length `slidingReload` clip. Both poses
+share one action clock, event sequence and reload duration.
 
 `ShootPulse` is forwarded from weapon shot events only for semi-auto firing
 mode. Auto and burst weapons should author held-fire behavior through
@@ -3223,6 +3182,23 @@ clearance box is used as a conservative fallback; authoring a real
 same boundary for its side-effect-free placement path, while the legacy
 pose-validator callback remains available for helper code that must temporarily
 apply a candidate pose.
+
+## Radial projectile motion preview
+
+Open `Assets/Scenes/ProjectileSpreadPreview.unity` in the Scene view in Edit Mode.
+Choose **XZ**, **XY** or **YZ** to set the burst plane, or enable **Rotate ring**
+and drag a rotation arc at the muzzle for any angle. The target stays in world
+space while all eight spokes and their authored bends rotate together. Use
+**Frame ring** to look straight at the chosen plane. Drag the blue square to
+set the outward travel distance of all eight shots. Drag the red target on the
+ground plane (in the screen plane when looking edge-on to the ground) to reshape the
+return curves. Drag the purple **Return bend** dot on the highlighted shot to move
+the midpoint of its return path. All eight shots apply that edit in their own
+launch direction. The spread tips and shared endpoint stay fixed during the drag.
+**Pause**, **Replay** and the time slider control the white shot
+markers. The preview uses the scene's Muzzle transform, a shared spread radius
+and a 1.6-second Bézier return. It illustrates authored motion without running
+weapon spawning, collision or damage. Undo and scene save apply to all three handles.
 
 ## Projectile Movement And Lifetime Ownership
 
@@ -4045,6 +4021,40 @@ The controller keeps a local `anchors` fallback list for actors whose model is
 never rebuilt, such as turrets. The authoring validator warns when it is used on
 anything else.
 
+Open the visual model in **Prefab Mode** and select its **Special Shoot Point Anchor Set**.
+Click **Add Point**, choose a bone in the existing Bone Picker (diagram, search or
+**Model pose**), then click **Select Bone**. The new point starts at the bone
+origin. Cancel closes the picker without adding a point. Each point uses its own bone.
+
+Select a point in the Inspector or click its dot in Scene View. Use **Move (W)**
+to drag it onto the armor and **Rotate (E)** to orient it. The line goes back to
+the attachment bone. A yellow wire sphere shows the selected point's hit volume.
+Brighter curves mark the near half. The label identifies the SphereCollider,
+attachment bone and world radius in metres. Other points appear as clickable dots.
+**Show All Radii** also draws their wire spheres.
+
+Choose **VFX** to see full-health animated markers from the profile's **Runtime
+Point Prefab**, or **Both** to compare them with the hit spheres. **Show All VFX**
+starts enabled and displays every enabled anchor together. Turn it off to isolate
+the selected point. Move and Rotate affect the selected point in either view.
+The gameplay round draws its own point count from the profile.
+**Preview Profile** uses the parent controller's profile when present
+and otherwise starts with the project's default. Choose the enemy's profile here
+if its controller is on a separate prefab. Move the point or change **VFX Scale**
+to see the result in Scene View. The effect plays in a temporary preview scene
+and follows the Scene camera for billboarding. **Collider** or **Done** closes it.
+
+Selecting a point temporarily hides the gizmos for the 3D collider types
+present on the model. **Show Body Colliders** reveals them for comparison.
+Unity shares these type settings across Scene views. **Done**, selecting another
+object, leaving Prefab Mode, or entering Play Mode restores the previous gizmo
+settings. The preview changes Editor visibility only.
+
+**Collider Radius** sets the sphere size and **VFX Scale** sizes its
+presentation independently. **Change Bone** keeps the point's current world pose.
+Use **Remove Point** to delete the selected entry or uncheck **Enabled** to keep
+it for later. Point edits support Undo/Redo and the normal prefab save workflow.
+
 Each anchor entry:
 
 | Field | Notes |
@@ -4052,7 +4062,7 @@ Each anchor entry:
 | `anchor` | The bone or transform the point rides. Required |
 | `enabled` | Uncheck to keep the entry but drop it from the shuffle bag |
 | `localPosition` / `localEulerAngles` | Offset from the bone |
-| `colliderRadius` | World radius of this point's hit collider |
+| `colliderRadius` | SphereCollider radius in point-local units. The bone hierarchy's scale affects the world hit area |
 | `vfxScale` | Uniform scale for the point's presentation root |
 | `hitZone` | `Torso` or `Head`. A head anchor takes the normal Headshot multiplier |
 
@@ -5397,17 +5407,32 @@ unverified; the original scene and earlier VFX assets were retained.
 ## XGRH01 definition and animation profile
 
 `Assets/Character/XGRH_01/ChaDef.XGRH01.asset` uses ID/name `XGRH01`, the
-`XGRH_01_Base.fbx` model for both prefab fields, its Generic avatar, and
-`XGRH01_AnimProfile.asset` in the same folder. Stats retain CharacterStats defaults;
-controller, skills and combat tuning are not authored by this setup.
+`XGRH01_TestModel.prefab` combat model with its authored hit zones, the
+`XGRH_01_Base.fbx` Basement display model, its Generic avatar, and
+`XGRH01_AnimProfile.asset` in the same folder. Set base stats here for both the
+Skill Zone unit and the Basement training boss. Their common parent prefab
+`XGRH01_TestEnemy` binds this definition on its EnemyContext.
+
+`XGRH_01.prefab` and the combat model `XGRH01_TestModel.prefab` each carry
+seven Special Shoot Point anchors on the head, chest, both forearms, both
+thighs and base of the tail. The head uses the Head hit zone and the other
+six use Torso. When adjusting placement, update both models. The Skill Zone
+unit and training boss inherit the controller and default point profile from
+`XGRH01_TestEnemy/------------ Enemy_System ------------/Combat_System`.
+
+In the Character Stats Inspector, expand **Base Stats → Stagger Profile** to
+edit XGRH01's meter threshold, gain, Chain Ready window, stagger duration,
+damage multiplier, immunity and decay. Both rooms use the same profile.
+For characters without this assignment, StaggerMeter uses its component
+profile, then its local fallback values.
 
 The profile maps Walk to all eight movement directions, Stune to stun, and
 Knockback to knockback and mini-stun. Walk's importer has Loop Time enabled.
 There is no supplied Idle or Dead clip, so these remain unassigned. The directional
 mixer requires Idle before locomotion can run. Action01/02/03 and Action.b.l/r
 remain available for separate SkillDefinition authoring, not unrelated profile slots.
-The FBX is a visual model, not a complete gameplay actor shell; no scene or existing
-actor bindings were changed. Assign this definition explicitly where needed.
+The FBX supplies the visual model. Each actor prefab owns its gameplay components
+and autonomous skill slots.
 
 Validation: Unity loaded both assets and their references; clip binding paths were
 checked against the model. No project C# changed, so the assembly build check was

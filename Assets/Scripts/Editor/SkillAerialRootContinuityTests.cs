@@ -14,7 +14,7 @@ public static class SkillAerialRootContinuityTests
         Time.timeScale = 1f;
         try
         {
-            EditorSceneManager.LoadSceneInPlayMode("Assets/Tests/DefensiveParry/TestSkill.unity",
+            EditorSceneManager.LoadSceneInPlayMode("Assets/Scenes/TestSkill.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return null;
             var harness = Object.FindFirstObjectByType<DefensiveParryTestHarness>();

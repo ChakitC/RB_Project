@@ -203,7 +203,8 @@ public sealed partial class SkillTargetRushTests
         var cast = Cast(actor); var user = User();
         var result = Start(cast, actor, target, skill, user); Assert.That(result.Started, Is.True);
         var state = typeof(CharacterAnimBrain).GetField("skill", Hidden).GetValue(actor.AnimBrain);
-        var poseField = state.GetType().GetField("_rushHitPose", Hidden);
+        var rushPlayback = state.GetType().GetField("rushPlayback", Hidden).GetValue(state);
+        var poseField = rushPlayback.GetType().GetField("hitPose", Hidden);
         var currentField = state.GetType().GetField("_state", Hidden);
         var pending = typeof(SkillCastOrchestrator).GetField("pendingCast", Hidden).GetValue(cast);
         var rush = pending.GetType().GetField("Rush").GetValue(pending);
@@ -214,7 +215,7 @@ public sealed partial class SkillTargetRushTests
         while (Time.realtimeSinceStartup < deadline && Phase(actor, result.RequestId) != SkillAnimationPhase.Hit)
         {
             cast.Tick();
-            var pose = (AnimancerState)poseField.GetValue(state);
+            var pose = (AnimancerState)poseField.GetValue(rushPlayback);
             if (pose != null)
             {
                 sawPose = true;
@@ -246,7 +247,7 @@ public sealed partial class SkillTargetRushTests
                         }
                         else cast.CancelPendingCast();
                         cast.Tick();
-                        Assert.That(poseField.GetValue(state), Is.Null);
+                        Assert.That(poseField.GetValue(rushPlayback), Is.Null);
                         Assert.That(user.StoredEnergy, Is.EqualTo(100f));
                         Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.Zero);
                         if (ending == "disable") actor.gameObject.SetActive(true);
@@ -258,9 +259,9 @@ public sealed partial class SkillTargetRushTests
                         // This is the request-scoped handoff used by accepted Parry, including Continue.
                         typeof(CharacterAnimDriver).GetMethod("CancelTargetRushHitPreblend", Hidden)
                             .Invoke(actor.AnimDriver, new object[] { result.RequestId });
-                        Assert.That(poseField.GetValue(state), Is.Null);
+                        Assert.That(poseField.GetValue(rushPlayback), Is.Null);
                         Assert.That(update.Invoke(actor.AnimDriver, new object[] { result.RequestId, .9f }), Is.True);
-                        Assert.That(poseField.GetValue(state), Is.Null, "Parry must suppress recreation for this request");
+                        Assert.That(poseField.GetValue(rushPlayback), Is.Null, "Parry must suppress recreation for this request");
                         cast.CancelPendingCast();
                         yield break;
                     }
@@ -270,7 +271,7 @@ public sealed partial class SkillTargetRushTests
         }
         Assert.That(sawPose && acted, Is.True);
         Assert.That(Phase(actor, result.RequestId), Is.EqualTo(SkillAnimationPhase.Hit));
-        Assert.That(poseField.GetValue(state), Is.Null);
+        Assert.That(poseField.GetValue(rushPlayback), Is.Null);
         var hit = (AnimancerState)currentField.GetValue(state);
         Assert.That(hit.Weight, Is.EqualTo(1f), "No second fade at arrival");
         // Entering the stop radius can finish travel just before the duration expires.
@@ -280,7 +281,7 @@ public sealed partial class SkillTargetRushTests
         Assert.That(hit.Time, Is.EqualTo(playHit ? arrivalProgress * .3d : 0d).Within(.000001d));
         if (playHit)
         {
-            var audio = (AnimationAudioSession)state.GetType().GetField("_rushHitAudio", Hidden).GetValue(state);
+            var audio = (AnimationAudioSession)rushPlayback.GetType().GetField("hitAudio", Hidden).GetValue(rushPlayback);
             var played = (HashSet<int>)typeof(AnimationAudioSession).GetField("played", Hidden).GetValue(audio);
             Assert.That(played.Count, Is.EqualTo(1), "Early audio is consumed once and retained across the Hit handoff");
         }
@@ -487,10 +488,11 @@ public sealed partial class SkillTargetRushTests
         var user = User(); var cast = Cast(actor); var result = Start(cast, actor, target, skill, user);
         Assert.That(result.Started, Is.True);
         var state = typeof(CharacterAnimBrain).GetField("skill", Hidden).GetValue(actor.AnimBrain);
-        var poseField = state.GetType().GetField("_rushHitPose", Hidden);
+        var rushPlayback = state.GetType().GetField("rushPlayback", Hidden).GetValue(state);
+        var poseField = rushPlayback.GetType().GetField("hitPose", Hidden);
         float deadline = Time.realtimeSinceStartup + 5f;
         AnimancerState pose;
-        do { cast.Tick(); yield return null; pose = (AnimancerState)poseField.GetValue(state); }
+        do { cast.Tick(); yield return null; pose = (AnimancerState)poseField.GetValue(rushPlayback); }
         while ((pose == null || pose.Weight < .2f) && Time.realtimeSinceStartup < deadline);
         Assert.That(pose, Is.Not.Null); Assert.That(Phase(actor, result.RequestId), Is.EqualTo(SkillAnimationPhase.Loop));
         float beforeTime = pose.NormalizedTime, beforeWeight = pose.Weight;
@@ -507,7 +509,7 @@ public sealed partial class SkillTargetRushTests
             else if (ending == "rebind") { actor.AnimBrain.SetAnimProfileOverride(Keep(Object.Instantiate(actor.baseStats.animProfile))); yield return null; }
             else cast.CancelPendingCast();
             cast.Tick();
-            Assert.That(poseField.GetValue(state), Is.Null);
+            Assert.That(poseField.GetValue(rushPlayback), Is.Null);
             Assert.That(user.StoredEnergy, Is.EqualTo(100f));
             Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.Zero);
             if (ending == "disable") actor.gameObject.SetActive(true);
@@ -525,7 +527,7 @@ public sealed partial class SkillTargetRushTests
         Evaluate(actor, .2f);
         Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.EqualTo(1));
         Assert.That(user.StoredEnergy, Is.EqualTo(75f));
-        Assert.That(poseField.GetValue(state), Is.Null);
+        Assert.That(poseField.GetValue(rushPlayback), Is.Null);
     }
 
     [TestCase(false)] [TestCase(true)]

@@ -9,6 +9,7 @@ using UnityEditor;
 public sealed partial class SkillVfxAuthoringEntry : MonoBehaviour
 {
 #if UNITY_EDITOR
+    const HideFlags PlaybackFlags = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild | HideFlags.NotEditable;
     [System.NonSerialized] bool visualPreviewActive;
     [System.NonSerialized] bool visualPreviewLooping;
     [System.NonSerialized] bool visualPreviewStopping;
@@ -705,6 +706,8 @@ public sealed partial class SkillVfxAuthoringEntry : MonoBehaviour
             visualPreviewSource = source;
             visualPreviewRoot.name = $"__SkillVfxPlayback_Cue{CueIndex + 1}";
             SetPlaybackHideFlags(visualPreviewRoot.transform);
+            visualPreviewRoot.AddComponent<SkillVfxPlaybackPreview>().Owner = this;
+            PreviewCoordinator.WatchPlaybackRoots();
             visualPreviewParticleSystems = visualPreviewRoot.GetComponentsInChildren<ParticleSystem>(true);
             visualPreviewOriginalLooping = new bool[visualPreviewParticleSystems.Length];
             for (int i = 0; i < visualPreviewParticleSystems.Length; i++)
@@ -956,7 +959,7 @@ public sealed partial class SkillVfxAuthoringEntry : MonoBehaviour
         if (root == null)
             return;
 
-        root.gameObject.hideFlags = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild | HideFlags.NotEditable;
+        root.gameObject.hideFlags = PlaybackFlags;
         for (int i = 0; i < root.childCount; i++)
             SetPlaybackHideFlags(root.GetChild(i));
     }
@@ -1018,6 +1021,7 @@ public sealed partial class SkillVfxAuthoringEntry : MonoBehaviour
             new System.Collections.Generic.List<SkillVfxAuthoringEntry>();
 
         static double lastUpdateTime;
+        static double nextOwnershipCheck;
         static float updateFps;
 
         public static event System.Action ActivityChanged;
@@ -1067,6 +1071,8 @@ public sealed partial class SkillVfxAuthoringEntry : MonoBehaviour
         static void Initialize()
         {
             EditorApplication.delayCall += CleanupOrphanedPlaybackObjects;
+            Undo.undoRedoPerformed += QueueOrphanCleanup;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneClosed += _ => QueueOrphanCleanup();
             AssemblyReloadEvents.beforeAssemblyReload -= CleanupAll;
             AssemblyReloadEvents.beforeAssemblyReload += CleanupAll;
             EditorApplication.quitting -= CleanupAll;
@@ -1154,15 +1160,63 @@ public sealed partial class SkillVfxAuthoringEntry : MonoBehaviour
             CleanupOrphanedPlaybackObjects();
         }
 
+        public static void WatchPlaybackRoots()
+        {
+            EditorApplication.update -= CheckPlaybackOwnership;
+            EditorApplication.update += CheckPlaybackOwnership;
+        }
+
+        static void CheckPlaybackOwnership()
+        {
+            double now = EditorApplication.timeSinceStartup;
+            if (now < nextOwnershipCheck || EditorApplication.isPlayingOrWillChangePlaymode)
+                return;
+
+            nextOwnershipCheck = now + 1d;
+            bool hasOwner = false;
+            bool removed = false;
+            foreach (var preview in Resources.FindObjectsOfTypeAll<SkillVfxPlaybackPreview>())
+            {
+                if (preview == null || !IsPlaybackObject(preview.gameObject))
+                    continue;
+                if (preview.Owner != null && preview.Owner.visualPreviewRoot == preview.gameObject)
+                    hasOwner = true;
+                else
+                {
+                    DestroyImmediate(preview.gameObject);
+                    removed = true;
+                }
+            }
+            if (removed)
+                SceneView.RepaintAll();
+            if (!hasOwner)
+                EditorApplication.update -= CheckPlaybackOwnership;
+        }
+
+        static void QueueOrphanCleanup()
+        {
+            // Check after Undo or scene teardown has finished releasing owner references.
+            EditorApplication.delayCall -= CleanupOrphanedPlaybackObjects;
+            EditorApplication.delayCall += CleanupOrphanedPlaybackObjects;
+        }
+
+        static bool IsPlaybackObject(GameObject candidate)
+        {
+            // A detached preview can still render after Unity clears its scene handle.
+            return candidate != null && !EditorUtility.IsPersistent(candidate) &&
+                   (candidate.hideFlags & PlaybackFlags) == PlaybackFlags &&
+                   candidate.name.StartsWith(PlaybackNamePrefix, System.StringComparison.Ordinal);
+        }
+
         public static void CleanupOrphanedPlaybackObjects()
         {
             GameObject[] objects = Resources.FindObjectsOfTypeAll<GameObject>();
             SkillVfxAuthoringEntry[] entries = Resources.FindObjectsOfTypeAll<SkillVfxAuthoringEntry>();
+            bool removed = false;
             for (int i = 0; i < objects.Length; i++)
             {
                 GameObject candidate = objects[i];
-                if (candidate == null || !candidate.name.StartsWith(PlaybackNamePrefix, System.StringComparison.Ordinal) ||
-                    !candidate.scene.IsValid())
+                if (!IsPlaybackObject(candidate))
                 {
                     continue;
                 }
@@ -1178,8 +1232,13 @@ public sealed partial class SkillVfxAuthoringEntry : MonoBehaviour
                 }
 
                 if (!hasOwner)
+                {
                     DestroyImmediate(candidate);
+                    removed = true;
+                }
             }
+            if (removed)
+                SceneView.RepaintAll();
         }
     }
 

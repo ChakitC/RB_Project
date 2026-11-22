@@ -71,7 +71,6 @@ public class AiShoot : Action
     private float fireSolutionLostTime;
     private Transform cachedTarget;
     private IAITargetable cachedTargetable;
-    private Transform cachedAimPoint;
     private AimAxisDriver _aimDriver;
     private AITargetHandle firingTargetHandle;
     private int rotationToken;
@@ -299,14 +298,12 @@ public class AiShoot : Action
 
         cachedTarget = currentTarget;
         cachedTargetable = FindTargetable(currentTarget);
-        cachedAimPoint = cachedTargetable != null ? cachedTargetable.AimPoint : null;
     }
 
     private void ClearTargetCache()
     {
         cachedTarget = null;
         cachedTargetable = null;
-        cachedAimPoint = null;
     }
 
     private IAITargetable FindTargetable(Transform currentTarget)
@@ -357,8 +354,9 @@ public class AiShoot : Action
 
     private Vector3 ResolveAimPoint(Transform currentTarget)
     {
-        if (cachedAimPoint != null)
-            return cachedAimPoint.position;
+        Transform aimPoint = cachedTargetable?.AimPoint;
+        if (aimPoint != null)
+            return aimPoint.position;
 
         return currentTarget != null ? currentTarget.position : actorTransform.position;
     }

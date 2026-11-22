@@ -19,6 +19,13 @@ public sealed partial class SkillAnimationVfxEditorWindow
     static bool IsRushPrefix(IAnimationVfxTimelineSource source) => source != null &&
         (source.EntryId == SkillTargetRushSettings.StartEntry || source.EntryId == SkillTargetRushSettings.LoopEntry);
 
+    bool TryGetAudioIndex(IAnimationVfxTimelineSource source, string id, out int index)
+    {
+        index = id != null && id.StartsWith("audio:", System.StringComparison.Ordinal) && timelineDraft != null
+            ? timelineDraft.AudioIds(source).IndexOf(id) : -1;
+        return index >= 0;
+    }
+
     void DrawAudioTrack(Rect area, IAnimationVfxTimelineSource source)
     {
         var track = (source as IAnimationAudioTimelineSource)?.AudioTrack;
@@ -31,10 +38,19 @@ public sealed partial class SkillAnimationVfxEditorWindow
             var cue = track.cues[i];
             if (cue == null) continue;
             Rect marker = GetMarkerRect(row, cue.normalizedTime);
+            var id = timelineDraft.AudioId(source, i);
+            AddBoxMarker(source, id, marker, false);
+            if (IsGroupMarkerSelected(source, id) || selectedEventId == id)
+                EditorGUI.DrawRect(new Rect(marker.x - 2, marker.y - 2, marker.width + 4, marker.height + 4), Color.white);
             DrawMarker(marker, new Color(.5f, .85f, 1f), cue.cue != null ? cue.cue.name : cue.action + " " + cue.loopKey, 100f);
             if (e.type == EventType.MouseDown && e.button == 0 && MarkerHit(marker, e.mousePosition))
             {
-                PausePreview(); selectedAudioCue = i; selectedLaneIndex = lane; selectedEventId = null;
+                PausePreview();
+                if (!SelectMarkerForGroup(source, id, e.control || e.command || e.shift))
+                { e.Use(); Repaint(); return; }
+                selectedAudioCue = i; selectedLaneIndex = lane; selectedEventId = id;
+                selectedEventCutscene = source.EntryId == "cutscene" && !_cutsceneModeActive;
+                CaptureMarkerGroup(source);
                 if (!EditorApplication.isPlayingOrWillChangePlaymode)
                 {
                     audioDrag = i;
@@ -46,13 +62,16 @@ public sealed partial class SkillAnimationVfxEditorWindow
         }
         if (audioDrag >= 0 && audioDrag < track.cues.Count && e.type == EventType.MouseDrag)
         {
-            track.cues[audioDrag].normalizedTime = SnapTime(source, MouseToNormalized(row, e.mousePosition.x), .999f);
-            ScrubTo(track.cues[audioDrag].normalizedTime); e.Use();
+            float next = SnapTime(source, MouseToNormalized(row, e.mousePosition.x), .999f);
+            if (!MoveMarkerGroup(source, next)) track.cues[audioDrag].normalizedTime = next;
+            if (selectedEventCutscene) ScrubToCutscene(track.cues[audioDrag].normalizedTime);
+            else ScrubTo(track.cues[audioDrag].normalizedTime);
+            e.Use();
         }
         if (audioDrag >= 0 && e.rawType == EventType.MouseUp)
         {
             if (audioUndo >= 0) Undo.CollapseUndoOperations(audioUndo);
-            audioDrag = audioUndo = -1; e.Use();
+            groupDragTimes.Clear(); audioDrag = audioUndo = -1; e.Use();
         }
         if (track.cues.Count == 0 && GUI.Button(new Rect(8f, row.y + 7f, 200f, 24f), "+ Add AudioCue at Playhead"))
             AddAudioCue(source, lane);
@@ -69,7 +88,10 @@ public sealed partial class SkillAnimationVfxEditorWindow
         time = SnapTime(source, time, .999f);
         if (ShowingAllEntries) time = ClampAllMarkerTime(source, time);
         track.cues.Add(new AnimationAudioCue { normalizedTime = time });
-        selectedAudioCue = track.cues.Count - 1; selectedLaneIndex = lane; selectedEventId = null;
+        ClearMarkerGroup();
+        selectedAudioCue = track.cues.Count - 1; selectedLaneIndex = lane;
+        var id = timelineDraft.AudioId(source, selectedAudioCue);
+        SelectMarkerForGroup(source, id, false); selectedEventId = id;
     }
 
     void DrawAudioDetails(IAnimationVfxTimelineSource source)
@@ -85,21 +107,18 @@ public sealed partial class SkillAnimationVfxEditorWindow
         EditorGUI.BeginChangeCheck();
         float localTime = ShowingAllEntries ? DrawTimeFields(cue.normalizedTime, GetClip(source)) : cue.normalizedTime;
         float time = EditorGUILayout.Slider("Normalized time", localTime, 0f, .999f);
-        var action = (AnimationAudioCue.Action)EditorGUILayout.EnumPopup("Action", cue.action);
-        var asset = (AudioCue)EditorGUILayout.ObjectField("Audio Cue", cue.cue, typeof(AudioCue), false);
-        string key = EditorGUILayout.TextField("Loop key", cue.loopKey ?? "");
-        bool follow = EditorGUILayout.Toggle("Follow character", cue.followCaster);
-        float volume = EditorGUILayout.FloatField("Volume", cue.volume);
-        float pitch = EditorGUILayout.FloatField("Pitch", cue.pitch);
         if (EditorGUI.EndChangeCheck())
         {
-            timelineDraft.Record(source, "Edit AudioCue");
-            if (ShowingAllEntries) time = ClampAllMarkerTime(source, time);
-            cue.normalizedTime = time; cue.action = action; cue.cue = asset; cue.loopKey = key;
-            cue.followCaster = follow; cue.volume = Mathf.Max(.001f, volume); cue.pitch = Mathf.Max(.01f, pitch);
+            timelineDraft.Record(source, "Edit AudioCue Time");
+            cue.normalizedTime = ShowingAllEntries ? ClampAllMarkerTime(source, time) : time;
         }
+        DrawAudioFields(source, new[] { cue });
         if (GUILayout.Button("Remove AudioCue"))
-        { timelineDraft.Record(source, "Remove AudioCue"); track.cues.RemoveAt(selectedAudioCue); selectedAudioCue = -1; }
+        {
+            timelineDraft.Record(source, "Remove AudioCue");
+            timelineDraft.AudioIds(source).RemoveAt(selectedAudioCue);
+            track.cues.RemoveAt(selectedAudioCue); ClearMarkerGroup(); selectedEventId = null; selectedAudioCue = -1;
+        }
         EditorGUILayout.HelpBox("Loops stop when this phase exits. Loop phase markers fire once per preview entry. Scrubbing is silent.", MessageType.Info);
     }
 

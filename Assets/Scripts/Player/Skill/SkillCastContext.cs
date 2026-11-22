@@ -5,6 +5,10 @@ public sealed class SkillCastContext
     public SkillExecutionKind ExecutionKind { get; }
     public MeleeType MeleeType { get; }
     public bool IsBasicMelee => ExecutionKind == SkillExecutionKind.BasicMelee;
+    internal PrefabHitboxSkillPayloadDef WindupHitbox { get; set; }
+    internal ProjectileReleaseMarker ProjectileRelease { get; set; }
+    internal string ProjectileReleaseId => ProjectileRelease?.id;
+    internal bool ScheduledCastPoint { get; set; }
     public ISkillUser User { get; }
     public SkillDefinition SkillDef { get; }
     public SkillPayloadDef Execution { get; }

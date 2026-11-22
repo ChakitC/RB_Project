@@ -70,7 +70,6 @@ MonoBehaviour:
   AnimBrain: {fileID: 0}
   AnimDriver: {fileID: 0}
   RootMotionDriver: {fileID: 0}
-  PairOffsetApplier: {fileID: 0}
   MeleeController: {fileID: 0}
   AudioEmitter: {fileID: 0}
   AimRig: {fileID: 0}

@@ -118,6 +118,9 @@ public sealed partial class SkillAnimationVfxEditorWindow
             bool conflict = timelineDraft != null && timelineDraft.HasConflict;
             if (conflict) sections.Add("Source conflict");
             if (timelineDraft != null && timelineDraft.IsDirty) sections.Add("Timing");
+            if (timelineDraft != null && timelineDraft.root is SkillDefinition zoneOwner &&
+                timelineDraft.Working(zoneOwner) is SkillDefinition zoneDraft &&
+                !zoneDraft.ActivationZone.Equals(zoneOwner.ActivationZone)) sections.Add("Activation Zone");
             if (HasVfxChanges()) sections.Add("VFX");
             if (hitboxSession != null && hitboxSession.IsDirty) sections.Add("Hitbox");
             if (parrySession != null && parrySession.IsDirty) sections.Add("Parry");

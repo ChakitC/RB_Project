@@ -509,7 +509,7 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
         _activeSequentialStep = null;
     }
 
-    void OnSkillTimelineEventRaised(int requestId, CombatTimelineEventName eventName)
+    internal void OnSkillTimelineEventRaised(int requestId, CombatTimelineEventName eventName)
     {
         if (!_initialized ||
             requestId != _requestId ||

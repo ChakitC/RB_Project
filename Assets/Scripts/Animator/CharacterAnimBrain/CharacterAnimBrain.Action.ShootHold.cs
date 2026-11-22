@@ -22,7 +22,7 @@ public sealed partial class CharacterAnimBrain
         
         public override void OnEnterState()
         {
-            state = owner.PlayActionPresentation(owner.ShootHoldLoopClip, PairOffsetUpperAction.ShootHold, false);
+            state = owner.PlayActionPresentation(owner.ShootHoldLoopClip, UpperBodyAction.ShootHold, false);
         }
 
         public override void Update()

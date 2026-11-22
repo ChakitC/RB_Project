@@ -51,6 +51,7 @@ public sealed partial class DefensiveParryTestHarness
 
     void LateUpdate()
     {
+        UpdateZoneOutlines();
         SyncTestControlsInput();
         UpdateTestCursor();
     }

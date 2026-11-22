@@ -256,6 +256,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 025519c24d8f7fe408474e6793cb25a8, type: 3}
       insertIndex: -1
       addedObject: {fileID: 7874601038928929045}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 025519c24d8f7fe408474e6793cb25a8, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5618265481554854115}
   m_SourcePrefab: {fileID: 100100000, guid: 025519c24d8f7fe408474e6793cb25a8, type: 3}
 --- !u!137 &11707618435887518 stripped
 SkinnedMeshRenderer:
@@ -265,6 +268,11 @@ SkinnedMeshRenderer:
 --- !u!137 &115332328276119662 stripped
 SkinnedMeshRenderer:
   m_CorrespondingSourceObject: {fileID: 1602564128540957456, guid: 025519c24d8f7fe408474e6793cb25a8, type: 3}
+  m_PrefabInstance: {fileID: 1703712722122951550}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &120896729628397754 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -7635484424570528828, guid: 025519c24d8f7fe408474e6793cb25a8, type: 3}
   m_PrefabInstance: {fileID: 1703712722122951550}
   m_PrefabAsset: {fileID: 0}
 --- !u!137 &845350213186327866 stripped
@@ -280,6 +288,11 @@ Transform:
 --- !u!4 &1406302587881559048 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 297516237248225142, guid: 025519c24d8f7fe408474e6793cb25a8, type: 3}
+  m_PrefabInstance: {fileID: 1703712722122951550}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &1810261813308372813 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8161760340313310157, guid: 025519c24d8f7fe408474e6793cb25a8, type: 3}
   m_PrefabInstance: {fileID: 1703712722122951550}
   m_PrefabAsset: {fileID: 0}
 --- !u!137 &1934757586245261277 stripped
@@ -425,6 +438,82 @@ MonoBehaviour:
   rightAxis: 0
   axesCalibrated: 1
   editorPreviewMode: 0
+--- !u!114 &5618265481554854115
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1974164745330030127}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bab361da65b03c5439d01bf3c29eff89, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ThirdPersonAimBoneMap
+  spine: {fileID: 7208811248480357734}
+  chest: {fileID: 3061460034114827930}
+  upperChest: {fileID: 0}
+  rightMount: {fileID: 120896729628397754}
+  leftMount: {fileID: 1810261813308372813}
+  rightFiringHand: {fileID: 0}
+  primaryChain:
+  - transform: {fileID: 7208811248480357734}
+    weight: 1
+    solverPosition: {x: 0, y: 0, z: 0}
+    solverRotation: {x: 0, y: 0, z: 0, w: 1}
+    defaultLocalPosition: {x: 0, y: 0, z: 0}
+    defaultLocalRotation: {x: 0, y: 0, z: 0, w: 0}
+    length: 0
+    sqrMag: 0
+    axis: {x: -1, y: -0, z: -0}
+  - transform: {fileID: 3061460034114827930}
+    weight: 0.65
+    solverPosition: {x: 0, y: 0, z: 0}
+    solverRotation: {x: 0, y: 0, z: 0, w: 1}
+    defaultLocalPosition: {x: 0, y: 0, z: 0}
+    defaultLocalRotation: {x: 0, y: 0, z: 0, w: 0}
+    length: 0
+    sqrMag: 0
+    axis: {x: -1, y: -0, z: -0}
+  - transform: {fileID: 5329933693744098431}
+    weight: 0.045
+    solverPosition: {x: 0, y: 0, z: 0}
+    solverRotation: {x: 0, y: 0, z: 0, w: 1}
+    defaultLocalPosition: {x: 0, y: 0, z: 0}
+    defaultLocalRotation: {x: 0, y: 0, z: 0, w: 0}
+    length: 0
+    sqrMag: 0
+    axis: {x: -1, y: -0, z: -0}
+  - transform: {fileID: 5416581282101528205}
+    weight: 0.06
+    solverPosition: {x: 0, y: 0, z: 0}
+    solverRotation: {x: 0, y: 0, z: 0, w: 1}
+    defaultLocalPosition: {x: 0, y: 0, z: 0}
+    defaultLocalRotation: {x: 0, y: 0, z: 0, w: 0}
+    length: 0
+    sqrMag: 0
+    axis: {x: -1, y: -0, z: -0}
+  secondaryChain:
+  - transform: {fileID: 5692478107928151162}
+    weight: 0.4
+    solverPosition: {x: 0, y: 0, z: 0}
+    solverRotation: {x: 0, y: 0, z: 0, w: 1}
+    defaultLocalPosition: {x: 0, y: 0, z: 0}
+    defaultLocalRotation: {x: 0, y: 0, z: 0, w: 0}
+    length: 0
+    sqrMag: 0
+    axis: {x: -1, y: -0, z: -0}
+  - transform: {fileID: 6212891761965651322}
+    weight: 0.85
+    solverPosition: {x: 0, y: 0, z: 0}
+    solverRotation: {x: 0, y: 0, z: 0, w: 1}
+    defaultLocalPosition: {x: 0, y: 0, z: 0}
+    defaultLocalRotation: {x: 0, y: 0, z: 0, w: 0}
+    length: 0
+    sqrMag: 0
+    axis: {x: -1, y: -0, z: -0}
+  yawLimit: 65
+  pitchLimit: 55
 --- !u!137 &2502390539022892270 stripped
 SkinnedMeshRenderer:
   m_CorrespondingSourceObject: {fileID: 3827649971011860368, guid: 025519c24d8f7fe408474e6793cb25a8, type: 3}
@@ -465,6 +554,11 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -2426464085199329535, guid: 025519c24d8f7fe408474e6793cb25a8, type: 3}
   m_PrefabInstance: {fileID: 1703712722122951550}
   m_PrefabAsset: {fileID: 0}
+--- !u!4 &5416581282101528205 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6669622466836614643, guid: 025519c24d8f7fe408474e6793cb25a8, type: 3}
+  m_PrefabInstance: {fileID: 1703712722122951550}
+  m_PrefabAsset: {fileID: 0}
 --- !u!137 &5433503402839580623 stripped
 SkinnedMeshRenderer:
   m_CorrespondingSourceObject: {fileID: 6684295394808222897, guid: 025519c24d8f7fe408474e6793cb25a8, type: 3}
@@ -488,6 +582,11 @@ SkinnedMeshRenderer:
 --- !u!137 &6114310697476208827 stripped
 SkinnedMeshRenderer:
   m_CorrespondingSourceObject: {fileID: 4863510046312723397, guid: 025519c24d8f7fe408474e6793cb25a8, type: 3}
+  m_PrefabInstance: {fileID: 1703712722122951550}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &6212891761965651322 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -4495597852804112892, guid: 025519c24d8f7fe408474e6793cb25a8, type: 3}
   m_PrefabInstance: {fileID: 1703712722122951550}
   m_PrefabAsset: {fileID: 0}
 --- !u!137 &6534149607649185368 stripped

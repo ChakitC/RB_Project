@@ -176,6 +176,8 @@ public sealed class CharacterAnimProfileSO : ScriptableObject
     public AvatarMask upperBodyMask;
     [Min(0f)] public float actionFadeIn = 0.06f;
     [Min(0f)] public float actionFadeOut = 0.08f;
+    [Tooltip("Seconds to lower the held aiming pose when aim input is released.")]
+    [Min(0f)] public float aimReleaseFade = 0.4f;
 
     [Header("Locomotion (Layer 0)")]
     [Tooltip("Optional looping in-place sprint, used for every facing direction while sprinting.")]
@@ -233,8 +235,22 @@ public sealed class CharacterAnimProfileSO : ScriptableObject
     public ClipTransition shootHoldLoop;
     [Min(0f)] public float holdPulseMinInterval = 0.08f;
 
-    [Header("Pair Offsets")]
-    public PairOffsetProfilesSO pairOffsetProfiles;
+    [Header("Weapon aim")]
+    public bool useWeaponAimIK;
+    public WeaponRecoilSample[] firingRecoil;
+    public AnimationClip slidingReload;
+
+    public Quaternion SampleRecoil(AnimationClip clip, float phase, bool left)
+        => FindRecoil(clip)?.Evaluate(left, phase) ?? Quaternion.identity;
+
+    internal WeaponRecoilSample FindRecoil(AnimationClip clip)
+    {
+        if (firingRecoil != null)
+            foreach (var sample in firingRecoil)
+                if (sample != null && sample.clip == clip) return sample;
+        return null;
+    }
+
 
     [Header("Reload (Layer 1 or Full Body)")]
     public ClipTransition reload;
@@ -356,60 +372,6 @@ public sealed class CharacterAnimProfileSO : ScriptableObject
     {
         EnsureLocomotionDirectionalClips();
         return locomotionDirectionalClips.TryGetIssue(out issue);
-    }
-
-    public PairOffsetProfilesSO.PairOffsetProfile FindPairOffsetProfile(
-        PairOffsetBasePose basePose,
-        PairOffsetUpperAction upperAction,
-        bool includeDisabled)
-    {
-        if (pairOffsetProfiles == null)
-            return null;
-
-        PairOffsetProfilesSO.PairOffsetProfile profile =
-            pairOffsetProfiles.FindProfile(basePose, upperAction, includeDisabled);
-        if (profile != null)
-            return profile;
-
-        AnimationClip baseClip = GetPairOffsetBaseClip(basePose);
-        AnimationClip upperClip = GetPairOffsetUpperClip(upperAction);
-        return baseClip != null && upperClip != null
-            ? pairOffsetProfiles.FindProfile(baseClip, upperClip, includeDisabled)
-            : null;
-    }
-
-    public AnimationClip GetPairOffsetBaseClip(PairOffsetBasePose pose)
-    {
-        EnsureLocomotionDirectionalClips();
-
-        return pose switch
-        {
-            PairOffsetBasePose.Idle => locomotionDirectionalClips.idle,
-            PairOffsetBasePose.Forward => locomotionDirectionalClips.forward,
-            PairOffsetBasePose.Backward => locomotionDirectionalClips.backward,
-            PairOffsetBasePose.Left => locomotionDirectionalClips.left,
-            PairOffsetBasePose.Right => locomotionDirectionalClips.right,
-            PairOffsetBasePose.ForwardLeft => locomotionDirectionalClips.forwardLeft,
-            PairOffsetBasePose.ForwardRight => locomotionDirectionalClips.forwardRight,
-            PairOffsetBasePose.BackwardLeft => locomotionDirectionalClips.backwardLeft,
-            PairOffsetBasePose.BackwardRight => locomotionDirectionalClips.backwardRight,
-            PairOffsetBasePose.Slide => slide != null ? slide.Clip : null,
-            PairOffsetBasePose.Sprint => sprint != null ? sprint.Clip : null,
-            PairOffsetBasePose.CrouchIdle => crouchIdle != null ? crouchIdle.Clip : null,
-            PairOffsetBasePose.CrouchMove => crouchMove != null ? crouchMove.Clip : null,
-            _ => null,
-        };
-    }
-
-    public AnimationClip GetPairOffsetUpperClip(PairOffsetUpperAction action)
-    {
-        return action switch
-        {
-            PairOffsetUpperAction.ShootPulse => shootPulse != null ? shootPulse.Clip : null,
-            PairOffsetUpperAction.ShootHold => shootHoldLoop != null ? shootHoldLoop.Clip : null,
-            PairOffsetUpperAction.Reload => reload != null ? reload.Clip : null,
-            _ => null,
-        };
     }
 
     private void OnEnable()

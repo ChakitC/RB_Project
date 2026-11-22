@@ -159,6 +159,55 @@ internal sealed class AnimationTimelineBinding
         }
     }
 
+    internal void PrepareSkillEvents(PlaybackChannel channel, IReadOnlyList<CombatTimelineEventName> additionalNames)
+    {
+        var definition = channel.Request.Definition;
+        var names = channel.Request.TimelineEventNames;
+        names.Clear();
+        definition?.CollectTimelineEventNames(names);
+        if (additionalNames != null)
+        {
+            for (int i = 0; i < additionalNames.Count; i++)
+            {
+                var name = additionalNames[i];
+                if (CombatTimelineEventNames.IsValid(name) && !names.Contains(name)) names.Add(name);
+            }
+        }
+        EnsureSkillVfxPresenter(definition);
+    }
+
+    internal void BindSkillEvents(AnimancerEvent.Sequence events, PlaybackChannel channel, ClipTransition clip,
+        Action<CombatTimelineEventName> onMarker, Action<int> onVfx)
+    {
+        if (events == null) return;
+
+        var request = channel.Request;
+        var definition = request.Definition;
+        var raiseMarker = Guard(channel, onMarker);
+        BindTimelineEventCallbacks(events, request.TimelineEventNames, clip, raiseMarker, warnMissing: true);
+        if (definition != null && definition.HasProjectileReleases && request.ExecutionKind == SkillExecutionKind.StandardSkill &&
+            clip == definition.skillClip)
+            foreach (var marker in definition.projectileReleases)
+                events.Add(marker.normalizedTime, () => raiseMarker(CombatTimelineEventName.ProjectileRelease));
+        if (!request.TargetRushPrepared)
+            BindVfxTimelineEventCallbacks(events, definition, clip, Guard(channel, onVfx));
+
+        if (definition == null || !definition.ParryablePreCast) return;
+        string clipName = clip != null && clip.Clip != null ? clip.Clip.name : "<none>";
+        BindTimelineEventCallback(events, definition.PreCastOpenEventName, clipName, raiseMarker, warnMissing: false);
+        BindTimelineEventCallback(events, definition.PreCastCloseEventName, clipName, raiseMarker, warnMissing: false);
+
+        if (!definition.UseFallbackPreCastWindow) return;
+        AddFallbackMarker(definition.FallbackPreCastOpenNormalized, definition.PreCastOpenEventName);
+        AddFallbackMarker(definition.FallbackPreCastCloseNormalized, definition.PreCastCloseEventName);
+
+        void AddFallbackMarker(float normalizedTime, CombatTimelineEventName name)
+        {
+            if (CombatTimelineEventNames.IsValid(name))
+                events.Add(Mathf.Clamp(normalizedTime, 0f, 0.999f), () => raiseMarker(name));
+        }
+    }
+
     internal void BindTimelineEventCallbacks(
         AnimancerEvent.Sequence runtimeEvents,
         IReadOnlyList<CombatTimelineEventName> eventNames,

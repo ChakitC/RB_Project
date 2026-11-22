@@ -24,7 +24,15 @@ public sealed partial class CharacterAnimBrain
 
         private float _watchdogRemaining;
 
+        internal SpecialReactionInterruptReason InterruptReason { get; set; } = SpecialReactionInterruptReason.OwnershipLost;
+
         public Locomotion_SpecialReaction(CharacterAnimBrain owner) : base(owner) { }
+
+        internal void Prepare(float missingClipFallbackSeconds)
+        {
+            InterruptReason = SpecialReactionInterruptReason.OwnershipLost;
+            _fallbackRemaining = missingClipFallbackSeconds > 0f ? Mathf.Max(.05f, missingClipFallbackSeconds) : .6f;
+        }
 
         /// <summary>
         /// Always true. A missing clip is not a reason to refuse the reaction: the locked design
@@ -38,8 +46,6 @@ public sealed partial class CharacterAnimBrain
         {
             _completedNormally = false;
             _clipFallbackActive = false;
-
-
 
             // Full animation translation (Y included) and animation yaw, constrained against
             // environment geometry. Planar-only would flatten an authored recoil arc, and the
@@ -77,7 +83,6 @@ public sealed partial class CharacterAnimBrain
         private void BeginMissingClipFallback()
         {
             _clipFallbackActive = true;
-            _fallbackRemaining = Mathf.Max(0.05f, owner._specialReactionFallbackSeconds);
             _watchdogRemaining = _fallbackRemaining + SpecialReactionWatchdogGrace;
 
             Debug.LogWarning(

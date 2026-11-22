@@ -41,6 +41,8 @@ public sealed partial class DefensiveParryAttack
 
     void EndParryOffer()
     {
+        if (projectileVolleys != null)
+            foreach (var volley in projectileVolleys) volley?.EndCasting();
         offerEnded = true;
         WithdrawParryOffer();
     }
@@ -72,7 +74,9 @@ public sealed partial class DefensiveParryAttack
             reason = "No available defender or safe approach";
             return InterruptionCommandResult.NoAvailableAlly;
         }
-        if (profile.mode == DefensiveParryMode.Contact && !UsesCustomPosition)
+        if (ProjectileVolley != null)
+            impactSeconds = ProjectileVolley.EstimateArrivalSeconds(player.transform.position);
+        else if (profile.mode == DefensiveParryMode.Contact && !UsesCustomPosition)
             TryPredictContactThreat(player, out impactSeconds);
         else
         {

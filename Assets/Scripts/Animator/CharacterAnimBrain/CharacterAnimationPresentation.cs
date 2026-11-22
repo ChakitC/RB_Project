@@ -9,9 +9,12 @@ internal sealed class CharacterAnimationPresentation
     private AnimancerLayer fullBodyActionLayer;
     private AvatarMask fullBodyActionMask;
     private readonly List<AnimancerState> retiredTemporaryStates = new();
-    private readonly Dictionary<AnimancerState, PairOffsetUpperAction> actionOffsetStates = new();
-    private readonly List<AnimancerState> finishedOffsetStates = new();
-    private readonly CharacterAnimationContributions baseContributions = new();
+    private readonly Dictionary<AnimancerState, UpperBodyAction> upperActions = new();
+    private readonly List<AnimancerState> finishedActions = new();
+    private readonly HashSet<AnimancerState> movementStates = new();
+    private LinearMixerState reloadMixer;
+    private AnimancerState slideState;
+    private ClipState aimPose;
 
     private AnimancerComponent animancer;
     private CharacterAnimProfileSO profile;
@@ -25,6 +28,8 @@ internal sealed class CharacterAnimationPresentation
     internal AnimancerLayer FullBodyLayer => fullBodyActionLayer;
     internal float LocomotionWeight => LayerWeight(animancer != null && animancer.IsGraphInitialized ? LocoLayer : null);
     internal float UpperWeight => LayerWeight(upperActionPresentationLayer);
+    internal bool IsReleasingAimPose => aimPose != null && upperActionPresentationLayer?.CurrentState == aimPose &&
+        upperActionPresentationLayer.TargetWeight == 0f && UpperWeight > 0f;
     internal float FullBodyWeight => LayerWeight(fullBodyActionLayer);
     private static float LayerWeight(AnimancerLayer layer) => layer != null && layer.Playable.IsValid() ? layer.Weight : 0f;
     internal int PendingCleanupCount => retiredTemporaryStates.Count;
@@ -42,7 +47,6 @@ internal sealed class CharacterAnimationPresentation
     private void InitializePresentationLayers()
     {
         upperActionPresentationLayer = ActLayer;
-        upperActionPresentationLayer.Mask = UpperBodyMask;
         upperActionPresentationLayer.SetLayerWeightOnPlay = false;
         upperActionPresentationLayer.Weight = 0f;
 
@@ -53,6 +57,8 @@ internal sealed class CharacterAnimationPresentation
             name = "Character Full Body Action",
             hideFlags = HideFlags.HideAndDontSave,
         };
+        // An unmasked profile (such as the turret) also needs a live mask after a scene reload.
+        upperActionPresentationLayer.Mask = UpperBodyMask ? UpperBodyMask : fullBodyActionMask;
         fullBodyActionLayer.Mask = fullBodyActionMask;
         fullBodyActionLayer.SetLayerWeightOnPlay = false;
         fullBodyActionLayer.Weight = 0f;
@@ -76,7 +82,7 @@ internal sealed class CharacterAnimationPresentation
     internal void DestroyLocomotionPose(AnimancerState state)
     {
         if (state == null) return;
-        baseContributions.Forget(state);
+        movementStates.Remove(state);
         if (state.Playable.IsValid()) state.Destroy();
     }
 
@@ -94,12 +100,15 @@ internal sealed class CharacterAnimationPresentation
 
     private AnimancerState RegisterLocomotion(AnimancerState state, ITransition transition)
     {
-        baseContributions.Register(state, transition, profile);
+        if (ReferenceEquals(transition, profile.slide)) slideState = state;
+        if (ReferenceEquals(transition, profile.ResolveLocomotionMixer()) ||
+            ReferenceEquals(transition, profile.slide) || ReferenceEquals(transition, profile.sprint) ||
+            ReferenceEquals(transition, profile.crouchIdle) || ReferenceEquals(transition, profile.crouchMove))
+            movementStates.Add(state);
+        else
+            movementStates.Remove(state);
         return state;
     }
-
-    internal void GetBaseContributions(List<PairOffsetBasePoseWeight> output)
-        => baseContributions.Collect(LocoLayer, output);
 
     internal AnimancerState PlayLocomotionTransition(AnimationClip clip, float fadeDuration)
         => UnregisteredLocomotion(TrackPlayedState(LocoLayer.Play(clip, fadeDuration)));
@@ -109,7 +118,7 @@ internal sealed class CharacterAnimationPresentation
 
     private AnimancerState UnregisteredLocomotion(AnimancerState state)
     {
-        baseContributions.Forget(state);
+        movementStates.Remove(state);
         return state;
     }
 
@@ -130,7 +139,7 @@ internal sealed class CharacterAnimationPresentation
     }
 
     internal AnimancerState PlayActionPresentation(ClipTransition transition,
-        PairOffsetUpperAction upperAction, bool fullBody, float? fade = null)
+        UpperBodyAction upperAction, bool fullBody, float? fade = null)
     {
         if (transition == null || !transition.IsValid)
             return null;
@@ -138,7 +147,23 @@ internal sealed class CharacterAnimationPresentation
         AnimancerLayer layer = fullBody ? fullBodyActionLayer : ActLayer;
         FadeActionLayer(fullBody ? ActLayer : fullBodyActionLayer);
         AnimancerState state;
-        if (layer.Weight > ActionLayerActiveWeightThreshold && layer.CurrentState != null)
+        if (!fullBody && upperAction == UpperBodyAction.Reload && profile.slidingReload)
+        {
+            if (reloadMixer == null)
+            {
+                reloadMixer = new LinearMixerState { ExtrapolateSpeed = false };
+                reloadMixer.SetParent(layer);
+                reloadMixer.Add(transition.Clip, 0f);
+                reloadMixer.Add(profile.slidingReload, 1f);
+            }
+            UpdateSlideReload();
+            reloadMixer.NormalizedTime = 0f;
+            float currentWeight = layer.Weight;
+            state = layer.Play(reloadMixer, currentWeight > ActionLayerActiveWeightThreshold ? transition.FadeDuration : 0f);
+            layer.Weight = currentWeight;
+            layer.StartFade(1f, fade ?? ActionFadeIn);
+        }
+        else if (layer.Weight > ActionLayerActiveWeightThreshold && layer.CurrentState != null)
         {
             layer.StartFade(1f, fade ?? ActionFadeIn);
             state = fade.HasValue ? layer.Play(transition, fade.Value) : layer.Play(transition);
@@ -152,8 +177,7 @@ internal sealed class CharacterAnimationPresentation
         }
 
         PrepareTransitionState(state, transition);
-        if (!fullBody && state != null)
-            actionOffsetStates[state] = upperAction;
+        if (state != null && !fullBody) upperActions[state] = upperAction;
         return state;
     }
 
@@ -161,6 +185,35 @@ internal sealed class CharacterAnimationPresentation
     {
         if (layer != null && layer.Playable.IsValid())
             layer.StartFade(0f, ActionFadeOut);
+    }
+
+    internal void SetAimPose(bool active)
+    {
+        var layer = ActLayer;
+        if (!active)
+        {
+            if (aimPose != null && layer.CurrentState == aimPose && layer.TargetWeight > 0f)
+                layer.StartFade(0f, profile.aimReleaseFade);
+            return;
+        }
+        var clip = profile.shootHoldLoop?.Clip;
+        if (!clip || (aimPose != null && layer.CurrentState == aimPose && layer.TargetWeight == 1f))
+            return;
+
+        // An independent, stationary state keeps the grip without advancing the firing clip or its events.
+        if (aimPose == null)
+        {
+            aimPose = new ClipState(clip);
+            aimPose.SetParent(layer);
+            aimPose.SharedEvents = null;
+            aimPose.Speed = 0f;
+            aimPose.NormalizedTime = 0f;
+        }
+        float weight = layer.Weight;
+        layer.Play(aimPose, weight > ActionLayerActiveWeightThreshold ? ActionFadeIn : 0f);
+        layer.Weight = weight;
+        layer.StartFade(1f, ActionFadeIn);
+        upperActions[aimPose] = UpperBodyAction.Aim;
     }
 
     internal void FadeOutActions()
@@ -191,29 +244,65 @@ internal sealed class CharacterAnimationPresentation
             else if (state.Weight == 0f && state.TargetWeight == 0f)
             {
                 retiredTemporaryStates.RemoveAt(i);
-                baseContributions.Forget(state);
+                movementStates.Remove(state);
                 state.Destroy();
             }
         }
 
-        finishedOffsetStates.Clear();
-        foreach (var pair in actionOffsetStates)
+        UpdateSlideReload();
+        finishedActions.Clear();
+        foreach (var pair in upperActions)
             if (!pair.Key.Playable.IsValid() ||
                 (pair.Key.Weight == 0f && pair.Key.TargetWeight == 0f))
-                finishedOffsetStates.Add(pair.Key);
-        foreach (var state in finishedOffsetStates)
-            actionOffsetStates.Remove(state);
+                finishedActions.Add(pair.Key);
+        foreach (var state in finishedActions)
+            upperActions.Remove(state);
     }
 
-    internal void GetActionContributions(List<PairOffsetActionWeight> actions)
+    private void UpdateSlideReload()
     {
-        float weight = Mathf.Clamp01(ActLayer.Weight) * (1f - Mathf.Clamp01(fullBodyActionLayer.Weight));
-        foreach (var pair in actionOffsetStates)
+        if (reloadMixer != null)
+            reloadMixer.Parameter = slideState != null && slideState.Playable.IsValid() ? slideState.Weight : 0f;
+    }
+
+    internal float GetWeaponAim(bool aiming, bool aerial, out Quaternion right, out Quaternion left,
+        out WeaponRecoilSample.GripPose grip, out float gripWeight)
+    {
+        right = left = Quaternion.identity;
+        grip = default;
+        gripWeight = 0f;
+        if (upperActionPresentationLayer == null) return 0f;
+        float movement = 0f;
+        foreach (var state in movementStates)
+            if (state.Playable.IsValid()) movement += state.Weight;
+        float layer = UpperWeight;
+        float shoot = 0f;
+        foreach (var entry in upperActions)
         {
-            if (pair.Value == PairOffsetUpperAction.None || !pair.Key.Playable.IsValid()) continue;
-            float contribution = weight * Mathf.Clamp01(pair.Key.Weight);
-            if (contribution > 0f) actions.Add(new PairOffsetActionWeight(pair.Value, contribution, pair.Key.Clip));
+            var state = entry.Key;
+            if (entry.Value != UpperBodyAction.Aim && entry.Value != UpperBodyAction.ShootPulse && entry.Value != UpperBodyAction.ShootHold ||
+                !state.Playable.IsValid() || state.Weight <= 0f) continue;
+            float weight = layer * state.Weight;
+            if (weight <= 0f) continue;
+            shoot += weight;
+            float ratio = weight / shoot;
+            var sample = profile.FindRecoil(state.Clip);
+            right = Quaternion.Slerp(right, sample?.Evaluate(false, state.NormalizedTime) ?? Quaternion.identity, ratio);
+            left = Quaternion.Slerp(left, sample?.Evaluate(true, state.NormalizedTime) ?? Quaternion.identity, ratio);
+            if (sample?.rightGrip != null && sample.rightGrip.Length > 0)
+            {
+                var pose = sample.EvaluateGrip(state.NormalizedTime);
+                grip = gripWeight == 0f ? pose : WeaponRecoilSample.GripPose.Blend(grip, pose, weight / (gripWeight + weight));
+                gripWeight += weight;
+            }
         }
+        right = Quaternion.Slerp(Quaternion.identity, right, shoot);
+        left = Quaternion.Slerp(Quaternion.identity, left, shoot);
+        float visibility = (1f - FullBodyWeight) * (aerial ? 1f : Mathf.Clamp01(movement));
+        gripWeight = Mathf.Clamp01(gripWeight) * visibility;
+        // Grounded ADS follows the visible grip pose; the aerial skill has its own aiming posture.
+        bool hasAimPose = profile.useWeaponAimIK && profile.shootHoldLoop?.Clip;
+        return Mathf.Clamp01(shoot + (aiming && (aerial || !hasAimPose) ? 1f - layer : 0f)) * visibility;
     }
 
     internal void StopPresentationTransitions()
@@ -222,9 +311,14 @@ internal sealed class CharacterAnimationPresentation
             if (state.Playable.IsValid())
                 state.Destroy();
         retiredTemporaryStates.Clear();
-        actionOffsetStates.Clear();
-        baseContributions.Clear();
-        finishedOffsetStates.Clear();
+        upperActions.Clear();
+        movementStates.Clear();
+        slideState = null;
+        if (aimPose != null && aimPose.Playable.IsValid()) aimPose.Destroy();
+        aimPose = null;
+        if (reloadMixer != null && reloadMixer.Playable.IsValid()) reloadMixer.Destroy();
+        reloadMixer = null;
+        finishedActions.Clear();
         if (upperActionPresentationLayer != null && upperActionPresentationLayer.Playable.IsValid())
             upperActionPresentationLayer.Stop();
         if (fullBodyActionLayer != null && fullBodyActionLayer.Playable.IsValid())

@@ -3465,6 +3465,30 @@ MonoBehaviour:
   spine: {fileID: 2734334760085457517}
   chest: {fileID: 7747569006648668561}
   upperChest: {fileID: 0}
+  rightMount: {fileID: 8529064143701281377}
+  leftMount: {fileID: 0}
+  primaryChain:
+  - transform: {fileID: 2734334760085457517}
+    weight: 0.5
+    solverPosition: {x: 0, y: 0, z: 0}
+    solverRotation: {x: 0, y: 0, z: 0, w: 1}
+    defaultLocalPosition: {x: 0, y: 0, z: 0}
+    defaultLocalRotation: {x: 0, y: 0, z: 0, w: 0}
+    length: 0
+    sqrMag: 0
+    axis: {x: -1, y: -0, z: -0}
+  - transform: {fileID: 7747569006648668561}
+    weight: 1
+    solverPosition: {x: 0, y: 0, z: 0}
+    solverRotation: {x: 0, y: 0, z: 0, w: 1}
+    defaultLocalPosition: {x: 0, y: 0, z: 0}
+    defaultLocalRotation: {x: 0, y: 0, z: 0, w: 0}
+    length: 0
+    sqrMag: 0
+    axis: {x: -1, y: -0, z: -0}
+  secondaryChain: []
+  yawLimit: 65
+  pitchLimit: 55
 --- !u!114 &2832055477385882524
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3575,5 +3599,10 @@ SkinnedMeshRenderer:
 --- !u!4 &7747569006648668561 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 4456505482534452708, guid: 411cad361d9bf2c45b315ee7ff2425f0, type: 3}
+  m_PrefabInstance: {fileID: 6222942146435304565}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &8529064143701281377 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2306131421498131988, guid: 411cad361d9bf2c45b315ee7ff2425f0, type: 3}
   m_PrefabInstance: {fileID: 6222942146435304565}
   m_PrefabAsset: {fileID: 0}

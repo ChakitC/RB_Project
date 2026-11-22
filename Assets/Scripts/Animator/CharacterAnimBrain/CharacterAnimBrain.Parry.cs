@@ -4,14 +4,12 @@ using UnityEngine;
 public sealed partial class CharacterAnimBrain
 {
     Locomotion_Parry parryState;
-    int parryRequestId;
-    ParryAnimationSettings parryProfile;
     public ParryAnimationSettings ParryAnimation => TryGetAnimProfile(out var profile) ? profile.parry : null;
-    public ParryAnimationPhase ParryPhase => parryRequestId > 0 && parryState != null ? parryState.Phase : ParryAnimationPhase.None;
-    public bool IsParryPlaybackActive => parryRequestId > 0;
+    public ParryAnimationPhase ParryPhase => IsParryPlaybackActive ? parryState.Phase : ParryAnimationPhase.None;
+    public bool IsParryPlaybackActive => parryState?.RequestId > 0;
     public float ParryImpactProgress => ParryPhase == ParryAnimationPhase.Impact ? parryState.ImpactProgress : 0f;
     // Duration of the accepted playback, including the recoil motor's minimum Impact time.
-    internal float ParryRecoveryDuration => IsParryPlaybackActive && parryState != null
+    internal float ParryRecoveryDuration => IsParryPlaybackActive
         ? parryState.RecoveryDuration : 0f;
 
     internal bool TryBeginParry(int requestId) => TryBeginParryPlayback(requestId, ParryAnimation);
@@ -24,17 +22,16 @@ public sealed partial class CharacterAnimBrain
             !TryInitialize() || !CanStartAnimation(CharacterAnimationMode.Parry, CharacterAnimationTransitionReason.NormalCommand))
             return false;
         parryState ??= new Locomotion_Parry(this);
-        parryRequestId = requestId;
-        parryProfile = profile.Copy();
+        parryState.Prepare(requestId, profile);
         StopReloadAction();
         if (TrySetLocomotionState(parryState)) return true;
-        parryRequestId = 0;
+        parryState.ClearRequest();
         return false;
     }
 
     internal bool TryParryImpact(int requestId, float minimumDuration)
     {
-        if (requestId != parryRequestId ||
+        if (requestId != parryState?.RequestId ||
             (ParryPhase != ParryAnimationPhase.Begin && ParryPhase != ParryAnimationPhase.Loop)) return false;
         parryState.Impact(minimumDuration);
         return true;
@@ -42,20 +39,22 @@ public sealed partial class CharacterAnimBrain
 
     internal void EndParry(int requestId, bool immediate)
     {
-        if (requestId <= 0 || requestId != parryRequestId) return;
+        if (requestId <= 0 || requestId != parryState?.RequestId) return;
         if (immediate) TrySetLocomotionState(IsDowned ? crawlState : locomotion);
         else parryState.Exit();
     }
 
     internal void BeginCooperativeStruggle(int requestId)
     {
-        if (requestId == parryRequestId && (ParryPhase == ParryAnimationPhase.Begin || ParryPhase == ParryAnimationPhase.Loop))
+        if (requestId == parryState?.RequestId && (ParryPhase == ParryAnimationPhase.Begin || ParryPhase == ParryAnimationPhase.Loop))
             parryState.Struggle();
     }
 
     private sealed class Locomotion_Parry : LocomotionState
     {
         readonly CharacterAnimBrain owner;
+        ParryAnimationSettings profile;
+        internal int RequestId { get; private set; }
         AnimancerState clip;
         float elapsed;
         float impactDuration;
@@ -64,8 +63,20 @@ public sealed partial class CharacterAnimBrain
         bool struggling;
         public ParryAnimationPhase Phase { get; private set; }
         public float ImpactProgress => Mathf.Clamp01(elapsed / Mathf.Max(.01f, impactDuration));
-        public float RecoveryDuration => impactDuration + Mathf.Max(0f, owner.parryProfile.exitSeconds);
+        public float RecoveryDuration => impactDuration + Mathf.Max(0f, profile.exitSeconds);
         public Locomotion_Parry(CharacterAnimBrain owner) { this.owner = owner; }
+        internal void Prepare(int requestId, ParryAnimationSettings settings)
+        {
+            profile = settings.Copy();
+            RequestId = requestId;
+        }
+
+        internal void ClearRequest()
+        {
+            RequestId = 0;
+            profile = null;
+        }
+
         public override void OnEnterState()
         {
             completed = false;
@@ -74,16 +85,15 @@ public sealed partial class CharacterAnimBrain
             owner.ClearRootMotionPolicy();
             Phase = ParryAnimationPhase.Begin;
             elapsed = 0f;
-            clip = owner.presentation.PlayLocomotionTransition(owner.parryProfile.beginClip, owner.parryProfile.fadeSeconds);
-            clip.NormalizedTime = owner.parryProfile.beginStartNormalized;
+            clip = owner.presentation.PlayLocomotionTransition(profile.beginClip, profile.fadeSeconds);
+            clip.NormalizedTime = profile.beginStartNormalized;
             clip.Speed = 0f;
             clip.SharedEvents = null;
-            owner.EmitPlaybackSignal(PlaybackKind.Parry, PlaybackPhase.Started, owner.parryRequestId);
+            owner.EmitPlaybackSignal(PlaybackKind.Parry, PlaybackPhase.Started, RequestId);
         }
         public override void Update()
         {
             elapsed += owner.AnimationDeltaTime;
-            var profile = owner.parryProfile;
             if (Phase == ParryAnimationPhase.Begin)
             {
                 clip.NormalizedTime = Mathf.Lerp(profile.beginStartNormalized, profile.guardPoseNormalized,
@@ -120,22 +130,22 @@ public sealed partial class CharacterAnimBrain
         }
         public void Struggle()
         {
-            if (owner.parryProfile.cooperativeStruggleClip == null) return;
+            if (profile.cooperativeStruggleClip == null) return;
             Phase = ParryAnimationPhase.Loop; elapsed = 0f; struggling = true;
-            PlayLoop(owner.parryProfile.cooperativeStruggleClip);
+            PlayLoop(profile.cooperativeStruggleClip);
         }
         void PlayLoop(AnimationClip animation)
         {
-            clip = owner.presentation.PlayLocomotionTransition(animation, owner.parryProfile.fadeSeconds);
+            clip = owner.presentation.PlayLocomotionTransition(animation, profile.fadeSeconds);
             clip.NormalizedTime = 0f; clip.Speed = 0f; clip.SharedEvents = null;
         }
         public void Impact(float minimumDuration)
         {
             Phase = ParryAnimationPhase.Impact;
             elapsed = 0f;
-            impactDuration = Mathf.Max(0.01f, owner.parryProfile.impactSeconds, minimumDuration);
-            clip = owner.presentation.PlayLocomotionTransition(owner.parryProfile.impactClip, owner.parryProfile.fadeSeconds);
-            clip.NormalizedTime = owner.parryProfile.impactStartNormalized;
+            impactDuration = Mathf.Max(0.01f, profile.impactSeconds, minimumDuration);
+            clip = owner.presentation.PlayLocomotionTransition(profile.impactClip, profile.fadeSeconds);
+            clip.NormalizedTime = profile.impactStartNormalized;
             clip.Speed = 0f;
             clip.SharedEvents = null;
         }
@@ -144,7 +154,7 @@ public sealed partial class CharacterAnimBrain
             if (Phase == ParryAnimationPhase.Exit) return;
             Phase = ParryAnimationPhase.Exit;
             elapsed = 0f;
-            if (owner.parryProfile.exitClip != null) PlayLoop(owner.parryProfile.exitClip);
+            if (profile.exitClip != null) PlayLoop(profile.exitClip);
         }
         public override void OnExitState()
         {
@@ -152,8 +162,8 @@ public sealed partial class CharacterAnimBrain
             if (clip != null && UnityEngine.Playables.PlayableExtensions.IsValid(clip.Playable)) { clip.Speed = 0f; clip.SharedEvents = null; }
             owner.ExitExclusiveLocomotion(previousRootMotion);
             owner.ClearRootMotionPolicy();
-            int request = owner.parryRequestId;
-            owner.parryRequestId = 0;
+            int request = RequestId;
+            ClearRequest();
             Phase = ParryAnimationPhase.None;
             if (request > 0) owner.EmitPlaybackSignal(PlaybackKind.Parry,
                 completed ? PlaybackPhase.Completed : PlaybackPhase.Interrupted, request);

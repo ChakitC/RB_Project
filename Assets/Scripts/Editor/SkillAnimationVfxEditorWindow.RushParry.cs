@@ -174,16 +174,21 @@ public sealed partial class SkillAnimationVfxEditorWindow
         GUILayout.Label(isRush ? window.phase + " · Close" : "Close"); float to = DrawTimeFields(parrySession.EndAt(index), GetClip(ownerSource));
         if (from != parrySession.StartAt(index) || to != parrySession.EndAt(index))
         { PausePreview(); parrySession.SetRange(index, Mathf.Clamp01(from), Mathf.Clamp01(to)); }
-        DrawCustomParryPosition(index);
-        DrawRushParryTiming(ownerSource, index);
-        EditorGUI.BeginChangeCheck();
-        var outcome = (DefensiveParryOutcome)EditorGUILayout.EnumPopup("On success", window.onSuccess);
-        if (EditorGUI.EndChangeCheck()) { Undo.RecordObject(parrySession, "Edit Parry Outcome"); window.onSuccess = outcome; }
         EditorGUI.BeginChangeCheck();
         var mode = isRush
             ? (DefensiveParryMode)EditorGUILayout.Popup("Mode", (int)parrySession.mode, new[] { "Contact", "Timed Approach" })
             : (DefensiveParryMode)EditorGUILayout.EnumPopup("Mode", parrySession.mode);
         if (EditorGUI.EndChangeCheck()) parrySession.SetMode(mode);
+        if (parrySession.mode == DefensiveParryMode.Projectile)
+        {
+            EditorGUILayout.HelpBox("Impact on projectile contact. The first guarded shot disperses.", MessageType.Info);
+            return;
+        }
+        DrawCustomParryPosition(index);
+        DrawRushParryTiming(ownerSource, index);
+        EditorGUI.BeginChangeCheck();
+        var outcome = (DefensiveParryOutcome)EditorGUILayout.EnumPopup("On success", window.onSuccess);
+        if (EditorGUI.EndChangeCheck()) { Undo.RecordObject(parrySession, "Edit Parry Outcome"); window.onSuccess = outcome; }
         if (DefensiveParryApproachPopup.DrawWindowTiming(parrySession, index))
         { PausePreview(); UpdateAuthoringDirtyState(); }
         if (parrySession.mode != DefensiveParryMode.Contact)

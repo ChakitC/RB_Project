@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Animancer;
 using Sirenix.OdinInspector;
@@ -12,6 +13,13 @@ using UnityEditor;
 [HideMonoScript]
 public partial class SkillDefinition : SkillDefinitionBase
 {
+    [SerializeField, FoldoutGroup("Gameplay/AI Activation Zone")]
+    SkillActivationZone activationZone = SkillActivationZone.Default;
+    public SkillActivationZone ActivationZone => activationZone;
+#if UNITY_EDITOR
+    public void SetActivationZoneForAuthoring(SkillActivationZone zone) => activationZone = zone;
+#endif
+
     [UnityEngine.Serialization.FormerlySerializedAs("blockSettings")]
     [SerializeField, FoldoutGroup("Defensive Parry"), InlineProperty, HideLabel]
     SkillDefensiveParrySettings parrySettings = new SkillDefensiveParrySettings { enabled = false };
@@ -235,9 +243,21 @@ public partial class SkillDefinition : SkillDefinitionBase
     [SerializeField] private bool preserveVerticalRootMotion;
 
     [PropertyOrder(-35)]
+    [FoldoutGroup("Presentation", Expanded = true), LabelText("Apply Clip Root Yaw"), ToggleLeft]
+    [Tooltip("Rotate the caster around its up axis using this skill clip's root motion.")]
+    [SerializeField] private bool applyClipRootYaw;
+
+    [PropertyOrder(-35)]
     [FoldoutGroup("Presentation", Expanded = true), LabelText("Cast Point"), Range(0f, 1f), SuffixLabel("normalized")]
     [HideIf(nameof(IsCombo))]
     public float castPointNormalized = DefaultCastPointNormalized;
+    [HideInInspector] public List<ProjectileReleaseMarker> projectileReleases = new();
+    public bool HasProjectileReleases => projectileReleases != null && projectileReleases.Count > 0;
+    internal ProjectileReleaseMarker[] OrderedProjectileReleases() =>
+        projectileReleases.OrderBy(marker => marker.normalizedTime).ToArray();
+    public bool SupportsProjectileReleases => !IsCombo && !UsesAerial && !UsesTargetRush && !IsCutsceneSkill &&
+        HasProjectilePayload && skillClip?.Clip != null;
+
 
     [SerializeField, HideInInspector]
     private List<SkillVfxEvent> skillVfxEvents = new List<SkillVfxEvent>();
@@ -260,6 +280,7 @@ public partial class SkillDefinition : SkillDefinitionBase
     public bool HasHitLag => HasHitLagMarker();
     public bool IgnoreCharacterCollisionDuringRootMotion => ignoreCharacterCollisionDuringRootMotion;
     public bool PreserveVerticalRootMotion => preserveVerticalRootMotion;
+    public bool ApplyClipRootYaw => applyClipRootYaw;
 
     [PropertyOrder(-25)]
     [FoldoutGroup("Cutscene Skill", Expanded = false), LabelText("Is Cutscene Skill"), ToggleLeft]
@@ -312,7 +333,7 @@ public partial class SkillDefinition : SkillDefinitionBase
     public IReadOnlyList<SkillVfxEvent> SkillVfxEvents => skillVfxEvents ?? (skillVfxEvents = new List<SkillVfxEvent>());
     public bool HasSkillVfxEvents => skillVfxEvents != null && skillVfxEvents.Count > 0;
     public bool RequiresSkillTimelineEvents =>
-        (payload != null && payload.RequiresSkillTimelineEvents) || HasSkillVfxEvents;
+        HasProjectileReleases || (payload != null && payload.RequiresSkillTimelineEvents) || HasSkillVfxEvents;
 
     public void ReplaceSkillVfxEvents(List<SkillVfxEvent> events)
     {

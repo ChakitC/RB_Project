@@ -84,7 +84,7 @@ types, including:
 - shared displacement and navigation ownership: `MovementMotor` (`CharacterMovementMotor`)
 - common modules: `TargetInfo`, `CharacterEquipment`, `AccessoryLoadout`,
   `WeaponSystem`, `CharacterAnimBrain`, `CharacterAnimDriver`,
-  `CharacterPairOffsetApplier`, `MeleeController`
+  `ThirdPersonAimRigController`, `MeleeController`
 - visual and collider support: `CharacterContextPartyLoader`,
   `CharacterVisualController`, `CharacterVisibilityController` (`Visibility`),
   `UIManager`, `CharacterColliderRefs`

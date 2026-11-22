@@ -15,6 +15,10 @@ public partial class PlayerMovementCC : MonoBehaviour
     [SerializeField] float rampUpTime = 0.25f;
     [SerializeField] float rampDownTime = 0.20f;
     [SerializeField, Min(0f)] float rotationSharpness = 14f;
+    [SerializeField, Min(1f)] float aimReleaseTurnSpeed = 300f;
+    bool returningFromCombatFacing;
+    internal bool IsTurningFromAim => returningFromCombatFacing && !GameplayCameraDirector.HasCombatAlignment &&
+        !IsSliding && !IsSprinting;
     float _move01;
 
     [Header("Slow While Combat")]
@@ -241,12 +245,14 @@ public partial class PlayerMovementCC : MonoBehaviour
         Transform rotateRoot = actorRoot ? actorRoot : transform;
         if (IsSprinting)
         {
+            returningFromCombatFacing = false;
             // Travel already turns smoothly toward the camera; facing shares that heading.
             rotateRoot.rotation = Quaternion.LookRotation(SprintDirectionWorld, Vector3.up);
             return;
         }
         Vector3 facingDirection = movementDirection;
         bool combatAligned = GameplayCameraDirector.HasCombatAlignment;
+        if (combatAligned) returningFromCombatFacing = true;
 
         // Slide facing follows Aim independently of its stored travel momentum.
         if (GameplayCameraDirector.HasRig && (IsSliding || combatAligned))
@@ -259,10 +265,14 @@ public partial class PlayerMovementCC : MonoBehaviour
             return;
 
         float blend = 1f - Mathf.Exp(-rotationSharpness * Time.deltaTime);
-        rotateRoot.rotation = Quaternion.Slerp(
-            rotateRoot.rotation,
-            Quaternion.LookRotation(facingDirection.normalized, Vector3.up),
-            blend);
+        var target = Quaternion.LookRotation(facingDirection.normalized, Vector3.up);
+        var next = Quaternion.Slerp(rotateRoot.rotation, target, blend);
+        if (returningFromCombatFacing && !combatAligned && !IsSliding)
+        {
+            next = Quaternion.RotateTowards(rotateRoot.rotation, next, aimReleaseTurnSpeed * Time.deltaTime);
+            if (Quaternion.Angle(next, target) < 1f) returningFromCombatFacing = false;
+        }
+        rotateRoot.rotation = next;
     }
 
     void Move()
@@ -382,7 +392,7 @@ public partial class PlayerMovementCC : MonoBehaviour
         stateHub.SetMoveSpeed01(_move01);
 
         HandleFacing(moveWorldDir);
-
+        moveLocal3 = movementRoot.InverseTransformDirection(moveWorldDir);
         stateHub.SetMoveDirLocal(
             moveWorldDir.sqrMagnitude < 0.0001f
                 ? Vector2.zero

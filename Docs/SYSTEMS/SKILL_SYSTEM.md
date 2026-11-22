@@ -375,9 +375,9 @@ per-cast object; no new serialized peer references are introduced.
 ### Playable TestSkill scene
 
 Open `Assets/Tests/DefensiveParry/TestSkill.unity` and press Play. Its existing
-party/arena fixture now also has `TargetRushTestController`. The right-hand panel
-casts Rector through `CharacterSkillManager.TryStartCastSlot`, targeting the
-spawned Player. The original Defensive Parry panel remains available by button.
+party/arena fixture now also has `TargetRushTestController`. The **Target Rush** tab in the right-hand panel
+casts its assigned Rector through `CharacterSkillManager.TryStartCastSlot`, targeting the
+spawned Player. Switch to **Parry** for a manual skill trial.
 
 - **C** casts, **R** recreates the actors, **X** cancels, **B** toggles a real wall.
 - **F1** switches between mouse-operated test controls and normal Player input.
@@ -547,6 +547,31 @@ actor-specific target mask; ordinary skills retain the payload mask.
 Their VFX sessions close on Melee terminal
 playback signals, and skill voice/pre-cast/defensive-block listeners exclude the
 basic execution kind. See `MELEE_COMBO.md` for authoring and migration.
+
+In the SkillDefinition Inspector, **Presentation → Apply Clip Root Yaw** lets the
+animation rotate the caster during skill playback. XGRH01_Action.b.r and
+XGRH01_Action.b.l use this setting for their opposing turns. The activation
+zone follows the resulting actor facing.
+
+## AI Activation Zone
+
+A SkillDefinition can own one fixed pre-cast box. Open its Skill Animation VFX
+Timeline with a preview character or model that binds CharacterPositionCollider.
+Expand **Activation Zone** and enable it. Direction is caster-relative yaw in
+degrees (0 forward, +90 right, 180 back). For a rear zone, set Direction to 180
+and enter the gap from the rear body edge. Move (W) can also drag the box straight
+through the caster, keeping its orientation. Gap is signed from the selected edge,
+Side Offset moves right, Width and Depth are full world-metre dimensions, and
+Min/Max Height are measured from the bottom of the body. The standing point of
+the current AI target counts on any face of the box.
+
+Scrub the animation for reference. Use Move (W), Rotate (E) or the resize faces
+(R) in the Scene view. The volume uses the actor's pre-cast pose throughout the
+preview. Undo/Redo edits the draft. Save All writes the skill, and Revert All
+reloads its saved values. The sample zones use heights -0.25 to 2 m and zero
+gap. Rector Skill 1 is 2 × 2 m, XGRH01 Action04 is 3 × 2 m, and Action05 is
+1.2 × 0.8 m with a -0.75 m side offset. The XGRH01 test model provides a bound
+body for previewing both actions.
 
 ## Asset Ownership
 
@@ -777,9 +802,12 @@ global `AssetDatabase.SaveAssets()`. The invoking Inspector/window owns the
 Save or Discard decision, so editing a skill cannot silently save dirty tree or
 project assets.
 
-`CompositeSkillPayloadDef.CollectValidationIssues` reports an error when two
-wrapped payloads compete for the same stat channel (two
-projectile/hitbox payloads, or two `MorphSkillPayloadDef`s), when a
+A composite can wrap one `ProjectileSkillPayloadDef` and one
+`PrefabHitboxSkillPayloadDef` together. The projectile uses the skill's
+projectile count and speed, and each Hit scales skill damage by its step's
+Damage Multiplier. Projectile Parry applies to the shot.
+`CompositeSkillPayloadDef.CollectValidationIssues` reports an error for a second
+projectile, hitbox sequence or `MorphSkillPayloadDef`, when a
 `PayloadStep` has no payload assigned, when a `PayloadStep` wraps another
 composite (no nesting), when two steps reference the same child payload, and
 when a wrapped payload's
@@ -2762,3 +2790,19 @@ impact effects. Cooperative block cleanup retains a VfxLease rather than destroy
 the returned object. Projectile ball, pre-cast window, status loops and animation
 loops also retain leases. Grenade/status/pre-cast fallback paths no longer bypass the
 central spawn switch. Indicators and editor preview objects retain their own owners.
+
+## Projectile Defensive Parry
+
+Main-clip StandardSkills with a projectile payload expose a **ProjectileRelease** track. Right-click the track to add a release at the cursor, or select its label and add at the playhead. Drag a marker to retime it. Its details control the release time and optional Parry Window. **Save All** persists the markers and windows together. A window belongs to the marker's persistent ID, including when two markers cross. Deleting a marker also removes its window in the same Undo operation.
+
+Select a **ProjectileRelease** marker to edit its volley. Enable **Override Launch Offset** and enter coordinates in meters relative to Cast Origin, or click **Create / Select Launch Position** and move the Scene handle at the release frame. Moving the handle enables the override for that marker. A zero offset fires from Cast Origin. Clear the override to inherit the payload offset. With an empty track, the **Cast Point** handle edits the payload offset.
+
+Assign a **Projectile Config** asset on the marker to use its behavior and Base Speed for that volley. Leave it empty to use the payload's config (or the projectile prefab's config) and the skill's Projectile Speed. Click **Save All**. Each marker retains its offset and config when retimed.
+
+Each release uses the skill's Projectile Count and the payload's Spread Angle. Three simultaneous projectiles use one marker with Count 3. Three distinct volleys use three markers. With an empty track the projectile still fires once at Cast Point. Other composite steps retain their own timing. The first opened hitbox or successful volley commits the reserved cost once. Interruption closes an active hitbox and cancels outstanding releases. A shot already in flight continues independently.
+
+**XGRH01_Action06** has one release at 0.5341144 of its main clip and a Parry window from 0.47027028 to 0.61621624. Its two scythe swings share the cast cost with the volley. The boss uses its skill Turn Speed to track the locked target until the final release. Each volley samples the current launch point and target body position. A released projectile keeps its launch direction.
+
+**CastReleased** signals the Cast Point. **CharacterSkillManager.ProjectileReleased(requestId, markerId)** signals a successful spawn once per volley. A legacy Cast Point volley supplies a null marker ID.
+
+A command reserves one shot of one eligible volley. When windows overlap, the closest estimated time to impact wins, with Timeline order breaking ties. Successful Parry requires actual contact with the guarded player or ready substitute ally. Remaining shots can damage, hit a barrier or trigger a correctly timed Perfect Dodge. Each subsequent volley needs its own command. A guard already assigned to a released volley can follow it past the end of the cast.

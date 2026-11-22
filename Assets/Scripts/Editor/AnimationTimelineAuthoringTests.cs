@@ -82,6 +82,113 @@ public sealed partial class AnimationTimelineAuthoringTests
         Field(window, "authoringTarget", authoring);
         Call(window, "GetSource"); return window;
     }
+    SkillDefinition Action06ProjectileCopy(out ProjectileSkillPayloadDef saved)
+    {
+        string path = folder + "/Action06.asset";
+        var original = AssetDatabase.LoadAssetAtPath<SkillDefinition>("Assets/Data/Skills/Enemies/XGRH01/XGRH01_Action06.asset");
+        var skill = Track(Object.Instantiate(original));
+        skill.skillId = Guid.NewGuid().ToString("N");
+        AssetDatabase.CreateAsset(skill, path);
+        Assert.IsTrue(original.TryFindPayload(out ProjectileSkillPayloadDef projectile));
+        saved = Track(Object.Instantiate(projectile));
+        AssetDatabase.AddObjectToAsset(saved, skill);
+        skill.payload = saved;
+        EditorUtility.SetDirty(skill);
+        AssetDatabase.SaveAssetIfDirty(skill);
+        return skill;
+    }
+    [Test] public void ProjectileReleaseCrossDeleteUndoSaveAndReopen()
+    {
+        var skill = Action06ProjectileCopy(out var payload);
+        var json = Newtonsoft.Json.Linq.JObject.Parse(EditorJsonUtility.ToJson(skill));
+        var snapshot = new Newtonsoft.Json.Linq.JObject { ["projectileReleases"] = (json["MonoBehaviour"] ?? json)["projectileReleases"] };
+        string currentReleaseData = snapshot.ToString();
+        var oldMarker = (Newtonsoft.Json.Linq.JObject)snapshot["projectileReleases"][0];
+        oldMarker.Remove("overrideLaunchOffset");
+        oldMarker.Remove("launchOffset");
+        oldMarker.Remove("projectileConfig");
+        Assert.IsTrue(AnimationTimelineSnapshotComparer.AreEquivalent(snapshot.ToString(), currentReleaseData));
+        var config = ScriptableObject.CreateInstance<ProjectileConfig>();
+        AssetDatabase.CreateAsset(config, folder + "/ReleaseConfig.asset");
+        var window = Window(skill, out _);
+        var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Call(window, "EnsureParrySession", source);
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var parry = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        var working = draft.Working(skill);
+        string original = working.projectileReleases.Single().id;
+        Assert.AreEqual(original, parry.windows.Single().projectileReleaseId);
+        Call(window, "AddRelease", source, .2f);
+        var second = working.projectileReleases.Last();
+        string id = second.id;
+        parry.ToggleReleaseWindow(second, true);
+        second.normalizedTime = .8f;
+        Call(window, "SetReleaseOffset", working, second, true, Vector3.zero);
+        second.projectileConfig = config;
+        Undo.FlushUndoRecordObjects();
+        Assert.AreEqual(id, parry.windows.Last().projectileReleaseId);
+        Undo.IncrementCurrentGroup();
+        Call(window, "DeleteRelease", source, second);
+        Assert.AreEqual(1, working.projectileReleases.Count);
+        Assert.AreEqual(original, parry.windows.Single().projectileReleaseId);
+        Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
+        Assert.AreEqual(id, working.projectileReleases.Last().id);
+        Assert.AreEqual(id, parry.windows.Last().projectileReleaseId);
+        Assert.IsTrue(window.TrySaveAllChanges(out var error), error);
+        var reopened = Window(skill, out _);
+        var saved = Field<AnimationTimelineDraftSession>(reopened, "timelineDraft").Working(skill);
+        var restored = saved.projectileReleases.Single(m => m.id == id);
+        Assert.AreEqual(.8f, restored.normalizedTime);
+        Assert.IsTrue(restored.overrideLaunchOffset);
+        Assert.AreEqual(Vector3.zero, payload.ResolveLaunchOffset(restored));
+        Assert.AreEqual(config, restored.projectileConfig);
+        var inherited = saved.projectileReleases.Single(m => m.id == original);
+        Assert.IsFalse(inherited.overrideLaunchOffset);
+        Assert.AreEqual(payload.LaunchOffset, payload.ResolveLaunchOffset(inherited));
+        Assert.IsNull(inherited.projectileConfig);
+        Assert.AreEqual(id, saved.defensiveParry.windows.Last().projectileReleaseId);
+    }
+
+    [Test] public void ProjectileLaunchPositionMarkerSavesAndUndoesIndependentlyOfParry()
+    {
+        var skill = Action06ProjectileCopy(out var saved);
+        Vector3 initial = saved.LaunchOffset;
+        var window = Window(skill, out _);
+        var session = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var working = session.Working(saved);
+        Assert.NotNull(working);
+        var selection = Selection.objects;
+        try
+        {
+            float releaseTime = skill.projectileReleases.Single().normalizedTime;
+            Call(window, "SelectLaunchPositionPreview", working, releaseTime, null, null);
+            Assert.AreEqual(releaseTime, Field<float>(window, "normalizedTime"));
+            var marker = Selection.activeObject;
+            Assert.IsInstanceOf<ParryPositionPreview>(marker);
+            Call(window, "SelectLaunchPositionPreview", working, .8f, null, null);
+            Assert.AreEqual(.8f, Field<float>(window, "normalizedTime"));
+            Assert.AreSame(marker, Selection.activeObject);
+            Assert.IsFalse(session.IsDirty);
+            Vector3 moved = initial + new Vector3(.75f, -.25f, .5f);
+            Undo.IncrementCurrentGroup();
+            Call(window, "SetLaunchOffset", working, moved);
+            Assert.IsTrue(session.IsDirty);
+            Assert.AreEqual(initial, saved.LaunchOffset);
+            Undo.FlushUndoRecordObjects();
+            Undo.PerformUndo(); Assert.AreEqual(initial, working.LaunchOffset);
+            Undo.PerformRedo(); Assert.AreEqual(moved, working.LaunchOffset);
+            string windows = JsonUtility.ToJson(skill.ParrySettings);
+            Assert.IsTrue(window.TrySaveAllChanges(out string error), error);
+            Assert.AreEqual(moved, saved.LaunchOffset);
+            Assert.AreEqual(windows, JsonUtility.ToJson(skill.ParrySettings));
+            Call(window, "ReleaseTimelineDraft");
+            Assert.IsTrue(marker == null);
+            var reopened = Session(skill);
+            Assert.AreEqual(moved, reopened.Working(saved).LaunchOffset);
+        }
+        finally { Selection.objects = selection; }
+    }
+
     GameObject Prefab()
     {
         var go = Track(new GameObject("Timeline test effect"));

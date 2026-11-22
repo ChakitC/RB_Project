@@ -43,6 +43,9 @@ public sealed partial class DefensiveParryController : MonoBehaviour
     bool arrived;
     DefensiveParryActorProfile loadedProfile;
     CharacterStats sessionDefinition;
+    ProjectileParryVolley projectileVolley;
+    bool HasGuardSource => attack != null && (projectileVolley != null
+        ? projectileVolley.CanWait : attack.Matches(request));
     int playerLife;
     CameraShotHandle shotCamera;
     int selfControlToken;
@@ -254,6 +257,7 @@ public sealed partial class DefensiveParryController : MonoBehaviour
     void CaptureRecoil(DefensiveParryAttack source)
     {
         // Freeze the accepted skill's values for this guard, including cooperative recovery.
+        projectileVolley = source.AcceptedProjectileVolley;
         var settings = source.skill.defensiveParry;
         slideDistance = settings.slideDistance;
         slideSeconds = settings.slideSeconds;
@@ -387,7 +391,7 @@ public sealed partial class DefensiveParryController : MonoBehaviour
         if (warpVisibility != null) warpVisibility.Disappeared -= OnWarpHidden;
         if (!active || arrived) return;
         if (ctx == null || !ctx.isActiveAndEnabled || ctx.LifeGeneration != life ||
-            ctx.HealthSystem == null || !ctx.HealthSystem.IsAlive || attack == null || !attack.Matches(request))
+            ctx.HealthSystem == null || !ctx.HealthSystem.IsAlive || !HasGuardSource)
         { TraceGuard("Warp arrival rejected: actor/request changed or reserved landing no longer safe"); Cancel(); return; }
         if (customWarpPlacement != null)
         {
@@ -425,17 +429,21 @@ public sealed partial class DefensiveParryController : MonoBehaviour
     }
 
     public void ConfirmImpact(DefensiveParryAttack source, int id, bool feedback = true)
+        => TryConfirmImpact(source, id, GuardCenter, feedback);
+
+    internal bool TryConfirmImpact(DefensiveParryAttack source, int id, Vector3 point, bool feedback = true)
     {
-        if (!IsReadyFor(source, id) || !ctx.AnimDriver.TryParryImpact(id, slideSeconds)) return;
+        if (!IsReadyFor(source, id) || !ctx.AnimDriver.TryParryImpact(id, slideSeconds)) return false;
         impact = true;
         if (feedback && cooperativeSession == null) GameplayCameraDirector.PlayNormalParryImpact(shotCamera);
-        if (feedback) PlayImpactCue(GuardCenter);
+        if (feedback) PlayImpactCue(point);
         Impacted?.Invoke(this);
         slideDirection = -ctx.transform.forward;
         BeginPlayerRecoil();
         if (feedback && hitLagDuration > 0f)
             GlobalTimeScaleManager.Instance.RequestHitLag(hitLagDuration, hitLagTimeScale, hitLagShape);
-        if (feedback) SpawnImpactVfx(GuardCenter);
+        if (feedback) SpawnImpactVfx(point);
+        return true;
     }
 
     internal void PlayImpactCue(Vector3 position)
@@ -459,10 +467,10 @@ public sealed partial class DefensiveParryController : MonoBehaviour
             player.LifeGeneration != playerLife || player.HealthSystem == null || !player.HealthSystem.IsAlive ||
             (player.interruptionCommand == null || !player.interruptionCommand.defensiveParryEnabled) ||
             GameplayCameraDirector.PresentationActive ||
-            (!impact && cooperativeSession == null && (attack == null || !attack.Matches(request))))
+            (!impact && cooperativeSession == null && !HasGuardSource))
         { TraceGuard("Cancelled: actor/player/request invalid, profile changed or cinematic active"); Cancel(); return; }
         elapsed += ActorDeltaTime;
-        if (!impact && cooperativeSession == null && !attack.IsTimedApproach && elapsed >= timeoutSeconds && ctx.AnimBrain.ParryPhase != ParryAnimationPhase.Exit)
+        if (!impact && cooperativeSession == null && projectileVolley == null && !attack.IsTimedApproach && elapsed >= timeoutSeconds && ctx.AnimBrain.ParryPhase != ParryAnimationPhase.Exit)
         {
             TraceGuard("Timed out without hitbox interception");
             ctx.AnimDriver.EndParry(request);
@@ -553,6 +561,8 @@ public sealed partial class DefensiveParryController : MonoBehaviour
         var coordinated = cooperativeSession;
         cooperativeSession = null;
         if (coordinated == null) attack?.ReleaseDefender(this, request);
+        projectileVolley?.Release(this);
+        projectileVolley = null;
         attack = null; player = null; request = 0;
         restoring = false;
         coordinated?.OnGuardEnded(this, impact);

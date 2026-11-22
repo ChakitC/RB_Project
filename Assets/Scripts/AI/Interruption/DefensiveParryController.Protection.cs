@@ -6,6 +6,7 @@ public sealed partial class DefensiveParryController
     void BeginDamageProtection()
     {
         EndDamageProtection();
+        if (projectileVolley != null) return;
         guardedHealth = ctx != null ? ctx.HealthSystem : null;
         // Cooperative gives the Player its own guard scope. A substitute Ally
         // protects the stationary Player through the Ally's guard/recovery scope.

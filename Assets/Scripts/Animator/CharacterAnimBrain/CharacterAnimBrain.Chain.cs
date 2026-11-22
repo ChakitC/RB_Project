@@ -1,33 +1,13 @@
 using System;
-using System.Collections.Generic;
 using Animancer;
 using UnityEngine;
 
 public sealed partial class CharacterAnimBrain
 {
-    private enum ChainPlaybackKind
-    {
-        None = 0,
-        Skill = 1,
-        UtilityWarpOut = 2,
-        UtilityWarpIn = 3,
-        Cutscene = 4,
-    }
-
     private Locomotion_Chain chain;
+    private ChainPlayback chainPlayback;
     private PlaybackChannel _chainChannel => sessions.Chain;
-    private bool _activeChainUsesRootMotion;
-    private ChainPlaybackKind _activeChainKind;
-    private bool _chainStateCanExit = true;
-    private ClipTransition _activeChainCutsceneClip;
-    private CutsceneDef _activeChainCutsceneDef;
-
-    private ClipTransition ActiveChainClip => ResolveChainClip();
-    private bool HasActiveChainClip => HasValidChainClip();
     internal int ActiveChainRequestId => _chainChannel.RequestId;
-    internal bool CanExitChainState => _chainStateCanExit;
-    internal bool ActiveChainUsesRootMotion => _activeChainUsesRootMotion;
-    internal bool ActiveChainUsesPlanarRootMotion => _chainChannel.Request.UsesPlanarRootMotion;
 
     internal bool TryGetActiveChainPlaybackTiming(
         int requestId,
@@ -46,7 +26,7 @@ public sealed partial class CharacterAnimBrain
             return false;
         }
 
-        return chain.TryGetPlaybackTiming(out remainingDuration, out totalDuration);
+        return chainPlayback.TryGetPlaybackTiming(out remainingDuration, out totalDuration);
     }
 
     /// <summary>
@@ -71,12 +51,12 @@ public sealed partial class CharacterAnimBrain
 
     public bool IsChainPlaybackActive =>
         _chainChannel.IsActive ||
-        (_initialized && locomotionSM.CurrentState == chain);
+        (_initialized && chain != null && locomotionSM.CurrentState == chain);
 
     /// <summary>True when the active chain playback is a utility warp (in or out).</summary>
     public bool IsChainUtilityPlaybackActive =>
-        (_activeChainKind == ChainPlaybackKind.UtilityWarpOut ||
-         _activeChainKind == ChainPlaybackKind.UtilityWarpIn) &&
+        (_chainChannel.Kind == PlaybackKind.ChainUtilityWarpOut ||
+         _chainChannel.Kind == PlaybackKind.ChainUtilityWarpIn) &&
         IsChainPlaybackActive;
 
     public event Action<int> ChainCastMomentReached;
@@ -113,7 +93,7 @@ public sealed partial class CharacterAnimBrain
 
         return TryStartChainPlayback(
             requestId,
-            ChainPlaybackKind.Skill,
+            PlaybackKind.ChainSkill,
             skillDef,
             castPointNormalized,
             requestAdvanceMoment,
@@ -126,7 +106,7 @@ public sealed partial class CharacterAnimBrain
     {
         return TryStartChainPlayback(
             requestId,
-            ChainPlaybackKind.UtilityWarpOut,
+            PlaybackKind.ChainUtilityWarpOut,
             null,
             UtilityWarpOutCastPointNormalized,
             requestAdvanceMoment: false,
@@ -139,7 +119,7 @@ public sealed partial class CharacterAnimBrain
     {
         return TryStartChainPlayback(
             requestId,
-            ChainPlaybackKind.UtilityWarpIn,
+            PlaybackKind.ChainUtilityWarpIn,
             null,
             UtilityWarpInCastPointNormalized,
             requestAdvanceMoment: false,
@@ -170,24 +150,15 @@ public sealed partial class CharacterAnimBrain
         if (clip == null || !clip.IsValid) return false;
         if (requestId <= 0 || IsChainPlaybackActive) return false;
 
-        _activeChainCutsceneClip = clip;
-        _activeChainCutsceneDef = def;
-        bool started = TryStartChainPlayback(
+        return TryStartChainPlayback(
             requestId,
-            ChainPlaybackKind.Cutscene,
+            PlaybackKind.ChainCutscene,
             skillDef: null,
             castPointNormalized: 0f,
             requestAdvanceMoment: false,
             advancePointNormalized: 1f,
             usesRootMotion: UseRootMotionForChainPlayback,
-            usesPlanarRootMotion: false, onAccepted: onAccepted);
-        if (!started)
-        {
-            _activeChainCutsceneClip = null;
-            _activeChainCutsceneDef = null;
-        }
-
-        return started;
+            usesPlanarRootMotion: false, onAccepted: onAccepted, cutsceneClip: clip, cutsceneDef: def);
     }
 
     public void CancelChainPlaybackRequest(int requestId)
@@ -210,52 +181,7 @@ public sealed partial class CharacterAnimBrain
             InterruptActiveChainRequest();
     }
 
-    internal void PollActiveChainPlayback(AnimancerState state)
-    {
-        if (state == null || _chainChannel.Request.RequestId <= 0)
-        {
-            return;
-        }
-
-        if (state.NormalizedTime >= _chainChannel.Request.CastPointNormalized &&
-            _chainChannel.Request.TryReleaseCast())
-        {
-            var token = sessions.Capture(_chainChannel);
-            int requestId = token.RequestId;
-            EmitPlaybackSignal(ResolveActiveChainPlaybackKind(), PlaybackPhase.CastMoment, requestId);
-
-            if (!sessions.IsCurrent(token))
-                return;
-        }
-
-        if (state.NormalizedTime >= _chainChannel.Request.AdvancePointNormalized &&
-            _chainChannel.Request.TryReleaseAdvance())
-        {
-            EmitPlaybackSignal(
-                ResolveActiveChainPlaybackKind(),
-                PlaybackPhase.AdvanceMoment,
-                _chainChannel.Request.RequestId);
-        }
-    }
-
-    internal void NotifyChainPlaybackStateExited(bool completedNormally)
-    {
-        sessions.Close(_chainChannel, ResolveActiveChainPlaybackKind(), completedNormally, true, true, false,
-            ClearActiveChainRequest, EmitPlaybackSignal);
-    }
-
-    internal void CompleteActiveChainPlayback()
-    {
-        AllowChainStateExit();
-
-        if (locomotionSM.CurrentState == chain)
-            TrySetLocomotionState(IsDowned ? crawlState : locomotion);
-    }
-
-    internal void AllowChainStateExit()
-    {
-        _chainStateCanExit = true;
-    }
+    internal void AllowChainStateExit() => chainPlayback?.AllowExit();
 
     internal void AbortActiveChainPlaybackForExternalState()
     {
@@ -267,14 +193,16 @@ public sealed partial class CharacterAnimBrain
 
     private bool TryStartChainPlayback(
         int requestId,
-        ChainPlaybackKind kind,
+        PlaybackKind kind,
         SkillDefinition skillDef,
         float castPointNormalized,
         bool requestAdvanceMoment,
         float advancePointNormalized,
         bool usesRootMotion,
         bool usesPlanarRootMotion,
-        Action onAccepted = null)
+        Action onAccepted = null,
+        ClipTransition cutsceneClip = null,
+        CutsceneDef cutsceneDef = null)
     {
         using var commandScope = signals.Begin();
         if (requestId <= 0)
@@ -289,22 +217,28 @@ public sealed partial class CharacterAnimBrain
         if (onAccepted != null)
         {
             if (!locomotionSM.CurrentState.CanExitState) return false;
-            try { presentation.PrepareLocomotionTransition(_activeChainCutsceneClip); }
+            try { presentation.PrepareLocomotionTransition(cutsceneClip); }
             catch (ArgumentException) { return false; }
             onAccepted();
         }
         InterruptActiveSkillRequest();
         InterruptActiveUtilityRequest();
 
-        ArmChainRequest(
-            requestId,
-            kind,
-            skillDef,
-            castPointNormalized,
-            requestAdvanceMoment,
-            advancePointNormalized,
-            usesRootMotion,
-            usesPlanarRootMotion);
+        ClipTransition clip = kind switch
+        {
+            PlaybackKind.ChainSkill => ResolveSkillClip(skillDef),
+            PlaybackKind.ChainUtilityWarpOut => UtilityWarpOutClip,
+            PlaybackKind.ChainUtilityWarpIn => UtilityWarpInClip,
+            PlaybackKind.ChainCutscene => cutsceneClip,
+            _ => null,
+        };
+        if (chain == null)
+        {
+            chainPlayback = new ChainPlayback(CreatePlayback(), sessions, Timeline, EmitPlaybackSignal, this);
+            chain = new Locomotion_Chain(this, chainPlayback);
+        }
+        chainPlayback.Arm(requestId, kind, clip, skillDef, cutsceneDef, castPointNormalized,
+            requestAdvanceMoment, advancePointNormalized, usesRootMotion, usesPlanarRootMotion);
 
         try
         {
@@ -316,52 +250,14 @@ public sealed partial class CharacterAnimBrain
             Debug.LogWarning($"[CharacterAnimBrain] Invalid chain clip. {ex.Message}", this);
         }
 
-        ClearActiveChainRequest();
+        chainPlayback.ClearRequest();
         return false;
-    }
-
-    private void ArmChainRequest(
-        int requestId,
-        ChainPlaybackKind kind,
-        SkillDefinition skillDef,
-        float castPointNormalized,
-        bool requestAdvanceMoment,
-        float advancePointNormalized,
-        bool usesRootMotion,
-        bool usesPlanarRootMotion)
-    {
-        _activeChainKind = kind;
-        _chainChannel.Request.Definition = skillDef;
-        _chainChannel.Request.Begin(requestId, castPointNormalized);
-        if (requestAdvanceMoment)
-            _chainChannel.Request.RequestAdvanceMoment(advancePointNormalized);
-        _activeChainUsesRootMotion = usesRootMotion;
-        _chainChannel.Request.UsesPlanarRootMotion = usesRootMotion && usesPlanarRootMotion;
-        _chainChannel.Request.IgnoresCharacterCollisionDuringRootMotion =
-            usesRootMotion &&
-            kind == ChainPlaybackKind.Skill &&
-            (skillDef == null || skillDef.IgnoreCharacterCollisionDuringRootMotion);
-        _chainStateCanExit = false;
-        SetActiveChainTimelineEventNames(kind == ChainPlaybackKind.Skill ? skillDef : null);
-        if (kind == ChainPlaybackKind.Skill)
-            Timeline.EnsureSkillVfxPresenter(skillDef);
-    }
-
-    private void ClearActiveChainRequest()
-    {
-        timeline?.EndSkillVfxSession(_chainChannel);
-        _chainChannel.Clear();
-        _activeChainKind = ChainPlaybackKind.None;
-        _activeChainCutsceneClip = null;
-        _activeChainCutsceneDef = null;
-        _activeChainUsesRootMotion = false;
-        _chainStateCanExit = true;
     }
 
     private void InterruptActiveChainRequest()
     {
-        sessions.Close(_chainChannel, ResolveActiveChainPlaybackKind(), false, false, false, false,
-            ClearActiveChainRequest, EmitPlaybackSignal);
+        if (chainPlayback != null) chainPlayback.Close(false);
+        else _chainChannel.Clear();
     }
 
     internal bool TryGetAnimationSamplingRoot(out GameObject sampleRoot)
@@ -386,13 +282,12 @@ public sealed partial class CharacterAnimBrain
         return true;
     }
 
-    internal void ApplyActiveChainRootMotionPolicy() => SetRootMotionShape(
-        _chainChannel.Request.UsesPlanarRootMotion,
-        _chainChannel.Request.IgnoresCharacterCollisionDuringRootMotion);
-
-    internal void ClearActiveChainRootMotionPolicy()
+    internal void ApplyActiveChainRootMotionPolicy()
     {
-        ClearActiveRootMotionPolicy();
+        var request = _chainChannel.Request;
+        SetRootMotionShape(request.UsesPlanarRootMotion,
+            request.UsesPlanarRootMotion || (chainPlayback.UsesRootMotion && request.Definition != null && request.Definition.ApplyClipRootYaw),
+            request.IgnoresCharacterCollisionDuringRootMotion, false);
     }
 
     internal void ClearActiveRootMotionPolicy() => SetRootMotionShape(false, false);
@@ -434,33 +329,5 @@ public sealed partial class CharacterAnimBrain
     {
         clip = transition != null ? transition.Clip : null;
         return transition != null && transition.IsValid && clip != null;
-    }
-
-    private ClipTransition ResolveChainClip()
-    {
-        return _activeChainKind switch
-        {
-            ChainPlaybackKind.Skill => ResolveSkillClip(_chainChannel.Request.Definition),
-            ChainPlaybackKind.UtilityWarpOut => UtilityWarpOutClip,
-            ChainPlaybackKind.UtilityWarpIn => UtilityWarpInClip,
-            ChainPlaybackKind.Cutscene => _activeChainCutsceneClip,
-            _ => null,
-        };
-    }
-
-    private bool HasValidChainClip()
-    {
-        ClipTransition clip = ResolveChainClip();
-        return clip != null && clip.IsValid;
-    }
-
-    private void SetActiveChainTimelineEventNames(SkillDefinition skillDef)
-    {
-        _chainChannel.Request.TimelineEventNames.Clear();
-
-        if (skillDef == null)
-            return;
-
-        skillDef.CollectTimelineEventNames(_chainChannel.Request.TimelineEventNames);
     }
 }

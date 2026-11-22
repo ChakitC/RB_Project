@@ -16,7 +16,7 @@ MonoBehaviour:
   characterId: XGRH01
   characterName: XGRH01
   CharacterWeaponType: 0
-  CharacterPrefab: {fileID: 919132149155446097, guid: 5cc2e3116865eab4ea7f12a6f17870f7, type: 3}
+  CharacterPrefab: {fileID: 863799228294672613, guid: 54e86d36acbe20a49ab41fe6c360e628, type: 3}
   CharacterPrefabBasement: {fileID: 919132149155446097, guid: 5cc2e3116865eab4ea7f12a6f17870f7, type: 3}
   basementAnimationProfile: {fileID: 0}
   basementAnimatorPath: 
@@ -64,7 +64,7 @@ MonoBehaviour:
     hotkey: 0
     defaultOptionIndex: 0
     options: []
-  maxHP: 100
+  maxHP: 150000
   maxStamina: 80
   Damage: 10
   armor: 1
@@ -73,6 +73,7 @@ MonoBehaviour:
   Enagy: 100
   speed: 4.5
   slideStaminaPerUnit: 2
+  staggerProfile: {fileID: 11400000, guid: d90d76ef8f1c38d43af4da79776c5953, type: 2}
   speedDown: 1
   DamageScaling: 0
   ArmorScaling: 0

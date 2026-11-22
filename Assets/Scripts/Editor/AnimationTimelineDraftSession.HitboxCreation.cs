@@ -54,7 +54,7 @@ public sealed partial class AnimationTimelineDraftSession
                 composite.hideFlags = HideFlags.HideAndDontSave;
                 if (skill.payload is not CompositeSkillPayloadDef)
                 {
-                    oldCopy = Instantiate(skill.payload); oldCopy.hideFlags = HideFlags.HideAndDontSave;
+                    oldCopy = Instantiate(Working(skill.payload) ?? skill.payload); oldCopy.hideFlags = HideFlags.HideAndDontSave;
                     NodeAbilityAuthoringService.CopyRootOwnedExecutionFields(oldCopy, composite);
                     NodeAbilityAuthoringService.ResetChildExecutionFieldsToCompositeDefaults(oldCopy);
                     var oldStep = new PayloadStep(); oldStep.SetPayload(oldCopy); composite.AddStep(oldStep);
@@ -122,7 +122,14 @@ public sealed partial class AnimationTimelineDraftSession
         MergeHitbox(hitbox, source);
         var originalRoot = hitbox.skill.payload;
         if (Working(originalRoot) is { } workingRoot)
-        { Undo.ClearUndo(workingRoot); EditorUtility.CopySerialized(originalRoot, workingRoot); workingRoot.hideFlags = HideFlags.HideAndDontSave; }
+        {
+            Undo.ClearUndo(workingRoot);
+            if (originalRoot is CompositeSkillPayloadDef)
+                EditorUtility.CopySerialized(originalRoot, workingRoot);
+            else
+                NodeAbilityAuthoringService.CopyRootOwnedExecutionFields(originalRoot, workingRoot);
+            workingRoot.hideFlags = HideFlags.HideAndDontSave;
+        }
         Working(hitbox.skill).payload = Working(originalRoot) ?? originalRoot;
         foreach (var owner in owners.Where(o => o.embedOnSave == hitbox.skill).ToArray())
         {

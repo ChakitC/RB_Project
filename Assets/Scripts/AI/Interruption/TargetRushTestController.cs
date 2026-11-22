@@ -7,6 +7,8 @@ public sealed class TargetRushTestController : MonoBehaviour
 {
     public SkillDefinition followSkill;
     public SkillDefinition lockedSkill;
+    [Tooltip("Enemy used by the Target Rush tab, independently of the manual Parry selection.")]
+    public GameObject rushEnemyPrefab;
     public GameObject obstruction;
     public bool showRushPanel = true;
     public bool lockedPosition;
@@ -28,7 +30,6 @@ public sealed class TargetRushTestController : MonoBehaviour
     HealthSystem health;
     bool watching, dodged, wallPlaced;
     float loopElapsed, dodgeRemaining;
-    Vector2 scroll;
 
     void Awake() => harness = GetComponent<DefensiveParryTestHarness>();
 
@@ -41,7 +42,6 @@ public sealed class TargetRushTestController : MonoBehaviour
         var skill = lockedPosition ? lockedSkill : followSkill;
         if (caster == null || target == null || skill == null || caster.SkillManager == null)
         { Status = "Wait for Rector and Player; assign both Rush skills."; return; }
-        harness.autoParry = false;
         manager = caster.SkillManager;
         health = target.HealthSystem;
         manager.CastReleased += OnReleased;
@@ -64,7 +64,7 @@ public sealed class TargetRushTestController : MonoBehaviour
     {
         if (!showRushPanel) return;
         var keyboard = Keyboard.current;
-        if (keyboard != null)
+        if (keyboard != null && harness.TrialShortcutsEnabled)
         {
             if (keyboard.dKey.wasPressedThisFrame && harness.TestControlsOpen) Dodge();
             if (keyboard.xKey.wasPressedThisFrame) CancelRush();
@@ -161,51 +161,43 @@ public sealed class TargetRushTestController : MonoBehaviour
     }
     void OnDisable() => ResetTrial();
 
-    public void DrawPanel()
+    public void DrawPanel() => harness.DrawTrialPanel();
+
+    internal void DrawTrialSetup()
     {
-        var previousMatrix = GUI.matrix;
-        float scale = Mathf.Clamp(Screen.height / 900f, .75f, 2f);
-        GUI.matrix = Matrix4x4.Scale(Vector3.one * scale);
-        float width = Screen.width / scale, height = Screen.height / scale;
-        GUILayout.BeginArea(new Rect(Mathf.Max(15, width - 435), 15, Mathf.Min(420, width - 30), Mathf.Min(500, height - 30)), GUI.skin.box);
-        scroll = GUILayout.BeginScrollView(scroll);
-        GUILayout.Label("TARGET RUSH — RECTOR / REAL HITBOX");
-        if (GUILayout.Button(harness.TestControlsOpen ? "F1: Control Player / dodge manually" : "F1: Open test controls"))
-            harness.SetTestControlsOpen(!harness.TestControlsOpen);
-        GUILayout.Label("C Cast | R Reset | X Cancel | B Wall | D Dodge (menu)");
-        bool previous = GUI.enabled;
-        GUI.enabled = previous && harness.TestControlsOpen && !harness.IsResetting;
         harness.DrawPlayerSelection();
-        harness.DrawTestFacingControls();
-        GUILayout.BeginHorizontal();
-        if (GUILayout.Button("Target Rush")) showRushPanel = true;
-        if (GUILayout.Button("Defensive Parry tests")) { ResetTrial(); showRushPanel = false; harness.ResetTrial(); }
-        GUILayout.EndHorizontal();
+        GUILayout.Label("Enemy   " + (harness.Rector != null ? harness.Rector.baseStats?.characterName : "Spawning…"));
+        bool enabled = GUI.enabled;
         GUI.enabled &= !Running;
-        lockedPosition = GUILayout.Toolbar(lockedPosition ? 1 : 0, new[] { "Follow Target", "Locked Position" }) == 1;
-        dodgeDuringLoop = GUILayout.Toggle(dodgeDuringLoop, "Target dodges 5 m during Loop");
-        wallDuringLoop = GUILayout.Toggle(wallDuringLoop, "Wall appears during Loop");
+        lockedPosition = GUILayout.Toolbar(lockedPosition ? 1 : 0, AimModes) == 1;
+        harness.DrawStartDistance(Distances);
+        if (harness.DrawOptionsToggle())
+        {
+            dodgeDuringLoop = GUILayout.Toggle(dodgeDuringLoop, "Target dodges 5 m during Loop");
+            wallDuringLoop = GUILayout.Toggle(wallDuringLoop, "Wall appears during Loop");
+            harness.DrawTestFacingControls();
+        }
+        GUI.enabled = enabled;
+    }
+
+    static readonly string[] AimModes = { "Follow Target", "Locked Position" };
+    static readonly float[] Distances = { 4f, 8f, 10f, 14f };
+
+    internal void DrawActions()
+    {
         GUILayout.BeginHorizontal();
-        foreach (float distance in new[] { 4f, 8f, 10f, 14f })
-            if (GUILayout.Button(distance + " m")) { harness.startDistance = distance; harness.ResetTrial(); }
+        bool enabled = GUI.enabled;
+        GUI.enabled &= !Running;
+        if (harness.DrawPrimaryButton("Start rush  [C]")) StartRush();
+        GUI.enabled = enabled;
+        if (GUILayout.Button("Dodge  [D]")) Dodge();
+        if (GUILayout.Button("Reset  [R]")) harness.ResetTrial();
         GUILayout.EndHorizontal();
-        if (GUILayout.Button("C: Start Rush")) StartRush();
-        GUI.enabled = previous && harness.TestControlsOpen;
         GUILayout.BeginHorizontal();
-        if (GUILayout.Button("Dodge")) Dodge();
-        if (GUILayout.Button("Cancel")) CancelRush();
-        if (GUILayout.Button("Reset actors")) harness.ResetTrial();
+        GUI.enabled &= Running;
+        if (GUILayout.Button("Cancel rush  [X]")) CancelRush();
+        GUI.enabled = enabled;
+        if (GUILayout.Button(obstruction != null && obstruction.activeSelf ? "Remove wall  [B]" : "Place wall  [B]")) ToggleWall();
         GUILayout.EndHorizontal();
-        if (GUILayout.Button(obstruction != null && obstruction.activeSelf ? "Remove wall" : "Place wall")) ToggleWall();
-        GUI.enabled = previous;
-        GUILayout.Label("Attack Start > Move (loop) > Heavy Attack");
-        GUILayout.Label("Phase: " + Phase + " | " + PhaseHistory);
-        GUILayout.Label($"Payload: {ReleasedCount} | Commit: {CommittedCount} | Player damage: {Damage:0.##}");
-        GUILayout.Label(Status);
-        GUILayout.Label($"Game speed: {Time.timeScale:0.##}x (Unity TimeScale toolbar)");
-        GUILayout.Label("Reset before each comparison. AI is paused; F1 lets you move the Player.");
-        GUILayout.EndScrollView();
-        GUILayout.EndArea();
-        GUI.matrix = previousMatrix;
     }
 }

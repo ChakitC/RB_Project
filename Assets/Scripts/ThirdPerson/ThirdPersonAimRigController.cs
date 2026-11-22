@@ -1,8 +1,9 @@
+using Animancer;
 using UnityEngine;
 
 [DefaultExecutionOrder(10100)]
 [DisallowMultipleComponent]
-public sealed class ThirdPersonAimRigController : MonoBehaviour
+public sealed class ThirdPersonAimRigController : MonoBehaviour, IUpdatable
 {
 
     [SerializeField] private CharacteContext characterContext;
@@ -20,6 +21,75 @@ public sealed class ThirdPersonAimRigController : MonoBehaviour
     float currentAerialYaw;
     bool missingBoneMapWarningIssued;
 
+    ThirdPersonAimBoneMap aimMap;
+    ThirdPersonAimBoneMap boundMap;
+    Transform rightBarrel, leftBarrel;
+    WeaponAimIKChain rightChain, leftChain;
+    Vector3 lastAimPoint;
+    Vector3 lastLocalAimPoint;
+    float targetBlend;
+    bool warnedBinding;
+
+    AnimancerGraph hookedGraph;
+    int IUpdatable.UpdatableIndex { get; set; } = -1;
+
+    CharacterAnimBrain observedBrain;
+
+    private void Update()
+    {
+        var brain = characterContext ? characterContext.AnimBrain : null;
+        if (!ReferenceEquals(brain, observedBrain))
+        {
+            if (observedBrain) observedBrain.AnimationBindingChanged -= OnAnimationBindingChanged;
+            observedBrain = brain;
+            if (observedBrain) observedBrain.AnimationBindingChanged += OnAnimationBindingChanged;
+            OnAnimationBindingChanged();
+        }
+        if (hookedGraph == null) RestoreWeaponPose();
+    }
+
+    void OnAnimationBindingChanged()
+    {
+        ReleaseWeaponRig();
+        var component = observedBrain && observedBrain.ActiveProfile && observedBrain.ActiveProfile.useWeaponAimIK
+            ? observedBrain.BoundAnimancer : null;
+        var graph = component && component.IsGraphInitialized ? component.Graph : null;
+        if (!ReferenceEquals(graph, hookedGraph))
+        {
+            hookedGraph?.CancelPreUpdate(this);
+            hookedGraph = graph;
+            hookedGraph?.RequirePreUpdate(this);
+        }
+    }
+
+    void IUpdatable.Update() => RestoreWeaponPose();
+
+    void RestoreWeaponPose()
+    {
+        leftChain?.Restore();
+        rightChain?.Restore();
+    }
+
+    void OnDisable()
+    {
+        if (observedBrain) observedBrain.AnimationBindingChanged -= OnAnimationBindingChanged;
+        observedBrain = null;
+        hookedGraph?.CancelPreUpdate(this);
+        hookedGraph = null;
+        ReleaseWeaponRig();
+    }
+
+    void ReleaseWeaponRig()
+    {
+        leftChain?.Release();
+        rightChain?.Release();
+        rightChain = leftChain = null;
+        boundMap = null;
+        rightBarrel = leftBarrel = null;
+        targetBlend = 0f;
+        warnedBinding = false;
+    }
+
     void Awake()
     {
         ResolveReferences();
@@ -30,6 +100,53 @@ public sealed class ThirdPersonAimRigController : MonoBehaviour
     void LateUpdate()
     {
         ResolveReferences();
+        if (characterContext == null) return;
+        var brain = characterContext.AnimBrain;
+        var profileAsset = brain != null ? brain.ActiveProfile : null;
+        if (profileAsset != null && profileAsset.useWeaponAimIK)
+        {
+            var visual = characterContext.Visual;
+            var source = characterContext.WeaponAim;
+            var weapon = characterContext.WeaponSystem;
+            bool aiming = brain.IsAerialSkillLoop || (characterContext is PlayerContext
+                ? GameplayCameraDirector.HasCombatAlignment
+                : weapon && (weapon.IsAiming || weapon.IsFiringHeld || weapon.IsFiringActivity));
+            float weight = brain.GetWeaponAim(aiming, out var rightKick, out var leftKick, out var grip, out var gripWeight);
+            var hub = characterContext.stateHub;
+            if (hub && (!hub.IsAlive || hub.Isdown ||
+                (!hub.CanRotate() && !brain.HasFullBodyAimTakeover && !brain.IsAerialSkillLoop)))
+                weight = 0f;
+            var right = visual ? visual.RightMuzzle : null;
+            var left = visual ? visual.LeftMuzzle : null;
+            BindWeaponRig(aimMap, right && right.IsValid ? right.FirePoint : null,
+                left && left.IsValid ? left.FirePoint : null);
+            if (!warnedBinding && visual && visual.isActiveAndEnabled && weapon && weapon.CurrentWeapon &&
+                (!aimMap || (rightChain == null && leftChain == null) ||
+                 (characterContext.baseStats && characterContext.baseStats.weaponHandMode ==
+                    CharacterWeaponHandMode.BothHands && (rightChain == null || leftChain == null))))
+            {
+                warnedBinding = true;
+                Debug.LogWarning($"Weapon aim binding incomplete for {name}: check the model's aim chains and mounted muzzle bindings.", this);
+            }
+            bool hasTarget = false;
+            if (weight > 0f && brain.IsReleasingAimPose && targetBlend > 0f)
+            {
+                // The fading pose travels with the actor when free facing takes over from the reticle.
+                lastAimPoint = characterContext.transform.TransformPoint(lastLocalAimPoint);
+                hasTarget = source && source.isActiveAndEnabled && source.OwnerContext == characterContext;
+            }
+            else if (weight > 0f && source && source.OwnerContext == characterContext && source.TryGetAimSample(out var sample))
+            {
+                var origin = weapon ? weapon.FirePoint : null;
+                lastAimPoint = origin ? WeaponAimResolver.ResolveAimPoint(origin.position, sample) : sample.Point;
+                lastLocalAimPoint = characterContext.transform.InverseTransformPoint(lastAimPoint);
+                hasTarget = true;
+            }
+            targetBlend = Mathf.MoveTowards(targetBlend, hasTarget ? 1f : 0f, blendSpeed * Time.deltaTime);
+            ApplyWeaponAim(characterContext.transform, lastAimPoint, targetBlend * weight, rightKick, leftKick, grip, gripWeight);
+            return;
+        }
+        if (!ReferenceEquals(boundMap, null)) ReleaseWeaponRig();
         if (animator == null || !HasAimBones())
         {
             return;
@@ -99,6 +216,43 @@ public sealed class ThirdPersonAimRigController : MonoBehaviour
         ApplyAerialYaw(spine, profile.spineAimWeight * normalization * currentWeight);
         ApplyAerialYaw(chest, profile.chestAimWeight * normalization * currentWeight);
         ApplyAerialYaw(upperChest, profile.upperChestAimWeight * normalization * currentWeight);
+    }
+
+    internal void BindWeaponRig(ThirdPersonAimBoneMap map, Transform right, Transform left)
+    {
+        if (ReferenceEquals(boundMap, map) && ReferenceEquals(rightBarrel, right) &&
+            ReferenceEquals(leftBarrel, left)) return;
+        ReleaseWeaponRig();
+        boundMap = map;
+        rightBarrel = right;
+        leftBarrel = left;
+        if (!map) return;
+        if (WeaponAimIKChain.CanBind(map.transform, map.primaryChain, map.rightMount, right))
+            rightChain = new WeaponAimIKChain(map.transform, map.primaryChain, map.rightMount, right, map.rightFiringHand);
+        var chain = map.secondaryChain != null && map.secondaryChain.Length > 0
+            ? map.secondaryChain : (rightChain == null ? map.primaryChain : null);
+        if (WeaponAimIKChain.CanBind(map.transform, chain, map.leftMount, left))
+            leftChain = new WeaponAimIKChain(map.transform, chain, map.leftMount, left);
+    }
+
+    internal void ApplyWeaponAim(Transform facing, Vector3 point, float weight, Quaternion rightKick, Quaternion leftKick,
+        WeaponRecoilSample.GripPose grip, float gripWeight)
+    {
+        RestoreWeaponPose();
+        if (!boundMap || (weight <= 0f && gripWeight <= 0f)) return;
+        var origin = boundMap.Chest ? boundMap.Chest.position : boundMap.transform.position;
+        var direction = facing.InverseTransformDirection(point - origin);
+        if (direction.sqrMagnitude < 0.0001f) weight = 0f;
+        float yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+        float pitch = Mathf.Asin(Mathf.Clamp(direction.normalized.y, -1f, 1f)) * Mathf.Rad2Deg;
+        if (Mathf.Abs(yaw) > boundMap.yawLimit || Mathf.Abs(pitch) > boundMap.pitchLimit)
+        {
+            var clamped = Quaternion.Euler(-Mathf.Clamp(pitch, -boundMap.pitchLimit, boundMap.pitchLimit),
+                Mathf.Clamp(yaw, -boundMap.yawLimit, boundMap.yawLimit), 0f) * Vector3.forward;
+            point = origin + facing.TransformDirection(clamped) * direction.magnitude;
+        }
+        rightChain?.Solve(point, weight, rightKick, grip, gripWeight);
+        leftChain?.Solve(point, weight, leftKick);
     }
 
     void ApplyAerialYaw(Transform bone, float weight)
@@ -223,14 +377,14 @@ public sealed class ThirdPersonAimRigController : MonoBehaviour
 
     void ResolveAimBones()
     {
+        aimMap = null;
         spine = null;
         chest = null;
         upperChest = null;
         if (animator == null)
             return;
 
-        ThirdPersonAimBoneMap boneMap =
-            animator.GetComponent<ThirdPersonAimBoneMap>();
+        ThirdPersonAimBoneMap boneMap = aimMap = animator.GetComponent<ThirdPersonAimBoneMap>();
         if (boneMap != null && boneMap.HasAnyBone)
         {
             spine = boneMap.Spine;

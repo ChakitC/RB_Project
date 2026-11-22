@@ -27,6 +27,45 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
     Vector3 previousRoot;
     float observedChargeSpeed;
     readonly Dictionary<(CharacteContext target, int window), int> passedTargets = new();
+    ProjectileParryVolley[] projectileVolleys;
+    int[] releaseOrder;
+    internal ProjectileParryVolley GetProjectileVolley(string releaseId)
+    {
+        if (projectileVolleys == null) return null;
+        if (!skill.HasProjectileReleases) return string.IsNullOrEmpty(releaseId) ? projectileVolleys[0] : null;
+        int index = System.Array.FindIndex(profile.windows, w => w.projectileReleaseId == releaseId);
+        return index >= 0 ? projectileVolleys[index] : null;
+    }
+    internal ProjectileParryVolley AcceptedProjectileVolley =>
+        projectileVolleys != null && acceptedWindow >= 0 ? projectileVolleys[acceptedWindow] : null;
+    ProjectileParryVolley ProjectileVolley
+    {
+        get
+        {
+            int index = projectileVolleys == null ? -1 : WindowIndex;
+            return index >= 0 ? projectileVolleys[index] : null;
+        }
+    }
+
+    int SelectWindow(SkillAnimationPhase phase, float time)
+    {
+        if (projectileVolleys == null || projectileVolleys.Length == 1) return profile.FindWindow(phase, time);
+        if (parryTarget == null || !parryTarget.TryResolveLiveContext(out var target)) return -1;
+        int best = -1;
+        float earliest = float.PositiveInfinity;
+        Vector3 delta = target.transform.position - ctx.transform.position;
+        delta.y = 0f;
+        for (int i = 0; i < projectileVolleys.Length; i++)
+        {
+            var w = profile.windows[i];
+            if (w.phase != phase || !w.Contains(time) || consumedWindows.Contains(i) || !projectileVolleys[i].CanAccept ||
+                (w.maxCommandDistance > 0f && delta.sqrMagnitude > w.maxCommandDistance * w.maxCommandDistance)) continue;
+            float arrival = projectileVolleys[i].EstimateArrivalSeconds(target.transform.position);
+            if (best < 0 || arrival < earliest || (arrival == earliest && releaseOrder[i] < releaseOrder[best]))
+            { earliest = arrival; best = i; }
+        }
+        return best;
+    }
     int acceptedWindow = -1;
     float acceptedWindowEnd;
     readonly HashSet<int> consumedWindows = new();
@@ -40,20 +79,27 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
     public CharacteContext CasterContext => ctx;
     public int RequestId => requestId;
     public int WindowIndex => OwnsCurrentSkill && TryGetParryTime(out var phase, out float time)
-        ? profile.FindWindow(phase, time) : -1;
+        ? SelectWindow(phase, time) : -1;
     float CurrentWindowEnd => profile.HasMultipleWindowData ? profile.WindowEnd(WindowIndex) : windowEndNormalized;
     public string LastResult { get; private set; } = "Idle";
     public string LastProbe { get; private set; } = "No probe";
     public int SuccessCount { get; private set; }
     public bool IsPreparingCharge => windupHold.IsValid;
-    public bool WindowOpen => OwnsCurrentSkill && profile.IsConfigured && WindowIndex >= 0 &&
-        !consumedWindows.Contains(WindowIndex) && !resolved && !IsTimedApproach && !HasCooperativeSession;
+    public bool WindowOpen
+    {
+        get
+        {
+            int index = WindowIndex;
+            return index >= 0 && !resolved && !IsTimedApproach && !HasCooperativeSession && profile.IsConfigured &&
+                !consumedWindows.Contains(index) && (projectileVolleys == null || projectileVolleys[index].CanAccept);
+        }
+    }
     public bool OwnsCurrentSkill => isActiveAndEnabled && profile != null && ctx != null && ctx.LifeGeneration == life &&
         requestId > 0 && ctx.AnimBrain != null && ctx.AnimBrain.TryGetActiveSkillNormalizedTime(requestId, out _);
 
     internal bool CanChainRecovery(DefensiveParryController guard, PlayerContext issuer) =>
         guard != null && (defender == guard || customPlayerGuard == guard) && protectedPlayer == issuer && WindowOpen &&
-        acceptedWindow >= 0 && WindowIndex > acceptedWindow && ContinueAfterParry &&
+        acceptedWindow >= 0 && (projectileVolleys != null ? WindowIndex != acceptedWindow : WindowIndex > acceptedWindow) && ContinueAfterParry &&
         consumedWindows.Contains(acceptedWindow);
 
     void Awake()
@@ -70,6 +116,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         {
             subscribedManager.CastStarted -= OnCastStarted;
             subscribedManager.CastCancelled -= OnOfferCastCancelled;
+            subscribedManager.ProjectileReleased -= OnProjectileReleased;
             EndParryOffer();
         }
         subscribedManager = next;
@@ -77,8 +124,14 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         {
             subscribedManager.CastStarted += OnCastStarted;
             subscribedManager.CastCancelled += OnOfferCastCancelled;
+            subscribedManager.ProjectileReleased += OnProjectileReleased;
         }
     }
+    void OnProjectileReleased(int id, string marker)
+    {
+        if (id == requestId) GetProjectileVolley(marker)?.FinishRelease();
+    }
+
     void Update()
     {
         CooperativeSession?.Tick();
@@ -109,6 +162,22 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         knockbackDistance = profile.knockbackDistance; knockbackSeconds = profile.knockbackSeconds;
         requestId = cast.RequestId; life = ctx.LifeGeneration; resolved = false;
         parryTarget = cast.PrimaryTarget ?? SkillTargetHandle.None;
+        if (profile.mode == DefensiveParryMode.Projectile)
+        {
+            if (skill.UsesTargetRush || !skill.TryFindPayload(out ProjectileSkillPayloadDef _) ||
+                ctx.TargetIdentity != AITargetIdentity.Enemy || !profile.IsConfigured)
+            { profile = null; return; }
+            projectileVolleys = new ProjectileParryVolley[profile.windows.Length];
+            releaseOrder = new int[projectileVolleys.Length];
+            var ordered = skill.HasProjectileReleases ? skill.OrderedProjectileReleases() : null;
+            for (int i = 0; i < projectileVolleys.Length; i++)
+            {
+                int order = ordered == null ? -1 : System.Array.FindIndex(ordered, m => m.id == profile.windows[i].projectileReleaseId);
+                releaseOrder[i] = order;
+                projectileVolleys[i] = new ProjectileParryVolley(this, requestId, parryTarget,
+                    order >= 0 ? ordered[order] : null, cast.CastPointNormalized);
+            }
+        }
         offerEnded = false;
         offerBrain = ctx.AnimBrain;
         int offerRequest = requestId, offerLife = life;
@@ -178,6 +247,11 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
             return Result(InterruptionCommandResult.NoAvailableAlly, "Ally unavailable or unsafe placement");
         }
         previousRoot = ctx.transform.position;
+        if (AcceptedProjectileVolley != null)
+        {
+            AcceptedProjectileVolley.Accept(selected);
+            consumedWindows.Add(acceptedWindow);
+        }
         if (duration > 0f && !StartApproach(duration, guardPosition, guardRotation, destination, footprint))
         {
             selected.CancelFor(this, requestId);
@@ -234,6 +308,11 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         if (!HasParryOfferFor(player, requestId, life) || !WindowOpen) return false;
         if (requireReady)
             return EvaluateParryReadiness(player, out _, out _, out contactSeconds, out _) == InterruptionCommandResult.Success;
+        if (ProjectileVolley != null)
+        {
+            contactSeconds = ProjectileVolley.EstimateArrivalSeconds(player.transform.position);
+            return true;
+        }
         if (UsesCustomPosition || profile.mode != DefensiveParryMode.Contact)
         {
             float scale = ctx.UsesWorldSlow ? TimeSlowManager.Instance.WorldTimeScale : 1f;
@@ -396,7 +475,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
 
     internal bool TryInterceptStep(SkillHitboxSequenceRuntime runtime, int stepIndex, bool openingStep)
     {
-        if (!isActiveAndEnabled || resolved || runtime != execution || ctx == null || !WindowOpen ||
+        if (projectileVolleys != null || !isActiveAndEnabled || resolved || runtime != execution || ctx == null || !WindowOpen ||
             ctx.HealthSystem == null || !ctx.HealthSystem.IsAlive ||
             ctx.LifeGeneration != life || !profile.AllowsStep(WindowIndex, stepIndex) ||
             acceptedWindow != WindowIndex || defender == null ||
@@ -482,9 +561,17 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
     public bool Matches(int request) => isActiveAndEnabled && !resolved && OwnsCurrentSkill &&
         request == requestId && ctx != null && ctx.LifeGeneration == life && ctx.HealthSystem != null && ctx.HealthSystem.IsAlive &&
         (acceptedWindow < 0 || IsTimedApproach || acceptedWindow == WindowIndex);
+    internal void RecordProjectileImpact(int incomingRequest)
+    {
+        SuccessCount++;
+        if (incomingRequest == requestId) LastResult = "Parried: projectile dispersed";
+    }
+
     public void ResetExecution()
     {
+        bool hadVolleys = projectileVolleys != null;
         EndParryOffer();
+        projectileVolleys = null;
         if (offerBrain != null) offerBrain.PlaybackEvent -= offerPlaybackHandler;
         offerBrain = null;
         offerPlaybackHandler = null;
@@ -501,7 +588,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         }
         resolved = true;
         execution = null;
-        defender?.CancelFor(this, requestId);
+        if (!hadVolleys) defender?.CancelFor(this, requestId);
         ally = null; defender = null;
         requestId = 0;
         acceptedWindow = -1;
@@ -529,6 +616,7 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
         {
             subscribedManager.CastStarted -= OnCastStarted;
             subscribedManager.CastCancelled -= OnOfferCastCancelled;
+            subscribedManager.ProjectileReleased -= OnProjectileReleased;
         }
         subscribedManager = null;
     }

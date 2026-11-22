@@ -201,7 +201,6 @@ MonoBehaviour:
     _Clip: {fileID: 895027540713166087, guid: 1d72ee92747f6344e9d60f5d70fe262b, type: 3}
     _NormalizedStartTime: NaN
   holdPulseMinInterval: 0.08
-  pairOffsetProfiles: {fileID: 0}
   reload:
     _FadeDuration: 0.25
     _Speed: 1

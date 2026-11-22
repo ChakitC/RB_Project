@@ -140,7 +140,7 @@ MonoBehaviour:
       _NormalizedTimes: []
       _Callbacks: []
       _Names: []
-    _Clip: {fileID: 0}
+    _Clip: {fileID: -80052615376990129, guid: 471ac844344f238439d8ca1cd195e7d2, type: 3}
     _NormalizedStartTime: NaN
   knockback:
     _FadeDuration: 0.25
@@ -201,7 +201,6 @@ MonoBehaviour:
     _Clip: {fileID: 0}
     _NormalizedStartTime: NaN
   holdPulseMinInterval: 0.08
-  pairOffsetProfiles: {fileID: 0}
   reload:
     _FadeDuration: 0.25
     _Speed: 1

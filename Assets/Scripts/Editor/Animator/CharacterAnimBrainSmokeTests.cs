@@ -1354,10 +1354,7 @@ public sealed class CharacterAnimBrainSmokeTests
             }
             Assert.That(rig.CurrentStateName, Is.EqualTo("LocomotionState_Live"));
         }
-        var driver = rig.Brain.gameObject.AddComponent<CharacterAnimDriver>();
-        typeof(CharacterAnimDriver).GetField("brain", Hidden).SetValue(driver, rig.Brain);
-        // The test issues commands explicitly; do not let the driver's absent StateHub supply intents.
-        driver.enabled = false;
+        var driver = rig.CreateDriver();
         for (int request = 201; request <= 202; request++)
         {
             rig.ClearSignals();
@@ -1383,6 +1380,169 @@ public sealed class CharacterAnimBrainSmokeTests
         driver.EndParry(203, true);
         Assert.That(rig.Brain.IsParryPlaybackActive, Is.False);
         Assert.That(rig.Signals, Does.Contain("Parry:Interrupted:203"));
+    }
+
+    [Test]
+    public void OnlyTheLatestPreCastHoldCanRestoreItsCapturedSpeed()
+    {
+        Rig rig = CreateRig();
+        var driver = rig.CreateDriver();
+        Assert.That(rig.Brain.TryPlaySkill(205, rig.Skill, .9f), Is.True);
+        var state = rig.Brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState;
+        state.NormalizedTime = .1f;
+        state.Speed = 2f;
+        Assert.That(driver.TryAcquirePreCastHold(205, .5f, .01f, out var first), Is.True);
+        Assert.That(state.Speed, Is.EqualTo(1f));
+        Assert.That(driver.TryAcquirePreCastHold(205, .25f, .01f, out var second), Is.True);
+        Assert.That(driver.TryBeginSkillImpactApproach(205, .7f), Is.False);
+        driver.ReleasePreCastHold(first);
+        Assert.That(state.Speed, Is.EqualTo(.25f));
+        driver.ReleasePreCastHold(second);
+        Assert.That(state.Speed, Is.EqualTo(1f));
+
+        Assert.That(driver.TryAcquirePreCastHold(205, 0f, .01f, out var cancelled), Is.True);
+        rig.Brain.CancelSkillCastRequest(205);
+        Assert.That(rig.Brain.TryPlaySkill(205, rig.Skill, .9f), Is.True);
+        state = rig.Brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState;
+        state.Speed = 1.5f;
+        Assert.That(driver.TryAcquirePreCastHold(205, .5f, .01f, out var current), Is.True);
+        driver.ReleasePreCastHold(cancelled);
+        Assert.That(state.Speed, Is.EqualTo(.75f));
+        driver.ReleasePreCastHold(current);
+        Assert.That(state.Speed, Is.EqualTo(1.5f));
+        rig.Brain.CancelSkillCastRequest(205);
+    }
+
+    [Test]
+    public void AuthoredAndFallbackPreCastMarkersBelongToTheSameRequestGeneration()
+    {
+        Rig rig = CreateRig();
+        var definition = rig.Skill;
+        typeof(SkillDefinition).GetField("parryablePreCast", Hidden).SetValue(definition, true);
+        typeof(SkillDefinition).GetField("fallbackPreCastOpenNormalized", Hidden).SetValue(definition, .1f);
+        typeof(SkillDefinition).GetField("fallbackPreCastCloseNormalized", Hidden).SetValue(definition, .4f);
+        var source = definition.skillClip.Events;
+        source.SetName(source.Add(.2f, () => { }), CombatTimelineEventNames.ToStringReference(CombatTimelineEventName.PreCastOpen));
+        source.SetName(source.Add(.3f, () => { }), CombatTimelineEventNames.ToStringReference(CombatTimelineEventName.PreCastClose));
+        var seen = new List<CombatTimelineEventName>();
+        rig.Brain.SkillTimelineEventRaised += (id, marker) => seen.Add(marker);
+        Assert.That(rig.Brain.TryPlaySkill(206, definition, .8f), Is.True);
+        var events = rig.Brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState.SharedEvents;
+        var callbacks = new List<System.Action>();
+        for (int i = 0; i < events.Count; i++)
+            if (events[i].normalizedTime < .5f) callbacks.Add(events[i].callback);
+        foreach (var callback in callbacks) callback();
+        Assert.That(seen, Is.EqualTo(new[] { CombatTimelineEventName.PreCastOpen, CombatTimelineEventName.PreCastOpen,
+            CombatTimelineEventName.PreCastClose, CombatTimelineEventName.PreCastClose }));
+        rig.Brain.CancelSkillCastRequest(206);
+        Assert.That(rig.Brain.TryPlaySkill(206, definition, .8f), Is.True);
+        seen.Clear();
+        foreach (var callback in callbacks) callback();
+        Assert.That(seen, Is.Empty);
+        rig.Brain.CancelSkillCastRequest(206);
+    }
+
+    public System.Collections.IEnumerator RuntimeImpactAndEnemyStruggleKeepTheAttackClock()
+    {
+        Rig rig = CreateRig();
+        var driver = rig.CreateDriver();
+        var graph = rig.Brain.GetComponent<AnimancerComponent>();
+        yield return null;
+        const int request = 207;
+        Assert.That(rig.Brain.TryPlaySkill(request, rig.Skill, .9f), Is.True);
+        try
+        {
+            graph.Layers[0].CurrentState.NormalizedTime = .1f;
+            Assert.That(driver.TryBeginSkillImpactApproach(request, .65f), Is.True);
+            Assert.That(rig.Brain.RootMotionActive, Is.False);
+            int arrival = Time.frameCount;
+            Assert.That(driver.TryAdvanceSkillImpactApproach(request, 1f, out bool ready), Is.True);
+            Assert.That(ready, Is.False);
+            while (Time.frameCount <= arrival + 1)
+            {
+                Assert.That(driver.TryAdvanceSkillImpactApproach(request, .25f, out ready), Is.True);
+                Assert.That(ready, Is.False);
+                yield return null;
+            }
+            Assert.That(driver.TryAdvanceSkillImpactApproach(request, 1f, out ready), Is.True);
+            Assert.That(ready, Is.True);
+            Assert.That(driver.TryBeginEnemyCooperativeStruggle(request, rig.CutsceneA.Clip, .02f), Is.True);
+            var pose = graph.Layers[0].CurrentState;
+            Assert.That(pose.Clip, Is.SameAs(rig.CutsceneA.Clip));
+            Assert.That(pose.SharedEvents, Is.Null);
+            yield return null;
+            yield return null;
+            Assert.That(pose.NormalizedTime, Is.GreaterThan(0f));
+            object[] query = { request, 0f };
+            Assert.That((bool)typeof(CharacterAnimBrain).GetMethod("TryGetActiveSkillNormalizedTime", Hidden)
+                .Invoke(rig.Brain, query), Is.True);
+            Assert.That((float)query[1], Is.EqualTo(.65f).Within(.0001f));
+            Assert.That(driver.TryEndSkillApproach(request), Is.False);
+        }
+        finally { rig.Brain.CancelSkillCastRequest(request); }
+        Assert.That(rig.Brain.RootMotionActive, Is.False);
+        Assert.That(rig.Brain.TryPlaySkill(request + 1, rig.Skill, .9f), Is.True);
+        Assert.That(graph.Layers[0].CurrentState.Speed, Is.EqualTo(1f));
+        rig.Brain.CancelSkillCastRequest(request + 1);
+    }
+
+    public System.Collections.IEnumerator RuntimeChainWatchdog(bool castReleased)
+    {
+        Rig rig = CreateRig();
+        yield return null;
+
+        const int request = 210;
+        Assert.That(rig.Brain.TryPlayChainSkill(request, rig.Skill, .5f, true, .9f), Is.True);
+        var clip = rig.Brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState;
+        // Freeze playback before its end event. Only the actor-clock watchdog can close the request.
+        clip.Speed = 0f;
+        clip.NormalizedTime = castReleased ? .6f : .1f;
+        float deadline = Time.realtimeSinceStartup + 5f;
+        while (rig.Brain.IsChainPlaybackActive && Time.realtimeSinceStartup < deadline)
+            yield return null;
+
+        Assert.That(rig.Brain.IsChainPlaybackActive, Is.False);
+        rig.Brain.CancelChainPlaybackRequest(request);
+        var expected = castReleased
+            ? new[] { "ChainSkill:Started:210", "ChainSkill:CastMoment:210", "ChainSkill:AdvanceMoment:210", "ChainSkill:Completed:210" }
+            : new[] { "ChainSkill:Started:210", "ChainSkill:Interrupted:210" };
+        Assert.That(rig.Signals, Is.EqualTo(expected));
+        Assert.That(rig.Brain.TryPlayChainUtilityWarpIn(request + 1), Is.True);
+        rig.Brain.CancelChainPlaybackRequest(request + 1);
+    }
+
+    public System.Collections.IEnumerator RuntimeMissingSpecialReactionHandoff()
+    {
+        Rig rig = CreateRig(profile => profile.chainReady = MakeClipTransition(createdObjects, "chain ready"));
+        yield return null;
+
+        const int request = 211;
+        var completed = new List<int>();
+        rig.Brain.SpecialReactionCompleted += id =>
+        {
+            completed.Add(id);
+            rig.SetStatusIntent(StatusLocomotionPose.ChainReady);
+        };
+
+        Assert.That(rig.Brain.TryPlaySpecialReaction(request, .25f), Is.True);
+        Assert.That(rig.Brain.CurrentAnimationMode, Is.EqualTo(CharacterAnimationMode.SpecialReaction));
+        Assert.That(completed, Is.Empty);
+        float deadline = Time.realtimeSinceStartup + 3f;
+        while (rig.Brain.IsSpecialReactionPlaybackActive && Time.realtimeSinceStartup < deadline)
+            yield return null;
+
+        try
+        {
+            rig.Brain.CancelSpecialReaction(request);
+            Assert.That(completed, Is.EqualTo(new[] { request }));
+            Assert.That(rig.Signals, Is.EqualTo(new[] { "SpecialReaction:Started:211", "SpecialReaction:Completed:211", "StatusEffect:Started:0" }));
+            Assert.That(rig.Brain.CurrentAnimationMode, Is.EqualTo(CharacterAnimationMode.HardStatus));
+            Assert.That(rig.Brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState.Clip.name, Is.EqualTo("chain ready"));
+        }
+        finally
+        {
+            rig.SetStatusIntent(StatusLocomotionPose.None);
+        }
     }
 
     // ---- Harness ------------------------------------------------------------------------------
@@ -1454,6 +1614,15 @@ public sealed class CharacterAnimBrainSmokeTests
             Brain.ChainPlaybackInterrupted += id => ChainInterruptedIds.Add(id);
             Brain.SkillCastInterrupted += id => SkillInterruptedIds.Add(id);
             Brain.SkillCompleted += () => SkillCompletedCount++;
+        }
+
+        public CharacterAnimDriver CreateDriver()
+        {
+            var driver = Brain.gameObject.AddComponent<CharacterAnimDriver>();
+            typeof(CharacterAnimDriver).GetField("brain", Hidden).SetValue(driver, Brain);
+            // The tests issue commands explicitly without a StateHub supplying intents.
+            driver.enabled = false;
+            return driver;
         }
 
         public void Track(Object obj) => tracked.Add(obj);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 public sealed class SkillCastOrchestrator
@@ -20,8 +21,13 @@ public sealed class SkillCastOrchestrator
         public CharacterAnimDriver AnimationDriver;
         public int RequestId;
         public bool Released;
+        public ProjectileReleaseMarker[] Releases;
+        public int NextRelease;
+        public bool LastVolleyReleased;
+        public bool WaitingForHitbox;
         public bool Cancelled;
         public bool BenefitCommitted;
+        public SkillHitboxSequenceRuntime WindupHitboxRuntime;
         public bool RushParryAwaitingLoop;
         public Action RushParryLoopReady;
         public float CastPointNormalized;
@@ -64,7 +70,18 @@ public sealed class SkillCastOrchestrator
     {
         this.owner = owner;
         this.chargeRegistry = chargeRegistry;
-        animationBinding = new SkillCastAnimationBinding(OnSkillCastMomentReached, OnSkillCastInterrupted);
+        animationBinding = new SkillCastAnimationBinding(OnSkillCastMomentReached, OnSkillCastInterrupted, OnWindupTimelineEvent);
+    }
+
+    public bool ShouldTrackSkillTarget(int id) => pendingCast?.RequestId == id &&
+        (pendingCast.Releases != null ? !pendingCast.LastVolleyReleased : !pendingCast.Released);
+
+    internal void CommitProjectileRelease(int id, string markerId)
+    {
+        var cast = pendingCast;
+        if (cast?.RequestId != id || cast.Releases == null) return;
+        if (markerId == cast.Releases[cast.Releases.Length - 1].id) cast.LastVolleyReleased = true;
+        CommitWindupBenefit(cast);
     }
 
     public bool HasPendingCast => pendingCast != null;
@@ -92,6 +109,8 @@ public sealed class SkillCastOrchestrator
             return;
         }
         var context = pendingCast;
+        if (context.Releases != null && !animationBinding.HasActiveExecutionContext(context.AnimationDriver, context.RequestId))
+        { CancelPendingCast(SkillCastCancelReason.AnimationInterrupted); return; }
         if (context.Rush == null) return;
         if (!context.Rush.IsValid) { CancelPendingCast(SkillCastCancelReason.InvalidState); return; }
         if (context.RushHit) return;
@@ -241,7 +260,7 @@ public sealed class SkillCastOrchestrator
 
     public bool TryCancelActiveCast(SkillCastCancelReason reason)
     {
-        if (pendingCast == null || pendingCast.Released)
+        if (pendingCast == null || (pendingCast.Released && pendingCast.Releases == null))
             return false;
 
         CancelPendingCast(reason);
@@ -266,6 +285,7 @@ public sealed class SkillCastOrchestrator
 
         if (skillDef.UsesAerial && (!request.UseAnimationDriver || request.AnimationDriver == null ||
             request.ExecutionKind != SkillExecutionKind.StandardSkill)) return Rejected();
+        if (skillDef.HasProjectileReleases && (!request.UseAnimationDriver || request.AnimationDriver == null)) return Rejected();
         SkillTargetRushRuntime rush = null;
         if (skillDef.UsesTargetRush)
         {
@@ -329,6 +349,16 @@ public sealed class SkillCastOrchestrator
                     Rush = rush,
                 };
 
+                if (skillDef.HasProjectileReleases)
+                {
+                    context.Releases = skillDef.OrderedProjectileReleases();
+                    if (skillDef.payload is CompositeSkillPayloadDef steps)
+                    {
+                        var castContext = CreateTimelineContext(context);
+                        context.WaitingForHitbox = steps.Steps.Any(step => step is PayloadStep { Payload: PrefabHitboxSkillPayloadDef } &&
+                            step.IsEnabled(castContext));
+                    }
+                }
                 skillDef.CollectTimelineEventNames(context.TimelineEventNames);
                 CombatTimelineEventNames.AddUnique(
                     context.TimelineEventNames,
@@ -368,10 +398,7 @@ public sealed class SkillCastOrchestrator
                     if (skillDef.UsesAerial && ReferenceEquals(pendingCast, context) && !context.Cancelled)
                     {
                         // Takeoff already grants movement/hover. Releasing later must not charge it twice.
-                        context.Reservation.Commit();
-                        context.BenefitCommitted = true;
-                        NotifyCommitted(context.Request.OnCommitted, context.ToInfo());
-                        NotifyCommitted(CastCommitted, context.ToInfo());
+                        CommitWindupBenefit(context);
                     }
                     // Arm the payload synchronously, before a frame-zero HitStart can run.
                     if (request.ExecutionKind == SkillExecutionKind.BasicMelee)
@@ -385,7 +412,7 @@ public sealed class SkillCastOrchestrator
                     }
                     return new SkillCastStartResult(SkillCastStartKind.WaitingForAnimation, context.RequestId);
                 }
-                if (rush != null || skillDef.UsesAerial)
+                if (rush != null || skillDef.UsesAerial || skillDef.HasProjectileReleases)
                 {
                     animationBinding.Unbind();
                     pendingCast = null;
@@ -641,6 +668,7 @@ public sealed class SkillCastOrchestrator
         }
 
         PendingCastContext context = pendingCast;
+        if (context.Releases != null) return RunScheduledCast(context, atCastPoint: true);
         // Play Hit can reach its cast point while Loop still owns movement. Keep
         // the request bound until arrival (or interruption), but settle only once.
         bool travellingRelease = context.Rush != null && !context.RushHit;
@@ -705,11 +733,113 @@ public sealed class SkillCastOrchestrator
             return;
 
         context.Cancelled = true;
+        if (context.WindupHitboxRuntime != null)
+            context.WindupHitboxRuntime.StopExecution(context.RequestId);
         context.RushParryAwaitingLoop = false;
         context.RushParryLoopReady = null;
         context.Rush?.ReleaseMovement();
         if (stopAnimation)
             animationBinding.Cancel(context.AnimationDriver, context.RequestId);
+    }
+
+    private void OnWindupTimelineEvent(int requestId, CombatTimelineEventName marker)
+    {
+        var cast = pendingCast;
+        if (cast == null || cast.RequestId != requestId || cast.Cancelled) return;
+        if (marker == CombatTimelineEventName.ProjectileRelease)
+        {
+            if (cast.Releases != null && cast.NextRelease < cast.Releases.Length)
+                RunScheduledCast(cast, atCastPoint: false);
+            return;
+        }
+        if ((cast.Released && cast.Releases == null) ||
+            cast.Reservation.WindupHitbox != null || cast.Request.ExecutionKind != SkillExecutionKind.StandardSkill ||
+            cast.Rush != null || cast.SkillDef.UsesAerial || cast.SkillDef.payload is not CompositeSkillPayloadDef composite ||
+            !cast.SkillDef.TryFindPayload(out ProjectileSkillPayloadDef _)) return;
+
+        foreach (var step in composite.Steps)
+        {
+            if (step is not PayloadStep { Payload: PrefabHitboxSkillPayloadDef hitbox } ||
+                marker != hitbox.HitboxStartEventName) continue;
+            if (!CanProceed(cast.Request)) return;
+            var context = CreateTimelineContext(cast);
+            if (!step.IsEnabled(context) || !hitbox.Arm(context, out var runtime).Success) return;
+            cast.Reservation.WindupHitbox = hitbox;
+            cast.WindupHitboxRuntime = runtime;
+            cast.WaitingForHitbox = false;
+            CommitWindupBenefit(cast);
+            // The new listener joins midway through this dispatch. Deliver this opening exactly once.
+            if (!cast.Cancelled) runtime.OnSkillTimelineEventRaised(requestId, marker);
+            FinishScheduledCast(cast);
+            return;
+        }
+    }
+
+    private static SkillCastContext CreateTimelineContext(PendingCastContext cast)
+    {
+        var r = cast.Request;
+        return new SkillCastContext(cast.SkillUser, cast.SkillDef, cast.Reservation.Stats,
+            cast.AnimationDriver.Brain, cast.RequestId, cast.Reservation.Upgrades, r.PrimaryTarget,
+            r.CombatChainId, r.CombatDepth, r.FollowUpProvenance, r.FacingSnapshot);
+    }
+
+    private bool RunScheduledCast(PendingCastContext cast, bool atCastPoint)
+    {
+        if (!CanProceed(cast.Request))
+        { CancelPendingCast(SkillCastCancelReason.InvalidState); return false; }
+        try
+        {
+            var context = CreateTimelineContext(cast);
+            var composite = cast.SkillDef.payload as CompositeSkillPayloadDef;
+            if (atCastPoint)
+            {
+                cast.Released = true;
+                CastReleased?.Invoke(cast.ToInfo());
+                if (cast.Cancelled) return false;
+                context.ScheduledCastPoint = true;
+                if (composite != null && composite.ExecuteWithResult(context).Success) CommitWindupBenefit(cast);
+            }
+            else
+            {
+                context.ProjectileRelease = cast.Releases[cast.NextRelease++];
+                SkillPayloadDef projectile = cast.SkillDef.payload;
+                if (composite != null)
+                    projectile = composite.Steps.OfType<PayloadStep>()
+                        .FirstOrDefault(s => s.Payload is ProjectileSkillPayloadDef && s.IsEnabled(context))?.Payload;
+                if (projectile != null && projectile.ExecuteWithResult(context).Success) CommitWindupBenefit(cast);
+                else context.CasterContext?.DefensiveParryAttack?.GetProjectileVolley(context.ProjectileReleaseId)?.FinishRelease();
+            }
+            FinishScheduledCast(cast);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception, owner);
+            if (ReferenceEquals(cast, pendingCast)) CancelPendingCast(SkillCastCancelReason.InvalidState);
+            return false;
+        }
+    }
+
+    private void FinishScheduledCast(PendingCastContext cast)
+    {
+        if (!ReferenceEquals(cast, pendingCast) || cast.Releases == null || !cast.Released ||
+            cast.NextRelease < cast.Releases.Length || cast.WaitingForHitbox) return;
+        pendingCast = null;
+        animationBinding.Unbind();
+        cast.Reservation.Release();
+        if (!cast.BenefitCommitted)
+            RaiseExecutionFailed(cast.Request, cast.RequestId, cast.RuntimeSkill, cast.SkillUser, cast.AnimationDriver,
+                SkillExecutionResult.Failed(SkillExecutionFailureReason.NoEffect, "No scheduled payload produced an effect."));
+    }
+
+    private void CommitWindupBenefit(PendingCastContext cast)
+    {
+        if (cast.BenefitCommitted) return;
+        cast.Reservation.Commit();
+        cast.BenefitCommitted = true;
+        if (cast.Releases != null) PlayCastCue(cast.RuntimeSkill, cast.SkillUser);
+        NotifyCommitted(cast.Request.OnCommitted, cast.ToInfo());
+        NotifyCommitted(CastCommitted, cast.ToInfo());
     }
 
     private void OnSkillCastMomentReached(int requestId)
@@ -756,7 +886,7 @@ public sealed class SkillCastOrchestrator
             return;
 
         // Defensive: past the cast point the execution path owns the settle.
-        if (context.Released)
+        if (context.Released && context.Releases == null)
             return;
 
         bool burnsCooldown =

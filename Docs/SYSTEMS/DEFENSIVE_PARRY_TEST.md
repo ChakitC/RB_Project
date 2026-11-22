@@ -78,6 +78,32 @@ session protection, releasing it before failure damage is applied. In substitute
 mode the Ally owns protection for the protected Player as well as itself;
 success/recovery or cancellation releases both without removing other owners' tokens.
 
+## TestSkill controls
+
+The panel opens in the upper right. **F1** or **Resume** returns control to the
+Player and collapses the panel to the current tab and its live result. Press F1
+again to reopen the same tab. Toggling the panel does not restart the trial.
+
+- **Parry** selects the Player, Enemy, skill and starting distance. **C** casts,
+  **Space** requests a parry and **R** resets. A successful manual cast returns
+  control to the Player automatically. **Trial options** contains automatic
+  parry, AI pause and facing. **Diagnostics** contains contact, HP and logging.
+- **Target Rush** spawns the controller's assigned Rector (`rushEnemyPrefab`) independently of
+  the Parry enemy and pauses automatic combat. Select Follow Target or Locked Position. Cast and compare
+  the phase and Player damage. Dodge, cancel and wall controls stay in this tab.
+- **Skill Zone** opens the zone choices. Use **Start Rector zone test** or
+  **Start XGRH_01 zone test** to spawn the enemy and resume character control.
+  The compact panel shows the last AI cast. Open it to inspect each skill zone.
+- **AI Combat** lets you choose the Player, an AI-equipped enemy and the starting
+  distance. **Start Fight** spawns the party and enemy and returns control to the
+  Player. The enemy's own Behavior Tree chooses its target and attacks. The panel
+  shows its current target and active skill. **F1** opens controls during combat.
+  The **Ally AI** checkbox takes effect immediately and carries over to the next
+  fight. Companions remain in the arena and can still be targeted. Change fighters
+  or distance, then press **Restart Fight** or **R** to apply the new setup.
+  For a manual enemy fixture, assign its encounter prefab in **Combat Prefab**.
+  The picker includes entries with an enabled Behavior Tree on the combat prefab.
+
 ## Choose the Player character (2026-11-11)
 
 In TestSkill, press **F1**, open **Player**, then choose **Aires**, **Feno** or
@@ -1582,13 +1608,18 @@ block-animation-profile-editmode.txt and block-animation-profile-playmode.txt.
 
 ## XGRH01 selectable enemy (2026-11-16)
 
-In TestSkill, press F1, choose Enemy > XGRH01 — 7 Actions, then choose Action.b.l,
-Action.b.r, or Action01 through Action05 in Skill. Use Cast Skill or
+In TestSkill, press F1, choose Enemy > XGRH01 — 8 Actions, then choose Action.b.l,
+Action.b.r, or Action01 through Action06 in Skill. Use Cast Skill or
 C to play it. A 10 m starting distance is useful for viewing this large model.
 Action01 has authored weapon hitboxes and Cooperative Parry. Action04 hits
 during the forward scythe swing (frames 38–51), and Action05 hits around the
 left foot as it lands (frames 49–56). Both use base damage 10. Position the target
 in the path of the scythe for Action04 or close to the planted foot for Action05.
+
+Action.b.r and Action.b.l each use their own clip and embedded hitbox payload.
+Both swing the scythe bound to Weapon.L, deal 100 base damage, and open and close
+their two-shape hitbox at 41.89% and 70.30% of the clip. The two activation zones
+have matching dimensions and opposite side offsets.
 
 Action01 runtime repair (2026-11-16): its group uses the authored
 `root/c_traj/root.x/spine_01.x/spine_02.x/spine_03.x/shoulder.l/arm_stretch.l/forearm_stretch.l/hand.l/Weapon.L`
@@ -1628,3 +1659,41 @@ appeared during these trials. An Editor test-run MCP timeout occurred before the
 successful test result; older Console errors remain. Damage, Parry and AI combat
 were not authored or validated in that initial setup; Action01 is covered by the
 runtime repair above. Returned to Edit Mode.
+
+## SkillActivationZone in TestSkill
+
+Open the F1 controls and open **Skill Zone**, then start the **Rector** or **XGRH_01** zone test.
+Selecting an enemy spawns its zone-test prefab 5 m in front of the player and resumes
+player control. The enemy runs its Behavior Tree. Companions are paused and excluded
+from targeting for this trial. Both zone-test prefabs allow target acquisition without
+line of sight because the arena floor can intersect the player's foot-level aim point.
+The panel shows the AI target, whether the player is
+inside each skill's zone, and the last skill that actually started.
+The floor outlines follow the enemy and use the same footprint as the AI check.
+Slot 0 is cyan and slot 1 is amber. The HUD uses the same colors and slot numbers.
+
+Walk toward Rector from the front to trigger slot 0. For XGRH_01, approach its front
+right for the scythe, or close to its front left for the stomp. From the enemy's
+perspective, the rear-left zone triggers XGRH01_Action.b.r (slot 2), and the
+rear-right zone triggers XGRH01_Action.b.l (slot 3). Walk into the 4 m wide
+front zone extending 6–10 m from the enemy's body edge to trigger the
+XGRH01_Action06 projectile (slot 4). Its loadout and Behavior Designer subtree
+are named XGRH01_TestUnit under Assets/Tests/SkillActivationZone. R respawns the same
+trial. F1 lets you switch enemy or return to the **Parry** tab, restoring the
+manual enemy, skill and combat settings.
+
+## XGRH01 Action06 projectile trial
+
+In TestSkill, press **F1**, choose **Enemy → XGRH01 — 8 Actions**, then **Skill → XGRH01_Action06**. Start at 6 m or 10 m. Press **C** to cast and **Space** when the Parry cue appears. The 60 FPS clip opens the command window at frame 87, fires on the forward weapon swing at frame 105 and closes at frame 114. The straight shot uses the speed on the selected skill asset.
+
+Compare an unguarded hit with an Ally guard or Player fallback. At long range the caster can finish the animation before the shot reaches the defender. Successful contact plays one Parry Impact and disperses the incoming shot.
+
+To tune flight time, select the Action06 skill asset and edit **Gameplay & Effects → Projectile Speed (m/s)** before entering Play Mode. The value is sampled at launch. Changing speed leaves the clip's release frame and Parry command window in place.
+
+To test Perfect Dodge, leave Auto Parry off and dash sideways just before the shot reaches the player, or dash forward through it. During dash invincibility, a targeted enemy skill projectile can cross either the moving player's capsule or the position they just vacated. Both trigger the usual Perfect Dodge event and feedback once per shot. A clean miss continues straight. Dashing early enough for invincibility to end before the crossing gives an ordinary miss. A shot absorbed by a barrier or dispersed by Parry cannot trigger a later dodge.
+
+Action06 uses Bullet_GR with a 1.7 m vertical launch offset on the test enemy. The 6 m unguarded trial checks actual HP loss after armor. The 10 m World Slow trial checks contact after the shooter clip ends.
+
+In the Skill Timeline, scrub to the release frame and select the **Cast Point** marker or a **Parry** marker in Projectile mode. Click **Create / Select Launch Position** and drag the marker in Scene view, or enter **Launch position (m)**. The three coordinates are relative to the caster's Cast Origin at release, including its rotation. Choose **Save All Changes** to commit the offset to the projectile payload. To change the release frame, right-click the Parry track at the desired frame and choose **Parry → Projectile → Set Release Here**. The Parry Open and Close frames remain independently editable.
+
+The `ProjectileParryFlightTests` Play Mode fixture checks that a pooled shot spawns within 1 mm of the selected release offset. The late-impact and overlapping-cast cases set the speed on a test copy to 5 m/s so the projectile stays in flight past the clip end. Other cases cover direct damage, Ally guard impact audio and VFX, spread, pool reuse, walls, barriers and cancellation before release. The sideways Dash trials measure actual projectile displacement at 5 and 10 m/s and check HP and Perfect Dodge count. The forward Dash trial checks that the same shot cannot deal damage after a successful dodge.

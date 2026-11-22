@@ -32,12 +32,12 @@ public sealed partial class SkillAnimationVfxEditorWindow
         allParrySelected = false;
         var segment = AllSelectedSegment();
         if (segment == null) return;
-        if (audio) ClearMarkerGroup();
-        else if (!SelectMarkerForGroup(segment.Source, timelineDraft.IdAt(segment.Source, index),
+        string id = audio ? timelineDraft.AudioId(segment.Source, index) : timelineDraft.IdAt(segment.Source, index);
+        if (!SelectMarkerForGroup(segment.Source, id,
             Event.current != null && (Event.current.control || Event.current.command || Event.current.shift)))
         { Repaint(); return; }
         selectedEventCutscene = false;
-        selectedEventId = audio ? null : timelineDraft.IdAt(segment.Source, index);
+        selectedEventId = id;
         selectedAudioCue = audio ? index : -1;
         BuildTracks(segment.Source);
         selectedLaneIndex = audio ? FindTrack(TrackKind.Audio) : -1;
@@ -66,6 +66,11 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (allParrySelected && allParryHandle == 2) { MoveAllParryImpact(seconds); return; }
         float time = ClampAllMarkerTime(source, SnapTime(source, segment.MediaTime(seconds - (allParrySelected ? allParryCycleOffset : 0f)), .999f));
         if (allParrySelected) { MoveAllParryMarker(segment, time); return; }
+        if (MoveMarkerGroup(source, time))
+        {
+            ScrubAll(segment.MarkerTime(draggedNormalizedTime));
+            return;
+        }
         if (selectedAudioCue >= 0)
         {
             var cues = ((IAnimationAudioTimelineSource)source).AudioTrack.cues;
@@ -78,11 +83,6 @@ public sealed partial class SkillAnimationVfxEditorWindow
         }
         else
         {
-            if (MoveMarkerGroup(source, time))
-            {
-                ScrubAll(segment.MarkerTime(draggedNormalizedTime));
-                return;
-            }
             int index = timelineDraft.IndexOf(source, selectedEventId);
             if (index < 0) return;
             string previous = authoringTarget.ActiveAuthoringEntryId;

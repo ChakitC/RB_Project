@@ -125,9 +125,9 @@ internal sealed class FieldAllyAutonomyScope
             owner.AgentRef.updateRotation = restoreAgentToDefaultAutonomy
                 ? true
                 : _defaultAgentUpdateRotation;
-            owner.AgentRef.isStopped = restoreAgentToDefaultAutonomy
-                ? false
-                : _defaultAgentIsStopped;
+            // Scene unload can release a Parry reservation after its NavMesh has gone.
+            if (owner.AgentRef.isActiveAndEnabled && owner.AgentRef.isOnNavMesh)
+                owner.AgentRef.isStopped = !restoreAgentToDefaultAutonomy && _defaultAgentIsStopped;
 
             if ((!restoreAgentToDefaultAutonomy && !_defaultAgentIsStopped || restoreAgentToDefaultAutonomy) &&
                 _defaultAgentHadPath &&

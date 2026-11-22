@@ -21,6 +21,13 @@ public sealed partial class DefensiveParryTestHarness
     {
         if (validation != null || testEnemies == null || index < 0 || index >= testEnemies.Length) return false;
         var entry = testEnemies[index];
+        if (combatTabOpen)
+        {
+            if (entry == null || !entry.HasCombatAI) return false;
+            combatEnemy = entry;
+            ClosePicker();
+            return true;
+        }
         if (entry?.prefab == null || entry.prefab.GetComponentInChildren<EnemyContext>(true) == null) return false;
         ApplyEnemySelection(entry);
         SaveTestSelection("Enemy", entry.prefab);
@@ -115,8 +122,9 @@ public sealed partial class DefensiveParryTestHarness
     void DrawSelection()
     {
         DrawPlayerSelection();
-        if (GUILayout.Button("Enemy: " + SelectedEnemyName)) TogglePicker(Picker.Enemy);
-        if (GUILayout.Button("Skill: " + SkillLabel(chargeSkill))) TogglePicker(Picker.Skill);
+        string enemyName = combatTabOpen ? combatEnemy?.DisplayName ?? "Select enemy" : SelectedEnemyName;
+        if (DrawPickerRow("Enemy", enemyName)) TogglePicker(Picker.Enemy);
+        if (!combatTabOpen && DrawPickerRow("Skill", SkillLabel(chargeSkill))) TogglePicker(Picker.Skill);
         if (picker == Picker.None || picker == Picker.Player) return;
         GUILayout.BeginVertical(GUI.skin.box);
         selectionSearch = GUILayout.TextField(selectionSearch);
@@ -126,7 +134,7 @@ public sealed partial class DefensiveParryTestHarness
             for (int i = 0; i < (testEnemies?.Length ?? 0); i++)
             {
                 var entry = testEnemies[i];
-                if (entry?.prefab == null || !MatchesSearch(entry.DisplayName)) continue;
+                if (entry?.prefab == null || (combatTabOpen && !entry.HasCombatAI) || !MatchesSearch(entry.DisplayName)) continue;
                 if (GUILayout.Button(entry.DisplayName)) { SelectEnemy(i); break; }
             }
         }
@@ -146,64 +154,4 @@ public sealed partial class DefensiveParryTestHarness
 
     bool MatchesSearch(string value) => string.IsNullOrWhiteSpace(selectionSearch) ||
         (value ?? "").IndexOf(selectionSearch, StringComparison.OrdinalIgnoreCase) >= 0;
-
-    void DrawTrialPanel()
-    {
-        var rush = GetComponent<TargetRushTestController>();
-        if (rush != null && rush.isActiveAndEnabled && rush.showRushPanel) { rush.DrawPanel(); return; }
-        var threeBeat = GetComponent<ThreeBeatParryTestController>();
-        if (threeBeat != null && threeBeat.isActiveAndEnabled) { threeBeat.DrawPanel(); return; }
-        float panelWidth = Mathf.Min(460, Screen.width - 30);
-        GUILayout.BeginArea(new Rect(Screen.width - panelWidth - 15, 15, panelWidth, Mathf.Min(620, Screen.height - 30)), GUI.skin.box);
-        panelScroll = GUILayout.BeginScrollView(panelScroll);
-        GUILayout.Label("DEFENSIVE PARRY TEST");
-        if (rush != null && rush.isActiveAndEnabled && GUILayout.Button("Target Rush tests"))
-        { rush.showRushPanel = true; ResetTrial(); }
-        if (GUILayout.Button(TestControlsOpen ? "F1: Resume character control" : "F1: Release mouse for test controls"))
-            SetTestControlsOpen(!TestControlsOpen);
-        GUILayout.Label("C: Cast skill    Space: Parry    Shift: Dash    R: Reset");
-        bool wasEnabled = GUI.enabled;
-        GUI.enabled = wasEnabled && validation == null && TestControlsOpen;
-        DrawSelection();
-        DrawTestFacingControls();
-        GUILayout.Label($"Start distance: {startDistance:0.##} m");
-        GUILayout.BeginHorizontal();
-        foreach (float distance in new[] { 1.5f, 2f, 4f, 6f, 8f, 10f })
-            if (GUILayout.Button($"{distance} m")) { startDistance = distance; ResetTrial(); }
-        GUILayout.EndHorizontal();
-        GUILayout.BeginHorizontal();
-        GUI.enabled = wasEnabled && validation == null && TestControlsOpen && !resetting && chargeSkill != null && Rector != null;
-        if (GUILayout.Button("Cast Skill")) StartCharge();
-        if (GUILayout.Button("Parry")) RequestParry();
-        GUI.enabled = wasEnabled && validation == null && TestControlsOpen;
-        if (GUILayout.Button("Reset")) ResetTrial();
-        GUILayout.EndHorizontal();
-        autoParry = GUILayout.Toggle(autoParry, "Auto parry when ready");
-        logDefensiveParry = GUILayout.Toggle(logDefensiveParry, "Log Defensive Parry");
-        if (logDefensiveParry && GUILayout.Button("Open Parry Log Folder")) DefensiveParryDiagnostics.OpenFolder();
-        if (logDefensiveParry && GUILayout.Button("Capture Parry State") && Player != null)
-            Player.interruptionCommand?.CaptureDefensiveParryState();
-        bool paused = GUILayout.Toggle(pauseAutomaticCombat, "Pause enemy / party AI");
-        if (paused != pauseAutomaticCombat) { pauseAutomaticCombat = paused; ResetTrial(); }
-        GUI.enabled = wasEnabled;
-        var settings = chargeSkill != null ? chargeSkill.defensiveParry : null;
-        GUILayout.Label(settings == null ? "Parry is disabled on this Skill. Save its Parry settings in Timeline." :
-            $"Parry: {settings.mode}" + (settings.UsesTimedApproach ? $" / {settings.timedApproachSeconds:0.###} s / stand-off {settings.approachStandOff:0.##} m" : ""));
-        GUILayout.Label(Status);
-        if (!resetting && Rector != null && Player != null)
-        {
-            var attack = Rector.DefensiveParryAttack;
-            if (attack == null) GUILayout.Label("Enemy is missing DefensiveParryAttack.");
-            else
-            {
-                GUILayout.Label($"Window: {attack.WindowOpen} | Ready: {attack.CanRequestParry(Player)} | Successes: {attack.SuccessCount}");
-                GUILayout.Label("Parry result: " + attack.LastResult);
-                GUILayout.Label("Contact: " + attack.LastProbe);
-            }
-            GUILayout.Label($"{Player.baseStats?.characterName ?? "Player"} HP: {Player.HealthSystem?.currentHealth:0} | {Ally?.baseStats?.characterName ?? "Ally"} HP: {Ally?.HealthSystem?.currentHealth:0}");
-            GUILayout.Label($"Guard: {Ally?.AnimBrain?.ParryPhase} | Enemy knockback: {Rector.KnockbackMotor?.IsActive}");
-        }
-        GUILayout.EndScrollView();
-        GUILayout.EndArea();
-    }
 }

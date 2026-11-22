@@ -24,6 +24,7 @@ public partial class PlayerMovementCC
 
     void OnDisable()
     {
+        returningFromCombatFacing = false;
         meleeFacingTarget = SkillTargetHandle.None;
         meleeFacingHeld = false;
         approachRequest = 0;

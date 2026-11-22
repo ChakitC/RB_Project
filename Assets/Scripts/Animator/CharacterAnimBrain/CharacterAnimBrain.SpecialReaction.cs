@@ -13,9 +13,6 @@ public sealed partial class CharacterAnimBrain
     /// </summary>
     private PlaybackChannel _specialReactionChannel => sessions.SpecialReaction;
 
-    private SpecialReactionInterruptReason specialInterruptReason = SpecialReactionInterruptReason.OwnershipLost;
-    private float _specialReactionFallbackSeconds = 0.6f;
-
     /// <summary>Reason a Special Point reaction ended without reaching the end of its clip.</summary>
     public enum SpecialReactionInterruptReason
     {
@@ -84,12 +81,9 @@ public sealed partial class CharacterAnimBrain
             fullBodyReloadState.CancelNow();
 
         if (locomotionSM.CurrentState == specialReactionState) ForceSetLocomotionState(locomotion);
-        specialInterruptReason = SpecialReactionInterruptReason.OwnershipLost;
         _specialReactionChannel.Kind = PlaybackKind.SpecialReaction;
         _specialReactionChannel.Request.Begin(requestId, 0f);
-        _specialReactionFallbackSeconds = missingClipFallbackSeconds > 0f
-            ? missingClipFallbackSeconds
-            : 0.6f;
+        specialReactionState.Prepare(missingClipFallbackSeconds);
 
         bool started = locomotionSM.CurrentState == specialReactionState
             ? TryResetLocomotionState(specialReactionState)
@@ -114,7 +108,7 @@ public sealed partial class CharacterAnimBrain
         if (_specialReactionChannel.RequestId != requestId || !_specialReactionChannel.IsActive)
             return;
 
-        specialInterruptReason = SpecialReactionInterruptReason.Cancelled;
+        specialReactionState.InterruptReason = SpecialReactionInterruptReason.Cancelled;
         if (locomotionSM.CurrentState == specialReactionState)
         {
             bool exited = TrySetLocomotionState(IsDowned ? crawlState : locomotion);
@@ -134,7 +128,7 @@ public sealed partial class CharacterAnimBrain
     /// </summary>
     private void CloseSpecialReactionSession(bool completedNormally)
     {
-        var reason = specialInterruptReason;
+        var reason = specialReactionState?.InterruptReason ?? SpecialReactionInterruptReason.OwnershipLost;
         sessions.Close(_specialReactionChannel, PlaybackKind.SpecialReaction, completedNormally,
             false, false, false, () =>
             {

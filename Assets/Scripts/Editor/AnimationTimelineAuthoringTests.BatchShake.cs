@@ -56,7 +56,7 @@ public sealed partial class AnimationTimelineAuthoringTests
         return window;
     }
 
-    static object BatchShakeValue(SkillAnimationVfxEditorWindow.BatchShakeTarget target, string field)
+    static object BatchShakeValue(SkillAnimationVfxEditorWindow.EventDetailsTarget target, string field)
     {
         using var so = new SerializedObject(target.Owner);
         var property = so.FindProperty(target.Prefix + "cameraShake" + field);

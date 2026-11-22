@@ -36,6 +36,12 @@ public sealed partial class AnimationTimelineDraftSession : ScriptableObject
     {
         foreach (var owner in owners)
         {
+            if (owner.original is SkillDefinition && owner.baseline != null && !owner.baseline.Contains("\"activationZone\":"))
+                owner.baseline = owner.baseline.Replace("\"parrySettings\":",
+                    "\"activationZone\":" + JsonUtility.ToJson(SkillActivationZone.Default) + ",\"parrySettings\":");
+            if (owner.original is SkillDefinition && owner.baseline != null && !owner.baseline.Contains("\"applyClipRootYaw\":"))
+                owner.baseline = System.Text.RegularExpressions.Regex.Replace(owner.baseline,
+                    "(\"preserveVerticalRootMotion\":(?:true|false))", "$1,\"applyClipRootYaw\":false");
             if (owner.original is PrefabHitboxSkillPayloadDef)
                 owner.baseline = SkillHitboxAuthoringSession.UpgradeCameraShakeSnapshot(owner.baseline);
             // A newly serialized, disabled Dash Window must not turn open drafts
@@ -52,6 +58,8 @@ public sealed partial class AnimationTimelineDraftSession : ScriptableObject
             if (owner.original is SkillDefinition && owner.baseline != null && !owner.baseline.Contains("\"additionalIFrameWindowsN\":"))
                 owner.baseline = System.Text.RegularExpressions.Regex.Replace(owner.baseline,
                     "(\"iFrameWindowN\":\\{[^}]*\\})", "$1,\"additionalIFrameWindowsN\":[]");
+            if (owner.original is SkillDefinition && owner.baseline != null && !owner.baseline.Contains("\"projectileReleases\":"))
+                owner.baseline = owner.baseline.Replace("\"skillVfxEvents\":", "\"projectileReleases\":[],\"skillVfxEvents\":");
             owner.baseline = DefensiveParryTimelineSession.UpgradeImpactPhaseSnapshot(owner.baseline);
             if (owner.original is SkillDefinition && owner.baseline != null && !owner.baseline.Contains("\"hitPreBlend\":"))
             {
@@ -75,7 +83,7 @@ public sealed partial class AnimationTimelineDraftSession : ScriptableObject
         session.AddOwner(source?.SourceAsset);
         if (source?.SourceAsset is SkillDefinition skill)
             foreach (var payload in SkillHitboxAuthoringSession.FindPayloads(skill.payload)) session.AddOwner(payload);
-        // Composite payloads can contain the hitbox sub-assets being edited.
+        // Composite payloads can contain editable hitboxes and projectile launch positions.
         if (source?.SourceAsset is SkillDefinition withPayload) session.AddPayloadParents(withPayload.payload);
         foreach (var owner in session.owners) session.Remap(owner.working, false);
         return session;
@@ -83,6 +91,7 @@ public sealed partial class AnimationTimelineDraftSession : ScriptableObject
 
     void AddPayloadParents(SkillPayloadDef payload)
     {
+        if (payload is ProjectileSkillPayloadDef) { AddOwner(payload); return; }
         if (payload is not CompositeSkillPayloadDef composite || owners.Any(o => o.original == payload)) return;
         AddOwner(payload);
         foreach (var step in composite.Steps)
@@ -95,6 +104,16 @@ public sealed partial class AnimationTimelineDraftSession : ScriptableObject
         owners.Add(new Owner { original = original, working = copy, baseline = EditorJsonUtility.ToJson(original) });
     }
     public T Working<T>(T original) where T : ScriptableObject => owners.FirstOrDefault(o => o.original == original)?.working as T;
+    internal ProjectileSkillPayloadDef ProjectileDraft(ProjectileSkillPayloadDef original)
+    {
+        var working = Working(original);
+        if (working != null) return working;
+        // A window restored by domain reload can still own a draft created before
+        // projectile payloads became editable. Retain its other unsaved edits.
+        AddOwner(original);
+        foreach (var owner in owners) Remap(owner.working, false);
+        return Working(original);
+    }
     public ScriptableObject Original(ScriptableObject copy) => owners.FirstOrDefault(o => o.working == copy)?.original ?? copy;
     public IAnimationVfxTimelineSource Source(string requestedEntry = null)
     {
@@ -120,13 +139,27 @@ public sealed partial class AnimationTimelineDraftSession : ScriptableObject
         Undo.RegisterCompleteObjectUndo(this, label);
         foreach (var owner in owners) Undo.RegisterCompleteObjectUndo(owner.working, label);
     }
-    SequenceIds Ids(IAnimationVfxTimelineSource source)
+    internal string AudioId(IAnimationVfxTimelineSource source, int index)
     {
-        string key = owners.FindIndex(o => o.original == source.SourceAsset) + ":" + source.EntryId;
+        var ids = AudioIds(source);
+        return index >= 0 && index < ids.Count ? ids[index] : null;
+    }
+
+    internal List<string> AudioIds(IAnimationVfxTimelineSource source)
+    {
+        var count = (source as IAnimationAudioTimelineSource)?.AudioTrack?.cues?.Count ?? 0;
+        return Ids(source, ":audio", count).ids;
+    }
+
+    SequenceIds Ids(IAnimationVfxTimelineSource source) =>
+        Ids(source, "", Mathf.Max(0, (source.Transition?.SerializedEvents?.NormalizedTimes?.Length ?? 1) - 1));
+
+    SequenceIds Ids(IAnimationVfxTimelineSource source, string suffix, int count)
+    {
+        string key = owners.FindIndex(o => o.original == source.SourceAsset) + ":" + source.EntryId + suffix;
         var ids = sequences.FirstOrDefault(s => s.key == key);
         if (ids == null) { ids = new SequenceIds { key = key }; sequences.Add(ids); }
-        int count = Mathf.Max(0, (source.Transition?.SerializedEvents?.NormalizedTimes?.Length ?? 1) - 1);
-        while (ids.ids.Count < count) ids.ids.Add(Guid.NewGuid().ToString("N"));
+        while (ids.ids.Count < count) ids.ids.Add((suffix.Length == 0 ? "" : "audio:") + Guid.NewGuid().ToString("N"));
         if (ids.ids.Count > count) ids.ids.RemoveRange(count, ids.ids.Count - count);
         return ids;
     }
@@ -253,6 +286,14 @@ public sealed partial class AnimationTimelineDraftSession : ScriptableObject
         var issues = new List<string>();
         foreach (var owner in owners)
         {
+            if (owner.working is ProjectileSkillPayloadDef shot)
+            {
+                Vector3 offset = shot.LaunchOffset;
+                if (!float.IsFinite(offset.x) || !float.IsFinite(offset.y) || !float.IsFinite(offset.z))
+                    issues.Add(shot.name + ": Projectile launch position must have finite coordinates.");
+            }
+            if (owner.working is SkillDefinition skill && skill.ActivationZone.enabled && !skill.ActivationZone.IsValid)
+                issues.Add(skill.name + ": Activation Zone needs finite values, positive width/depth and maximum height above minimum.");
             if (owner.embedOnSave != null)
             {
                 if (!AssetDatabase.Contains(owner.embedOnSave) || owner.original == null || owner.working == null)
@@ -270,8 +311,11 @@ public sealed partial class AnimationTimelineDraftSession : ScriptableObject
         // Save All merges Hitbox markers into these copies before Commit. Checking
         // the source asset (or the pre-merge draft) would miss the edited times.
         foreach (var owner in owners)
-            if (owner.working is SkillDefinition skill && skill.UsesTargetRush)
-                SkillHitboxTimingGuide.CollectIssues(skill, issues);
+            if (owner.working is SkillDefinition skill)
+            {
+                if (skill.UsesTargetRush) SkillHitboxTimingGuide.CollectIssues(skill, issues);
+                if (skill.ProjectileReleaseValidationError() is string errorMessage) issues.Add(errorMessage);
+            }
         if (issues.Count > 0) { error = string.Join("\n", issues); return false; }
         foreach (var skill in owners.Where(o => o.embedOnSave != null).Select(o => o.embedOnSave).Distinct())
             Working(skill).payload?.CollectValidationIssues(issues);

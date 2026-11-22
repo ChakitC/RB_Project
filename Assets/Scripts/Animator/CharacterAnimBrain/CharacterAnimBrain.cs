@@ -27,7 +27,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     private float _baseAnimancerGraphSpeed = 1f;
     private bool _hasCachedAnimancerGraphSpeed;
 
-    private enum PendingAction { None, Empty, Hold, Reload, Melee }
+    private enum PendingAction { None, Empty, Hold, Reload }
     private PendingAction _pendingAction;
     private bool _pendingPulse;
 
@@ -57,9 +57,6 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     private Locomotion_SpecialReaction specialReactionState;
 
     private float _reloadDuration = 0f;
-    private readonly List<PairOffsetBasePoseWeight> _activePairBasePoseWeights = new List<PairOffsetBasePoseWeight>(3);
-    private PairOffsetBasePose _activePairBasePose = PairOffsetBasePose.None;
-    private PairOffsetUpperAction _activePairUpperAction = PairOffsetUpperAction.None;
 
     public enum PlaybackKind
     {
@@ -209,9 +206,6 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     private AnimationVfxTrack ReloadVfxTrack =>
         AnimProfile.GetAnimationVfxTrack(CharacterAnimProfileSO.ReloadVfxEntryId);
     private CharacterAnimProfileSO.ReloadBodyMode ReloadMode => AnimProfile.reloadBodyMode;
-    private SkillDefinition DefaultMeleeCombo => AnimProfile.meleeSkill;
-    private SkillDefinition LightCombo => AnimProfile.lightMeleeSkill;
-    private SkillDefinition HeavyCombo => AnimProfile.heavyMeleeSkill;
     private ClipTransition CrawlingClip => AnimProfile.crawling;
     private MixerTransition2D CrawlMixer => AnimProfile.crawlMixer;
     private float CrawlParamLerp => AnimProfile.crawlParamLerp;
@@ -221,7 +215,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     private ClipTransition UtilityWarpInClip => AnimProfile.utilityWarpInClip;
     private float UtilityWarpInCastPointNormalized => AnimProfile.utilityWarpInCastPointNormalized;
     private ClipTransition SkillClip => ResolveSkillClip(_skillChannel.Request.Definition);
-    public PairOffsetProfilesSO PairOffsetProfiles => AnimProfile != null ? AnimProfile.pairOffsetProfiles : null;
+    public CharacterAnimProfileSO ActiveProfile => AnimProfile;
     public SkillDefinition ActiveSkillDefinition => _skillChannel.Request.Definition;
     private ClipTransition MiniStuneClip => AnimProfile.miniStune;
     private ClipTransition StuneClip => AnimProfile.stune;
@@ -253,7 +247,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         _initialized &&
         (locomotionSM.CurrentState == skill ||
          locomotionSM.CurrentState == utility ||
-         locomotionSM.CurrentState == chain ||
+         (chain != null && locomotionSM.CurrentState == chain) ||
          IsMeleePlaybackActive ||
          locomotionSM.CurrentState == fullBodyReloadState ||
          locomotionSM.CurrentState == knockbackState ||
@@ -345,12 +339,12 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         }
 
         if (requestId == _chainChannel.Request.RequestId &&
-            _activeChainKind == ChainPlaybackKind.Skill &&
+            _chainChannel.Kind == PlaybackKind.ChainSkill &&
             _chainChannel.Request.ReleaseRequested &&
             locomotionSM.CurrentState == chain &&
             chain != null)
         {
-            return chain.TryGetNormalizedTime(out normalizedTime);
+            return chainPlayback.TryGetNormalizedTime(out normalizedTime);
         }
 
         return false;
@@ -520,12 +514,12 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         crawlState = new LocomotionState_Crawl(this);
         skill = new Locomotion_Skill(this);
         utility = new Locomotion_Utility(this);
-        chain = new Locomotion_Chain(this);
+        chainPlayback = null;
+        chain = null;
         statusEffectState = new Locomotion_StatusEffect(this);
         stageIntroState = new Locomotion_StageIntro(this);
         specialReactionState = new Locomotion_SpecialReaction(this);
 
-        ClearActivePairOffsetState();
         ForceSetLocomotionState(locomotion);
         actionSM.ForceSetState(empty);
 
@@ -578,11 +572,6 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
 
             case PendingAction.Reload:
                 PlayReloadNow();
-                break;
-
-            case PendingAction.Melee:
-                actionSM.TrySetState(empty);
-                ctx?.MeleeController?.PressMelee(MeleeType.Heavy);
                 break;
         }
 
@@ -719,7 +708,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
 
     public void NotifyShotFired()
     {
-        if (!IsAerialSkillLoop && !CharacterAnimationTransitionPolicy.AllowsAction(CurrentAnimationMode, PairOffsetUpperAction.ShootPulse))
+        if (!IsAerialSkillLoop && !CharacterAnimationTransitionPolicy.AllowsAction(CurrentAnimationMode, UpperBodyAction.ShootPulse))
             return;
 
         if (!TryInitialize())
@@ -741,99 +730,9 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         SetDesiredFireHold(false);
     }
 
-    public bool TryGetActivePairOffsetState(
-        out PairOffsetProfilesSO profiles,
-        out PairOffsetBasePose basePose,
-        out PairOffsetUpperAction upperAction,
-        out float weight)
-    {
-        profiles = null;
-        basePose = PairOffsetBasePose.None;
-        upperAction = PairOffsetUpperAction.None;
-        weight = 0f;
-
-        if (!TryInitialize() ||
-            IsExclusiveLocomotionActive ||
-            locomotionSM.CurrentState != locomotion)
-        {
-            return false;
-        }
-
-        profiles = PairOffsetProfiles;
-        presentation.GetBaseContributions(_activePairBasePoseWeights);
-        _activePairBasePose = PairOffsetBasePose.None;
-        float dominantWeight = 0f;
-        foreach (var pose in _activePairBasePoseWeights)
-        {
-            if (pose.Weight <= dominantWeight) continue;
-            dominantWeight = pose.Weight;
-            _activePairBasePose = pose.Pose;
-        }
-        basePose = _activePairBasePose;
-        upperAction = _activePairUpperAction;
-        weight = Mathf.Clamp01(ActLayer.Weight);
-
-        return profiles != null &&
-               basePose != PairOffsetBasePose.None &&
-               upperAction != PairOffsetUpperAction.None &&
-               weight > 0.001f;
-    }
-
-    public bool TryGetActivePairOffsetBlend(
-        List<PairOffsetBasePoseWeight> basePoseWeights,
-        out PairOffsetProfilesSO profiles,
-        out PairOffsetUpperAction upperAction,
-        out float weight)
-    {
-        profiles = null;
-        upperAction = PairOffsetUpperAction.None;
-        weight = 0f;
-        basePoseWeights?.Clear();
-
-        if (basePoseWeights == null ||
-            !TryInitialize() ||
-            IsExclusiveLocomotionActive ||
-            locomotionSM.CurrentState != locomotion)
-        {
-            return false;
-        }
-
-        profiles = PairOffsetProfiles;
-        upperAction = _activePairUpperAction;
-        weight = Mathf.Clamp01(ActLayer.Weight);
-        presentation.GetBaseContributions(_activePairBasePoseWeights);
-
-        if (profiles == null ||
-            upperAction == PairOffsetUpperAction.None ||
-            weight <= 0.001f ||
-            _activePairBasePoseWeights.Count == 0)
-        {
-            return false;
-        }
-
-        for (int i = 0; i < _activePairBasePoseWeights.Count; i++)
-        {
-            PairOffsetBasePoseWeight poseWeight = _activePairBasePoseWeights[i];
-            if (poseWeight.Pose != PairOffsetBasePose.None && poseWeight.Weight > 0.001f)
-                basePoseWeights.Add(poseWeight);
-        }
-
-        return basePoseWeights.Count > 0;
-    }
-
-    public PairOffsetProfilesSO.PairOffsetProfile FindPairOffsetProfile(
-        PairOffsetBasePose basePose,
-        PairOffsetUpperAction upperAction,
-        bool includeDisabled)
-    {
-        return AnimProfile != null
-            ? AnimProfile.FindPairOffsetProfile(basePose, upperAction, includeDisabled)
-            : null;
-    }
-
     public void PlayReload(float reloadDuration)
     {
-        if (!CharacterAnimationTransitionPolicy.AllowsAction(CurrentAnimationMode, PairOffsetUpperAction.Reload))
+        if (!CharacterAnimationTransitionPolicy.AllowsAction(CurrentAnimationMode, UpperBodyAction.Reload))
             return;
 
         _reloadDuration = Mathf.Max(0.01f, reloadDuration);
@@ -917,21 +816,6 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
 
         TrySetLocomotionState(IsDowned ? crawlState : locomotion);
     }
-
-    internal bool TryStartMeleePlayback(SkillDefinition combo, SkillComboStep firstStep, int stepIndex)
-    {
-        CurrentMeleeStep = firstStep;
-        CurrentMeleeStepIndex = stepIndex;
-        return ctx != null && ctx.SkillManager != null &&
-            ctx.SkillManager.TryStartMeleeStep(firstStep, ctx.MeleeController != null ? ctx.MeleeController.CurrentMeleeType : MeleeType.Light).Started;
-    }
-
-    internal void AdvanceMeleeStep(SkillComboStep step, int stepIndex)
-    {
-        ctx?.MeleeController?.PlayCurrentStep();
-    }
-
-    internal void CompleteMeleePlayback() => ctx?.MeleeController?.InterruptMelee();
 
     /// <summary>True while the MapRun stage intro pose owns locomotion.</summary>
     public bool IsStageIntroPlaybackActive =>
@@ -1296,7 +1180,6 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     {
         _pendingAction = PendingAction.Empty;
         _pendingPulse = false;
-        ClearActivePairUpperAction();
 
         if (!_initialized)
             return;
@@ -1377,25 +1260,8 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         if (!IsHoldingFire || ShootHoldLoopClip == null)
             return;
 
-        if (actionSM.CurrentState == empty && (IsAerialSkillLoop || CharacterAnimationTransitionPolicy.AllowsAction(CurrentAnimationMode, PairOffsetUpperAction.ShootHold)))
+        if (actionSM.CurrentState == empty && (IsAerialSkillLoop || CharacterAnimationTransitionPolicy.AllowsAction(CurrentAnimationMode, UpperBodyAction.ShootHold)))
             actionSM.TrySetState(shootHold);
-    }
-
-    private void SetActivePairUpperAction(PairOffsetUpperAction action)
-    {
-        _activePairUpperAction = action;
-    }
-
-    private void ClearActivePairUpperAction()
-    {
-        _activePairUpperAction = PairOffsetUpperAction.None;
-    }
-
-    private void ClearActivePairOffsetState()
-    {
-        _activePairBasePose = PairOffsetBasePose.None;
-        _activePairBasePoseWeights.Clear();
-        _activePairUpperAction = PairOffsetUpperAction.None;
     }
 
     private void HandleShootPulseEnd()
@@ -1530,7 +1396,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     {
         if (IsParryPlaybackActive) return PlaybackKind.Parry;
         if (IsChainPlaybackActive)
-            return ResolveActiveChainPlaybackKind();
+            return _chainChannel.Kind;
 
         if (IsUtilityPlaybackActive)
             return PlaybackKind.UtilityWarpOut;
@@ -1554,18 +1420,6 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
             return PlaybackKind.SpecialReaction;
 
         return PlaybackKind.None;
-    }
-
-    private PlaybackKind ResolveActiveChainPlaybackKind()
-    {
-        return _activeChainKind switch
-        {
-            ChainPlaybackKind.Skill => PlaybackKind.ChainSkill,
-            ChainPlaybackKind.UtilityWarpOut => PlaybackKind.ChainUtilityWarpOut,
-            ChainPlaybackKind.UtilityWarpIn => PlaybackKind.ChainUtilityWarpIn,
-            ChainPlaybackKind.Cutscene => PlaybackKind.ChainCutscene,
-            _ => PlaybackKind.None,
-        };
     }
 
     internal void NotifySkillCastMoment()
@@ -1611,156 +1465,8 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
             _utilityChannel.RequestId == 0, ClearActiveUtilityRequest, EmitPlaybackSignal);
     }
 
-    internal void BindActiveSkillTimelineEvents(AnimancerEvent.Sequence runtimeEvents)
-    {
-        int requestId = _skillChannel.Request.RequestId;
-        ClipTransition clip = ResolveSkillClip(_skillChannel.Request.Definition);
-        BindTimelineEventCallbacks(
-            runtimeEvents,
-            _skillChannel.Request.TimelineEventNames,
-            clip,
-            Timeline.Guard<CombatTimelineEventName>(_skillChannel, RaiseSkillTimelineEvent),
-            warnMissing: true);
-
-        if (!_skillChannel.Request.TargetRushPrepared) BindVfxTimelineEventCallbacks(
-            runtimeEvents,
-            _skillChannel.Request.Definition,
-            clip,
-            Timeline.Guard<int>(_skillChannel, RaiseSkillVfxTimelineEvent));
-
-        BindActiveSkillPreCastTimelineEvents(runtimeEvents);
-    }
-
-    internal void BindActiveChainTimelineEvents(AnimancerEvent.Sequence runtimeEvents)
-    {
-        if (_activeChainKind == ChainPlaybackKind.Cutscene)
-        {
-            BindActiveChainCutsceneVfxTimelineEvents(runtimeEvents);
-            return;
-        }
-
-        if (_activeChainKind != ChainPlaybackKind.Skill)
-            return;
-
-        ClipTransition clip = ResolveSkillClip(_chainChannel.Request.Definition);
-        BindTimelineEventCallbacks(
-            runtimeEvents,
-            _chainChannel.Request.TimelineEventNames,
-            clip,
-            Timeline.Guard<CombatTimelineEventName>(_chainChannel, RaiseChainSkillTimelineEvent),
-            warnMissing: true);
-
-        BindVfxTimelineEventCallbacks(
-            runtimeEvents,
-            _chainChannel.Request.Definition,
-            clip,
-            Timeline.Guard<int>(_chainChannel, RaiseChainSkillVfxTimelineEvent));
-    }
-
-    private void BindActiveChainCutsceneVfxTimelineEvents(AnimancerEvent.Sequence runtimeEvents)
-    {
-        CutsceneDef def = _activeChainCutsceneDef;
-        if (runtimeEvents == null ||
-            def?.cutsceneVfxEvents == null ||
-            def.cutsceneVfxEvents.Count == 0)
-        {
-            return;
-        }
-
-        int boundCueCount = AnimationVfxEventBinder.Bind(
-            runtimeEvents,
-            Timeline.Guard<int>(_chainChannel, RaiseChainCutsceneVfxTimelineEvent),
-            invokeStartEventsImmediately: true);
-        if (boundCueCount == 0)
-        {
-            string clipName = _activeChainCutsceneClip?.Clip != null
-                ? _activeChainCutsceneClip.Clip.name
-                : "<none>";
-            Debug.LogWarning(
-                $"[CharacterAnimBrain] Chain cutscene clip '{clipName}' has VFX data but no 'Vfx' timeline event.",
-                this);
-        }
-    }
-
-    private void BindTimelineEventCallbacks(
-        AnimancerEvent.Sequence runtimeEvents,
-        IReadOnlyList<CombatTimelineEventName> eventNames,
-        ClipTransition clip,
-        Action<CombatTimelineEventName> raiseTimelineEvent,
-        bool warnMissing)
-    {
-        Timeline.BindTimelineEventCallbacks(runtimeEvents, eventNames, clip, raiseTimelineEvent, warnMissing);
-    }
-
-    private void BindVfxTimelineEventCallbacks(
-        AnimancerEvent.Sequence runtimeEvents,
-        SkillDefinition skillDef,
-        ClipTransition clip,
-        Action<int> raiseVfxCue)
-    {
-        Timeline.BindVfxTimelineEventCallbacks(runtimeEvents, skillDef, clip, raiseVfxCue);
-    }
-
-    private void BindTimelineEventCallback(
-        AnimancerEvent.Sequence runtimeEvents,
-        CombatTimelineEventName eventName,
-        string clipName,
-        Action<CombatTimelineEventName> raiseTimelineEvent,
-        bool warnMissing)
-    {
-        Timeline.BindTimelineEventCallback(runtimeEvents, eventName, clipName, raiseTimelineEvent, warnMissing);
-    }
-
-    private void BindActiveSkillPreCastTimelineEvents(AnimancerEvent.Sequence runtimeEvents)
-    {
-        SkillDefinition skillDef = _skillChannel.Request.Definition;
-        if (runtimeEvents == null || skillDef == null || !skillDef.ParryablePreCast)
-            return;
-
-        string clipName = ResolveSkillClip(skillDef) != null && ResolveSkillClip(skillDef).Clip != null
-            ? ResolveSkillClip(skillDef).Clip.name
-            : "<none>";
-
-        BindTimelineEventCallback(
-            runtimeEvents,
-            skillDef.PreCastOpenEventName,
-            clipName,
-            Timeline.Guard<CombatTimelineEventName>(_skillChannel, RaiseSkillTimelineEvent),
-            warnMissing: false);
-
-        BindTimelineEventCallback(
-            runtimeEvents,
-            skillDef.PreCastCloseEventName,
-            clipName,
-            Timeline.Guard<CombatTimelineEventName>(_skillChannel, RaiseSkillTimelineEvent),
-            warnMissing: false);
-
-        if (!skillDef.UseFallbackPreCastWindow)
-            return;
-
-        AddFallbackSkillTimelineEvent(
-            runtimeEvents,
-            skillDef.FallbackPreCastOpenNormalized,
-            skillDef.PreCastOpenEventName);
-
-        AddFallbackSkillTimelineEvent(
-            runtimeEvents,
-            skillDef.FallbackPreCastCloseNormalized,
-            skillDef.PreCastCloseEventName);
-    }
-
-    private void AddFallbackSkillTimelineEvent(
-        AnimancerEvent.Sequence runtimeEvents,
-        float normalizedTime,
-        CombatTimelineEventName eventName)
-    {
-        if (runtimeEvents == null || !CombatTimelineEventNames.IsValid(eventName))
-            return;
-
-        float clampedTime = Mathf.Clamp(normalizedTime, 0f, 0.999f);
-        CombatTimelineEventName capturedEventName = eventName;
-        runtimeEvents.Add(clampedTime, Timeline.Guard(_skillChannel, () => RaiseSkillTimelineEvent(capturedEventName)));
-    }
+    internal void BindActiveSkillTimelineEvents(AnimancerEvent.Sequence events) =>
+        Timeline.BindSkillEvents(events, _skillChannel, SkillClip, RaiseSkillTimelineEvent, RaiseSkillVfxTimelineEvent);
 
     private void RaiseSkillTimelineEvent(CombatTimelineEventName eventName)
     {
@@ -1786,7 +1492,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
 
     private void RaiseChainSkillTimelineEvent(CombatTimelineEventName eventName)
     {
-        if (_activeChainKind != ChainPlaybackKind.Skill || !_chainChannel.Request.ReleaseRequested ||
+        if (_chainChannel.Kind != PlaybackKind.ChainSkill || !_chainChannel.Request.ReleaseRequested ||
             _chainChannel.RequestId <= 0 || !CombatTimelineEventNames.IsValid(eventName)) return;
         int requestId = _chainChannel.RequestId;
         signals.Enqueue(() => SafeAnimationEvents.Invoke(SkillTimelineEventRaised, requestId, eventName));
@@ -1798,11 +1504,18 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         DispatchSkillVfx(_skillChannel, cueIndex);
     }
 
-    private void RaiseChainSkillVfxTimelineEvent(int cueIndex)
+    private void RaiseChainVfxTimelineEvent(int cueIndex)
     {
-        if (_activeChainKind != ChainPlaybackKind.Skill || !_chainChannel.Request.ReleaseRequested ||
-            _chainChannel.RequestId <= 0 || cueIndex < 0) return;
-        DispatchSkillVfx(_chainChannel, cueIndex);
+        if (!_chainChannel.Request.ReleaseRequested || _chainChannel.RequestId <= 0 || cueIndex < 0) return;
+        if (_chainChannel.Kind == PlaybackKind.ChainSkill)
+        {
+            DispatchSkillVfx(_chainChannel, cueIndex);
+        }
+        else if (_chainChannel.Kind == PlaybackKind.ChainCutscene)
+        {
+            var cue = new SkillAnimationVfxCueSignal(_chainChannel.RequestId, null, SkillAnimationVfxPhase.Cutscene, cueIndex);
+            signals.Enqueue(() => SafeAnimationEvents.Invoke(SkillAnimationVfxCueRaised, cue));
+        }
     }
 
     private void DispatchSkillVfx(PlaybackChannel channel, int cueIndex)
@@ -1816,20 +1529,6 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
             SafeAnimationEvents.Invoke(SkillAnimationVfxCueRaised, cue);
             SafeAnimationEvents.Invoke(SkillTimelineEventRaised, requestId, CombatTimelineEventName.Vfx);
         });
-    }
-
-    private void RaiseChainCutsceneVfxTimelineEvent(int cueIndex)
-    {
-        if (_activeChainKind != ChainPlaybackKind.Cutscene ||
-            !_chainChannel.Request.ReleaseRequested ||
-            _chainChannel.Request.RequestId <= 0 ||
-            cueIndex < 0)
-        {
-            return;
-        }
-
-        var cue = new SkillAnimationVfxCueSignal(_chainChannel.RequestId, null, SkillAnimationVfxPhase.Cutscene, cueIndex);
-        signals.Enqueue(() => SafeAnimationEvents.Invoke(SkillAnimationVfxCueRaised, cue));
     }
 
     private void RaiseCutsceneVfxCueInternal(int cueIndex)
@@ -1853,8 +1552,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         _skillChannel.Request.UsesPlanarRootMotion = usePlanarRootMotion;
         _skillChannel.Request.IgnoresCharacterCollisionDuringRootMotion =
             skillDef == null || skillDef.IgnoreCharacterCollisionDuringRootMotion;
-        SetActiveSkillTimelineEventNames(skillDef, timelineEventNames);
-        Timeline.EnsureSkillVfxPresenter(skillDef);
+        Timeline.PrepareSkillEvents(_skillChannel, timelineEventNames);
     }
 
     internal void ApplyActiveSkillRootMotionPolicy()
@@ -1863,7 +1561,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         bool preserveHeight = request.Definition != null && request.Definition.PreserveVerticalRootMotion;
         SetRootMotionShape(
             request.UsesPlanarRootMotion && !preserveHeight,
-            request.UsesPlanarRootMotion,
+            request.UsesPlanarRootMotion || (request.Definition != null && request.Definition.ApplyClipRootYaw),
             request.IgnoresCharacterCollisionDuringRootMotion,
             false);
     }
@@ -1882,30 +1580,6 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     }
 
     internal void EndManagedSkillVfxSessions(int requestId = 0) => timeline?.EndSkillVfxSessions(requestId);
-
-    private void SetActiveSkillTimelineEventNames(
-        SkillDefinition skillDef,
-        IReadOnlyList<CombatTimelineEventName> timelineEventNames)
-    {
-        _skillChannel.Request.TimelineEventNames.Clear();
-
-        skillDef?.CollectTimelineEventNames(_skillChannel.Request.TimelineEventNames);
-
-        if (timelineEventNames == null || timelineEventNames.Count == 0)
-            return;
-
-        for (int i = 0; i < timelineEventNames.Count; i++)
-        {
-            CombatTimelineEventName eventName = timelineEventNames[i];
-            if (!CombatTimelineEventNames.IsValid(eventName))
-                continue;
-
-            if (_skillChannel.Request.TimelineEventNames.Contains(eventName))
-                continue;
-
-            _skillChannel.Request.TimelineEventNames.Add(eventName);
-        }
-    }
 
     private void ClearActiveUtilityRequest()
     {

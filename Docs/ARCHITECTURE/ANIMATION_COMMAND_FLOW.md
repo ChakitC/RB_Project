@@ -24,8 +24,8 @@ can redirect an accepted Cast. New turn settings are validated before acceptance
 
 ## Aerial skill phase ownership (2026-11-11)
 
-`CharacterAnimBrain.Locomotion_Skill` owns one `SkillAerialRuntime` for the same
-accepted request across Start, Loop and Cast. Start plays authored root motion;
+`Locomotion_Skill` creates an `AerialSkillPlayback` for the accepted request.
+Its `SkillAerialRuntime` owns the phase across Start, Loop and Cast. Start plays authored root motion.
 Loop disables root motion, suspends gravity and admits the normal movement and
 weapon systems. The upper-body aim rig explicitly permits this Loop exception.
 Loop yaw follows live aim; `PlayerMovementCC` yields facing ownership during it.
@@ -63,16 +63,16 @@ entry. Start/Hit and Parry suspension do not consume the travel duration. A fina
 partial tick reaches the endpoint, including after a hitch, without bypassing
 collision checks. The legacy serialized `speed` field is retained but unused.
 
-The Driver exposes request-checked Rush start/advance commands. Brain's skill
-state plays Start, optional Loop, and the existing Hit clip within one playback
-request. It holds the completed Start pose until the orchestrator starts travel
-or enters Hit. Phase transitions replace clip callback leases without closing
+The driver checks the request ID before forwarding Rush commands. `TargetRushPlayback`
+plays Start and optional Loop, then hands the sampled Hit time to `Locomotion_Skill`
+for the main attack clip. It holds the completed Start pose until the orchestrator
+starts travel or enters Hit. Phase transitions replace clip callback leases without closing
 the request or emitting intermediate Completed/Interrupted signals.
 
 Optional Rush Hit pre-blending uses a cast snapshot of the enabled lead time,
 clamped to travel duration. After each movement tick the orchestrator sends the
 remaining-time-derived blend progress through a request-checked Driver command.
-The Brain keeps its active state and event leases on Loop and asks presentation
+`TargetRushPlayback` keeps the active state and event leases on Loop and asks presentation
 for an unkeyed Hit pose state with speed zero. Hold First Pose retains time zero;
 Play Hit sets its time from sampled blend progress, effective lead and Hit speed.
 It weights that pose against the captured outgoing locomotion mixture, with no
@@ -287,8 +287,7 @@ bones) is authored to hand off to the start of Run. Its Sprint transition starts
 at normalized time 0 and crossfades for 0.15 seconds; Dash fades out while Run
 fades in on the locomotion layer. Keep this entry pose when replacing either
 clip. The older forward Dash export produced a 91.7-degree upper-arm flip during
-the fade even without aiming or pair offsets. Changing offset profiles cannot
-repair that underlying pose blend. The backward Dash still uses its older
+the fade when aiming was inactive. The backward Dash still uses its older
 skeleton export and must be checked independently when reauthored.
 
 `RomaDashRunAnimationTests` evaluates the production model/profile through Brain
@@ -338,35 +337,10 @@ target weight are zero, then are destroyed. Replaying a state through the centra
 entry point cancels its old cleanup. Disable clears pending cleanup and action
 weights; rebind/destruction also release the owned mask.
 
-`CharacterAnimationContributions` collects evaluated layer/state weights for all
-registered locomotion states, including outgoing states until their weight is
-zero. Directional mixer contributions use actual child weights and thresholds;
-Slide, Sprint, CrouchIdle and CrouchMove carry their own keys. Unknown/exclusive
-states contribute no correction and do not cause remaining weights to be
-renormalized. Raw clip/temporary-state playback clears stale metadata if it
-reuses a previously registered state. Binding cleanup clears registrations.
-
-`TryGetPairOffsetContributions` reports each upper-body state's action and weight,
-multiplied by its layer weight and attenuated by full-body action coverage. The
-outgoing locomotion state remains available during exclusive takeover, weighted
-by its actual fade. Contributions carry the actual clips for legacy SO fallback.
-Single-action query APIs remain available for compatibility; their base poses
-also come from the evaluated graph. The runtime applier uses all contributions.
-
-`PairOffsetEvaluator` combines the base/action cross product per authored bone.
-It blends shortest rotation vectors around identity and applies their quaternion
-result once per bone, so profile enumeration order does not change the result.
-Unconfigured pairs/bones contribute identity, not extra weight for other pairs.
-Profile and bone weights remain multiplicative. Upper-action weights include
-their layer weight and full-body layer attenuation exactly once. Explicit
-authored bone paths determine which bones receive correction; the existing
-animation masks continue to control clip coverage. Correction should normally
-stay well below 180 degrees; shortest-rotation selection has a branch at 180.
-
-Both runtime and `SoloRootMotionPreview` use this evaluator. Runtime restores
-the previous correction before graph evaluation and applies once afterwards;
-it does not run a separate fade clock. Preview supplies manual Base/Upper fade
-weights and the upper-layer weight, and protects capture during a transition.
+Weapon aim reads each firing state's weight and clip phase, then attenuates by
+full-body coverage and visible locomotion. Aerial skill loops allow aim during
+their exclusive playback. Upper-body slide reload uses a synchronized two-clip
+mixer with one set of gameplay callbacks.
 
 ## Playback flow
 
@@ -376,29 +350,91 @@ Character animation playback uses one command path:
 Gameplay system -> StateHub or controller -> CharacterAnimDriver -> CharacterAnimBrain
 ```
 
-## Internal modules (2026-09-30)
+## Internal modules
 
-Brain owns these ordinary C# objects; no additional prefab components are needed.
+Each character uses one `CharacterAnimBrain` component. It binds the character's
+profile and model, applies transition priority and root-motion policy, and updates
+the locomotion and action layers. Plain C# objects handle the playback details.
 
 | Module | Responsibility |
 | --- | --- |
 | `CharacterAnimationBinding` | Resolve context/Animancer, cache Animator/profile/graph and publish a generation-stamped reference snapshot. |
-| `CharacterAnimationPresentation` | Clip playback, fixed masks, layer fades, actual offset contributions and temporary pose retirement. |
+| `CharacterAnimationPresentation` | Plays clips, manages masks and fades, reads visual aim and locomotion weights, and retires temporary poses. |
 | `PlaybackSessionCoordinator` | Own Skill, Utility, Chain and SpecialReaction channels, terminal-once close and the CommanParry control lease. |
-| `AnimationTimelineBinding` | Attach/release event sequences, guard callbacks with playback identity, create presenters and clean up animation VFX sessions. |
+| `AnimationTimelineBinding` | Collects skill marker names, binds authored and fallback pre-cast markers and clip VFX, and ties callbacks and VFX sessions to their playback generation. |
 | `PlaybackSignalDispatcher` | Defer immutable notifications until a command/transition has settled; preserve order during reentrant dispatch. |
 | `AnimationPlayback` | One clip slot: authored events, timing overrides, callback identity and clip VFX cleanup. |
+| `SkillPlaybackTiming` | Holds the attack clip before Cast, controls approach and motor-driven Impact timing, and samples the optional enemy struggle pose. Its lifetime ends with the skill request. |
+| `TargetRushPlayback` | Created for a Rush request. Owns Start/Loop/Hit phase, the sampled Hit pose and time, and the gameplay, VFX and audio markers already consumed. |
+| `AerialSkillPlayback` | Created for an Aerial request. Plays takeoff and hover, reads the phase from `SkillAerialRuntime`, and hands Cast to the shared attack clip. Disposes the runtime on exit. |
+| `ChainPlayback` | Uses the character's Chain channel for skill, warp and cutscene playback. Configures events, delivers Cast and Advance, and resolves a stalled clip using the actor's animation clock. |
 | `SingleClipActionState` / `SingleClipLocomotionState` | Shared entry/exit lifecycle for simple states, with hooks for action rules. |
 | `AnimationMixerInput` | Shared directional snapping and exponential smoothing; each mixer retains its own tuning. |
 
-Brain retains its public API/events, FSM selection and state-specific orchestration.
-Parry phases, Skill cutscene/approach/struggle and Chain cast/advance/watchdog rules
-remain in their states. Root-motion adapters still own actor movement and restore
-their movement/navigation resources.
+`Locomotion_Skill` closes the Skill request and owns the common attack clip,
+including the handoff from a cutscene. It creates `SkillPlaybackTiming` when
+a hold or approach needs it. During enemy struggle the public skill clock keeps
+the attack time captured on entry while the temporary pose loops on actor time.
+`MeleeController` chooses combo steps.
+`Locomotion_Chain` controls entry, exit and exclusive root motion. A watchdog
+timeout before Cast interrupts the request. After Cast, timeout delivers any
+owed Advance before completion. The Parry state holds its request ID, profile
+snapshot and timers. The Special Reaction state holds its fallback duration and
+interrupt reason. `CommanParry` uses its existing action-layer control lease.
 
 `GetDiagnosticSnapshot()` is internal and available through the existing reflection
 test/tool pattern. It returns state/mode, binding and session generations, layer
 weights, pending signals/temporary cleanup, callback leases and animation VFX leases.
+
+## Character profile coverage
+
+The table records the production profiles and their bindings at the time of the
+playback extraction. All nine use the directional locomotion mixer. Roma has a
+dedicated sprint clip, `Roma_Run`. The other eight keep the mixer for sprint.
+Dash below refers to a forward dash. The warp check uses Chain Warp Out.
+
+| Animation profile | Character prefab or stats binding | Forward dash | Stage Intro | Parry / Chain Warp Out | Special Reaction |
+| --- | --- | --- | --- | --- | --- |
+| Aires | `Aires` via `ChaDef.Aires` | `Feno_DashFoward` | `Aires_Intro.Stand` | Both play | `Aires_MiniStune` |
+| Feno | `Feno` via `ChaDef.Feno`, also the `Ally` prefab default | `Feno_DashFoward` | `Feno_Intro_Sit` | Both play | `Feno_Stund` |
+| Milano | `Milano` via `ChaDef.Milano` | `Roma_RolL_Forward` | `Milano_Intro_Stand` | Both play | `Roma_MiniStune` |
+| Roma | `Roma`, `Dorothy`, `Abbygail`, `Roger`, `Noemi`, `Enemy_M_GR_01/02 Variant`, `Enemy_Base` default and `GRS_02` via `Stats_NB_GRS_02` | `Roma_RolL_Forward` | `Roma_Intro_Sit` | Both play | `Roma_MiniStune` |
+| MinigunTerret | Inspector override on `MinigunTerret_Summon` | Keeps locomotion | `Milano_Intro_Stand` | Both decline | Timed fallback |
+| Rector | `Rector` via `Enemy_B_GR_01 Stats` or `Stats_NB_GR_02_Rector` | Keeps locomotion | Holds idle mixer | Both decline | `Rector_MiniStun` |
+| GRS02 | `GRS_02` via `ChaDef.GRS02` | Keeps locomotion | Holds idle mixer | Both decline | `GRS02_knockBack` |
+| XGRH01 | `XGRH01_TestModel` via `ChaDef.XGRH01` or `XGRH01_TrainingStats` | Keeps locomotion | Holds idle mixer | Both decline | `XGRH01_Knockback` |
+| M_GR04 | `M_GR04` via `M_GR04.Def` or `Enemy_E_GR_01 Stats` | Keeps locomotion | Holds idle mixer | Both decline | `M_GR04_Stune` |
+
+The other optional clip slots on these profiles are listed below. Gameplay status
+and the animation assigned to show it are configured separately.
+
+| Profile | Other authored animation clips |
+| --- | --- |
+| Aires, Feno | Shoot pulse and hold, reload, crawl intro, stun, root, freeze, knockback and death |
+| Milano | Shoot pulse and hold, reload, crawl intro, stun, freeze, knockback and death |
+| Roma | Crouch idle and move, slide, CommanParry, shoot pulse and hold, reload, crawl intro, stun, freeze, knockback and death |
+| MinigunTerret | Shoot pulse and hold |
+| Rector | Stun, root, freeze, ChainReady, knockback and death |
+| GRS02 | Stun, knockback and death |
+| XGRH01 | Stun, ChainReady and knockback |
+| M_GR04 | Stun, root, freeze and death |
+
+Crouch and slide use directional locomotion when their optional clips are absent.
+Downed locomotion goes directly to its crawl mixer when it has no intro clip.
+A missing Special Reaction clip
+keeps the gameplay lock for the requested fallback duration and emits completion
+once. A completion listener can enter ChainReady when the profile provides that pose.
+Rush and Aerial are selected by the skill definition. Aires uses Aerial for
+[`Aires_Skill_2`](../../Assets/Data/Skills/Aires/Aires_Skill_2.asset).
+
+The before/after comparison applies each production profile to a fresh Animancer
+test rig and records admission, active mode, base-layer clip or mixer,
+root-motion flag and emitted signals. The same commands were also replayed after
+the extraction with each of the nine prefab models bound to the rig's Animator.
+Their results matched the reference in every row. The Aires Play Mode suite additionally
+exercises the character in `Assets/Scenes/TestSkill.unity`. The Target Rush suite
+checks sampled Hit timing, event ordering, Parry and cleanup. The Chain Play Mode
+tests freeze a clip on either side of Cast and let the watchdog expire.
 
 ## Adding a simple clip state
 
@@ -452,7 +488,7 @@ keep their existing continuous or manually sampled lifecycle.
 No Transition Library, new prefab component or asset migration is required.
 `ReloadAnimationPlayback` was removed; command movement/rotation tokens now live
 directly in SessionCoordinator. Private forwarding wrappers were removed while
-public APIs and the wrapper that records pair-offset metadata remain.
+public APIs remain.
 
 ## Ownership
 
@@ -510,14 +546,6 @@ Movement systems write speed and local direction to `StateHub`; they do not
 write locomotion properties on Brain directly. A movement writer added later must
 run before order 1000 to meet the same-frame contract. Mixers keep their previous
 smoothing and use `ctx.UsesWorldSlow` through the Brain's animation clock.
-
-`CharacterPairOffsetApplier` restores the preceding offset in one Animancer
-pre-update hook, before new animation poses are evaluated. It records an evaluation
-generation and applies offsets once in `LateUpdate` at order 10000, before Aim/Axis
-drivers. Render frames with no evaluation retain the last corrected pose; manual
-evaluations, including a paused graph, advance the generation. Rebinding and disable
-detach the hook and clear cached bones. An internal binding notification also
-reconnects the hook before callers manually evaluate a newly bound graph.
 
 `StateHub.LifeStateChanged` is the primary animation source for down, revive,
 and dead transitions. Driver subscribes to `HealthSystem` life events only when

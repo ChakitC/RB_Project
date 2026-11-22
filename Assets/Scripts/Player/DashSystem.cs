@@ -31,6 +31,9 @@ public class DashSystem : MonoBehaviour
     bool _perfectDodgeTriggeredThisDash;
     public ulong ExecutionId { get; private set; }
     readonly HashSet<string> _consumedPerfectDodgeAttackIds = new();
+    Bounds _dashStartBody;
+    Vector3 _dashStartPosition;
+    internal Vector3 DashDisplacement => ActorRoot.position - _dashStartPosition;
     readonly Collider[] _perfectDodgeThreatHits = new Collider[24];
     Vector3 _lastDashDirection = Vector3.forward;
     Vector3 _planarVelocity;
@@ -301,6 +304,8 @@ public class DashSystem : MonoBehaviour
 
         if (!ShouldUseBackwardDashAnimation(dashDirLocalBeforeTurn))
             FaceDashDirection(dashDir);
+        _dashStartBody = ctx.cc.bounds;
+        _dashStartPosition = ActorRoot.position;
         StartDashIframe();
         _consumedPerfectDodgeAttackIds.Clear();
         _perfectDodgeTriggeredThisDash = false;
@@ -320,9 +325,54 @@ public class DashSystem : MonoBehaviour
 
     public bool TryRegisterPerfectDodge(in PassiveEventContext preventedContext)
     {
-        if (preventedContext.Type != PassiveEventType.DamagePrevented)
-            return false;
+        return preventedContext.Type == PassiveEventType.DamagePrevented && RegisterPerfectDodge(preventedContext);
+    }
 
+    // The player may already be clear of the shot, or ignoring its physics layer.
+    // Test both the vacated capsule and the body moving through the shot.
+    internal bool CrossesDashingBody(Vector3 from, Vector3 to, Vector3 previousDisplacement, float shotRadius)
+    {
+        if (!IsPerfectDodgeWindowActive) return false;
+        return IntersectsDashCapsule(from, to, shotRadius) ||
+            IntersectsDashCapsule(from - previousDisplacement, to - DashDisplacement, shotRadius);
+    }
+
+    bool IntersectsDashCapsule(Vector3 from, Vector3 to, float shotRadius)
+    {
+        Vector3 extents = _dashStartBody.extents;
+        float bodyRadius = Mathf.Max(extents.x, extents.z);
+        if (bodyRadius <= 0f) return false;
+        Vector3 start = from - _dashStartBody.center;
+        Vector3 travel = to - from;
+        float lengthSq = travel.sqrMagnitude;
+        if (lengthSq < 1e-10f) return false;
+        float halfSpine = Mathf.Max(0f, extents.y - bodyRadius);
+        float radiusSq = (bodyRadius + shotRadius) * (bodyRadius + shotRadius);
+
+        // The closest pair is on the cylindrical side or one of the two end caps.
+        Vector3 planarTravel = Vector3.ProjectOnPlane(travel, Vector3.up);
+        if (planarTravel.sqrMagnitude > 0f)
+        {
+            float t = Mathf.Clamp01(-Vector3.Dot(start, planarTravel) / planarTravel.sqrMagnitude);
+            Vector3 nearest = start + t * travel;
+            if (Mathf.Abs(nearest.y) <= halfSpine && nearest.x * nearest.x + nearest.z * nearest.z <= radiusSq)
+                return true;
+        }
+        else if (Mathf.Min(start.y, start.y + travel.y) <= halfSpine &&
+                 Mathf.Max(start.y, start.y + travel.y) >= -halfSpine)
+            return start.x * start.x + start.z * start.z <= radiusSq;
+
+        bool HitsCap(float y)
+        {
+            Vector3 offset = start - Vector3.up * y;
+            float t = Mathf.Clamp01(-Vector3.Dot(offset, travel) / lengthSq);
+            return (offset + travel * t).sqrMagnitude <= radiusSq;
+        }
+        return HitsCap(halfSpine) || HitsCap(-halfSpine);
+    }
+
+    internal bool RegisterPerfectDodge(in PassiveEventContext preventedContext)
+    {
         if (!IsPerfectDodgeWindowActive)
             return false;
 
@@ -431,6 +481,11 @@ public class DashSystem : MonoBehaviour
             Collider hit = _perfectDodgeThreatHits[i];
             _perfectDodgeThreatHits[i] = null;
             if (hit == null)
+                continue;
+
+            // Targeted skill shots resolve from their traveled path and damage attack ID.
+            if (hit.attachedRigidbody != null && hit.attachedRigidbody.TryGetComponent(out Projectile shot) &&
+                shot.TracksDodgeFor(this))
                 continue;
 
             Transform hitRoot = hit.attachedRigidbody != null

@@ -213,15 +213,30 @@ public sealed partial class SkillAnimationVfxEditorWindow
     {
         var source = SelectedSource();
         if (source == null) { GUILayout.Label("Choose a Source Asset to begin."); return; }
+        if (IsGroupMarkerSelected(source, selectedEventId) && selectedMarkerIds.Count > 1)
+        {
+            DrawSelectionDetails(source);
+            return;
+        }
+        if (TryGetAudioIndex(source, selectedEventId, out int audioIndex))
+        {
+            selectedAudioCue = audioIndex;
+            DrawAudioDetails(source);
+            return;
+        }
+        if (selectedEventId != null && selectedEventId.StartsWith("audio:", StringComparison.Ordinal))
+        {
+            selectedAudioCue = -1; selectedEventId = null; ClearMarkerGroup();
+        }
         if (selectedLaneIndex >= 0 && selectedLaneIndex < tracks.Count)
         {
-            DrawLaneDetails(source, tracks[selectedLaneIndex]); return;
+            if (tracks[selectedLaneIndex].Kind == TrackKind.ProjectileRelease) DrawReleaseDetails(source);
+            else DrawLaneDetails(source, tracks[selectedLaneIndex]);
+            return;
         }
         int index = timelineDraft.IndexOf(source, selectedEventId);
         GUILayout.Label("EVENT DETAILS", EditorStyles.boldLabel);
         if (index < 0) { EditorGUILayout.HelpBox("Select an event marker, or use + Add Event at the playhead. Ctrl/Shift-click selects multiple events to drag together.", MessageType.Info); return; }
-        if (IsGroupMarkerSelected(source, selectedEventId) && selectedMarkerIds.Count > 1)
-        { DrawBatchCameraShake(source); return; }
         var events = source.Transition.SerializedEvents;
         string name = events.Names != null && index < events.Names.Length ? events.Names[index]?.name : "Event";
         Enum.TryParse(name, true, out CombatTimelineEventName kind);
@@ -246,6 +261,16 @@ public sealed partial class SkillAnimationVfxEditorWindow
             using (new EditorGUI.DisabledScope(readOnly))
                 hitboxPanel.DrawImpactVfxForStart(hitboxSession, selectedEventId.Substring(4), authoringTarget);
         }
+        if (selectedEventId?.StartsWith("hit:", StringComparison.Ordinal) == true)
+        {
+            var hits = CollectEventTargets(source, true).Where(t => t.Hit).ToList();
+            if (hits.Count > 0)
+            {
+                using var disabled = new EditorGUI.DisabledScope(readOnly);
+                selectedHitExpanded = EditorGUILayout.Foldout(selectedHitExpanded, $"Hit settings ({hits.Count})", true);
+                if (selectedHitExpanded) DrawHitStepFields(hits);
+            }
+        }
         if (kind != CombatTimelineEventName.Vfx) return;
         int cue = 0;
         for (int i = 0; i < index; i++) if (events.Names != null && i < events.Names.Length && events.Names[i]?.name == "Vfx") cue++;
@@ -261,7 +286,14 @@ public sealed partial class SkillAnimationVfxEditorWindow
             using (new EditorGUI.DisabledScope(readOnly))
             {
                 GUILayout.Space(5); GUILayout.Label("VFX EFFECTS", EditorStyles.boldLabel);
-                foreach (var entry in entries) DrawVfxEntry(entry);
+                if (entries.Length > 1)
+                    editWholeSlot = EditorGUILayout.ToggleLeft($"Edit all {entries.Length} effects together", editWholeSlot);
+                if (entries.Length > 1 && editWholeSlot)
+                {
+                    DrawBatchCameraShake(entries.Where(e => e.RequiresPrefab).Select(e => new EventDetailsTarget(e, "", false)).ToList());
+                    DrawSelectedVfx(source, entries);
+                }
+                else foreach (var entry in entries) DrawVfxEntry(entry);
                 if (entries.Length == 0) EditorGUILayout.HelpBox("This event has no effects yet. An empty VFX event is allowed.", MessageType.Info);
                 prefabToAdd = (GameObject)EditorGUILayout.ObjectField("Prefab to add", prefabToAdd, typeof(GameObject), false);
                 using (new EditorGUILayout.HorizontalScope())
@@ -319,6 +351,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
             {
                 float before = track.Lane.GetPointValue(source), after = DrawTimeFields(before, GetClip(source));
                 if (after != before) { timelineDraft.Record(source, "Edit Timeline Point"); track.Lane.SetPointValue(source, SnapTime(source, after, .999f)); }
+                if (track.Label == "Cast Point" && ReleaseSkill(source)?.HasProjectileReleases != true)
+                    DrawLaunchPositions(source, track.Lane.GetPointValue(source));
             }
             else if (track.Kind == TrackKind.Range)
             {

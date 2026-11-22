@@ -348,6 +348,7 @@ GameObject:
   - component: {fileID: 2342407322922861285}
   - component: {fileID: 6854560209407282344}
   - component: {fileID: 3074166911204973918}
+  - component: {fileID: 3844982995871944813}
   m_Layer: 0
   m_Name: XGRH01_TestModel
   m_TagString: Untagged
@@ -393,7 +394,7 @@ Animator:
   m_Enabled: 1
   m_Avatar: {fileID: 9000000, guid: 5cc2e3116865eab4ea7f12a6f17870f7, type: 3}
   m_Controller: {fileID: 0}
-  m_CullingMode: 1
+  m_CullingMode: 0
   m_UpdateMode: 0
   m_ApplyRootMotion: 1
   m_LinearVelocityBlending: 0
@@ -456,6 +457,68 @@ MonoBehaviour:
     Collider: {fileID: 4650366529703951895}
   - HitZone: 1
     Collider: {fileID: 1818590357085020223}
+--- !u!114 &3844982995871944813
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 863799228294672613}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c4e226efc1e0bd0438dab9cce126aa27, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SpecialShootPointAnchorSet
+  anchors:
+  - anchor: {fileID: 3416535660533852618}
+    enabled: 1
+    localPosition: {x: -0.0000031017562, y: -0.084669776, z: 0.555687}
+    localEulerAngles: {x: 0, y: 0, z: 0}
+    colliderRadius: 0.34
+    vfxScale: 0.75555557
+    hitZone: 2
+  - anchor: {fileID: 3883208520798715706}
+    enabled: 1
+    localPosition: {x: -0.35000014, y: 0.01577165, z: 0.78218496}
+    localEulerAngles: {x: 0, y: 0, z: 0}
+    colliderRadius: 0.42
+    vfxScale: 0.93333334
+    hitZone: 1
+  - anchor: {fileID: 8551058396463967369}
+    enabled: 1
+    localPosition: {x: -0.26724243, y: 0.39546055, z: 0.08955713}
+    localEulerAngles: {x: 0, y: 0, z: 0}
+    colliderRadius: 0.34
+    vfxScale: 0.75555557
+    hitZone: 1
+  - anchor: {fileID: 1571060939372200369}
+    enabled: 1
+    localPosition: {x: 0.26778314, y: 0.88291466, z: -0.045026593}
+    localEulerAngles: {x: 0, y: 0, z: 0}
+    colliderRadius: 0.34
+    vfxScale: 0.75555557
+    hitZone: 1
+  - anchor: {fileID: 4664700684279117214}
+    enabled: 1
+    localPosition: {x: 0.22410348, y: -0.044178445, z: -0.120900735}
+    localEulerAngles: {x: 0, y: 0, z: 0}
+    colliderRadius: 0.34
+    vfxScale: 0.75555557
+    hitZone: 1
+  - anchor: {fileID: 4288973242366594889}
+    enabled: 1
+    localPosition: {x: -0.21887873, y: -0.03990475, z: -0.13149184}
+    localEulerAngles: {x: 0, y: 0, z: 0}
+    colliderRadius: 0.34
+    vfxScale: 0.75555557
+    hitZone: 1
+  - anchor: {fileID: 5749392561788699747}
+    enabled: 1
+    localPosition: {x: -0.00000011329348, y: 0.9253116, z: 0.4666705}
+    localEulerAngles: {x: 0, y: 0, z: 0}
+    colliderRadius: 0.38
+    vfxScale: 0.84444445
+    hitZone: 1
 --- !u!1 &880570072157287298
 GameObject:
   m_ObjectHideFlags: 0

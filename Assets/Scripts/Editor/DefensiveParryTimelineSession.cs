@@ -47,6 +47,8 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
     internal static string UpgradeImpactPhaseSnapshot(string json)
     {
         if (json == null) return null;
+        json = System.Text.RegularExpressions.Regex.Replace(json,
+            @"(""phase"":-?[0-9]+),(""startNormalized"")", @"$1,""projectileReleaseId"":"""",$2");
         json = json.Replace("\"useImpactMarker\":true,\"impactNormalized\"", "\"useImpactMarker\":true,\"impactPhase\":0,\"impactNormalized\"")
             .Replace("\"useImpactMarker\":false,\"impactNormalized\"", "\"useImpactMarker\":false,\"impactPhase\":0,\"impactNormalized\"");
         // Old window snapshots ended at onSuccess. Add only the new default fields,
@@ -117,10 +119,52 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
         parryEnabled = false;
     }
 
+    internal void ToggleReleaseWindow(ProjectileReleaseMarker marker, bool enable)
+    {
+        Undo.RegisterCompleteObjectUndo(this, "Edit Projectile Parry Window");
+        int index = windows.FindIndex(w => w.projectileReleaseId == marker.id);
+        if (!enable)
+        {
+            if (index < 0) return;
+            if (windows.Count > 1) RemoveWindow(index);
+            else
+            {
+                windows[0] = new DefensiveParryWindow();
+                start = windows[0].startNormalized;
+                end = windows[0].endNormalized;
+                parryEnabled = false;
+            }
+            return;
+        }
+        if (index >= 0 && parryEnabled) return;
+        var window = new DefensiveParryWindow { projectileReleaseId = marker.id,
+            startNormalized = Mathf.Max(0f, marker.normalizedTime - .06f),
+            endNormalized = Mathf.Min(1f, marker.normalizedTime + .08f),
+            onSuccess = DefensiveParryOutcome.ContinueSkill, hitboxSteps = System.Array.Empty<int>() };
+        if (!parryEnabled)
+        {
+            windows.Clear();
+            start = window.startNormalized;
+            end = window.endNormalized;
+        }
+        windows.Add(window);
+        selectedWindow = windows.Count - 1;
+        parryEnabled = true;
+        mode = DefensiveParryMode.Projectile;
+    }
+
     public void SetMode(DefensiveParryMode value)
     {
         Undo.RecordObject(this, "Edit Parry Mode");
         mode = value;
+        if (mode == DefensiveParryMode.Projectile && windows.Count == 1)
+        {
+            var window = windows[0];
+            window.hitboxSteps = System.Array.Empty<int>();
+            window.useImpactMarker = false;
+            window.onSuccess = DefensiveParryOutcome.ContinueSkill;
+            window.customPosition = new ParryPositionSettings();
+        }
     }
     public float StartAt(int index) => index == 0 ? start : windows[index].startNormalized;
     public float EndAt(int index) => index == 0 ? end : windows[index].endNormalized;
@@ -248,7 +292,14 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
         {
             if (!IsEnabled) return null;
             if (!System.Enum.IsDefined(typeof(DefensiveParryMode), mode)) return "Choose a valid Parry Mode.";
-            if (mode != DefensiveParryMode.Contact && (!(timedApproachSeconds > 0f) || float.IsInfinity(timedApproachSeconds) ||
+            if (mode == DefensiveParryMode.Projectile && (skill == null || skill.UsesTargetRush ||
+                !skill.TryFindPayload(out ProjectileSkillPayloadDef _) || windows == null || windows.Count == 0 ||
+                (windows.Count > 1 && (windows.Any(w => string.IsNullOrEmpty(w.projectileReleaseId)) ||
+                 windows.Select(w => w.projectileReleaseId).Distinct().Count() != windows.Count))))
+                return "Projectile Parry needs a projectile payload and one main window per release.";
+            if (mode == DefensiveParryMode.Projectile && windows.Any(w => w.useImpactMarker || w.customPosition?.enabled == true))
+                return "Projectile impact comes from contact. Disable impact markers and custom positioning.";
+            if ((mode == DefensiveParryMode.TimedApproach || mode == DefensiveParryMode.Cooperative) && (!(timedApproachSeconds > 0f) || float.IsInfinity(timedApproachSeconds) ||
                 !(approachStandOff > 0f) || float.IsInfinity(approachStandOff)))
                 return "Timed Approach needs a finite duration and stand-off distance greater than zero.";
             if (windows == null || windows.Count == 0) return "Parry needs at least one window.";
@@ -286,8 +337,8 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
                 }
                 if (window.useImpactMarker && window.ImpactPhase == window.phase && window.phase != SkillAnimationPhase.Loop && !float.IsNaN(clipEnd) && window.impactNormalized >= clipEnd)
                     return "Parry Impact must be before the animation's authored End event.";
-                if (!window.IsValid) return "Parry windows need valid 0 <= Start <= End <= 1 and non-negative Hitbox Steps.";
-                if (i > 0 && (window.PhaseOrder < windows[i - 1].PhaseOrder ||
+                if (!window.IsValidForHitbox(mode != DefensiveParryMode.Projectile)) return "Parry windows need valid 0 <= Start <= End <= 1 and non-negative Hitbox Steps.";
+                if (mode != DefensiveParryMode.Projectile && i > 0 && (window.PhaseOrder < windows[i - 1].PhaseOrder ||
                     (window.phase == windows[i - 1].phase && StartAt(i) <= EndAt(i - 1)))) return "Parry windows must be ordered with a gap between them.";
                 foreach (int step in window.hitboxSteps.Distinct())
                     if (!steps.Add(step)) return "Each Hitbox Step must belong to only one Parry window.";
@@ -331,7 +382,7 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
         target.cooperative = cooperative?.Copy() ?? new CooperativeParrySettings();
         target.windowStartNormalized = start;
         target.windowEndNormalized = end;
-        if (destination.UsesTargetRush || windows.Count > 1 || target.HasMultipleWindowData || windows[0].useImpactMarker ||
+        if (mode == DefensiveParryMode.Projectile || destination.UsesTargetRush || windows.Count > 1 || target.HasMultipleWindowData || windows[0].useImpactMarker ||
             (windows[0].customPosition != null && JsonUtility.ToJson(windows[0].customPosition) != JsonUtility.ToJson(new ParryPositionSettings())) ||
             windows[0].maxCommandDistance > 0f || windows[0].UsesCustomTiming || windows[0].onSuccess != DefensiveParryOutcome.InterruptSkill)
         {
@@ -339,6 +390,8 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
             target.windows[0].startNormalized = start; target.windows[0].endNormalized = end;
         }
         target.hitboxSteps = (int[])windows[0].hitboxSteps.Clone();
+        if (!parryEnabled && mode == DefensiveParryMode.Projectile)
+            target.windows = System.Array.Empty<DefensiveParryWindow>();
         destination.defensiveParry = target;
     }
 

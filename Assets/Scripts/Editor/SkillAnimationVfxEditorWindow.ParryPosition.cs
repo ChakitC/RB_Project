@@ -7,6 +7,81 @@ public sealed partial class SkillAnimationVfxEditorWindow
     DefensiveParryTimelineSession positionPreviewDraft;
     SetAnimationVfxData positionPreviewTarget;
     int positionPreviewIndex;
+    ProjectileSkillPayloadDef launchPreviewPayload;
+    AnimationTimelineDraftSession launchPreviewTimeline;
+    string launchPreviewEntry;
+    SkillDefinition launchPreviewSkill;
+    string launchPreviewReleaseId;
+
+    void DrawLaunchPositions(IAnimationVfxTimelineSource source, float releaseTime, ProjectileReleaseMarker marker = null)
+    {
+        if (source?.SourceAsset is not SkillDefinition skill || timelineDraft == null) return;
+        foreach (var payload in SkillPayloadAssetUtility.GetReachablePayloads(skill.payload))
+        {
+            if (payload is not ProjectileSkillPayloadDef projectile) continue;
+            var working = timelineDraft.ProjectileDraft(projectile);
+            if (payload != skill.payload) EditorGUILayout.LabelField(payload.name, EditorStyles.boldLabel);
+            var releaseSkill = marker != null ? timelineDraft.Working(skill) : null;
+            if (marker != null)
+            {
+                var config = (ProjectileConfig)EditorGUILayout.ObjectField(new GUIContent("Projectile Config",
+                    "Applies to this volley, including Base Speed. None uses the payload or prefab config and the skill speed."), marker.projectileConfig, typeof(ProjectileConfig), false);
+                if (config != marker.projectileConfig)
+                {
+                    Undo.RecordObject(releaseSkill, "Set Release Projectile Config");
+                    marker.projectileConfig = config;
+                    UpdateAuthoringDirtyState();
+                }
+                bool custom = EditorGUILayout.Toggle("Override Launch Offset", marker.overrideLaunchOffset);
+                if (custom != marker.overrideLaunchOffset)
+                    SetReleaseOffset(releaseSkill, marker, custom, working.LaunchOffset);
+            }
+            EditorGUI.BeginChangeCheck();
+            var offset = EditorGUILayout.Vector3Field(new GUIContent("Launch position (m)",
+                "Offset from Cast Origin at release. Editing a release sets its own offset."), working.ResolveLaunchOffset(marker));
+            if (EditorGUI.EndChangeCheck())
+            {
+                if (marker != null) SetReleaseOffset(releaseSkill, marker, true, offset);
+                else SetLaunchOffset(working, offset);
+            }
+            if (GUILayout.Button("Create / Select Launch Position"))
+                SelectLaunchPositionPreview(working, releaseTime, releaseSkill, marker?.id);
+        }
+    }
+
+    void SetLaunchOffset(ProjectileSkillPayloadDef working, Vector3 offset)
+    {
+        using var serialized = new SerializedObject(working);
+        serialized.FindProperty("launchOffset").vector3Value = offset;
+        serialized.ApplyModifiedProperties();
+        UpdateAuthoringDirtyState();
+        SceneView.RepaintAll();
+        Repaint();
+    }
+
+    void SetReleaseOffset(SkillDefinition working, ProjectileReleaseMarker marker, bool useOverride, Vector3 offset)
+    {
+        Undo.RecordObject(working, "Edit ProjectileRelease Launch Offset");
+        marker.overrideLaunchOffset = useOverride;
+        marker.launchOffset = useOverride ? offset : Vector3.zero;
+        UpdateAuthoringDirtyState();
+        SceneView.RepaintAll();
+        Repaint();
+    }
+
+    void SelectLaunchPositionPreview(ProjectileSkillPayloadDef working, float releaseTime,
+        SkillDefinition releaseSkill, string markerId)
+    {
+        ScrubTo(releaseTime);
+        if (launchPreviewPayload != working || positionPreviewTarget != authoringTarget)
+            CleanupParryPositionPreview();
+        launchPreviewPayload = working;
+        launchPreviewTimeline = timelineDraft;
+        launchPreviewEntry = authoringTarget.TimelineEntryId;
+        launchPreviewSkill = releaseSkill;
+        launchPreviewReleaseId = markerId;
+        SelectPositionMarker("Projectile Launch Position", -1);
+    }
 
     void DrawCustomParryPosition(int index)
     {
@@ -40,9 +115,14 @@ public sealed partial class SkillAnimationVfxEditorWindow
     {
         if (positionPreviewDraft != parrySession || positionPreviewTarget != authoringTarget || positionPreviewIndex != index)
             CleanupParryPositionPreview();
+        SelectPositionMarker("Parry Window " + (index + 1) + " Position", index);
+    }
+
+    void SelectPositionMarker(string label, int index)
+    {
         if (parryPositionPreview == null) parryPositionPreview = CreateInstance<ParryPositionPreview>();
         parryPositionPreview.hideFlags = HideFlags.HideAndDontSave;
-        parryPositionPreview.name = "Parry Window " + (index + 1) + " Position";
+        parryPositionPreview.name = label;
         positionPreviewDraft = parrySession; positionPreviewTarget = authoringTarget; positionPreviewIndex = index;
         Selection.activeObject = parryPositionPreview;
         SceneView.RepaintAll();
@@ -52,11 +132,43 @@ public sealed partial class SkillAnimationVfxEditorWindow
     {
         if (parryPositionPreview != null) DestroyImmediate(parryPositionPreview);
         parryPositionPreview = null; positionPreviewDraft = null; positionPreviewTarget = null;
+        launchPreviewPayload = null; launchPreviewTimeline = null; launchPreviewEntry = null;
+        launchPreviewSkill = null; launchPreviewReleaseId = null;
     }
 
     void DrawParryPositionScene(SceneView view)
     {
         if (parryPositionPreview == null) return;
+        if (positionPreviewIndex == -1)
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode || launchPreviewPayload == null ||
+                timelineDraft == null || launchPreviewTimeline != timelineDraft || authoringTarget == null ||
+                positionPreviewTarget != authoringTarget || launchPreviewEntry != authoringTarget.TimelineEntryId)
+            { CleanupParryPositionPreview(); return; }
+            var anchors = SkillVfxAnchorResolver.CreateContext(authoringTarget.CharacterRoot);
+            var origin = anchors.CastOrigin != null ? anchors.CastOrigin : authoringTarget.CharacterRoot;
+            if (origin == null) return;
+            ProjectileReleaseMarker marker = null;
+            if (launchPreviewReleaseId != null)
+            {
+                marker = launchPreviewSkill != null ? launchPreviewSkill.projectileReleases.Find(m => m.id == launchPreviewReleaseId) : null;
+                if (marker == null || selectedRelease != launchPreviewReleaseId)
+                { CleanupParryPositionPreview(); return; }
+            }
+            Vector3 point = launchPreviewPayload.ResolveLaunchPosition(origin, marker);
+            using var color = new Handles.DrawingScope(Color.cyan);
+            Handles.DrawWireDisc(point, origin.forward, .12f);
+            Handles.Label(point + Vector3.up * .16f, "Projectile Launch Position");
+            EditorGUI.BeginChangeCheck();
+            var moved = Handles.PositionHandle(point, origin.rotation);
+            if (EditorGUI.EndChangeCheck())
+            {
+                var offset = Quaternion.Inverse(origin.rotation) * (moved - origin.position);
+                if (marker != null) SetReleaseOffset(launchPreviewSkill, marker, true, offset);
+                else SetLaunchOffset(launchPreviewPayload, offset);
+            }
+            return;
+        }
         if (EditorApplication.isPlayingOrWillChangePlaymode || parrySession == null || parrySession != positionPreviewDraft ||
             authoringTarget == null || authoringTarget != positionPreviewTarget || parrySession.selectedWindow != positionPreviewIndex ||
             positionPreviewIndex >= parrySession.windows.Count || parrySession.windows[positionPreviewIndex].customPosition?.enabled != true)

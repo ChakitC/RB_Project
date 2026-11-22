@@ -20,7 +20,7 @@ public sealed partial class DefensiveParryAttack
         if (guard == null || guard.Settings == null) return false;
         if (profile == null || !profile.IsConfigured) return false;
         if (UsesCustomPosition) return CanPlanApproachPlayback() && TryPlanCustomPosition(issuer, guard, out _);
-        if (profile.mode == DefensiveParryMode.Contact) return true;
+        if (profile.mode == DefensiveParryMode.Contact || projectileVolleys != null) return true;
         return TryPlanApproach(issuer, guard, out _, out _, out _, out _);
     }
 

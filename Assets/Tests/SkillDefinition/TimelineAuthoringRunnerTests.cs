@@ -77,6 +77,9 @@ public sealed class TimelineAuthoringRunnerTests
     [UnityEngine.TestTools.UnityTest] public IEnumerator MeleeApproachFields() => CameraShakeRoutine("MeleeApproachFields");
     [UnityEngine.TestTools.UnityTest] public IEnumerator PlayerParryWindowLayout() => CameraShakeRoutine("PlayerParryWindowLayout");
 
+    [Test] public void SelectionDetailsAction05PreservesEightEventPoses() => CameraShakePreview("SelectionDetailsAction05PreservesEightEventPoses");
+    [Test] public void SelectionDetailsSharedSlotAndAudioDrag() => CameraShakePreview("SelectionDetailsSharedSlotAndAudioDrag");
+
     [Test] public void HitLagBatchSaveUndoAndPreviewClocks() => CameraShakePreview("HitLagBatchSaveUndoAndPreviewClocks");
     [Test] public void HitLagSchemaUpgradePreservesDrafts() => CameraShakePreview("HitLagSchemaUpgradePreservesDrafts");
     [UnityEngine.TestTools.UnityTest] public IEnumerator HitLagTimelinePreviewAndLayout() => CameraShakeRoutine("HitLagTimelinePreviewAndLayout");

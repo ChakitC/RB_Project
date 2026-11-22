@@ -2,6 +2,9 @@ using Animancer;
 
 public sealed partial class CharacterAnimBrain
 {
+    internal bool IsReloadAnimationActive => _initialized &&
+        (actionSM.CurrentState == reloadState || locomotionSM.CurrentState == fullBodyReloadState);
+
     private sealed class Action_Reload : SingleClipActionState
     {
         private bool _lockExit;
@@ -20,7 +23,7 @@ public sealed partial class CharacterAnimBrain
             playback.Play(new AnimationPlaybackOptions
             {
                 Transition = owner.ReloadClip, TargetLayer = AnimationPlaybackOptions.Layer.UpperAction,
-                PairAction = PairOffsetUpperAction.Reload, Duration = owner._reloadDuration, Vfx = owner.ReloadVfxTrack,
+                UpperAction = UpperBodyAction.Reload, Duration = owner._reloadDuration, Vfx = owner.ReloadVfxTrack,
             }, onEnd: endCallback);
             if (state == null) _lockExit = false;
         }

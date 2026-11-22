@@ -206,7 +206,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (rush) EditorGUILayout.LabelField("Open / Close phase", window.phase.ToString());
         DrawHitboxParryTime("Open", index, 0, window.phase, parrySession.StartAt(index));
         DrawHitboxParryTime("Close", index, 1, window.phase, parrySession.EndAt(index));
-        if (parrySession.mode != DefensiveParryMode.Contact)
+        if (parrySession.mode == DefensiveParryMode.TimedApproach || parrySession.mode == DefensiveParryMode.Cooperative)
         {
             bool impact = EditorGUILayout.Toggle("Impact marker", window.useImpactMarker);
             if (impact != window.useImpactMarker)

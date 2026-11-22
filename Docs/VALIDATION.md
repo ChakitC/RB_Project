@@ -1,5 +1,19 @@
 # Validation
 
+## Timeline Event Details multi-edit
+
+Run the EditMode filters `SelectionDetails`, `BatchCameraShake`, `HitLagBatch`,
+`TimelineMultiEvent` and `TimelineBoxSelection`. The Action05 fixture clones the
+skill and its payload, binds the XGRH01 model, and compares each of eight effects
+at its own event time before and after attachment to Weapon.L. It checks Undo,
+Redo and the saved cue poses after reimport. The shared-slot fixture covers
+partial reparenting, mixed audio/event dragging and single-axis scale edits.
+
+The PlayMode test `TimelineDraftRuntimeTests.RuntimeSelectionDetailsAction05`
+runs the authoring fixture before entering Play Mode. It reloads the saved copy,
+samples the eight event poses, fires the bound callbacks and checks each spawned
+effect's prefab, position and rotation.
+
 ## Timeline Select Skill SO shortcut (2026-11-17)
 
 - Added Select Skill SO at the right end of the Save All toolbar. It selects and
@@ -5205,6 +5219,55 @@ option, regeneration pause and exhaustion behavior.
   or Run is re-exported. Updated `ANIMATION_COMMAND_FLOW.md` with the entry-pose
   and crossfade contract.
 
+## Weapon aim IK review
+
+Open `Assets/Tests/RomaAimIK/RomaAimIK.unity` and enter Play Mode. Select Roma,
+Aires or Feno in the Game view, choose a pose or enable Loop. Move Aim Target in
+the Scene view to review the two SMGs, rifle or HMG during motion. The scene uses
+the production character definition, weapon mount, Brain, aim rig and recoil data.
+Roma has the slide clip and a slide-specific upper-body reload.
+With Loop off, Reload uses the selected firing pose's movement and resumes that
+pose when the Brain finishes the reload. The Loop sequence releases Slide midway
+through Reload to show the transition to the standing reload clip.
+`WeaponAimRuntimeTests.RomaReviewResumesPoseAfterReload` checks all three manual
+firing poses and the visible upper-body clip after each reload.
+
+Run `WeaponAimRuntimeTests.PlayerAimIK` and `AllyAimIK` for graph-rate checks at
+30 and 60 Hz. They sample both the resting barrel axis and the recoil-corrected
+axis at four phases. During eight-direction held fire with a near-forward target,
+Roma's right upper arm should stay within 8 degrees of the blended clip's local
+rotation. For aim without fire, hold the right mouse button alone in TestSkill
+and walk diagonally. Check that the upper body holds the neutral grip, ammo is
+unchanged and releasing the button restores the walk. The automated matrices
+exercise that transition at both graph rates and check the HMG against a close,
+reachable target just beyond the muzzle.
+`PlayerSlideTests.BackpedalAimReleaseRoma`, `BackpedalAimReleaseAires`, and
+`BackpedalAimReleaseFeno` hold backward movement while releasing ADS at 30 and
+60 Hz. They check per-frame root and chest rotation and that the
+character finishes the turn facing travel with the aiming layer at zero.
+The Roma case equips her dual SMGs and checks each muzzle's world rotation
+through the entire release, including the first frames of the unmasked walk.
+The maximum allowed step is 27 degrees at 30 Hz and 13.5 degrees at 60 Hz.
+For Feno, the same tests compare the trigger and support hand positions
+against the original firing FBX at each sampled phase, then check that losing the
+target releases aim while retaining the authored grip. The suite also exercises muzzle ownership, model changes,
+pooling and turret bindings. Use `PlayerSlideTests.ReloadRoma` and
+`ReloadEntryRoma` for reload timing and actual ammo during slide transitions.
+
+On 2026-11-22, the assembly check completed with 0 errors and 110 warnings.
+Edit Mode passed 28/28 across WeaponAimAuthoringTests and CommanParryRunnerTests.
+Play Mode passed 8/8 across the player/ally aim matrices, four production
+switch/pool cases and both Roma slide/reload entry orders. The aim matrices use
+the real player and AI aim sources. Each also swaps Feno to the turret visual
+and back. The reload reference comparison samples 61 poses and checks both gun
+mounts within 3 mm and the spine within 0.2 degrees.
+
+In the review scene, the neutral firing frame measured 0.03 and 0.00 degrees for
+Roma, 0.06 for Aires and 0.06 for Feno. All three full-body examples reduced aim
+weight to zero. The scene and the inspected character, player, companion and
+turret prefabs had zero missing scripts. The three PrefabPalette/empty asset
+path Console entries also occurred in the original Roma preview.
+
 ## Shared pair-offset evaluation during fades (2026-10-04)
 
 - **Compilation:** required `CheckAssemblyBuild.ps1` passed with 0 errors and
@@ -7479,11 +7542,12 @@ run in Unity to verify.
 
 ### Automated (Edit Mode)
 
-Three fixtures under `Assets/Scripts/Editor/SpecialShootPoint/`:
+Edit Mode fixtures under `Assets/Scripts/Editor/SpecialShootPoint/`
 
 | Suite | Covers |
 |---|---|
 | `SpecialShootPointSmokeTests` | Shuffle-bag rotation (every enabled anchor consumed before any repeat, no duplicates in one round, clean failure when anchors are insufficient, ineligible anchors never drawn), profile count/HP/reward clamping, registry register/unregister and stale-entry pruning, anchor usability |
+| `SpecialShootPointAuthoringTests` | Inspector and Bone Picker confirmation, cancellation, outdated edits, duplicate and foreign bones, Undo/Redo, world pose on rebind, preview radius against a SphereCollider, VFX picker compatibility, restoration of mixed collider gizmo settings, and saving a copy of GR_NM01. The VFX tests cover runtime marker material and scale, bone tracking, disabled hit colliders, all enabled markers in one preview scene, selected-only display and cleanup. |
 | `SpecialPointReactionPrioritySmokeTests` | The animation priority table — `Death/Down > Cutscene > Chain > Special Point Mini Stun > every other reaction` — plus the independent yaw/vertical/environment-safe root-motion shape and proof the legacy two-argument `WithShape` did not move |
 | `SpecialPointStaggerTransactionSmokeTests` | The deferred-ChainReady transaction: undeferred stagger unchanged, ChainReady held while a transaction is open, nested deferrals, reward below max → Mini Stun only, reward or regular stagger filling the meter → Mini Stun then ChainReady, pinned meter rejecting gain, cancellation, idempotent release |
 

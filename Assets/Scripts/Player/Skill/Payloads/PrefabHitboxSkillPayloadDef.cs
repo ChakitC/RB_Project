@@ -183,7 +183,11 @@ public sealed class PrefabHitboxSkillPayloadDef : SkillPayloadDef
     /// boxes then overlap anything is a gameplay outcome, not a refusal.
     /// </summary>
     public override SkillExecutionResult ExecuteWithResult(SkillCastContext context)
+        => context?.WindupHitbox == this ? SkillExecutionResult.Succeeded : Arm(context, out _);
+
+    internal SkillExecutionResult Arm(SkillCastContext context, out SkillHitboxSequenceRuntime runtime)
     {
+        runtime = null;
         if (context == null)
         {
             return SkillExecutionResult.Failed(
@@ -231,7 +235,6 @@ public sealed class PrefabHitboxSkillPayloadDef : SkillPayloadDef
 
         ResolveSpawnPose(context, out _, out Vector3 spawnPosition, out Quaternion spawnRotation);
         var controller = context.IsBasicMelee ? context.CasterContext?.MeleeController : null;
-        SkillHitboxSequenceRuntime runtime;
         if (controller != null) runtime = controller.GetHitboxRuntime(this);
         else
         {

@@ -28,6 +28,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
         {
             selectedEventId = selectedMarkerIds.LastOrDefault();
             selectedEventIndex = timelineDraft.IndexOf(source, selectedEventId);
+            selectedAudioCue = TryGetAudioIndex(source, selectedEventId, out var index) ? index : -1;
+            selectedLaneIndex = selectedAudioCue >= 0 ? FindTrack(TrackKind.Audio) : -1;
             groupDragTimes.Clear();
             return false;
         }
@@ -52,6 +54,12 @@ public sealed partial class SkillAnimationVfxEditorWindow
         var events = source.Transition.SerializedEvents;
         foreach (string id in selectedMarkerIds.ToArray())
         {
+            if (TryGetAudioIndex(source, id, out int cue))
+            {
+                var audio = ((IAnimationAudioTimelineSource)source).AudioTrack.cues[cue];
+                if (audio != null) groupDragTimes.Add(new KeyValuePair<string, float>(id, audio.normalizedTime));
+                continue;
+            }
             int index = timelineDraft.IndexOf(source, id);
             if (index < 0) { selectedMarkerIds.Remove(id); continue; }
             var name = events.Names != null && index < events.Names.Length ? events.Names[index]?.name : null;
@@ -60,7 +68,21 @@ public sealed partial class SkillAnimationVfxEditorWindow
         }
     }
 
-    bool MoveMarkerGroup(IAnimationVfxTimelineSource source, float anchorTime)
+    void AlignMarkersToPlayhead(IAnimationVfxTimelineSource source)
+    {
+        float time = ShowingAllEntries ? AllSelectedSegment().MediaTime(allSeconds) :
+            selectedEventCutscene && !_cutsceneModeActive ? _cutsceneNormalizedTime : normalizedTime;
+        CaptureMarkerGroup(source);
+        try
+        {
+            EditSelection("Align Selected Markers", () => SetGroupTimes(source, time, true));
+        }
+        finally { groupDragTimes.Clear(); }
+    }
+
+    bool MoveMarkerGroup(IAnimationVfxTimelineSource source, float anchorTime) => SetGroupTimes(source, anchorTime, false);
+
+    bool SetGroupTimes(IAnimationVfxTimelineSource source, float anchorTime, bool align)
     {
         if (!SameMarkerScope(source) || groupDragTimes.Count < 2 || EditorApplication.isPlayingOrWillChangePlaymode) return false;
         string anchor = selectedEventId;
@@ -75,6 +97,8 @@ public sealed partial class SkillAnimationVfxEditorWindow
         }
         float delta = Mathf.Clamp(SnapTime(source, anchorTime, .999f) - anchorSample.Value,
             lower - groupDragTimes.Min(p => p.Value), upper - groupDragTimes.Max(p => p.Value));
+        float alignedTime = Mathf.Clamp(SnapTime(source, anchorTime, .999f), lower, upper);
+        float Next(float initial) => align ? alignedTime : initial + delta;
         string previousEntry = authoringTarget.ActiveAuthoringEntryId;
         try
         {
@@ -84,24 +108,37 @@ public sealed partial class SkillAnimationVfxEditorWindow
             if (hitboxSession != null)
             {
                 var hitTimes = groupDragTimes.Where(p => p.Key.StartsWith("hit:") && timelineDraft.IndexOf(source, p.Key) >= 0)
-                    .ToDictionary(p => p.Key.Substring(4), p => p.Value + delta);
+                    .ToDictionary(p => p.Key.Substring(4), p => Next(p.Value));
                 if (hitTimes.Count > 0)
                 {
+                    if (align)
+                    {
+                        float At(SkillHitboxAuthoringSession.Marker m) => hitTimes.TryGetValue(m.id, out float next) ? next : m.time;
+                        if (hitboxSession.payloads.SelectMany(p => hitboxSession.Windows(p)).Any(w => At(w.End) <= At(w.Start)))
+                            throw new System.InvalidOperationException("Aligning these markers would close a Hit before or at its start.");
+                    }
                     hitboxSession.MoveMarkers(hitTimes);
                     timelineDraft.MergeHitbox(hitboxSession, source);
                 }
             }
+            if (groupDragTimes.Any(p => p.Key.StartsWith("audio:")))
+                timelineDraft.Record(source, "Move Audio Cues");
             BuildTimelineEvents(source);
             var ordered = delta >= 0 ? groupDragTimes.OrderByDescending(p => p.Value) : groupDragTimes.OrderBy(p => p.Value);
             foreach (var sample in ordered)
             {
+                if (TryGetAudioIndex(source, sample.Key, out int cue))
+                {
+                    ((IAnimationAudioTimelineSource)source).AudioTrack.cues[cue].normalizedTime = Next(sample.Value);
+                    continue;
+                }
                 if (sample.Key.StartsWith("hit:")) continue;
                 int index = timelineDraft.IndexOf(source, sample.Key);
-                if (index >= 0) CommitEventTimeCore(source, index, sample.Value + delta, false);
+                if (index >= 0) CommitEventTimeCore(source, index, Next(sample.Value), false);
             }
             selectedEventId = anchor;
             selectedEventIndex = timelineDraft.IndexOf(source, anchor);
-            draggedNormalizedTime = anchorSample.Value + delta;
+            draggedNormalizedTime = Next(anchorSample.Value);
         }
         finally { authoringTarget.SetActiveAuthoringEntry(previousEntry); }
         return true;

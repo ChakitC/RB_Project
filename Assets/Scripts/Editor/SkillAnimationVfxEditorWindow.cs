@@ -77,6 +77,8 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void OnEnable()
     {
+        SceneView.duringSceneGui -= DrawActivationZoneScene;
+        SceneView.duringSceneGui += DrawActivationZoneScene;
         SceneView.duringSceneGui -= DrawParryPositionScene;
         SceneView.duringSceneGui += DrawParryPositionScene;
         wantsMouseMove = true;
@@ -111,6 +113,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void OnDisable()
     {
+        SceneView.duringSceneGui -= DrawActivationZoneScene;
         SceneView.duringSceneGui -= DrawParryPositionScene;
         CleanupParryPositionPreview();
         EndTimelinePan();
@@ -180,6 +183,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         if (hitboxMode) DrawHitboxSetup();
         else DrawAuthoringTarget();
         DrawSaveAllBar();
+        DrawActivationZonePanel();
         if (hitboxMode)
         {
             DrawHitboxMode();
@@ -386,6 +390,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
                 tracks.Add(new Track(lane.Label, ToTrackKind(lane.Kind), lane));
             }
         }
+        if (ReleaseSkill(source) != null) tracks.Add(new Track("ProjectileRelease", TrackKind.ProjectileRelease, null));
         bool hasVfx = source != null && source.CueCount > 0;
         if (source is IAnimationVfxTimelineMultiMode multi && _cutsceneSkillFraction > 0f)
             hasVfx |= multi.ReferenceCueSource != null && multi.ReferenceCueSource.CueCount > 0;
@@ -425,6 +430,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
             DrawAnimationTrack(GetTrackContentRect(inner, FindTrack(TrackKind.Animation)), clip, _cutsceneSkillFraction, reference);
             DrawCameraShakeTracks(inner);
             DrawAdapterLanes(inner, source); DrawEventMarkers(inner, source); DrawParryRange(inner, source);
+            DrawReleaseTrack(inner, source);
             DrawAudioTrack(inner, source);
             if (!timelineEvents.Any(v => v.EventName == CombatTimelineEventName.Vfx) && _cutsceneTimelineEvents.Count == 0)
             {
@@ -545,7 +551,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
                 if (!SelectMarkerForGroup(selectedSource, id, toggle)) { Repaint(); return; }
             }
             else ClearMarkerGroup();
-            selectedEventId = id; selectedEventCutscene = cutscene; selectedEventIndex = item.SerializedIndex; selectedLaneIndex = -1;
+            selectedEventId = id; selectedEventCutscene = cutscene; selectedEventIndex = item.SerializedIndex; selectedLaneIndex = -1; selectedAudioCue = -1;
             markerMouseDown = current.mousePosition; markerDidDrag = false;
             if (beginDrag && !IsEventReadOnly(selectedSource, item.EventName) && !Application.isPlaying)
             {
@@ -760,7 +766,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         }
         foreach (CombatTimelineEventName eventName in Enum.GetValues(typeof(CombatTimelineEventName)))
         {
-            if (eventName == CombatTimelineEventName.None) continue;
+            if (eventName is CombatTimelineEventName.None or CombatTimelineEventName.ProjectileRelease) continue;
             AddTimelineEventContextItem(menu, source, eventName, time, clickInCutscene, capturedCutsceneTime);
         }
         if (IsParryMainSource(source) && !clickInCutscene)
@@ -772,6 +778,12 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
     {
         Track track = tracks[trackIndex];
         time = SnapTime(source, time, track.Kind == TrackKind.Point ? .999f : 1f);
+        if (track.Kind == TrackKind.ProjectileRelease)
+        {
+            if (!Application.isPlaying) menu.AddItem(new GUIContent("Add ProjectileRelease Here"), false,
+                () => AddRelease(source, time));
+            return;
+        }
         if (track.Kind == TrackKind.Parry)
         {
             AddParryContextItems(menu, source, time, clickInCutscene);
@@ -799,7 +811,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         }
         foreach (CombatTimelineEventName eventName in Enum.GetValues(typeof(CombatTimelineEventName)))
         {
-            if (eventName == CombatTimelineEventName.None || GetTrackIndex(eventName) != trackIndex)
+            if (eventName is CombatTimelineEventName.None or CombatTimelineEventName.ProjectileRelease || GetTrackIndex(eventName) != trackIndex)
                 continue;
             AddTimelineEventContextItem(menu, source, eventName, time, clickInCutscene, capturedCutsceneTime);
         }
@@ -1934,7 +1946,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         return new Color(0.35f, 0.75f, 0.95f);
     }
 
-    enum TrackKind { Animation, Point, Events, Range, Vfx, Other, Parry, Audio }
+    enum TrackKind { Animation, Point, Events, Range, Vfx, Other, Parry, Audio, ProjectileRelease }
 
     readonly struct Track
     {
@@ -1988,6 +2000,9 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         Quaternion modelLocalRot;
         Quaternion placedModelRot;
         AnimationGenericRootMotionPreview genericRootMotion;
+
+        public Pose PreCastPose(Transform root) => rootOffsetReady && root == motionRoot
+            ? new Pose(placedPos, placedRot) : new Pose(root.position, root.rotation);
 
         public void Configure(Animator nextAnimator, AnimationClip nextClip)
             => ConfigureForMotion(nextAnimator, nextClip,

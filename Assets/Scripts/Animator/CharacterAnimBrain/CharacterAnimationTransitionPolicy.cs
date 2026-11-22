@@ -12,11 +12,11 @@
 public static class CharacterAnimationTransitionPolicy
 {
     // Action admission is separate from locomotion replacement. Clip/exit checks stay in the FSM.
-    internal static bool AllowsAction(CharacterAnimationMode locomotion, PairOffsetUpperAction action, bool fullBodyGesture = false)
+    internal static bool AllowsAction(CharacterAnimationMode locomotion, UpperBodyAction action, bool fullBodyGesture = false)
     {
         if (fullBodyGesture)
             return locomotion == CharacterAnimationMode.Locomotion || locomotion == CharacterAnimationMode.SoftStatus;
-        if (action == PairOffsetUpperAction.ShootHold) return true;
+        if (action == UpperBodyAction.ShootHold) return true;
         return AllowsExternalCommand(locomotion, CharacterAnimationTransitionReason.NormalCommand);
     }
 

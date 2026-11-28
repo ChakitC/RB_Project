@@ -127,7 +127,9 @@ public partial class SkillDefinition
             if (kind == SkillExecutionKind.BasicMelee && (skillClip == null || !skillClip.IsValid))
                 Add("execution.animation", "Basic Melee needs a Skill with animation and payload.");
             if (!TryGetExecution(out var execution))
-                Add("execution.payload", "Execution payload is required.");
+                Add("execution.payload", payload == null ? "Execution payload is required." :
+                    payload is CompositeSkillPayloadDef ? "Add at least one Composite payload step." :
+                    "Convert the legacy execution to Composite in the Skill Inspector.");
             else
             {
                 CollectPayloadIssues(execution, issues, location, stepId);
@@ -199,6 +201,12 @@ public partial class SkillDefinition
                 if (marker.overrideLaunchOffset && (!float.IsFinite(marker.launchOffset.x) ||
                     !float.IsFinite(marker.launchOffset.y) || !float.IsFinite(marker.launchOffset.z)))
                     return "The release Launch Offset must be finite.";
+                if (marker.shotPattern && marker.shotPattern.shots.Count == 0)
+                    return "The release Shot Pattern needs at least one shot.";
+                if (marker.projectileConfig && marker.projectileConfig.motion && marker.projectileConfig.motion.phases.Count == 0)
+                    return $"Release {marker.id}: Projectile Motion needs at least one flight phase.";
+                if (marker.projectileConfig && marker.projectileConfig.ConflictingMovement() is ProjectileModule conflict)
+                    return $"Release {marker.id}: {conflict.name} conflicts with Projectile Motion.";
             }
             if (defensiveParry?.mode == DefensiveParryMode.Projectile && defensiveParry.windows != null)
                 foreach (var window in defensiveParry.windows)

@@ -12,6 +12,7 @@ public sealed partial class AnimationTimelineAuthoringTests
         out SkillVfxAuthoringEntry untouched, out SkillVfxAuthoringEntry stop)
     {
         skill = WorkspaceSkill(); var window = Window(skill, out tool);
+        AddPreviewBone(tool);
         var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
         var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
         var hits = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
@@ -126,7 +127,7 @@ public sealed partial class AnimationTimelineAuthoringTests
         Assert.That(JsonUtility.ToJson(untouched.CreateAnimationData()), Is.EqualTo(unselected));
         Assert.That(JsonUtility.ToJson(stop.CreateAnimationData()), Is.EqualTo(stopBefore));
         Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
-        foreach (var step in ((PrefabHitboxSkillPayloadDef)skill.payload).Steps)
+        foreach (var step in (skill.Component<PrefabHitboxSkillPayloadDef>()).Steps)
         {
             Assert.That(step.CameraShakeStrength, Is.EqualTo(.65f));
             Assert.That(step.CameraShakeDuration, Is.EqualTo(.45f));

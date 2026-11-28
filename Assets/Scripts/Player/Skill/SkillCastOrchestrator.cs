@@ -802,10 +802,8 @@ public sealed class SkillCastOrchestrator
             else
             {
                 context.ProjectileRelease = cast.Releases[cast.NextRelease++];
-                SkillPayloadDef projectile = cast.SkillDef.payload;
-                if (composite != null)
-                    projectile = composite.Steps.OfType<PayloadStep>()
-                        .FirstOrDefault(s => s.Payload is ProjectileSkillPayloadDef && s.IsEnabled(context))?.Payload;
+                var projectile = composite?.Steps.OfType<PayloadStep>()
+                    .FirstOrDefault(step => step.Payload is ProjectileSkillPayloadDef && step.IsEnabled(context))?.Payload;
                 if (projectile != null && projectile.ExecuteWithResult(context).Success) CommitWindupBenefit(cast);
                 else context.CasterContext?.DefensiveParryAttack?.GetProjectileVolley(context.ProjectileReleaseId)?.FinishRelease();
             }

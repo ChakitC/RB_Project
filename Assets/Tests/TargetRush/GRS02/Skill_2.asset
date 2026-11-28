@@ -259,6 +259,34 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
+  endEventSteps: 
+--- !u!114 &-1045831413569281735
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1efc9a3026324a84da09f79a740fc6cf, type: 3}
+  m_Name: Composite Execution
+  m_EditorClassIdentifier: Assembly-CSharp::CompositeSkillPayloadDef
+  helperFacingMode: 0
+  chainContinueMode: 0
+  chainContinueNormalizedTime: 1
+  steps:
+  - rid: 4593112478561861825
+  overrideTargetPlacement: 0
+  targetStandOffDistanceAtCastPoint: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 4593112478561861825
+      type: {class: PayloadStep, ns: , asm: Assembly-CSharp}
+      data:
+        requiredUpgradeId: 
+        payload: {fileID: -6565469201607278165}
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -273,8 +301,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SkillDefinition
   comboEnabled: 0
   comboSteps: []
+  comboFlowMode: 0
+  comboGraphStartPosition: {x: 40, y: 300}
+  comboGraphEdges: []
   placementTimingSource: 0
   placementPointNormalized: 0.35
+  activationZone:
+    enabled: 0
+    direction: 0
+    gap: 0
+    sideOffset: 0
+    width: 2
+    depth: 2
+    minHeight: -0.25
+    maxHeight: 2
   parrySettings:
     enabled: 1
     mode: 1
@@ -297,6 +337,7 @@ MonoBehaviour:
     hitboxSteps: 00000000
     windows:
     - phase: 0
+      projectileReleaseId: 
       startNormalized: 0.14285713
       endNormalized: 0.23571426
       useImpactMarker: 1
@@ -306,7 +347,14 @@ MonoBehaviour:
       onSuccess: 0
       timingMode: 0
       approachDuration: 0.25
+      maxCommandDistance: 0
+      customPosition:
+        enabled: 0
+        localPosition: {x: 0, y: 0, z: 2}
+        localYaw: 180
+        slideSeconds: 0.22
     - phase: 0
+      projectileReleaseId: 
       startNormalized: 0.32857138
       endNormalized: 0.44999996
       useImpactMarker: 0
@@ -316,7 +364,14 @@ MonoBehaviour:
       onSuccess: 0
       timingMode: 0
       approachDuration: 0.25
+      maxCommandDistance: 0
+      customPosition:
+        enabled: 0
+        localPosition: {x: 0, y: 0, z: 2}
+        localYaw: 180
+        slideSeconds: 0.22
     - phase: 0
+      projectileReleaseId: 
       startNormalized: 0.5357142
       endNormalized: 0.6499999
       useImpactMarker: 1
@@ -326,6 +381,12 @@ MonoBehaviour:
       onSuccess: 0
       timingMode: 0
       approachDuration: 0.25
+      maxCommandDistance: 0
+      customPosition:
+        enabled: 0
+        localPosition: {x: 0, y: 0, z: 2}
+        localYaw: 180
+        slideSeconds: 0.22
     approachStandOff: 1.6
     threatHalfWidth: 1.5
     threatForwardReach: 2.3
@@ -359,7 +420,7 @@ MonoBehaviour:
   baseEffectDuration: 0
   baseHealPower: 0
   upgradeTree: {fileID: 0}
-  payload: {fileID: -6565469201607278165}
+  payload: {fileID: -1045831413569281735}
   castCue: {fileID: 0}
   skillClip:
     _FadeDuration: 0.1
@@ -423,9 +484,45 @@ MonoBehaviour:
       cues: []
   skillAudio:
     cues: []
+  aerial:
+    enabled: 0
+    startClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopDuration: 3
+    movementMultiplier: 1
+    maxAimDistance: 12
+    groundMask:
+      serializedVersion: 2
+      m_Bits: 1
+    maxGroundSlope: 55
+    groundProbeHeight: 8
+    impactNormalized: 0.5
+    impactRootHeight: 0.7
+    showAimMarker: 1
+    loopTurnSmoothTime: 0.16
+    loopTurnMaxSpeed: 720
+    castTurnEndNormalized: 0.2
   ignoreCharacterCollisionDuringRootMotion: 0
   preserveVerticalRootMotion: 1
+  applyClipRootYaw: 0
   castPointNormalized: 0.10714284
+  projectileReleases: []
   skillVfxEvents: []
   hitLagDuration: 0.06
   hitLagTimeScale: 0.05

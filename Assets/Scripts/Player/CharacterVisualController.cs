@@ -41,6 +41,8 @@ public class CharacterVisualController : MonoBehaviour, IGameSaveAble, ISaveOrde
     [SerializeField] private Vector3 healthBarLocalOffset;
     [SerializeField] private Vector3 healthBarLocalRotEuler;
     [SerializeField] private Vector3 healthBarLocalScale = Vector3.one;
+    [Tooltip("Meters to bring the bar toward the camera when the main camera draws WorldUI against the model's depth.")]
+    [SerializeField, Min(0f)] private float healthBarCameraClearance;
 
     private CharacterContextPartyLoader _partyLoader;
     private WeaponSystem _weaponSystem;
@@ -792,6 +794,7 @@ public class CharacterVisualController : MonoBehaviour, IGameSaveAble, ISaveOrde
         _healthBarInstance.transform.localRotation = Quaternion.Euler(healthBarLocalRotEuler);
         Vector3 prefabScale = healthBarPrefab ? healthBarPrefab.transform.localScale : Vector3.one;
         _healthBarInstance.transform.localScale = Vector3.Scale(prefabScale, healthBarLocalScale);
+        _healthBarInstance.GetComponent<Billboard>().SetCameraClearance(healthBarCameraClearance);
     }
 
     private CharacterStats GetCurrentCharacterStats()

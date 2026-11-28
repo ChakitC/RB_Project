@@ -489,6 +489,19 @@ regardless of authoring, so a `childConfig` graph that loops back on itself term
 spawning generations without end. `ProjectileSplitGraphAnalyzer` reports such loops as an authoring
 issue; the ceiling is the net, not the design.
 
+## Authored primary shot patterns and motion
+
+Assign a Shot Pattern and optional Primary Projectile Config to the gun. Assign
+Projectile Motion on that config; leaving the gun config slot empty uses the
+WeaponSystem's ProjectileConfig. A primary trigger pull resolves one aim sample,
+uses its aim direction and muzzle up to orient all pattern entries, and commits
+one ammo/shot transaction. Each entry has its own muzzle-relative origin and direction.
+Passive, affix and split emissions do not expand the primary gun pattern.
+Unassigned patterns preserve single-shot weapon behaviour. A motion preset shares
+its phase evaluator with the Designer; the projectile sweeps the individual travel
+chords before advancing its Rigidbody. Use the projectile authoring report to
+identify a competing planar/lob movement module before enabling authored motion.
+
 ## Projectile Barriers
 
 A `BarrierRuntime` (see [Barrier Payload](SKILL_SYSTEM.md#barrier-payload)) can

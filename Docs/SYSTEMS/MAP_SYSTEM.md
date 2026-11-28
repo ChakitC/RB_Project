@@ -253,8 +253,13 @@ The base prefab's `AITargetInfo.Model Aim Bone Path` points to
 `root/c_traj/root.x/spine_01.x/spine_02.x` under the spawned model.
 Each model build or replacement rebinds incoming weapon aim to that torso bone.
 The actor root is the fallback until the model is available.
+The overhead HP and stun bars also attach to `spine_02.x`. Their local offset
+and `healthBarHight` on `XGRH01_TestEnemy` are zero to center the bars on the torso.
+For the single-camera TestSkill view, `healthBarCameraClearance` moves the bars
+5.5 m toward the camera along the projection ray while preserving their screen
+position and size. With the gameplay WorldUI overlay they stay on the bone.
 
-The training boss inherits slots 0–4 from `XGRH01_TestUnit` and adds Action01,
+The training boss inherits slots 0 and 2–4 from `XGRH01_TestUnit` and adds Action01,
 Action02 and Action03 in slots 5, 6 and 7, plus XGRH01_Dash.b in slot 8. When no
 attack is available the boss approaches to `Patrol Entry Distance` (7 m),
 circles while facing its target, then closes to `Approach Stop Distance`
@@ -271,11 +276,64 @@ circling the target, including the orbit after a basic attack. `Turn Speed`
 through projectile release. The training boss's NavMeshAgent has zero angular speed
 so path steering cannot add yaw while these tasks control facing.
 The basic range gate and facing task both measure live horizontal root distance.
-Inside `Basic Attack Min Range` to `Basic Attack Max Range` (3.75–4.25 m)
-the boss faces the target and tries the three basic attacks in random order.
+Inside `Basic Attack Min Range` to `Basic Attack Max Range`
+the boss faces the target. Select **Choose ready basic attack** in Behavior Designer
+to set the individual weights for Action01 (slot 5), Action02 (slot 6), and
+Action03 (slot 7). They start at 1 each. A weight of 0 skips that attack.
+If the selected attack cannot start, the selector tries another weighted branch.
+The percentage beside each weight is the chance to try that branch first.
+**Chance Calculator** opens the same editable weights in a popup. Percentages
+use the weights of enabled branches before range and cooldown checks. A 1:2:1
+split displays 25%, 50%, and 25%. If all weights are zero, every row shows 0%.
 If the player crowds the weapon, the movement branch backs away to recover
 striking distance.
 The combat model uses Always Animate so its weapon hitboxes follow the clip off camera.
+Training overrides slot 1 with **XGRH01_TrainingStomp**. Its first HitStart
+opens two shoot points with a 0.6-second telegraph and four seconds to break
+both. On timeout the boss gains **XGRH01_CounterReady**. Its highest-priority
+attack branch waits for the current skill to finish, faces a visible live
+target at any sensor distance and casts **XGRH01_Action08_Ualtimeat** in slot 10.
+The counter tracks until release. The ordinary Action06 in slot 4 retains its range band.
+
+Select **Choose a ready special** in the Behavior Designer graph to edit the
+**WeightedSelector**. Its Inspector shows one weight for each directly connected
+branch, including **XGRH01_Action07** in slot 9.
+Weights follow the connected node when siblings are reordered.
+New branches start at 1 and a weight of 0 excludes a branch from the draw.
+On each decision the selector draws by relative weight and tries the selected
+branch's existing conditions. A failed branch is removed for that decision.
+A running branch keeps control through aiming and casting. If every branch fails
+or has zero weight, the boss proceeds to basic attacks or movement.
+Action07 starts locked. Its first conditional, **Counter**, requires
+**Attacks Since Action07 >= 3**. Tune **Threshold** on that conditional.
+Under **Prepare and choose**, **Count Selected Skill Casts**
+(`TrackCastsBetweenShootPointRounds`) runs after **InitializeAIContext** and before
+**Choose special or movement**. **Counted Slots** lists Action01–06 (slots
+5, 6, 7, 0, 1, 4). Each committed cast adds one, including misses and multi-shot casts.
+**Reset Slot** is 9 and **Reset When** is **Shoot Points Opened**. When that skill
+opens its shoot points, the count resets. An interrupted
+windup retains the count, and the training stomp can open its own round without
+spending it. The gate makes Action07 eligible for the normal weighted draw.
+To reuse the task, add it from **AI/Combat** after context initialization. Bind
+**Count** to an integer in the actor's graph, choose that actor's counted slots and
+reset slot, and use **Cast Committed** for a reset skill without shoot points.
+If the same slot is both counted and set to reset on commit, resetting takes precedence.
+The Action07 branch also requires a visible live target. Its **SkillReady → Require
+Shoot Points Ready** setting checks the round controller and the slot's timeout
+status before casting. On the authored **OpenSpecialShootPoints** marker,
+Action07 opens three targets on the tail, upper spine and left shoulder for
+15 seconds after the telegraph. If any point remains at timeout, the boss gains
+**XGRH01_CounterReady** and uses the same slot 10 counter. Breaking all three
+triggers the normal Mini Stun and Stagger. Action08 consumes the status when
+its cast animation completes. An interruption, even after a projectile release,
+keeps the status for another attempt when slot 10 is ready.
+
+The counter-ready status uses `DamageIcon` and its own `XGRH01_CounterReady_VFX`
+profile. `Aura_Buff` plays while the status is active. The five one-shot cues
+use `XGRH01_EmptyBurst`, a prefab containing only a Transform, because Behavior
+Designer 3.3.3 flags empty prefab references when checking this condition.
+The arena prefab owns the screen-space countdown. Its shared
+`SpecialShootPointHudView` shows the current round's remaining seconds and fill.
 Action02 deals 10 damage before armor with a base damage of 10 and a hitbox multiplier of 1.
 Once Action05 starts, its `SkillReady` waits for an accepted Action01, Action02
 or Action03 before another stomp. These four cast tasks share the graph variable
@@ -284,7 +342,7 @@ starts. Retreating targets can still trigger the ranged and rear-zone attacks
 during this interval. Action05 also checks its own four-second cooldown.
 In `XGRH01_Combat`, Action04 (slot 0) uses `Castinrange`. Tune the shared
 `Action04 Min Cast Range` and `Action04 Max Cast Range` variables for its
-12.25–13.25 m sensor-distance band. At that distance the boss stops and turns
+12.25–15 m sensor-distance band. At that distance the boss stops and turns
 to face its target directly before lunging (0° strike yaw).
 `Strike Yaw` on **Face scythe strike** adjusts this angle. The shared
 `FaceSkillTarget` task rechecks the target, range and line of sight while

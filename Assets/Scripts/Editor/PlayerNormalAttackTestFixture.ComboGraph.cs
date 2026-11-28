@@ -8,8 +8,31 @@ using UnityEngine.InputSystem.LowLevel;
 
 public sealed partial class PlayerNormalAttackTestFixture
 {
-    CharacterStats AiresGraphCharacter() => AssetDatabase.LoadAssetAtPath<CharacterStats>(
-        "Assets/Scripts/CharacterStats/Asosiation/ChaDef.Aires.asset");
+    CharacterStats AiresGraphCharacter()
+    {
+        var stats = Own(Object.Instantiate(AssetDatabase.LoadAssetAtPath<CharacterStats>(
+            "Assets/Scripts/CharacterStats/Asosiation/ChaDef.Aires.asset")));
+        var graph = Own(Object.Instantiate(stats.playerComboSkill));
+        stats.playerComboSkill = graph;
+        // Share the production executions while giving these input scenarios their own bindings.
+        var melee = graph.ComboSteps.Where(s => s.graphKind == ComboNodeKind.Melee).Take(3).ToArray();
+        var aerial = graph.ComboSteps.First(s => s.executionSkill.UsesAerial);
+        foreach (var node in graph.ComboSteps.ToArray())
+            if (node.EntryId != aerial.EntryId && !melee.Any(s => s.EntryId == node.EntryId))
+                graph.RemoveGraphStep(node.EntryId);
+        foreach (var edge in graph.ComboGraphEdges.ToArray()) graph.RemoveGraphEdge(edge.id);
+        void Connect(string from, string to, string button) => graph.AddGraphEdge(new ComboGraphEdge {
+            id = from + "/" + to, from = from, to = to, buttons = new[] { button }
+        });
+        const string attack = "<Mouse>/leftButton", branch = "<Keyboard>/1";
+        Connect(ComboGraphEdge.Start, melee[0].EntryId, attack);
+        Connect(melee[0].EntryId, melee[1].EntryId, attack);
+        Connect(melee[1].EntryId, melee[2].EntryId, attack);
+        Connect(melee[1].EntryId, aerial.EntryId, branch);
+        Connect(ComboGraphEdge.Start, aerial.EntryId, branch);
+        Connect(aerial.EntryId, melee[0].EntryId, attack);
+        return stats;
+    }
 
     void PrepareGraphAerialGround()
     {
@@ -112,8 +135,8 @@ public sealed partial class PlayerNormalAttackTestFixture
     public IEnumerator GraphStartSkillIsFreeAndReleaseCannotAlsoSelectBranch()
     {
         // Clone only configuration; production clips, payloads and upgrade data remain shared.
-        var stats = Own(Object.Instantiate(AiresGraphCharacter()));
-        var graph = Own(Object.Instantiate(stats.playerComboSkill)); stats.playerComboSkill = graph;
+        var stats = AiresGraphCharacter();
+        var graph = stats.playerComboSkill;
         int index = graph.ComboSteps.ToList().FindIndex(s => s.executionSkill.UsesAerial);
         var step = graph.ComboSteps[index];
         var skill = Own(Object.Instantiate(step.executionSkill)); skill.baseManaCost = 99999; skill.baseCooldown = 100;
@@ -139,15 +162,15 @@ public sealed partial class PlayerNormalAttackTestFixture
 
     public IEnumerator GraphGamepadAndDisabledInputClearPending()
     {
-        var stats = Own(Object.Instantiate(AiresGraphCharacter()));
-        var graph = Own(Object.Instantiate(stats.playerComboSkill)); stats.playerComboSkill = graph;
+        var stats = AiresGraphCharacter();
+        var graph = stats.playerComboSkill;
         foreach (var edge in graph.ComboGraphEdges)
             if (edge.buttons.Contains("<Mouse>/leftButton")) edge.buttons = new[] { "<Mouse>/leftButton", "<Gamepad>/buttonSouth" };
         yield return Setup(stats);
         var pad = InputSystem.AddDevice<Gamepad>();
         try
         {
-            input.SwitchCurrentControlScheme(pad);
+            UnityEngine.InputSystem.Users.InputUser.PerformPairingWithDevice(pad, input.user);
             yield return null;
             InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.South)); InputSystem.Update();
             Assert.That(ctx.MeleeController.IsGraphActive, Is.True);

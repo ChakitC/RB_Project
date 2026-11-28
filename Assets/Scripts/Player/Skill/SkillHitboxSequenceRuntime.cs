@@ -704,7 +704,8 @@ public sealed class SkillHitboxSequenceRuntime : MonoBehaviour
             }
 
             Vector3 hitPoint = ResolveHitPoint(other, hitbox != null ? hitbox : NearestStepShape(step, other));
-            KnockbackData knockback = BuildKnockback(step, hitPoint);
+            KnockbackData knockback = _defensiveParry != null && _defensiveParry.GuardsAgainstHitboxKnockback(this, _requestId, target)
+                ? default : BuildKnockback(step, hitPoint);
             DamageResult result = ApplyResolvedDamage(step, target, finalDamage, hitPoint, knockback, wasCritical);
             if (!result.Applied)
             {

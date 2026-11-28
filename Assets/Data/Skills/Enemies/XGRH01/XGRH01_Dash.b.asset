@@ -1,5 +1,32 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-4559081977287374647
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1efc9a3026324a84da09f79a740fc6cf, type: 3}
+  m_Name: Composite Execution
+  m_EditorClassIdentifier: Assembly-CSharp::CompositeSkillPayloadDef
+  helperFacingMode: 0
+  chainContinueMode: 0
+  chainContinueNormalizedTime: 1
+  steps:
+  - rid: 4593112478561861816
+  overrideTargetPlacement: 0
+  targetStandOffDistanceAtCastPoint: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 4593112478561861816
+      type: {class: PayloadStep, ns: , asm: Assembly-CSharp}
+      data:
+        requiredUpgradeId: 
+        payload: {fileID: 7040950780448145610}
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -17,8 +44,8 @@ MonoBehaviour:
   comboFlowMode: 0
   comboGraphStartPosition: {x: 40, y: 300}
   comboGraphEdges: []
-  placementTimingSource: 0
-  placementPointNormalized: 0.35
+  placementTimingSource: 2
+  placementPointNormalized: 0.0651801
   activationZone:
     enabled: 0
     direction: 0
@@ -81,15 +108,28 @@ MonoBehaviour:
   baseEffectDuration: 0
   baseHealPower: 0
   upgradeTree: {fileID: 0}
-  payload: {fileID: 7040950780448145610}
+  payload: {fileID: -4559081977287374647}
   castCue: {fileID: 0}
   skillClip:
     _FadeDuration: 0.06
     _Speed: 1
     _Events:
-      _NormalizedTimes: []
-      _Callbacks: []
-      _Names: []
+      _NormalizedTimes:
+      - 0.35334477
+      - 0.41595197
+      - 0.68096054
+      - 0.864494
+      - NaN
+      _Callbacks:
+      - rid: -2
+      - rid: -2
+      - rid: -2
+      - rid: -2
+      _Names:
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
     _Clip: {fileID: 1059058737500973534, guid: 4f0185c979dc886439b211b4e4bcbe55, type: 3}
     _NormalizedStartTime: NaN
   targetRush:
@@ -169,8 +209,121 @@ MonoBehaviour:
   ignoreCharacterCollisionDuringRootMotion: 1
   preserveVerticalRootMotion: 0
   applyClipRootYaw: 0
-  castPointNormalized: 0.35
-  skillVfxEvents: []
+  castPointNormalized: 0.06174957
+  projectileReleases: []
+  skillVfxEvents:
+  - cueIndex: 1
+    action: 0
+    prefab: {fileID: 9181631073716312681, guid: 2daf5ee49c086a3449322358c6da277d, type: 3}
+    anchor: 5
+    customAnchorPath: root
+    humanoidBone: 18
+    localPosition: {x: 1.1395158, y: 1.28159, z: 0.000000035913523}
+    localEulerAngles: {x: 0, y: 0, z: 0}
+    localScale: {x: 1.6363955, y: 1.6363951, z: 1.6363947}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 2
+    action: 0
+    prefab: {fileID: 9181631073716312681, guid: 2daf5ee49c086a3449322358c6da277d, type: 3}
+    anchor: 5
+    customAnchorPath: root
+    humanoidBone: 18
+    localPosition: {x: -1.1393069, y: -0.16221818, z: -0.0000006035325}
+    localEulerAngles: {x: 0, y: 0, z: 0}
+    localScale: {x: 1.6363964, y: 1.6363958, z: 1.636395}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 3
+    action: 0
+    prefab: {fileID: 9181631073716312681, guid: 2daf5ee49c086a3449322358c6da277d, type: 3}
+    anchor: 5
+    customAnchorPath: root
+    humanoidBone: 18
+    localPosition: {x: 1.1395173, y: 1.2815913, z: -0.00000020250485}
+    localEulerAngles: {x: 0, y: 0, z: 0}
+    localScale: {x: 1.6363964, y: 1.6363958, z: 1.636395}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 0
+    action: 0
+    prefab: {fileID: 7901957642597279164, guid: 898a32187e82a6c4385fe4b0504b3df8, type: 3}
+    anchor: 5
+    customAnchorPath: root
+    humanoidBone: 18
+    localPosition: {x: 0.09438723, y: -1.3185804, z: 3.4115002}
+    localEulerAngles: {x: -0.0000029882078, y: 91.5848, z: 12.795368}
+    localScale: {x: 3.5894363, y: 5.5840216, z: -0.19450186}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
   hitLagDuration: 0.06
   hitLagTimeScale: 0.05
   hitLagShape:
@@ -207,7 +360,9 @@ MonoBehaviour:
   cancelPreCastOnStagger: 1
   references:
     version: 2
-    RefIds: []
+    RefIds:
+    - rid: -2
+      type: {class: , ns: , asm: }
 --- !u!114 &7040950780448145610
 MonoBehaviour:
   m_ObjectHideFlags: 0

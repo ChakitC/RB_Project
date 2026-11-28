@@ -18,43 +18,54 @@ public sealed partial class CharacterAnimBrain
     }
     private void EmitPlaybackSignal(PlaybackKind kind, PlaybackPhase phase, int requestId)
     {
-        if (kind != PlaybackKind.None)
-            signals.Enqueue(() => RaisePlaybackSignal(kind, phase, requestId));
+        EnqueuePlaybackSignal(new PlaybackSignal(kind, phase, requestId));
+    }
+
+    private void EmitChainPlaybackSignal(PlaybackKind kind, PlaybackPhase phase, int requestId)
+    {
+        EnqueuePlaybackSignal(new PlaybackSignal(kind, phase, requestId, isChain: true));
+    }
+
+    private void EnqueuePlaybackSignal(PlaybackSignal signal)
+    {
+        if (signal.Kind != PlaybackKind.None)
+            signals.Enqueue(() => RaisePlaybackSignal(signal));
     }
     /// <summary>
     /// Single fan-out point from the canonical <see cref="PlaybackEvent"/> stream to the legacy
     /// per-subsystem events. Adding a phase or kind only needs a change here.
     /// </summary>
-    private void RaisePlaybackSignal(PlaybackKind kind, PlaybackPhase phase, int requestId)
+    private void RaisePlaybackSignal(PlaybackSignal signal)
     {
-        SafeAnimationEvents.Invoke(PlaybackEvent, new PlaybackSignal(kind, phase, requestId));
+        SafeAnimationEvents.Invoke(PlaybackEvent, signal);
 
-        bool isChain = IsChainPlaybackKind(kind);
-        bool isSkillOrUtility = kind == PlaybackKind.Skill || kind == PlaybackKind.UtilityWarpOut;
+        var kind = signal.Kind;
+        int requestId = signal.RequestId;
+        bool isSkillOrUtility = kind == PlaybackKind.Skill || kind == PlaybackKind.Warp;
 
-        switch (phase)
+        switch (signal.Phase)
         {
             case PlaybackPhase.CastMoment:
-                if (isChain)
+                if (signal.IsChain)
                     SafeAnimationEvents.Invoke(ChainCastMomentReached, requestId);
                 else if (isSkillOrUtility || kind == PlaybackKind.Melee)
                     SafeAnimationEvents.Invoke(SkillCastMomentReached, requestId);
                 break;
 
             case PlaybackPhase.AdvanceMoment:
-                if (isChain)
+                if (signal.IsChain)
                     SafeAnimationEvents.Invoke(ChainAdvanceMomentReached, requestId);
                 break;
 
             case PlaybackPhase.Completed:
-                if (isChain)
+                if (signal.IsChain)
                     SafeAnimationEvents.Invoke(ChainPlaybackCompleted, requestId);
                 else if (isSkillOrUtility)
                     SafeAnimationEvents.Invoke(SkillCompleted);
                 break;
 
             case PlaybackPhase.Interrupted:
-                if (isChain)
+                if (signal.IsChain)
                 {
                     SafeAnimationEvents.Invoke(ChainPlaybackInterrupted, requestId);
 
@@ -69,13 +80,5 @@ public sealed partial class CharacterAnimBrain
 
                 break;
         }
-    }
-
-    private static bool IsChainPlaybackKind(PlaybackKind kind)
-    {
-        return kind == PlaybackKind.ChainSkill ||
-               kind == PlaybackKind.ChainUtilityWarpOut ||
-               kind == PlaybackKind.ChainUtilityWarpIn ||
-               kind == PlaybackKind.ChainCutscene;
     }
 }

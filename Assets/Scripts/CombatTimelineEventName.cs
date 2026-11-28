@@ -16,6 +16,7 @@ public enum CombatTimelineEventName
     /// <summary>The frame a carried object leaves the caster's hand and starts travelling.</summary>
     DeliveryRelease = 31,
     ProjectileRelease = 32,
+    OpenSpecialShootPoints = 33,
 
     Vfx = 20,
 

@@ -110,6 +110,19 @@ It returns `Success` when that slot can start a cast, otherwise `Failure`,
 including when the context or skill manager is missing. It does not start
 a cast or spend skill resources.
 
+In the `TryCastSkillFromSlot` inspector, **สกิล** displays the slot number and
+the preview actor's skill. Stacked graph nodes show the same slot and skill
+unless their contained task has a custom name. For standalone subtrees, select
+**ตัวละครตัวอย่าง** to preview another loadout. When the owner is known the
+picker is under **ข้อมูลกราฟ**. Without a preview you can still enter a slot number.
+Edit Mode shows the authored default loadout and Play Mode shows the live slots.
+
+**เป้าหมาย** defaults to the sensor's current target. Pick a graph target to use
+that actor instead. **ใช้ผลการเล็ง** can require the target recorded by
+`FaceSkillTarget`. **เมื่อเริ่มร่าย** determines what happens when the cast is
+accepted. Choose **ไม่เปลี่ยนเงื่อนไข**, **ตั้ง** or **ล้าง**. XGRH01's stomp sets
+`Basic Required After Stomp`, and its three basic attacks clear that variable.
+
 Place it after the range condition and before the casting `ParallelSelector`
 in a `Sequence`. If the cast is wrapped in `ReturnSuccess` to stop a parallel
 rotation task, keep `SkillReady` outside that decorator so an unavailable

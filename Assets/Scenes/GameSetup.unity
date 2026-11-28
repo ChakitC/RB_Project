@@ -4887,6 +4887,17 @@ MonoBehaviour:
   sessionEndMode: 0
   allowParticlesToFinish: 1
   animClip: {fileID: 0}
+  cameraShakeStrength: 0
+  cameraShakeDuration: 0
+  cameraShakeDisabled: 0
+  cameraShakeFrequency: 0
+  cameraShakeStrengthMode: 0
+  cameraShakeStrengthCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1001 &238662526
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -5823,6 +5834,17 @@ MonoBehaviour:
   sessionEndMode: 0
   allowParticlesToFinish: 1
   animClip: {fileID: -2627289581020525374, guid: 239faa341118d38428b05726c6a95469, type: 3}
+  cameraShakeStrength: 0
+  cameraShakeDuration: 0
+  cameraShakeDisabled: 0
+  cameraShakeFrequency: 0
+  cameraShakeStrengthMode: 0
+  cameraShakeStrengthCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1 &266130946
 GameObject:
   m_ObjectHideFlags: 0
@@ -5881,6 +5903,17 @@ MonoBehaviour:
   sessionEndMode: 0
   allowParticlesToFinish: 1
   animClip: {fileID: 0}
+  cameraShakeStrength: 0
+  cameraShakeDuration: 0
+  cameraShakeDisabled: 0
+  cameraShakeFrequency: 0
+  cameraShakeStrengthMode: 0
+  cameraShakeStrengthCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1 &318326706
 GameObject:
   m_ObjectHideFlags: 0
@@ -5940,6 +5973,17 @@ MonoBehaviour:
   sessionEndMode: 0
   allowParticlesToFinish: 1
   animClip: {fileID: 0}
+  cameraShakeStrength: 0
+  cameraShakeDuration: 0
+  cameraShakeDisabled: 0
+  cameraShakeFrequency: 0
+  cameraShakeStrengthMode: 0
+  cameraShakeStrengthCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1 &368537843
 GameObject:
   m_ObjectHideFlags: 0
@@ -6269,6 +6313,17 @@ MonoBehaviour:
   sessionEndMode: 0
   allowParticlesToFinish: 1
   animClip: {fileID: 0}
+  cameraShakeStrength: 0
+  cameraShakeDuration: 0
+  cameraShakeDisabled: 0
+  cameraShakeFrequency: 0
+  cameraShakeStrengthMode: 0
+  cameraShakeStrengthCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1 &554778630
 GameObject:
   m_ObjectHideFlags: 0
@@ -6328,6 +6383,17 @@ MonoBehaviour:
   sessionEndMode: 0
   allowParticlesToFinish: 1
   animClip: {fileID: 0}
+  cameraShakeStrength: 0
+  cameraShakeDuration: 0
+  cameraShakeDisabled: 0
+  cameraShakeFrequency: 0
+  cameraShakeStrengthMode: 0
+  cameraShakeStrengthCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1001 &586743143
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -6884,6 +6950,17 @@ MonoBehaviour:
   sessionEndMode: 0
   allowParticlesToFinish: 1
   animClip: {fileID: 0}
+  cameraShakeStrength: 0
+  cameraShakeDuration: 0
+  cameraShakeDisabled: 0
+  cameraShakeFrequency: 0
+  cameraShakeStrengthMode: 0
+  cameraShakeStrengthCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!4 &1032157256 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1864811986150474681, guid: a66d93e4fb0803c40a9177e1c5f84870, type: 3}
@@ -7017,6 +7094,17 @@ MonoBehaviour:
   sessionEndMode: 0
   allowParticlesToFinish: 1
   animClip: {fileID: 0}
+  cameraShakeStrength: 0
+  cameraShakeDuration: 0
+  cameraShakeDisabled: 0
+  cameraShakeFrequency: 0
+  cameraShakeStrengthMode: 0
+  cameraShakeStrengthCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1001 &1128312390
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -7899,6 +7987,17 @@ MonoBehaviour:
   sessionEndMode: 0
   allowParticlesToFinish: 1
   animClip: {fileID: 0}
+  cameraShakeStrength: 0
+  cameraShakeDuration: 0
+  cameraShakeDisabled: 0
+  cameraShakeFrequency: 0
+  cameraShakeStrengthMode: 0
+  cameraShakeStrengthCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!4 &1514253954 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 3719875545375078248, guid: 489c10ce518f41d4a802f5f5a58a9605, type: 3}
@@ -8170,6 +8269,17 @@ MonoBehaviour:
   sessionEndMode: 0
   allowParticlesToFinish: 1
   animClip: {fileID: 0}
+  cameraShakeStrength: 0
+  cameraShakeDuration: 0
+  cameraShakeDisabled: 0
+  cameraShakeFrequency: 0
+  cameraShakeStrengthMode: 0
+  cameraShakeStrengthCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1 &1747233890
 GameObject:
   m_ObjectHideFlags: 0
@@ -8229,6 +8339,17 @@ MonoBehaviour:
   sessionEndMode: 0
   allowParticlesToFinish: 1
   animClip: {fileID: 2466738962667711663, guid: a286bc565f6ed334f8f93df9218823c0, type: 3}
+  cameraShakeStrength: 0
+  cameraShakeDuration: 0
+  cameraShakeDisabled: 0
+  cameraShakeFrequency: 0
+  cameraShakeStrengthMode: 0
+  cameraShakeStrengthCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1001 &1752094352
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -8356,6 +8477,17 @@ MonoBehaviour:
   sessionEndMode: 0
   allowParticlesToFinish: 1
   animClip: {fileID: 0}
+  cameraShakeStrength: 0
+  cameraShakeDuration: 0
+  cameraShakeDisabled: 0
+  cameraShakeFrequency: 0
+  cameraShakeStrengthMode: 0
+  cameraShakeStrengthCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1 &1783509952
 GameObject:
   m_ObjectHideFlags: 0
@@ -8565,6 +8697,17 @@ MonoBehaviour:
   sessionEndMode: 0
   allowParticlesToFinish: 1
   animClip: {fileID: 0}
+  cameraShakeStrength: 0
+  cameraShakeDuration: 0
+  cameraShakeDisabled: 0
+  cameraShakeFrequency: 0
+  cameraShakeStrengthMode: 0
+  cameraShakeStrengthCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1 &1863111590
 GameObject:
   m_ObjectHideFlags: 0
@@ -8624,6 +8767,17 @@ MonoBehaviour:
   sessionEndMode: 0
   allowParticlesToFinish: 1
   animClip: {fileID: 0}
+  cameraShakeStrength: 0
+  cameraShakeDuration: 0
+  cameraShakeDisabled: 0
+  cameraShakeFrequency: 0
+  cameraShakeStrengthMode: 0
+  cameraShakeStrengthCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1 &1867073745
 GameObject:
   m_ObjectHideFlags: 0
@@ -8683,6 +8837,17 @@ MonoBehaviour:
   sessionEndMode: 0
   allowParticlesToFinish: 1
   animClip: {fileID: 0}
+  cameraShakeStrength: 0
+  cameraShakeDuration: 0
+  cameraShakeDisabled: 0
+  cameraShakeFrequency: 0
+  cameraShakeStrengthMode: 0
+  cameraShakeStrengthCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!4 &1874599099 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1864811986150474681, guid: a66d93e4fb0803c40a9177e1c5f84870, type: 3}

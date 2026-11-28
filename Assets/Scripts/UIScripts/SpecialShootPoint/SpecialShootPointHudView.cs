@@ -81,6 +81,7 @@ public sealed class SpecialShootPointHudView : MonoBehaviour
         _bound.PointsRemainingChanged += OnPointsRemainingChanged;
 
         _warningActive = false;
+        if (countdownFill != null) countdownFill.color = normalColor;
         _lastPointsShown = -1;
 
         Show();

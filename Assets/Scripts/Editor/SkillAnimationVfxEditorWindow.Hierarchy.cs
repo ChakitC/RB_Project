@@ -9,6 +9,59 @@ public sealed partial class SkillAnimationVfxEditorWindow
     bool hierarchyStatusDirty = true;
     string hierarchyRepairError;
     GameObject pendingVfxPlacementSelection;
+    bool hidVfxTransformTool;
+    SkillVfxAuthoringEntry scenePivotEntry;
+
+    void ReleaseWorldVfxPivot()
+    {
+        if (hidVfxTransformTool) Tools.hidden = false;
+        hidVfxTransformTool = false;
+        scenePivotEntry = null;
+    }
+
+    void PrepareWorldVfxPivot(SceneView view)
+    {
+        Transform selected = Selection.activeTransform;
+        var tool = Tools.current;
+        if (authoringTarget != null && !hitboxMode && !EditorApplication.isPlayingOrWillChangePlaymode &&
+            selected != null && Selection.count == 1 && (!Tools.hidden || hidVfxTransformTool) &&
+            (tool == Tool.Move || tool == Tool.Rotate || tool == Tool.Scale || tool == Tool.Transform))
+        {
+            var entry = selected.GetComponentInParent<SkillVfxAuthoringEntry>(true);
+            if (entry != null && entry.TryGetWorldTimelinePivot(selected, out _) &&
+                entry.GetComponentInParent<SkillVfxAuthoringSlot>(true)?.AuthoringOwner == authoringTarget)
+            {
+                scenePivotEntry = entry;
+                Tools.hidden = hidVfxTransformTool = true;
+                return;
+            }
+        }
+        ReleaseWorldVfxPivot();
+    }
+
+    void DrawWorldVfxPivot(SceneView view)
+    {
+        var selected = Selection.activeTransform;
+        if (scenePivotEntry == null || !scenePivotEntry.TryGetWorldTimelinePivot(selected, out var pivot)) return;
+        var position = pivot.position;
+        var scale = selected.localScale;
+        var axes = Tools.pivotRotation == PivotRotation.Local ? pivot.rotation : Quaternion.identity;
+        var rotation = axes;
+        EditorGUI.BeginChangeCheck();
+        switch (Tools.current)
+        {
+            case Tool.Move: position = Handles.PositionHandle(position, axes); break;
+            case Tool.Rotate: rotation = Handles.RotationHandle(axes, position); break;
+            case Tool.Scale: scale = Handles.ScaleHandle(scale, position, pivot.rotation); break;
+            case Tool.Transform: Handles.TransformHandle(ref position, ref rotation, ref scale); break;
+        }
+        if (EditorGUI.EndChangeCheck())
+        {
+            scenePivotEntry.EditWorldTimelinePivot(selected, position,
+                rotation * Quaternion.Inverse(axes) * pivot.rotation, scale);
+            RefreshVfxPreviewAtPlayhead();
+        }
+    }
 
     void SelectTimelineVfxPivot(IAnimationVfxTimelineSource source, int eventIndex)
     {

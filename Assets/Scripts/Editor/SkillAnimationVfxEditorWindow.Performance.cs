@@ -101,6 +101,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
 
     void InvalidateAuthoringStatus()
     {
+        draftVfxLabels.Clear();
         authoringStatusValid = false;
         guiSource = null;
     }
@@ -147,6 +148,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         if (now < nextWindowPreviewRepaint &&
             (isPlaying || _scrubSamplePending || SkillVfxAuthoringEntry.HasActivePreviews)) return;
         nextWindowPreviewRepaint = now + WindowPreviewRepaintInterval;
+        if (releaseDesigner) releaseDesigner.Repaint();
         Repaint();
     }
 }

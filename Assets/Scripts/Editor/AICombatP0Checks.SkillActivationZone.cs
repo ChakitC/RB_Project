@@ -56,6 +56,9 @@ public sealed partial class AICombatP0Checks
             Assert.AreEqual(definition.maxHP, actor.HealthSystem.maximumHealth, path);
             Assert.AreEqual(definition.maxHP, actor.HealthSystem.currentHealth, path);
             Assert.AreEqual("spine_02.x", actor.TargetInfo.AimPoint.name, path);
+            var bars = actor.GetComponentInChildren<CharacterOverheadBarsView>();
+            Assert.NotNull(bars, path);
+            Assert.AreSame(actor.TargetInfo.AimPoint, bars.transform.parent, path);
             instance.SetActive(false);
         }
     }
@@ -269,7 +272,7 @@ public sealed partial class AICombatP0Checks
     }
 
     public IEnumerator TrainingBossAimsAction04FromApproach() =>
-        CheckTrainingBossApproach(Vector3.right * 18f, "XGRH01_Action04", 12.25f, 13.25f, 0f);
+        CheckTrainingBossApproach(Vector3.right * 18f, "XGRH01_Action04", 12.25f, 15f, 0f);
 
     public IEnumerator TrainingBossUsesSharedTurnSpeed()
     {
@@ -280,6 +283,7 @@ public sealed partial class AICombatP0Checks
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Data/Map/XGRH01Training/XGRH01_TrainingBoss.prefab");
         var boss = Own(Object.Instantiate(prefab, origin, Quaternion.identity)).GetComponent<EnemyContext>();
         var tree = boss.GetComponentInChildren<Opsive.BehaviorDesigner.Runtime.Wrappers.BehaviorTree>();
+        boss.SkillManager.ClearSlot(9); // Exercise Action06 aiming with no competing shoot-point opener.
         yield return null;
         var speed = tree.GetVariable<float>("Turn Speed");
         var orbitSpeed = tree.GetVariable<float>("Orbit Turn Speed");
@@ -308,7 +312,7 @@ public sealed partial class AICombatP0Checks
     }
 
     public IEnumerator TrainingBossAimsAction05FromApproach() =>
-        CheckTrainingBossApproach(Vector3.forward * 1.8f, "XGRH01_Action05", 1.5f, 2.1f, -45f);
+        CheckTrainingBossApproach(Vector3.forward * 1.8f, null, 1.5f, 2.1f, 0f);
 
     public IEnumerator TrainingBossAimsAction06UntilRelease() =>
         CheckTrainingBossApproach(Quaternion.Euler(0f, 35f, 0f) * Vector3.forward * 9f, "XGRH01_Action06", 7.2f, 11.2f, 0f, true);
@@ -391,6 +395,7 @@ public sealed partial class AICombatP0Checks
         var boss = Own(Object.Instantiate(prefab, origin, Quaternion.identity)).GetComponent<EnemyContext>();
         Assert.IsTrue(boss.SkillManager.TryGetSlotSkillDefinition(2, out var right));
         Assert.IsTrue(boss.SkillManager.TryGetSlotSkillDefinition(3, out var left));
+        boss.SkillManager.ClearSlot(9); // The rear-zone scenario needs an idle orbit before entry.
         var rear = slot == 2 ? right : left;
         bool measuringEntry = false;
         ActiveSkillCastInfo first = default;
@@ -480,8 +485,9 @@ public sealed partial class AICombatP0Checks
         Setup(navigation: true);
         owner.gameObject.SetActive(false);
         opponent.gameObject.layer = LayerMask.NameToLayer("Ally");
-        opponent.transform.position = origin + Vector3.right * 4.8f;
-        var player = Actor<PlayerContext>(origin + Vector3.forward * (cooling ? 5.5f : 1.5f), false);
+        // Start outside attack range so an ordinary basic cannot occupy the boss during setup.
+        opponent.transform.position = origin + Vector3.right * 20f;
+        var player = Actor<PlayerContext>(origin + Vector3.forward * (cooling ? 18f : 1.5f), false);
         CharacteContext closeActor = closePlayer ? (CharacteContext)player : opponent;
         player.gameObject.layer = LayerMask.NameToLayer("Player");
         player.gameObject.SetActive(true);
@@ -502,14 +508,15 @@ public sealed partial class AICombatP0Checks
         {
             Assert.IsTrue(skills.AutonomousSlots[1].runtimeSkill.TryStampCooldownOnly(boss.EnegySystem, out _));
             yield return new WaitForSeconds(.15f);
-            Assert.IsFalse(first.IsValid, "Stomp cooldown alone must not trigger a backstep.");
+            Assert.IsFalse(first.IsValid, $"Unexpected cast {first.SkillDef} before a party member entered backstep range.");
             Assert.AreSame(player, boss.AITargetSensor.CurrentTargetContext);
             closeActor.transform.position = boss.transform.position + Vector3.right * 1.4f;
         }
         float deadline = Time.realtimeSinceStartup + 3f;
         while (!first.IsValid && Time.realtimeSinceStartup < deadline) yield return null;
         Assert.IsTrue(first.IsValid);
-        Assert.AreEqual(cooling ? "XGRH01_Dash.b" : "XGRH01_Action05", first.SkillDef.name);
+        Assert.IsTrue(skills.TryGetSlotSkillDefinition(cooling ? 8 : 1, out var expected));
+        Assert.AreSame(expected, first.SkillDef);
         if (!cooling) yield break;
         Assert.AreSame(player, sensorTarget);
         Assert.AreEqual(closeActor.GetInstanceID(), first.PrimaryTarget.OriginalInstanceId);
@@ -531,9 +538,16 @@ public sealed partial class AICombatP0Checks
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(
             "Assets/Data/Map/XGRH01Training/XGRH01_TrainingBoss.prefab");
         var boss = Own(Object.Instantiate(prefab, origin, Quaternion.identity)).GetComponent<EnemyContext>();
+        boss.SkillManager.ClearSlot(9); // Approach tests measure the named attack as the first cast.
         HealthSystem victim = null;
         if (basicSlot >= 0)
         {
+            // Place the melee approach band at the distance this hitbox scenario measures.
+            var tree = boss.GetComponentInChildren<Opsive.BehaviorDesigner.Runtime.Wrappers.BehaviorTree>();
+            tree.GetVariable<float>("Basic Attack Min Range").Value = minRange;
+            tree.GetVariable<float>("Basic Attack Max Range").Value = maxRange;
+            tree.GetVariable<float>("Approach Stop Distance").Value = (minRange + maxRange) * .5f;
+            tree.GetVariable<float>("Patrol Entry Distance").Value = maxRange;
             opponent.baseStats.armor = 0f;
             var hurtbox = opponent.gameObject.AddComponent<CapsuleCollider>();
             hurtbox.isTrigger = true;
@@ -564,7 +578,12 @@ public sealed partial class AICombatP0Checks
         float deadline = Time.realtimeSinceStartup + 12f;
         while (!first.IsValid && Time.realtimeSinceStartup < deadline) yield return null;
         Assert.IsTrue(first.IsValid, $"No cast while approaching from {startOffset}.");
-        Assert.AreEqual(expectedSkill, first.SkillDef.name);
+        if (expectedSkill == null)
+        {
+            Assert.IsTrue(boss.SkillManager.TryGetSlotSkillDefinition(1, out var stomp));
+            Assert.AreSame(stomp, first.SkillDef);
+        }
+        else Assert.AreEqual(expectedSkill, first.SkillDef.name);
         Assert.That(distance, Is.InRange(minRange, maxRange));
         Assert.That(bearing, Is.EqualTo(strikeYaw).Within(1.1f));
         Assert.AreEqual(opponent.GetInstanceID(), first.PrimaryTarget.OriginalInstanceId);

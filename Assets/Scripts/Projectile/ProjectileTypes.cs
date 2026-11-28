@@ -42,6 +42,7 @@ public struct ProjectileStats
 
 public struct ProjectileContext
 {
+    public ProjectileFlightTarget flightTarget;
     public Transform sourceActor;
     public Transform collisionIgnoreRoot;
     public Transform aimTarget;

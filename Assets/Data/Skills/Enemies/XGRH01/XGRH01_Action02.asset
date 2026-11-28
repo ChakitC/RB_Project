@@ -50,6 +50,7 @@ MonoBehaviour:
     hitboxSteps: 0000000001000000
     windows:
     - phase: 0
+      projectileReleaseId: 
       startNormalized: 0.25499657
       endNormalized: 0.42522398
       useImpactMarker: 1
@@ -106,13 +107,18 @@ MonoBehaviour:
       _NormalizedTimes:
       - 0.40317023
       - 0.43158785
+      - 0.5102916
+      - 0.52156675
       - 0.566216
+      - 0.6438136
       - NaN
-      _Callbacks:
-      - rid: -2
+      _Callbacks: []
       _Names:
       - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
       - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
+      - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
+      - {fileID: 11400000, guid: b2e8d6c4a1b347c98d0e1f2a34567890, type: 2}
       - {fileID: 11400000, guid: b2e8d6c4a1b347c98d0e1f2a34567890, type: 2}
     _Clip: {fileID: -2447758950453274709, guid: 013d474d794d82d429e27c20f8658d4a, type: 3}
     _NormalizedStartTime: 0
@@ -194,6 +200,7 @@ MonoBehaviour:
   preserveVerticalRootMotion: 0
   applyClipRootYaw: 0
   castPointNormalized: 0.0048242593
+  projectileReleases: []
   skillVfxEvents:
   - cueIndex: 0
     action: 0
@@ -201,9 +208,37 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root/c_traj
     humanoidBone: 18
-    localPosition: {x: 0.5300011, y: 2.6600003, z: 0.6199984}
-    localEulerAngles: {x: 29.616041, y: 271.86584, z: 253.83951}
-    localScale: {x: 6.776462, y: 6.776464, z: 6.7764616}
+    localPosition: {x: 0.5300015, y: 2.66, z: 0.6199986}
+    localEulerAngles: {x: 29.616056, y: 271.86584, z: 253.83952}
+    localScale: {x: 6.7764654, y: 6.7764683, z: 6.7764635}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - cueIndex: 1
+    action: 0
+    prefab: {fileID: 7378260036224700225, guid: 0fafaf0ed5a608148b032fcec32a929b, type: 3}
+    anchor: 5
+    customAnchorPath: root
+    humanoidBone: 18
+    localPosition: {x: 1.0954707, y: -6.8971477, z: 0.09342691}
+    localEulerAngles: {x: 0, y: 0, z: 0}
+    localScale: {x: 2.8738334, y: 2.8738327, z: 2.873832}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -259,9 +294,7 @@ MonoBehaviour:
   cancelPreCastOnStagger: 1
   references:
     version: 2
-    RefIds:
-    - rid: -2
-      type: {class: , ns: , asm: }
+    RefIds: []
 --- !u!114 &1017821024317417773
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -361,6 +394,20 @@ MonoBehaviour:
         radius: 0.5
         height: 1
         direction: 1
+    - groupKey: Group02
+      anchorSpace: 1
+      anchorPath: 
+      shapes:
+      - shapeName: HitBox
+        type: 1
+        localPosition: {x: 3.7589145, y: 0.5808605, z: 6.574452}
+        localEulerAngles: {x: 0, y: 0, z: 0}
+        localScale: {x: 1, y: 1, z: 1}
+        center: {x: -2.7213945, y: 0, z: -0.00005703715}
+        size: {x: 1, y: 1, z: 1}
+        radius: 3.221418
+        height: 6.4428368
+        direction: 1
   anchorMode: 0
   anchorChildPath: 
   followAnchor: 1
@@ -437,4 +484,48 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-  endEventSteps: 
+  - groupKeys:
+    - Group02
+    damageMultiplier: 1
+    hitPolicy: 1
+    clearHitCacheOnEnter: 1
+    hitLagEnabled: 0
+    hitLagDuration: 0.06
+    hitLagTimeScale: 0.05
+    hitLagUseCurve: 0
+    hitLagCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    overrideKnockback: 0
+    knockbackDistance: 0
+    knockbackDuration: 0.12
+    knockbackProgressCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    knockbackReaction: 2
+    knockbackInterruptsActions: 1
+    stepStartVfx:
+      prefab: {fileID: 0}
+      scale: 1
+    impactVfx:
+      prefab: {fileID: 0}
+      scale: 1
+      spawnPolicy: 1
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  endEventSteps: 0000000001000000

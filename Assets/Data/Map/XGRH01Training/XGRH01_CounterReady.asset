@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 307f91727c2d9a74f8d31613be231f4a, type: 3}
+  m_Name: XGRH01_CounterReady
+  m_EditorClassIdentifier: Assembly-CSharp::StatusEffectDef
+  effectId: xgrh01_training_counter_ready
+  icon: {fileID: 21300000, guid: c08220092e734de49b2d0869786f8912, type: 3}
+  category: 0
+  vfxProfile: {fileID: 11400000, guid: 415883a5133aefd4592b6d5b4bfbca26, type: 2}
+  duration: 0
+  maxStacks: 1
+  stackMode: 0
+  separatePerSource: 0
+  tickInterval: 0
+  tickDamage: 0
+  locomotionPose: 0
+  controlBlocks: 0
+  pushStunnedState: 0
+  tags: []
+  modifiers: []
+  triggerRules: []

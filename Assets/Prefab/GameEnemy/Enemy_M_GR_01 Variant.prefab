@@ -220,7 +220,7 @@ MonoBehaviour:
     ExtendedAnimatorSync: 0
     ReposeMode: 0
     ReposeOnlyOnFullRagdoll: 0
-    IgnoreSelfCollision: 0
+    IgnoreSelfCollision: 1
     MassMultiplier: 1
     SetPhysicalMaterial: {fileID: 0}
     RemoveLimitsWhenNonFreeFall: 0

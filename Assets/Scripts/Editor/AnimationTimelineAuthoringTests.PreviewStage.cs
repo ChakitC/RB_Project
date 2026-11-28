@@ -13,7 +13,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     {
         var selection = Selection.objects;
         Selection.objects = System.Array.Empty<Object>();
-        var window = Track(ScriptableObject.CreateInstance<SkillAnimationVfxEditorWindow>());
+        var window = CreateTestWindow();
         Call(window, "OnDisable");
         Field(window, "previewCameraWithTimeline", false);
         Selection.objects = selection;
@@ -24,6 +24,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     {
         var root = Track(new GameObject("Preview character"));
         root.AddComponent<Animator>();
+        new GameObject("root").transform.SetParent(root.transform, false);
         var mesh = GameObject.CreatePrimitive(PrimitiveType.Cube);
         mesh.transform.SetParent(root.transform, false);
         material = new Material(Shader.Find("Universal Render Pipeline/Lit"));

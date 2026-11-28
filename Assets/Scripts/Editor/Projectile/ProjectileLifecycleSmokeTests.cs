@@ -124,6 +124,32 @@ public sealed class ProjectileLifecycleSmokeTests
 
     // ---- pool return and reuse ------------------------------------------------------------------
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public void SkillFlashComesFromStepAcrossSplitAndPoolReuse(bool hasFlash)
+    {
+        var prefab = CreateProjectileSource("SharedProjectileType");
+        prefab.spawnFlashPrefab = Track(new GameObject("WeaponFlash"));
+        var skill = Track(ScriptableObject.CreateInstance<SkillDefinition>());
+        var step = Track(ScriptableObject.CreateInstance<ProjectileSkillPayloadDef>());
+        GameObject flash = hasFlash ? Track(new GameObject("SkillFlash")) : null;
+        using var serialized = new UnityEditor.SerializedObject(step);
+        serialized.FindProperty("projectileSpawnFlashPrefab").objectReferenceValue = flash;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+
+        var shot = pool.AcquireInactive(prefab, Vector3.zero, Quaternion.identity);
+        shot.InitFromSkillExecution(null, null, skill, step, null, Vector3.forward, prefab);
+        pool.ActivateForSpawn(shot);
+        Assert.That(shot.spawnFlashPrefab, Is.EqualTo(flash));
+        Assert.That(step.HasExecutionPresentationAssets, Is.EqualTo(hasFlash));
+        var child = shot.SpawnChild(null, Vector3.zero, Vector3.right, 1f, 1f);
+        Assert.That(child.spawnFlashPrefab, Is.EqualTo(flash));
+        shot.DespawnForRoomTransition();
+        var weaponShot = pool.AcquireInactive(prefab, Vector3.zero, Quaternion.identity);
+        Assert.That(weaponShot, Is.SameAs(shot));
+        Assert.That(weaponShot.spawnFlashPrefab, Is.SameAs(prefab.spawnFlashPrefab));
+    }
+
     [Test]
     public void DespawnedProjectileGoesInactiveAndIsHandedOutAgain()
     {

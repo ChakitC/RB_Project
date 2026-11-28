@@ -36,13 +36,22 @@ public sealed class SkillDefinitionTests
     {
         var skill = Asset("SkillDefinition");
         Set(skill, "skillId", "test.review." + Guid.NewGuid().ToString("N"));
-        Set(skill, "payload", Asset(payloadType));
+        var root = Asset("CompositeSkillPayloadDef");
+        Set(skill, "payload", root);
+        if (payloadType != "CompositeSkillPayloadDef")
+        {
+            var step = Activator.CreateInstance(T("PayloadStep"));
+            Call(step, "SetPayload", Asset(payloadType));
+            Call(root, "AddStep", step);
+        }
         var clip = Track(new AnimationClip());
         clip.SetCurve("", typeof(Transform), "localPosition.x", AnimationCurve.Linear(0, 0, 1, 0));
         Set(skill, "skillClip", new ClipTransition { Clip = clip });
         Set(skill, "castPointNormalized", .4f);
         return skill;
     }
+
+    static object FirstComponent(object skill) => Get(((IList)Get(Get(skill, "payload"), "Steps"))[0], "Payload");
 
     ScriptableObject Combo(params ScriptableObject[] skills)
     {
@@ -51,7 +60,7 @@ public sealed class SkillDefinitionTests
         Set(combo, "comboEnabled", true);
         var steps = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(T("SkillComboStep")));
         for (int i = 0; i < skills.Length; i++)
-            steps.Add(Activator.CreateInstance(T("SkillComboStep"), skills[i], "step-" + i, new Vector2(.5f, .8f), false));
+            steps.Add(Activator.CreateInstance(T("SkillComboStep"), skills[i], "step-" + i, new Vector2(.5f, .8f), false, Vector2.zero, Vector2.zero));
         Set(combo, "comboSteps", steps);
         return combo;
     }
@@ -175,7 +184,7 @@ public sealed class SkillDefinitionTests
     public void HitboxMarkersCanPrecedeCastPoint()
     {
         var skill = Skill("PrefabHitboxSkillPayloadDef");
-        var serialized = new SerializedObject((Object)Get(skill, "payload"));
+        var serialized = new SerializedObject((Object)FirstComponent(skill));
         serialized.FindProperty("steps").arraySize = 1;
         serialized.ApplyModifiedPropertiesWithoutUndo();
         Marker(skill, "HitStart", 0f);
@@ -229,7 +238,7 @@ public sealed class SkillDefinitionTests
         Set(status, "effectId", "test.preview.taunt");
         Set(status, "separatePerSource", true);
         ((IList)Get(status, "tags")).Add("Taunt");
-        Set(Get(Get(skill, "payload"), "tauntStatus"), "effect", status);
+        Set(Get(FirstComponent(skill), "tauntStatus"), "effect", status);
         Marker(skill, "TauntApply", .2f);
         Assert.That(Get(skill, "ConfigStatusLabel"), Is.EqualTo("Error"));
         skill.GetType().GetProperty("ValidationExecutionKind").SetValue(skill, Kind("BasicMelee"));

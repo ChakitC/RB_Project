@@ -138,7 +138,7 @@ public sealed partial class CharacterAnimBrain
             {
                 signals.Enqueue(() =>
                 {
-                    RaisePlaybackSignal(kind, phase, requestId);
+                    RaisePlaybackSignal(new PlaybackSignal(kind, phase, requestId));
                     if (phase == PlaybackPhase.Completed)
                         SafeAnimationEvents.Invoke(SpecialReactionCompleted, requestId);
                     else if (phase == PlaybackPhase.Interrupted)

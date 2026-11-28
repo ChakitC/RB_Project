@@ -35,7 +35,7 @@ public sealed partial class CharacterAnimBrain
             _prevApplyRootMotion = owner.EnterExclusiveLocomotion(
                 usesRootMotion: true,
                 preserveFireHoldIntent: true);
-            owner.EmitPlaybackSignal(PlaybackKind.UtilityWarpOut, PlaybackPhase.Started, owner._utilityChannel.RequestId);
+            owner.EmitPlaybackSignal(PlaybackKind.Warp, PlaybackPhase.Started, owner._utilityChannel.RequestId);
 
             playback.Play(new AnimationPlaybackOptions
             {

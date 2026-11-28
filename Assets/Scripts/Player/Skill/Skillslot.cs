@@ -17,6 +17,8 @@ public class SkillSlot
 {
     public KeyCode hotkey;
 
+    internal string InspectorLabel => skillAsset ? skillAsset.name : "Empty";
+
     [Header("Active Gems")]
     public SkillDefinition skillAsset;
 

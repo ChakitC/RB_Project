@@ -14,8 +14,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
         var pingRect = new Rect(rect.xMax - 40, rect.y, 40, rect.height);
         rect.xMax = pingRect.xMin - 2;
         var content = current != null
-            ? new GUIContent(current is SkillDefinition skill && !string.IsNullOrWhiteSpace(skill.SkillDefinitionDisplayName)
-                ? skill.SkillDefinitionDisplayName : current.name,
+            ? new GUIContent(AnimationVfxSourceAssetDropdown.SourceLabel(current),
                 AssetDatabase.GetCachedIcon(AssetDatabase.GetAssetPath(current)), AssetDatabase.GetAssetPath(current))
             : new GUIContent("Choose source asset...");
 

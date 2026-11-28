@@ -8,9 +8,6 @@ public sealed partial class MeleeController : MonoBehaviour
     // Retain prefab bindings; the context is authoritative at runtime.
     [SerializeField, HideInInspector] private StateHub stateHub;
     [SerializeField, HideInInspector] private CharacterAnimBrain brain;
-    [SerializeField, HideInInspector] private WeaponSystem weaponSystem;
-    [SerializeField, HideInInspector] private StatusEffectController statusEffectController;
-    [SerializeField, HideInInspector] private CombatEventBus combatEventBus;
     [SerializeField] private LayerMask targetMask = ~0;
     public LayerMask TargetMask => targetMask;
     readonly System.Collections.Generic.Dictionary<PrefabHitboxSkillPayloadDef, SkillHitboxSequenceRuntime> _hitboxRuntimes = new();
@@ -164,7 +161,6 @@ public sealed partial class MeleeController : MonoBehaviour
         ctx.MeleeController = this;
         stateHub = ctx.stateHub;
         brain = ctx.AnimBrain;
-        weaponSystem = ctx.WeaponSystem;
     }
     public static bool IsCombatOnlyHitbox(Collider other)
     {

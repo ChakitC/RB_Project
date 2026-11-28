@@ -81,7 +81,7 @@ MonoBehaviour:
   baseEffectDuration: 0
   baseHealPower: 0
   upgradeTree: {fileID: 0}
-  payload: {fileID: 2994526180102742793}
+  payload: {fileID: 2888773734352625223}
   castCue: {fileID: 0}
   skillClip:
     _FadeDuration: 0.1
@@ -91,15 +91,10 @@ MonoBehaviour:
       - 0.16272284
       - 0.23127927
       - 0.27153686
+      - 0.4024691
       - 0.5557782
-      - 0.55708534
       - NaN
-      _Callbacks:
-      - rid: -2
-      - rid: -2
-      - rid: -2
-      - rid: -2
-      - rid: -2
+      _Callbacks: []
       _Names:
       - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
       - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
@@ -186,6 +181,7 @@ MonoBehaviour:
   preserveVerticalRootMotion: 0
   applyClipRootYaw: 0
   castPointNormalized: 0
+  projectileReleases: []
   skillVfxEvents:
   - cueIndex: 0
     action: 0
@@ -251,9 +247,34 @@ MonoBehaviour:
   cancelPreCastOnStagger: 1
   references:
     version: 2
+    RefIds: []
+--- !u!114 &2888773734352625223
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1efc9a3026324a84da09f79a740fc6cf, type: 3}
+  m_Name: Composite Execution
+  m_EditorClassIdentifier: Assembly-CSharp::CompositeSkillPayloadDef
+  helperFacingMode: 0
+  chainContinueMode: 0
+  chainContinueNormalizedTime: 1
+  steps:
+  - rid: 4593112478561861814
+  overrideTargetPlacement: 0
+  targetStandOffDistanceAtCastPoint: 1
+  references:
+    version: 2
     RefIds:
-    - rid: -2
-      type: {class: , ns: , asm: }
+    - rid: 4593112478561861814
+      type: {class: PayloadStep, ns: , asm: Assembly-CSharp}
+      data:
+        requiredUpgradeId: 
+        payload: {fileID: 2994526180102742793}
 --- !u!114 &2994526180102742793
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -447,4 +468,4 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-  endEventSteps: 0100000000000000
+  endEventSteps: 0000000001000000

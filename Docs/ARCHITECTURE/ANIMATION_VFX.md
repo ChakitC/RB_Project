@@ -433,12 +433,29 @@ silently switch the preview to a neighboring Hit.
 
 ## Live placement edits in Timeline preview (2026-10-30)
 
+In the project's **Animation Event VFX Timeline**, right-click the VFX row at
+the warning frame and choose **VFX → DashFlare**. The **+ Add Event** menu also
+offers this command at the playhead. In Target Rush **All**, **+ DashFlare**
+opens the phase under the playhead and inserts the warning there. The marker
+starts as a red One Shot 2.6 units above the caster and lasts 0.45 seconds.
+The marker and Event Details show **DashFlare** as soon as it is added.
+Move the marker or adjust its pivot, then choose **Save All**.
+
+**Add Prefab** and **Empty Effect** create a One Shot with **Animator Bone Path**
+set to `root` and **World Space** after spawn. The path is relative to the
+character's Animator. For a rig with a different bone name, select its bone
+before saving. Duplicating a cue keeps its original attachment.
+
 **Select VFX Pivot** selects the authored prefab placement for a single-effect
 marker. Each effect also has a **Pivot** button when a marker contains several
 prefabs; **Select Slot (whole group)** selects their shared container. The slot
 origin can be at the character's motion bone while effects have individual
 offsets, so it must not be presented as the effect's own pivot. Selection uses
 Unity's Pivot mode and does not move the slot or rewrite saved effect offsets.
+While a World Space effect is visible, its Scene move, rotate, scale and transform
+handles use the playback effect's origin at the current playhead. Dragging a
+handle edits the authored placement using the parent's pose at the event time.
+Before emission or after preview expiry, the ordinary placement handles return.
 
 Moving, rotating or scaling an authored VFX entry or slot with Scene handles or
 the Transform Inspector now queues a fresh sample at the current Timeline time.

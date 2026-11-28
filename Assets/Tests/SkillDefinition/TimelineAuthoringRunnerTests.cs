@@ -71,8 +71,12 @@ public sealed class TimelineAuthoringRunnerTests
     [UnityEngine.TestTools.UnityTest]
     public IEnumerator FirstHitboxEmptyStateButtonCreatesEditableShape() => CameraShakeRoutine("FirstHitboxEmptyStateButtonCreatesEditableShape");
     [Test] public void RevertVfxRestoresCompleteCueWithoutAliasing() => CameraShakePreview("RevertVfxRestoresCompleteCueWithoutAliasing");
+    [Test] public void DashFlareAtPlayheadSavesOneShotAboveCaster() => CameraShakePreview(nameof(DashFlareAtPlayheadSavesOneShotAboveCaster));
     static Type Fixture => Type.GetType("AnimationTimelineAuthoringTests, Assembly-CSharp-Editor", true);
     [Test] public void PlayerParryWindowAuthoring() => CameraShakePreview("PlayerParryWindowAuthoring");
+    [Test] public void DuplicateProjectileReleasePreservesLocalOverridesAndParry() => CameraShakePreview(nameof(DuplicateProjectileReleasePreservesLocalOverridesAndParry));
+    [Test] public void ProjectileReleaseContextMenuCopiesTheClickedMarker() => CameraShakePreview(nameof(ProjectileReleaseContextMenuCopiesTheClickedMarker));
+    [Test] public void DuplicateProjectileReleaseKeepsDefaultsAndSharedPresetsAtClipEnd() => CameraShakePreview(nameof(DuplicateProjectileReleaseKeepsDefaultsAndSharedPresetsAtClipEnd));
     [Test] public void MeleeApproachDraft() => CameraShakePreview("MeleeApproachDraft");
     [UnityEngine.TestTools.UnityTest] public IEnumerator MeleeApproachFields() => CameraShakeRoutine("MeleeApproachFields");
     [UnityEngine.TestTools.UnityTest] public IEnumerator PlayerParryWindowLayout() => CameraShakeRoutine("PlayerParryWindowLayout");

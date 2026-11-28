@@ -106,6 +106,7 @@ public sealed partial class AnimationTimelineAuthoringTests
         var skill = Skill();
         skill.skillClip.SerializedEvents.AddEvent(.413f, name: Name(CombatTimelineEventName.Vfx));
         var window = Window(skill, out var tool);
+        AddPreviewBone(tool);
         var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
         var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
         string[] ids = Enumerable.Range(0, 3).Select(i => draft.IdAt(source, i)).ToArray();

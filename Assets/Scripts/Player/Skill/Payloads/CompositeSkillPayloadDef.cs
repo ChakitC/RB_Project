@@ -164,7 +164,10 @@ public sealed class CompositeSkillPayloadDef : SkillPayloadDef
             }
 
             if (step is not PayloadStep payloadStep)
+            {
+                issues.Add($"Composite step {i} must be a PayloadStep.");
                 continue;
+            }
 
             SkillPayloadDef wrapped = payloadStep.Payload;
             if (wrapped == null)
@@ -260,7 +263,7 @@ public sealed class CompositeSkillPayloadDef : SkillPayloadDef
             {
                 stepResult = step.ExecuteWithResult(context);
             }
-            catch (Exception e)
+            catch (Exception e) when (steps.Count > 1)
             {
                 Debug.LogException(e);
                 stepResult = SkillExecutionResult.Failed(

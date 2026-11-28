@@ -38,6 +38,10 @@ public sealed partial class DefensiveParryAttack : MonoBehaviour
     }
     internal ProjectileParryVolley AcceptedProjectileVolley =>
         projectileVolleys != null && acceptedWindow >= 0 ? projectileVolleys[acceptedWindow] : null;
+    internal bool GuardsAgainstHitboxKnockback(SkillHitboxSequenceRuntime hitbox, int castId, IDamageable target) =>
+        hitbox == execution && castId == requestId && ctx != null && ctx.LifeGeneration == life &&
+        AcceptedProjectileVolley?.CanWait == true && defender != null && defender.IsExecuting &&
+        ReferenceEquals(target, defender.ActorContext.HealthSystem);
     ProjectileParryVolley ProjectileVolley
     {
         get

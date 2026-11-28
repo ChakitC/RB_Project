@@ -63,6 +63,50 @@ public static class SkillPayloadValidationTool
             if (diagnostic.Severity == SkillValidationSeverity.Error)
                 issues.Add(diagnostic.ToString());
     }
+    [MenuItem("Tools/RB/Skills/Preview Composite Migration")]
+    static void PreviewMigration() => MigrateLegacySkills(false);
+
+    [MenuItem("Tools/RB/Skills/Convert Legacy Executions To Composite")]
+    static void ApplyMigration() => MigrateLegacySkills(true);
+
+    internal static int MigrateLegacySkills(bool apply)
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+            throw new System.InvalidOperationException("Exit Play Mode before migrating skill assets.");
+        int count = 0;
+        var report = new StringBuilder();
+        foreach (var skill in FindAllSkills())
+        {
+            string path = AssetDatabase.GetAssetPath(skill);
+            if (skill.IsCombo || skill.payload is CompositeSkillPayloadDef ||
+                path.StartsWith("Assets/_TimelineAuthoringTests_", System.StringComparison.Ordinal)) continue;
+            if (skill.payload == null || !SkillPayloadAssetUtility.IsEmbedded(skill, skill.payload))
+            {
+                Debug.LogError($"Cannot migrate {path}: missing or external execution.", skill);
+                continue;
+            }
+            if (SkillAnimationVfxEditorWindow.HasInspectorDraft(skill))
+            {
+                Debug.LogWarning($"Resolve Timeline edits before migrating {path}.", skill);
+                continue;
+            }
+            if (apply)
+            {
+                var issues = new List<PayloadAuthoringIssue>();
+                if (!NodeAbilityAuthoringService.ConvertToCompositePreservingExecution(skill, out _, issues))
+                {
+                    Debug.LogError($"{path}: {string.Join(", ", issues)}", skill);
+                    continue;
+                }
+                AssetDatabase.SaveAssetIfDirty(skill);
+            }
+            report.AppendLine(path);
+            count++;
+        }
+        Debug.Log($"Composite migration ({(apply ? "apply" : "preview")}): {count} skills.\n{report}");
+        return count;
+    }
+
     private static List<SkillDefinition> FindAllSkills()
     {
         string[] guids = AssetDatabase.FindAssets("t:SkillDefinition");

@@ -111,7 +111,7 @@ public sealed class SkillChargeAndBarrierSmokeTests
         SkillDefinition def = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         def.skillId = "test.charges";
         def.baseMaxCharges = 1;
-        def.payload = Track(ScriptableObject.CreateInstance<SucceedingProbePayload>());
+        def.payload = Track(CompositeSkillFixture.Wrap(def, Track(ScriptableObject.CreateInstance<SucceedingProbePayload>())));
 
         var instance = new SkillInstance { def = def };
         Assert.That(instance.GetFinalStats(null).maxCharges, Is.EqualTo(1));
@@ -138,7 +138,7 @@ public sealed class SkillChargeAndBarrierSmokeTests
         def.baseManaCost = 0f;
         def.baseCooldown = 12f;
         def.baseMaxCharges = 1;
-        def.payload = Track(ScriptableObject.CreateInstance<SucceedingProbePayload>());
+        def.payload = Track(CompositeSkillFixture.Wrap(def, Track(ScriptableObject.CreateInstance<SucceedingProbePayload>())));
 
         var shared = new SkillChargeState();
         var slotA = new SkillInstance { def = def };
@@ -169,7 +169,7 @@ public sealed class SkillChargeAndBarrierSmokeTests
         def.skillId = "test.neverCast";
         def.baseCooldown = 12f;
         def.baseMaxCharges = 2;
-        def.payload = Track(ScriptableObject.CreateInstance<SucceedingProbePayload>());
+        def.payload = Track(CompositeSkillFixture.Wrap(def, Track(ScriptableObject.CreateInstance<SucceedingProbePayload>())));
 
         var instance = new SkillInstance { def = def };
         instance.BindCharges(new SkillChargeState());
@@ -205,7 +205,7 @@ public sealed class SkillChargeAndBarrierSmokeTests
         def.baseManaCost = 25f;
         def.baseCooldown = 12f;
         def.baseMaxCharges = 1;
-        def.payload = Track(ScriptableObject.CreateInstance<FailingProbePayload>());
+        def.payload = Track(CompositeSkillFixture.Wrap(def, Track(ScriptableObject.CreateInstance<FailingProbePayload>())));
 
         var instance = new SkillInstance { def = def };
         var user = new FakeSkillUser(100f);
@@ -228,7 +228,7 @@ public sealed class SkillChargeAndBarrierSmokeTests
         def.baseManaCost = 25f;
         def.baseCooldown = 12f;
         def.baseMaxCharges = 1;
-        def.payload = Track(ScriptableObject.CreateInstance<SucceedingProbePayload>());
+        def.payload = Track(CompositeSkillFixture.Wrap(def, Track(ScriptableObject.CreateInstance<SucceedingProbePayload>())));
 
         var instance = new SkillInstance { def = def };
         var user = new FakeSkillUser(100f);
@@ -617,7 +617,7 @@ public sealed class SkillChargeAndBarrierSmokeTests
         return context;
     }
 
-    static SkillCastContext CreateContext(SkillPayloadDef payload)
+    static SkillCastContext CreateContext(CompositeSkillPayloadDef payload)
     {
         SkillDefinition def = ScriptableObject.CreateInstance<SkillDefinition>();
         def.skillId = "test.context";

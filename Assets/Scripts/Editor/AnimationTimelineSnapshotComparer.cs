@@ -41,6 +41,13 @@ internal static class AnimationTimelineSnapshotComparer
     static void CompactReleaseDefaults(JObject snapshot)
     {
         var root = snapshot["MonoBehaviour"] as JObject ?? snapshot;
+        if (root["shots"] is JArray && (bool?)root["inheritedFan"] != true)
+        {
+            root.Remove("inheritedFan");
+            root.Remove("inheritedArc");
+        }
+        if (root["projectilePrefab"] != null && root["shotPattern"] is JObject inherited &&
+            (int?)inherited["instanceID"] == 0) root.Remove("shotPattern");
         if (root["projectileReleases"] is not JArray releases) return;
         foreach (var marker in releases.OfType<JObject>())
         {
@@ -51,6 +58,10 @@ internal static class AnimationTimelineSnapshotComparer
             }
             if (marker["projectileConfig"] is JObject config && (int?)config["instanceID"] == 0)
                 marker.Remove("projectileConfig");
+            if (marker["shotPattern"] is JObject pattern && (int?)pattern["instanceID"] == 0)
+                marker.Remove("shotPattern");
+            if ((int?)marker["launchFacing"] == 0) marker.Remove("launchFacing");
+            if ((bool?)marker["useSkillSpeed"] == false) marker.Remove("useSkillSpeed");
         }
     }
 

@@ -16,6 +16,8 @@ public partial class SkillDefinition : SkillDefinitionBase
     [SerializeField, FoldoutGroup("Gameplay/AI Activation Zone")]
     SkillActivationZone activationZone = SkillActivationZone.Default;
     public SkillActivationZone ActivationZone => activationZone;
+    [Tooltip("Remove this status from the caster when this skill's animation completes successfully.")]
+    public StatusEffectDef removeSelfStatusOnCompletion;
 #if UNITY_EDITOR
     public void SetActivationZoneForAuthoring(SkillActivationZone zone) => activationZone = zone;
 #endif
@@ -435,6 +437,8 @@ public partial class SkillDefinition : SkillDefinitionBase
                 if (events.GetName(eventIndex) != markerName)
                     continue;
 
+                if (found && requiredEventName == CombatTimelineEventName.OpenSpecialShootPoints)
+                    issues.Add("Skill Clip must contain exactly one OpenSpecialShootPoints marker.");
                 found = true;
                 if (execution.RequiresTimelineEventAfterCastPoint(requiredEventName))
                 {
@@ -484,7 +488,13 @@ public partial class SkillDefinition : SkillDefinitionBase
             SkillDefinition other = AssetDatabase.LoadAssetAtPath<SkillDefinition>(path);
             if (other != null && NormalizeSkillId(other.skillId) == skillId)
             {
-                Debug.LogError($"Skill ID '{skillId}' is duplicated by '{path}'.", this);
+                // A newly duplicated asset still has the source ID until its import callback finishes.
+                EditorApplication.delayCall += () =>
+                {
+                    if (this != null && other != null && !string.IsNullOrEmpty(SkillDefinitionId) &&
+                        SkillDefinitionId == other.SkillDefinitionId && AssetDatabase.Contains(this) && AssetDatabase.Contains(other))
+                        Debug.LogError($"Skill ID '{skillId}' is duplicated by '{AssetDatabase.GetAssetPath(other)}'.", this);
+                };
                 break;
             }
         }

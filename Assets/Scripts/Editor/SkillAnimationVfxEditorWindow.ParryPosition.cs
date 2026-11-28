@@ -32,6 +32,26 @@ public sealed partial class SkillAnimationVfxEditorWindow
                     marker.projectileConfig = config;
                     UpdateAuthoringDirtyState();
                 }
+                var shotOverride = (ShotPattern)EditorGUILayout.ObjectField(new GUIContent("Shot Pattern",
+                    "Applies to this release. None inherits the payload pattern or its count and spread."),
+                    marker.shotPattern, typeof(ShotPattern), false);
+                if (shotOverride != marker.shotPattern)
+                {
+                    Undo.RecordObject(releaseSkill, "Set Release Shot Pattern");
+                    marker.shotPattern = shotOverride;
+                    UpdateAuthoringDirtyState();
+                }
+                var selectedPattern = working.ResolvePattern(marker);
+                var selectedConfig = working.ResolveConfig(marker);
+                EditorGUILayout.LabelField(ProjectileDesigner.ReleaseSummary(selectedPattern, selectedConfig,
+                    releaseSkill.baseProjectilesCount), EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField($"Pattern: {(marker.shotPattern ? "Release" : "Payload")}    Motion: {(marker.projectileConfig ? "Release" : "Payload / prefab")}", EditorStyles.miniLabel);
+                if (GUILayout.Button("Open Projectile Designer") ||
+                    (releaseDesigner && GUIUtility.hotControl == 0 && (launchPreviewReleaseId != marker.id || sampledReleaseTime != marker.normalizedTime)
+                        && (!launchPreviewPayload || launchPreviewPayload == working)))
+                    OpenDesignerForRelease(source, working, marker);
+                if (releaseDesigner && launchPreviewPayload == working && launchPreviewReleaseId == marker.id)
+                    DrawReleaseScrubber();
                 bool custom = EditorGUILayout.Toggle("Override Launch Offset", marker.overrideLaunchOffset);
                 if (custom != marker.overrideLaunchOffset)
                     SetReleaseOffset(releaseSkill, marker, custom, working.LaunchOffset);
@@ -155,15 +175,16 @@ public sealed partial class SkillAnimationVfxEditorWindow
                 if (marker == null || selectedRelease != launchPreviewReleaseId)
                 { CleanupParryPositionPreview(); return; }
             }
-            Vector3 point = launchPreviewPayload.ResolveLaunchPosition(origin, marker);
+            var frame = releaseDesigner && marker != null ? sampledOrigin : new Pose(origin.position, origin.rotation);
+            Vector3 point = launchPreviewPayload.ResolveLaunchPosition(frame, marker);
             using var color = new Handles.DrawingScope(Color.cyan);
             Handles.DrawWireDisc(point, origin.forward, .12f);
             Handles.Label(point + Vector3.up * .16f, "Projectile Launch Position");
             EditorGUI.BeginChangeCheck();
-            var moved = Handles.PositionHandle(point, origin.rotation);
+            var moved = Handles.PositionHandle(point, frame.rotation);
             if (EditorGUI.EndChangeCheck())
             {
-                var offset = Quaternion.Inverse(origin.rotation) * (moved - origin.position);
+                var offset = Quaternion.Inverse(frame.rotation) * (moved - frame.position);
                 if (marker != null) SetReleaseOffset(launchPreviewSkill, marker, true, offset);
                 else SetLaunchOffset(launchPreviewPayload, offset);
             }

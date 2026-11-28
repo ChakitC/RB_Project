@@ -11,7 +11,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
     [Header("Config")]
     public ProjectileConfig config;
 
-    [Header("VFX Spawn")]
+    [Header("Weapon Shot VFX (skill shots use the Projectile Step)")]
     public GameObject ballVfxPrefab;
     public GameObject hitVfxPrefab;
     public GameObject spawnFlashPrefab;
@@ -55,10 +55,17 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
     public void RequestDespawn() => _requestedDespawnThisHit = true;
     public void RequestExpire() => _requestedExpire = true;
     public void PreventDespawnThisHit() => _requestedDespawnThisHit = false;
-    public void DespawnForRoomTransition() => Despawn();
+    public void DespawnForRoomTransition() => Despawn(finishTrail: false);
 
     // modules
     ProjectileContext _ctx;
+    ProjectileMotion.Flight flight;
+    bool usesMotion;
+    bool motionMadeKinematic;
+#if UNITY_EDITOR
+    public event System.Action<float, Vector3, Collider> PreviewContact;
+    public event System.Action<float, Vector3> PreviewEnd;
+#endif
     IProjectileModuleState[] _states;
     CombatAttributionSnapshot _attribution;
 
@@ -181,7 +188,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
         if (_rb == null) return;
 
         _rb.useGravity = false;
-        _rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+        _rb.collisionDetectionMode = _rb.isKinematic ? CollisionDetectionMode.ContinuousSpeculative : CollisionDetectionMode.Continuous;
         _rb.constraints = RigidbodyConstraints.FreezeRotation;
         _rb.interpolation = RigidbodyInterpolation.Interpolate;
     }
@@ -232,6 +239,27 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
 
         _age = 0f;
         _spawnPos = transform.position;
+        usesMotion = config && config.motion && config.motion.phases.Count > 0 && !config.ConflictingMovement();
+        CacheComponents();
+        if (!usesMotion) RestoreMotionBody();
+        if (usesMotion)
+        {
+            // Simultaneous shots can have solid child colliders. Only the flight sweep may displace them.
+            if (_rb && !_rb.isKinematic)
+            {
+                _rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+                _rb.isKinematic = true;
+                motionMadeKinematic = true;
+            }
+            if (!_ctx.flightTarget.supplied)
+                _ctx.flightTarget = new ProjectileFlightTarget(_ctx.aimTarget ? _ctx.aimTarget.position : _spawnPos + _ctx.dir * _ctx.stats.speed);
+            flight = new ProjectileMotion.Flight(config.motion, new Pose(_spawnPos, transform.rotation),
+                _ctx.flightTarget.point, _ctx.stats.speed);
+        }
+#if UNITY_EDITOR
+        PreviewContact = null;
+        PreviewEnd = null;
+#endif
 
         ResolveShooterRoot();
 
@@ -260,7 +288,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
         ulong combatChainId = 0,
         int combatDepth = 0,
         FollowUpExecutionProvenance followUpProvenance = default,
-        float? releaseSpeed = null
+        float? releaseSpeed = null, ProjectileFlightTarget flightTarget = default
     )
     {
         // mark source
@@ -271,6 +299,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
         // VFX are owned by the projectile execution payload.
         hitVfxPrefab  = execution != null ? execution.ProjectileHitVfxPrefab : null;
         ballVfxPrefab = execution != null ? execution.ProjectileTrailVfxPrefab : null;
+        spawnFlashPrefab = execution != null ? execution.ProjectileSpawnFlashPrefab : null;
         vfxScale      = execution != null ? execution.ProjectileHitVfxScale : 1f;
 
         // AoE จาก def + stats
@@ -331,6 +360,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
             sourceActor = sourceActor,
             collisionIgnoreRoot = collisionIgnoreRoot,
             aimTarget = user != null ? user.AimTransform : null,
+            flightTarget = flightTarget,
             combatEventBus = ownerCombatEventBus,
             statusEffectController = ownerStatusController,
             dir   = dir,
@@ -411,6 +441,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
         // Consume the final simulated step before the dash coroutine expires its
         // invincibility in the same render frame, even if there is no next fixed step yet.
         if (previousStepDash != 0) CheckTravelDuringDash();
+        if (usesMotion) return;
         Vector3 face = _ctx.dir;
         if (face.sqrMagnitude > 0.0001f)
         {
@@ -469,6 +500,29 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
         if (_requestedDespawnThisHit)
         {
             Despawn();
+            return;
+        }
+
+        if (usesMotion)
+        {
+            var live = _ctx.flightTarget.LivePoint();
+            while (dt > 0f && !flight.Finished)
+            {
+                Vector3 start = flight.pose.position;
+                flight.Step(ref dt, live);
+                Vector3 delta = flight.pose.position - start;
+                float distance = delta.magnitude;
+                if (distance > 0.000001f)
+                {
+                    _ctx.dir = delta / distance;
+                    if (ProjectileBarrierGate.TrySweepBlock(this, start, GetSweepRadius(), _ctx.dir, distance) ||
+                        TrySweepHitZones(_ctx.dir, distance, true) || TrySweepWallHit(_ctx.dir, distance) && _isDespawning)
+                        return;
+                }
+                _rb.position = flight.pose.position;
+            }
+            _rb.rotation = flight.pose.rotation;
+            if (flight.Finished) Despawn(expired: true);
             return;
         }
 
@@ -821,6 +875,9 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
 
     public void NotifyHit(in ProjectileHitInfo hit, IDamageable target)
     {
+#if UNITY_EDITOR
+        PreviewContact?.Invoke(_age, hit.ResolvePoint(transform.position), hit.collider);
+#endif
         if (config == null || _states == null) return;
 
         for (int i = 0; i < config.modules.Count; i++)
@@ -835,12 +892,19 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
             config.modules[i]?.OnDamageApplied(this, _ctx, _states[i], hit, target);
     }
 
-    void Despawn(bool expired = false)
+    void Despawn(bool expired = false, bool finishTrail = true)
     {
         if (_isDespawning)
             return;
 
         _isDespawning = true;
+#if UNITY_EDITOR
+        PreviewEnd?.Invoke(_age, _rb ? _rb.position : transform.position);
+        PreviewEnd = null;
+        PreviewContact = null;
+#endif
+        usesMotion = false;
+        flight = default;
 
         if (_col != null)
             _col.enabled = false;
@@ -857,7 +921,8 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
                 config.modules[i]?.OnExpire(this, _ctx, _states[i]);
         }
 
-        StopBallVfx();
+        _ctx.flightTarget = default;
+        StopBallVfx(finishTrail && SourceSkillExecution && SourceSkillExecution.FadeTrailAfterImpact);
 
         if (_pool != null)
             _pool.Return(this);
@@ -888,9 +953,9 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
             ballVfxPrefab, transform.position, Quaternion.identity, transform, vfxScale));
     }
 
-    void StopBallVfx()
+    void StopBallVfx(bool allowParticlesToFinish = false)
     {
-        _ballVfxInstance.Stop();
+        _ballVfxInstance.Stop(allowParticlesToFinish);
         _ballVfxInstance = default;
     }
 
@@ -906,10 +971,19 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
 
     void OnDisable()
     {
+        RestoreMotionBody();
         var volley = parryVolley;
         parryVolley = null;
         volley?.RemoveShot(this);
         RestoreIgnoredCollisions();
+    }
+
+    void RestoreMotionBody()
+    {
+        if (!motionMadeKinematic || !_rb) return;
+        _rb.isKinematic = false;
+        _rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+        motionMadeKinematic = false;
     }
     void OnDestroy() => RestoreIgnoredCollisions();
 
@@ -1016,6 +1090,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
 
     void SetRbVelocity(Vector3 v)
     {
+        if (_rb.isKinematic) return;
 #if UNITY_6000_0_OR_NEWER
         _rb.linearVelocity = v;
 #else
@@ -1023,21 +1098,22 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
 #endif
     }
 
-    bool TrySweepHitZones(Vector3 sweepDir, float sweepDist)
+    bool TrySweepHitZones(Vector3 sweepDir, float sweepDist, bool authored = false)
     {
         // Weapon hurtboxes are thin triggers. A fast bullet can cross one entirely
         // between physics ticks, even when Rigidbody CCD is enabled.
-        if (!_ctx.useHitZones)
+        if (!_ctx.useHitZones && !authored)
             return false;
 
         int hitLayer = LayerMask.NameToLayer("Hit");
-        if (hitLayer < 0 || Physics.GetIgnoreLayerCollision(gameObject.layer, hitLayer))
+        if (_ctx.useHitZones && (hitLayer < 0 || Physics.GetIgnoreLayerCollision(gameObject.layer, hitLayer)))
             return false;
+        int mask = _ctx.useHitZones ? 1 << hitLayer : Physics.AllLayers;
 
         Vector3 start = _rb.position;
         float radius = GetSweepRadius();
         int count = Physics.SphereCastNonAlloc(start, radius, sweepDir, _hitZoneSweepHits,
-            sweepDist, 1 << hitLayer, QueryTriggerInteraction.Collide);
+            sweepDist, mask, QueryTriggerInteraction.Collide);
         if (count == 0)
             return false;
 
@@ -1045,7 +1121,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
         if (count == hits.Length)
         {
             hits = Physics.SphereCastAll(start, radius, sweepDir, sweepDist,
-                1 << hitLayer, QueryTriggerInteraction.Collide);
+                mask, QueryTriggerInteraction.Collide);
             count = hits.Length;
         }
         System.Array.Sort(hits, 0, count, HitDistanceComparer);
@@ -1067,7 +1143,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
                 break;
 
             Collider other = hit.collider;
-            if (other == null || IsFriendlyCollider(other) ||
+            if (other == null || other == _col || Physics.GetIgnoreLayerCollision(gameObject.layer, other.gameObject.layer) || IsFriendlyCollider(other) ||
                 (_shooterRoot && other.transform.root == _shooterRoot) ||
                 _ignoredRootIds.Contains(other.transform.root.GetInstanceID()) ||
                 (_col != null && Physics.GetIgnoreCollision(_col, other)))
@@ -1317,6 +1393,7 @@ public class Projectile : MonoBehaviour, IBarrierBlockableProjectile
 
         p.hitVfxPrefab = hitVfxPrefab;
         p.ballVfxPrefab = ballVfxPrefab;
+        p.spawnFlashPrefab = spawnFlashPrefab;
         p.vfxScale = vfxScale;
 
         p.useAreaDamage = useAreaDamage;

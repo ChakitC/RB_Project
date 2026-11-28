@@ -34,6 +34,9 @@ public partial class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISave
     private WeaponSystem weaponSystem;
     private SkillSlot pendingSlot;
     private SkillCastOrchestrator castOrchestrator;
+    private CharacterAnimBrain completionBrain;
+    private StatusEffectDef statusToConsume;
+    private int completionRequest, completionLife;
 
     public event Action<ActiveSkillCastInfo> CastStarted;
     public event Action<ActiveSkillCastInfo> CastReleased;
@@ -60,6 +63,7 @@ public partial class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISave
     [Header("Autonomous Loadout")]
     public ISkillUser skillUser;
     [FormerlySerializedAs("slots")]
+    [Sirenix.OdinInspector.ListDrawerSettings(ShowIndexLabels = true, ListElementLabelName = nameof(SkillSlot.InspectorLabel))]
     [SerializeField] private SkillSlot[] autonomousSlots;
 
     [Header("Chain Attack")]
@@ -129,6 +133,7 @@ public partial class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISave
 
     private void OnDisable()
     {
+        ClearCompletionWatch();
         UnsubscribeFromActiveSkillProgress();
 
         if (ctx != null && ctx.HealthSystem != null)
@@ -941,7 +946,39 @@ public partial class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISave
 
     private void OnCastStarted(ActiveSkillCastInfo castInfo)
     {
+        var status = castInfo.SkillDef?.removeSelfStatusOnCompletion;
+        if (status != null && castInfo.RequestId > 0 && ctx != null && ctx.AnimBrain != null &&
+            ctx.StatusEffects != null && ctx.StatusEffects.HasEffect(status))
+        {
+            ClearCompletionWatch();
+            statusToConsume = status;
+            completionLife = ctx.LifeGeneration;
+            completionRequest = castInfo.RequestId;
+            completionBrain = ctx.AnimBrain;
+            completionBrain.PlaybackEvent += OnWatchedPlayback;
+        }
         CastStarted?.Invoke(castInfo);
+    }
+
+    private void OnWatchedPlayback(CharacterAnimBrain.PlaybackSignal signal)
+    {
+        if (signal.Kind != CharacterAnimBrain.PlaybackKind.Skill || signal.RequestId != completionRequest ||
+            (signal.Phase != CharacterAnimBrain.PlaybackPhase.Completed &&
+             signal.Phase != CharacterAnimBrain.PlaybackPhase.Interrupted)) return;
+
+        var status = statusToConsume;
+        ClearCompletionWatch();
+        if (signal.Phase == CharacterAnimBrain.PlaybackPhase.Completed && ctx != null &&
+            ctx.LifeGeneration == completionLife && ctx.StatusEffects != null)
+            ctx.StatusEffects.RemoveEffect(status);
+    }
+
+    private void ClearCompletionWatch()
+    {
+        if (completionBrain != null) completionBrain.PlaybackEvent -= OnWatchedPlayback;
+        completionBrain = null;
+        statusToConsume = null;
+        completionRequest = 0;
     }
 
     private void OnCastReleased(ActiveSkillCastInfo castInfo)
@@ -957,6 +994,7 @@ public partial class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISave
 
     private void OnCastCancelled(ActiveSkillCastInfo castInfo, SkillCastCancelReason reason)
     {
+        if (castInfo.RequestId == completionRequest) ClearCompletionWatch();
         pendingSlot = null;
         CastCancelled?.Invoke(castInfo, reason);
     }
@@ -1047,12 +1085,14 @@ public partial class CharacterSkillManager : MonoBehaviour, IGameSaveAble, ISave
 
     private void OnCharacterDown()
     {
+        ClearCompletionWatch();
         pendingSlot = null;
         castOrchestrator?.CancelPendingCast(SkillCastCancelReason.CharacterDown);
     }
 
     private void OnCharacterDead()
     {
+        ClearCompletionWatch();
         pendingSlot = null;
         castOrchestrator?.CancelPendingCast(SkillCastCancelReason.CharacterDead);
     }

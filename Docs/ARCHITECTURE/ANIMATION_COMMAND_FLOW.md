@@ -657,8 +657,11 @@ vertical motor). They cannot disagree with the policy because they read from it.
 `PlaybackEvent` is the canonical stream. Every legacy per-subsystem event is
 fanned out from it in one place — `RaisePlaybackSignal` in
 `CharacterAnimBrain.PlaybackSignals.cs` — so a new phase or kind is wired once.
-The mapping is derived from `(PlaybackKind, PlaybackPhase)`; call sites only
-raise `EmitPlaybackSignal`.
+Utility and Chain warps both report `PlaybackKind.Warp` (2). Each warp command
+selects its authored In or Out clip and cast point. Chain playback sets
+`PlaybackSignal.IsChain` when it emits the signal, so queued events keep their
+origin after the request closes. Utility warps invoke the skill callbacks and
+Chain warps invoke the chain callbacks.
 
 Signals raised while the locomotion state machine is mid-transition are queued
 and flushed once the outermost transition has settled. This matters because

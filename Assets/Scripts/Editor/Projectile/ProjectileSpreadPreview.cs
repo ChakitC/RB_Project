@@ -26,7 +26,7 @@ internal static class ProjectileSpreadPreview
         EditorApplication.update += Tick;
     }
 
-    static bool IsPreviewOpen => !EditorApplication.isPlayingOrWillChangePlaymode &&
+    static bool IsPreviewOpen => !ProjectileDesigner.Active && !EditorApplication.isPlayingOrWillChangePlaymode &&
         SceneManager.GetActiveScene().path == ScenePath;
 
     static void Tick()
@@ -67,7 +67,7 @@ internal static class ProjectileSpreadPreview
 
     static void Draw(SceneView view)
     {
-        if (!IsPreviewOpen || PrefabStageUtility.GetCurrentPrefabStage() != null) return;
+        if (!IsPreviewOpen || PrefabStageUtility.GetCurrentPrefabStage() != null || IsCameraInput(Event.current)) return;
         var root = GameObject.Find("/Muzzle");
         if (!root || root.scene != SceneManager.GetActiveScene()) return;
         Transform ring = root.transform.Find("Spread Handle");
@@ -159,7 +159,7 @@ internal static class ProjectileSpreadPreview
         }
         Handles.color = previous;
         Handles.BeginGUI();
-        GUILayout.BeginArea(new Rect(12, view.position.height - 172, 330, 127), GUI.skin.window);
+        GUILayout.BeginArea(new Rect(12, view.position.height - 197, 330, 152), GUI.skin.window);
         GUILayout.Label("Radial burst   /   8 shots", EditorStyles.boldLabel);
         GUILayout.Label("Drag blue: spread    Purple: bend    Red: target");
         GUILayout.BeginHorizontal();
@@ -174,16 +174,23 @@ internal static class ProjectileSpreadPreview
         if (GUILayout.Button("Frame ring"))
         {
             Vector3 center = (muzzle + aim) * 0.5f;
-            view.orthographic = true;
-            view.LookAtDirect(center, ring.rotation * Quaternion.Euler(90f, 0f, 0f),
-                Vector3.Distance(muzzle, aim) * 0.6f + radius * 1.8f + 1f);
+            FrameRing(view, center, Vector3.Distance(muzzle, aim) * 0.6f + radius * 1.8f + 1f);
         }
         GUILayout.EndHorizontal();
         EditorGUI.BeginChangeCheck();
         float scrub = GUILayout.HorizontalSlider(elapsed, 0f, duration - 0.001f);
         if (EditorGUI.EndChangeCheck()) { elapsed = scrub; playing = false; }
+        if (GUILayout.Button("Open Projectile Designer")) ProjectileDesigner.Open();
         GUILayout.EndArea();
         Handles.EndGUI();
+    }
+
+    internal static bool IsCameraInput(Event e) => e.type == EventType.ScrollWheel ||
+        (e.type == EventType.MouseDown && (e.alt || e.button != 0 || Tools.viewToolActive));
+
+    internal static void FrameRing(SceneView view, Vector3 center, float size)
+    {
+        view.LookAt(center, view.rotation, size, view.orthographic, true);
     }
 
     static void SetPosition(Transform handle, Vector3 position)

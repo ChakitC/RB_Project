@@ -47,29 +47,25 @@ public sealed partial class AnimationTimelineDraftSession
             probe.AddWindow(draft, start, end);
             foreach (var step in draft.steps) JsonUtility.FromJsonOverwrite("{\"groupKeys\":[\"Group01\"]}", step);
             JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(draft), payload);
-            if (skill.payload != null)
+            composite = skill.payload is CompositeSkillPayloadDef savedComposite ? Instantiate(Working(savedComposite)) : CreateInstance<CompositeSkillPayloadDef>();
+            composite.name = skill.payload is CompositeSkillPayloadDef ? skill.payload.name : "Composite Execution";
+            composite.hideFlags = HideFlags.HideAndDontSave;
+            if (skill.payload != null && skill.payload is not CompositeSkillPayloadDef)
             {
-                composite = skill.payload is CompositeSkillPayloadDef savedComposite ? Instantiate(Working(savedComposite)) : CreateInstance<CompositeSkillPayloadDef>();
-                composite.name = skill.payload is CompositeSkillPayloadDef ? skill.payload.name : "Composite Execution";
-                composite.hideFlags = HideFlags.HideAndDontSave;
-                if (skill.payload is not CompositeSkillPayloadDef)
-                {
-                    oldCopy = Instantiate(Working(skill.payload) ?? skill.payload); oldCopy.hideFlags = HideFlags.HideAndDontSave;
-                    NodeAbilityAuthoringService.CopyRootOwnedExecutionFields(oldCopy, composite);
-                    NodeAbilityAuthoringService.ResetChildExecutionFieldsToCompositeDefaults(oldCopy);
-                    var oldStep = new PayloadStep(); oldStep.SetPayload(oldCopy); composite.AddStep(oldStep);
-                }
-                var newStep = new PayloadStep(); newStep.SetPayload(payload); composite.AddStep(newStep);
-                composite.CollectValidationIssues(issues);
+                oldCopy = Instantiate(Working(skill.payload) ?? skill.payload); oldCopy.hideFlags = HideFlags.HideAndDontSave;
+                NodeAbilityAuthoringService.CopyRootOwnedExecutionFields(oldCopy, composite);
+                NodeAbilityAuthoringService.ResetChildExecutionFieldsToCompositeDefaults(oldCopy);
+                var oldStep = new PayloadStep(); oldStep.SetPayload(oldCopy); composite.AddStep(oldStep);
             }
-            else payload.CollectValidationIssues(issues);
+            var newStep = new PayloadStep(); newStep.SetPayload(payload); composite.AddStep(newStep);
+            composite.CollectValidationIssues(issues);
             if (issues.Count > 0) { error = "Cannot add this Hitbox:\n" + string.Join("\n", issues); return false; }
 
             // Existing payloads also need a working copy when conversion moves root-owned settings.
             AddOwner(skill.payload);
             foreach (var owner in owners) Remap(owner.working, false);
             var payloadOwner = PreparePendingPayload(payload, skill);
-            var compositeOwner = composite != null && skill.payload is not CompositeSkillPayloadDef ? PreparePendingPayload(composite, skill) : null;
+            var compositeOwner = skill.payload is not CompositeSkillPayloadDef ? PreparePendingPayload(composite, skill) : null;
             Undo.IncrementCurrentGroup(); int undo = Undo.GetCurrentGroup();
             Record(source, "Create First Hitbox"); hitbox.Record("Create First Hitbox");
             owners.Add(payloadOwner);
@@ -77,16 +73,18 @@ public sealed partial class AnimationTimelineDraftSession
             {
                 var step = new PayloadStep(); step.SetPayload(Working(payload)); Working(existingComposite).AddStep(step);
             }
-            else if (composite != null)
+            else
             {
                 // The candidate's old child was only a validation copy.
-                composite.SetStepPayload(0, Working(skill.payload));
-                NodeAbilityAuthoringService.ResetChildExecutionFieldsToCompositeDefaults(Working(skill.payload));
+                if (oldCopy != null)
+                {
+                    composite.SetStepPayload(0, Working(skill.payload));
+                    NodeAbilityAuthoringService.ResetChildExecutionFieldsToCompositeDefaults(Working(skill.payload));
+                }
                 owners.Add(compositeOwner);
                 EditorUtility.CopySerialized(composite, compositeOwner.working);
                 workingSkill.payload = Working(composite);
             }
-            else workingSkill.payload = Working(payload);
             foreach (var owner in owners) Remap(owner.working, false);
             hitbox.payloads.Add(draft); hitbox.markers = probe.markers.ToList();
             MergeHitbox(hitbox, source);
@@ -102,7 +100,7 @@ public sealed partial class AnimationTimelineDraftSession
         }
     }
 
-    Owner PreparePendingPayload(SkillPayloadDef payload, SkillDefinition skill)
+    Owner PreparePendingPayload(ScriptableObject payload, SkillDefinition skill)
     {
         var copy = Instantiate(payload); copy.name = payload.name; copy.hideFlags = HideFlags.HideAndDontSave;
         pendingObjects.Add(payload); pendingObjects.Add(copy);
@@ -131,7 +129,7 @@ public sealed partial class AnimationTimelineDraftSession
             workingRoot.hideFlags = HideFlags.HideAndDontSave;
         }
         Working(hitbox.skill).payload = Working(originalRoot) ?? originalRoot;
-        foreach (var owner in owners.Where(o => o.embedOnSave == hitbox.skill).ToArray())
+        foreach (var owner in owners.Where(o => o.embedOnSave == hitbox.skill && o.working is SkillPayloadDef).ToArray())
         {
             owners.Remove(owner);
             Undo.ClearUndo(owner.working); Undo.ClearUndo(owner.original);

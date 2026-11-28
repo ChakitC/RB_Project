@@ -90,6 +90,9 @@ public sealed partial class SkillAnimationVfxEditorWindow
                     EditorGUIUtility.PingObject(skillAsset);
                 }
         }
+        if (!string.IsNullOrEmpty(timelineSaveError) && timelineSaveError.Contains(AnimationTimelineDraftSession.SourceConflictMessage) &&
+            !ReadAuthoringStatus().conflict)
+            timelineSaveError = string.Join("\n", timelineSaveError.Split('\n').Where(line => !line.EndsWith(AnimationTimelineDraftSession.SourceConflictMessage)));
         if (!string.IsNullOrEmpty(timelineSaveError)) EditorGUILayout.HelpBox(timelineSaveError, MessageType.Error);
         else if (ReadAuthoringStatus().conflict)
             EditorGUILayout.HelpBox("Source changed outside this Timeline. Drafts are kept. Revert All to load the current source before saving.", MessageType.Warning);
@@ -118,6 +121,11 @@ public sealed partial class SkillAnimationVfxEditorWindow
             authoringTarget.TimelineSourceAsset is not SkillDefinition))
         { error = "Timeline Preview saves Skill data from its preview character only."; return false; }
         var issues = timelineDraft.Validate();
+        if (ShootPointDraft(source) is { UseSelectedAnchors: true } points)
+        {
+            var anchors = PreviewShootPointAnchors(out var profile);
+            if (points.SelectionIssue(anchors, profile) is string issue && !issues.Contains(issue)) issues.Add(issue);
+        }
         bool saveHitbox = hitboxSession != null && hitboxSession.IsDirty;
         bool saveParry = parrySession != null && parrySession.IsDirty;
         if (saveHitbox)

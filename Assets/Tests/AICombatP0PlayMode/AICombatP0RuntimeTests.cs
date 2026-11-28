@@ -5,6 +5,29 @@ using NUnit.Framework;
 
 public sealed class AICombatP0RuntimeTests
 {
+    [UnityTest] public IEnumerator SelectedSkillCastCounterIsPerActor() => Run(nameof(SelectedSkillCastCounterIsPerActor));
+    [UnityTest] public IEnumerator WeightedSpecialUsesBranchWeights() => Run(nameof(WeightedSpecialUsesBranchWeights));
+    [UnityTest] public IEnumerator WeightedBasicUsesBranchWeights() => Run(nameof(WeightedBasicUsesBranchWeights));
+    [UnityTest] public IEnumerator WeightedSpecialWakesFromOrbitAndTracksShot() => Run(nameof(WeightedSpecialWakesFromOrbitAndTracksShot));
+    [UnityTest] public IEnumerator TrainingAction07OpensShootPoints() => Run(nameof(TrainingAction07OpensShootPoints));
+    [UnityTest] public IEnumerator TrainingAction07InterruptedKeepsCount() => Run(nameof(TrainingAction07InterruptedKeepsCount));
+    [UnityTest] public IEnumerator TrainingAction07CountsVolleyAndPreservesStompRound() => Run(nameof(TrainingAction07CountsVolleyAndPreservesStompRound));
+    [UnityTest] public IEnumerator TrainingAction07CounterOnTimeout() => Run("TrainingShootPointRound", 9, 0, false);
+    [UnityTest] public IEnumerator TrainingAction07CounterWithOnePointLeft() => Run("TrainingShootPointRound", 9, 2, false);
+    [UnityTest] public IEnumerator TrainingAction07CounterPreventedByBreakingAll() => Run("TrainingShootPointRound", 9, 3, false);
+    [UnityTest] public IEnumerator TrainingBossCounterOnTimeoutNear() => Run("TrainingShootPointRound", 1, 0, false);
+    [UnityTest] public IEnumerator TrainingBossCounterOnPartialTimeoutFar() => Run("TrainingShootPointRound", 1, 1, true);
+    [UnityTest] public IEnumerator TrainingBossCounterPreventedByBreakingAll() => Run("TrainingShootPointRound", 1, 2, false);
+    [UnityTest] public IEnumerator TrainingBossCounterPreventedByInterruptedStomp() => Run("TrainingShootPointRound", 1, -1, false);
+    [UnityTest] public IEnumerator TrainingBossCounterInterruptedBeforeRelease() => Run("InterruptTrainingCounter", false);
+    [UnityTest] public IEnumerator TrainingBossCounterInterruptedAfterRelease() => Run("InterruptTrainingCounter", true);
+    [UnityTest] public IEnumerator TrainingBossCounterCancelledOnDeath() => Run("TrainingShootPointRound", 1, -2, false);
+    [UnityTest] public IEnumerator TrainingStompHitsDuringPointCooldown() => Run("TrainingStompSkipsUnavailablePoints", false);
+    [UnityTest] public IEnumerator TrainingStompHitsWithCounterPending() => Run("TrainingStompSkipsUnavailablePoints", true);
+    [UnityTest] public IEnumerator TrainingCounterRequiresLineOfSight() => Run(nameof(TrainingCounterRequiresLineOfSight));
+    [UnityTest] public IEnumerator TrainingRoundDurationBelongsToOneRequest() => Run(nameof(TrainingRoundDurationBelongsToOneRequest));
+    [UnityTest] public IEnumerator TrainingMarkerOpensAllThreeSelectedAnchors() => Run("TrainingMarkerOpensSelectedAnchors", 3);
+    [UnityTest] public IEnumerator TrainingMarkerOpensTwoOfThreeSelectedAnchors() => Run("TrainingMarkerOpensSelectedAnchors", 2);
     [UnityTest] public IEnumerator Xgrh01VariantsSpawnWithMainHealth() => Run(nameof(Xgrh01VariantsSpawnWithMainHealth));
     [UnityTest] public IEnumerator Xgrh01AllyShotHitsTorsoAfterModelRebuild() => Run(nameof(Xgrh01AllyShotHitsTorsoAfterModelRebuild));
     [UnityTest] public IEnumerator Xgrh01VariantsUseCharacterStaggerProfile() => Run(nameof(Xgrh01VariantsUseCharacterStaggerProfile));

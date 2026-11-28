@@ -7,7 +7,9 @@ public sealed class WeaponProjectileSpawner
 
     public void Spawn(WeaponProjectileSpawnContext context) => TrySpawn(context);
 
-    public bool TrySpawn(WeaponProjectileSpawnContext context)
+    public bool TrySpawn(WeaponProjectileSpawnContext context) => TrySpawn(context, null, default);
+
+    public bool TrySpawn(WeaponProjectileSpawnContext context, ShotPattern pattern, ProjectileFlightTarget target)
     {
         if (!TryResolveProjectilePrefab(context.ProjectilePrefab, out var prefabComp))
             return false;
@@ -24,8 +26,18 @@ public sealed class WeaponProjectileSpawner
         }
         Vector3 direction = context.Direction.normalized;
         Quaternion rotation = Quaternion.LookRotation(direction, context.FirePoint.up);
+        var muzzle = new Pose(context.FirePoint.position, rotation);
+        bool any = false;
+        for (int i = 0; i < (pattern ? pattern.shots.Count : 1); i++)
+            any |= SpawnOne(context, prefabComp, pool, pattern ? pattern.Resolve(i, muzzle) : muzzle, target);
+        return any;
+    }
+
+    static bool SpawnOne(WeaponProjectileSpawnContext context, Projectile prefabComp, ProjectilePool pool,
+        Pose pose, ProjectileFlightTarget target)
+    {
         // Atomic spawn: the instance stays inactive until every runtime field below is written.
-        var projectile = pool.AcquireInactive(prefabComp, context.FirePoint.position, rotation);
+        var projectile = pool.AcquireInactive(prefabComp, pose.position, pose.rotation);
         if (projectile == null) return false;
         ProjectileLayerUtility.ApplyForContext(projectile.gameObject, context.OwnerContext);
 
@@ -52,7 +64,8 @@ public sealed class WeaponProjectileSpawner
             collisionIgnoreRoot = context.CollisionIgnoreRoot,
             combatEventBus = combatEventBus,
             statusEffectController = statusEffectController,
-            dir = direction,
+            dir = pose.forward,
+            flightTarget = target,
             stats = new ProjectileStats
             {
                 damage = context.Damage,

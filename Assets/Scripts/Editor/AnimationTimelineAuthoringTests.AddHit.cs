@@ -34,7 +34,7 @@ public sealed partial class AnimationTimelineAuthoringTests
         Assert.That(JsonUtility.ToJson(draft.hitboxLayout.Groups[0]), Is.EqualTo(original));
         Assert.That(draft.steps.First().GroupKeys, Is.EqualTo(new[] { "Shared" }));
         Assert.That(draft.steps.Last().GroupKeys, Is.EqualTo(new[] { "Shared" }));
-        Assert.That(((PrefabHitboxSkillPayloadDef)skill.payload).HitboxLayout.Groups.Count, Is.EqualTo(1));
+        Assert.That((skill.Component<PrefabHitboxSkillPayloadDef>()).HitboxLayout.Groups.Count, Is.EqualTo(1));
         Assert.That(session.ValidateSave(), Is.Empty);
     }
 

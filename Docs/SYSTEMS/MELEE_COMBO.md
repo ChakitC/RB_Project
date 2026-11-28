@@ -585,6 +585,8 @@ combo rules. Steps with Can Be Blocked disabled do not inherit a previous step's
 
 ## Migration And Authoring
 
+`Ally_Helper` uses the shared `AllyAI` subtree. Ally behavior graphs no longer carry the retired `MeleeAttack` branch. Enemy melee continues to use `StartMelee`.
+
 Migration and legacy cleanup are complete. Seven root Skills live under
 `Assets/Data/Combat/ComboSkills`; their eight execution Skills remain under
 `Assets/Data/Combat/MeleeSkills` with the original GUIDs and embedded payloads.

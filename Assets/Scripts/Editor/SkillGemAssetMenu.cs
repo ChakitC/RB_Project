@@ -13,6 +13,7 @@ internal static class SkillGemAssetMenu
 
         var skill = ScriptableObject.CreateInstance<SkillDefinition>();
         AssetDatabase.CreateAsset(skill, assetPath);
+        SkillPayloadAssetUtility.ReplaceWithEmbedded(skill, typeof(CompositeSkillPayloadDef));
         AssetDatabase.SaveAssetIfDirty(skill);
 
         Selection.activeObject = skill;

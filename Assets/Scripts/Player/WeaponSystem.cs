@@ -694,7 +694,8 @@ public class WeaponSystem : MonoBehaviour
             if (TryHandleEmptyMagazineShot())
                 return false;
 
-            if (!TryResolveProjectileDirection(CurrentSpreadDegrees, out Vector3 shotDirection))
+            if (currentWeapon.shotPattern && currentWeapon.shotPattern.shots.Count == 0) return false;
+            if (!TryResolveProjectileDirection(CurrentSpreadDegrees, out Vector3 shotDirection, out var shotAim))
                 return false;
 
             var shotAdmission = ctx != null && ctx.stateHub != null
@@ -711,7 +712,7 @@ public class WeaponSystem : MonoBehaviour
             using var weaponPhase = ctx?.PassiveController?.PrepareWeaponShot(ref build);
             build.Damage *= passiveReservation?.Multiplier ?? 1f;
             WeaponShotContext shot = SnapshotShot(build);
-            if (!SpawnProjectile(shot)) return false;
+            if (!SpawnProjectile(shot, shotAim)) return false;
             if (ctx != null && ctx.stateHub != null)
                 ctx.stateHub.ApplyAcceptedAction(shotAdmission);
             passiveReservation?.Commit();
@@ -803,7 +804,9 @@ public class WeaponSystem : MonoBehaviour
 
         var build = new WeaponShotBuildContext
         {
-            ProjectileConfig = projectileConfig, ProjectilePrefab = projectilePrefab, FirePoint = firePoint,
+            ProjectileConfig = currentWeapon != null && currentWeapon.primaryProjectileConfig
+                ? currentWeapon.primaryProjectileConfig : projectileConfig,
+            ProjectilePrefab = projectilePrefab, FirePoint = firePoint,
             Damage = damage, UnmodifiedDamage = damage, Speed = bulletSpeed, CritRate = critRate, CritMultiplier = critMultiplier,
             StaggerPower = staggerPower, Direction = direction, WeaponSourceId = weaponSourceId,
             WeaponInstanceId = weaponInstanceId, AttackId = attackId, AmmoBefore = ammoBefore,
@@ -851,10 +854,13 @@ public class WeaponSystem : MonoBehaviour
         return Mathf.Max(0f, (baseSpread + movementPenalty + spreadBloom) * stabilityMultiplier);
     }
 
-    bool TryResolveProjectileDirection(float spreadDegrees, out Vector3 direction)
+    bool TryResolveProjectileDirection(float spreadDegrees, out Vector3 direction) =>
+        TryResolveProjectileDirection(spreadDegrees, out direction, out _);
+
+    bool TryResolveProjectileDirection(float spreadDegrees, out Vector3 direction, out WeaponAimSample sample)
     {
         direction = Vector3.zero;
-        if (!TryGetShotAim(out WeaponAimSample sample, out WeaponAimSource source))
+        if (!TryGetShotAim(out sample, out WeaponAimSource source))
             return false;
         Vector3 origin = firePoint.position;
         source.ProbeMuzzle(origin, sample);
@@ -1288,8 +1294,14 @@ public class WeaponSystem : MonoBehaviour
     }
 
     bool SpawnProjectile(
-        WeaponShotContext shot)
+        WeaponShotContext shot, WeaponAimSample aim)
     {
+        ProjectileFlightTarget target = default;
+        if (shot.ProjectileConfig && shot.ProjectileConfig.motion)
+        {
+            var actor = aim.Target ? CharacterContextModuleLookup.ResolveContext(aim.Target.gameObject) : null;
+            target = new ProjectileFlightTarget(aim.Point, SkillTargetHandle.For(actor));
+        }
         return SpawnProjectile(
             shot.ProjectileConfig,
             shot.ProjectilePrefab,
@@ -1304,7 +1316,7 @@ public class WeaponSystem : MonoBehaviour
             shot.StaggerPower,
             shot.PassiveContext.Metadata,
             affixRuntimeController?.PreDamageRuntime,
-            shot.ImpactPayload);
+            shot.ImpactPayload, currentWeapon.shotPattern, target);
     }
 
     bool SpawnProjectile(
@@ -1321,7 +1333,8 @@ public class WeaponSystem : MonoBehaviour
         float projectileStaggerPower = -1f,
         CombatEventMetadata combatMetadata = default,
         IWeaponAffixPreDamageRuntime preDamageRuntime = null,
-        WeaponAffixImpactPayload impactPayload = default)
+        WeaponAffixImpactPayload impactPayload = default,
+        ShotPattern pattern = null, ProjectileFlightTarget target = default)
     {
         return projectileSpawner.TrySpawn(new WeaponProjectileSpawnContext(
             config,
@@ -1345,7 +1358,7 @@ public class WeaponSystem : MonoBehaviour
             shotContext,
             combatMetadata,
             preDamageRuntime,
-            impactPayload));
+            impactPayload), pattern, target);
     }
 
     bool TryResolveProjectilePrefab(GameObject prefab, out Projectile projectileComponent)

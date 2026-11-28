@@ -12,11 +12,9 @@ public sealed partial class AnimationTimelineAuthoringTests
     {
         const string original = "Assets/Data/Skills/Enemies/XGRH01/XGRH01_Action05.asset";
         string copy = folder + "/Action05.asset";
-        var skill = Track(UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<SkillDefinition>(original)));
+        Assert.IsTrue(AssetDatabase.CopyAsset(original, copy));
+        var skill = AssetDatabase.LoadAssetAtPath<SkillDefinition>(copy);
         skill.skillId = Guid.NewGuid().ToString("N");
-        skill.payload = Track(UnityEngine.Object.Instantiate(skill.payload));
-        AssetDatabase.CreateAsset(skill, copy);
-        AssetDatabase.AddObjectToAsset(skill.payload, skill);
         EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
         var window = Window(skill, out var tool);
         var model = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Tests/XGRH01/XGRH01_TestModel.prefab"), tool.transform);

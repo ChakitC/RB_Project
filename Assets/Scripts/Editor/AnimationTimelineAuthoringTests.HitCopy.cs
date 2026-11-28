@@ -46,7 +46,7 @@ public sealed partial class AnimationTimelineAuthoringTests
         Assert.That(JsonUtility.ToJson(draft.hitboxLayout.Groups[0]), Is.EqualTo(originalGroup));
         Assert.That(JsonUtility.ToJson(extra), Is.EqualTo(originalExtra));
         Assert.That(adapter.GroupIndex, Is.EqualTo(2)); Assert.That(adapter.ShapeIndex, Is.Zero);
-        Assert.That(((PrefabHitboxSkillPayloadDef)skill.payload).HitboxLayout.Groups.Count, Is.EqualTo(1));
+        Assert.That((skill.Component<PrefabHitboxSkillPayloadDef>()).HitboxLayout.Groups.Count, Is.EqualTo(1));
     }
 
     [Test]
@@ -138,11 +138,11 @@ public sealed partial class AnimationTimelineAuthoringTests
     [Test]
     public void HitCopyAsNewClonesAllPayloadsSharingTimingInOneUndo()
     {
-        var skill = WorkspaceSkill(); var first = (PrefabHitboxSkillPayloadDef)skill.payload;
+        var skill = WorkspaceSkill(); var first = skill.Component<PrefabHitboxSkillPayloadDef>();
         var second = Track(UnityEngine.Object.Instantiate(first)); AssetDatabase.AddObjectToAsset(second, skill);
-        var composite = Track(ScriptableObject.CreateInstance<CompositeSkillPayloadDef>()); AssetDatabase.AddObjectToAsset(composite, skill);
-        foreach (var payload in new[] { first, second }) { var step = new PayloadStep(); step.SetPayload(payload); composite.AddStep(step); }
-        skill.payload = composite; EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
+        var composite = (CompositeSkillPayloadDef)skill.payload;
+        var added = new PayloadStep(); added.SetPayload(second); composite.AddStep(added);
+        EditorUtility.SetDirty(composite); EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
         var session = Track(SkillHitboxAuthoringSession.Create(skill)); var adapter = new SkillHitboxTimelineAdapter();
         string id = session.Windows(session.payloads[0])[0].Start.id, before = JsonUtility.ToJson(session);
         string clipboard = SessionState.GetString(SkillHitboxTimelineAdapter.HitClipboardKey, "");

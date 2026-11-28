@@ -91,6 +91,7 @@ public sealed partial class SkillAnimationVfxEditorWindow
     }
     void ReleaseTimelineDraft()
     {
+        ClearProjectileVfx();
         if (launchPreviewTimeline != null) CleanupParryPositionPreview();
         InvalidateAuthoringStatus();
         if (authoringTarget != null)

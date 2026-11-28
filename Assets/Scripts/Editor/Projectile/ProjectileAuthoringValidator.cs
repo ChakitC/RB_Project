@@ -63,6 +63,19 @@ public static class ProjectileAuthoringValidator
         bool clean = ValidateGameplayProjectilePrefabs(issues);
         clean &= ValidateProjectileReferences(issues);
         clean &= ValidateSplitGraphs(issues);
+        foreach (string guid in AssetDatabase.FindAssets("t:ProjectileConfig"))
+        {
+            var path = AssetDatabase.GUIDToAssetPath(guid);
+            if (IsVendorPath(path)) continue;
+            var cfg = AssetDatabase.LoadAssetAtPath<ProjectileConfig>(path);
+            if (!cfg || !cfg.motion) continue;
+            var conflict = cfg.ConflictingMovement();
+            if (conflict || cfg.motion.phases.Count == 0)
+            {
+                issues?.Add(conflict ? $"{path}: {conflict.name} also controls movement." : $"{path}: motion has no phases.");
+                clean = false;
+            }
+        }
         return clean;
     }
 

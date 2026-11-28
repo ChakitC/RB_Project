@@ -14,8 +14,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   comboEnabled: 0
   comboSteps: []
+  comboFlowMode: 0
+  comboGraphStartPosition: {x: 40, y: 300}
+  comboGraphEdges: []
   placementTimingSource: 2
   placementPointNormalized: 0.52315396
+  activationZone:
+    enabled: 0
+    direction: 0
+    gap: 0
+    sideOffset: 0
+    width: 2
+    depth: 2
+    minHeight: -0.25
+    maxHeight: 2
   parrySettings:
     enabled: 0
     mode: 0
@@ -69,7 +81,7 @@ MonoBehaviour:
   baseEffectDuration: 0
   baseHealPower: 0
   upgradeTree: {fileID: 11400000, guid: 0e0c5a48ecedd994083b1cf170d0681a, type: 2}
-  payload: {fileID: 3727679946570247180}
+  payload: {fileID: 214857237783937508}
   castCue: {fileID: 0}
   skillClip:
     _FadeDuration: 0.25
@@ -91,9 +103,85 @@ MonoBehaviour:
       - {fileID: 11400000, guid: b2e8d6c4a1b347c98d0e1f2a34567890, type: 2}
     _Clip: {fileID: -7027819902610041453, guid: 84fd65bb1f9faa747b98cbb036a282cf, type: 3}
     _NormalizedStartTime: NaN
+  targetRush:
+    enabled: 0
+    mode: 0
+    startClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    speed: 12
+    travelDuration: 1
+    stoppingDistance: 1.5
+    maxDistance: 15
+    maxDuration: 2
+    hitPreBlend: 0
+    hitBlendLeadTime: 0.1
+    hitPreblendMode: 0
+    maxHeightDifference: 0.75
+    startVfx:
+      cues: []
+    loopVfx:
+      cues: []
+    startAudio:
+      cues: []
+    loopAudio:
+      cues: []
+  skillAudio:
+    cues: []
+  aerial:
+    enabled: 0
+    startClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopClip:
+      _FadeDuration: 0.25
+      _Speed: 1
+      _Events:
+        _NormalizedTimes: []
+        _Callbacks: []
+        _Names: []
+      _Clip: {fileID: 0}
+      _NormalizedStartTime: NaN
+    loopDuration: 3
+    movementMultiplier: 1
+    maxAimDistance: 12
+    groundMask:
+      serializedVersion: 2
+      m_Bits: 1
+    maxGroundSlope: 55
+    groundProbeHeight: 8
+    impactNormalized: 0.5
+    impactRootHeight: 0.7
+    showAimMarker: 1
+    loopTurnSmoothTime: 0.16
+    loopTurnMaxSpeed: 720
+    castTurnEndNormalized: 0.2
   ignoreCharacterCollisionDuringRootMotion: 1
   preserveVerticalRootMotion: 1
+  applyClipRootYaw: 0
   castPointNormalized: 0.128
+  projectileReleases: []
   skillVfxEvents:
   - cueIndex: 0
     action: 0
@@ -112,6 +200,17 @@ MonoBehaviour:
     sessionEndMode: 0
     allowParticlesToFinish: 1
     animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
   - cueIndex: 1
     action: 0
     prefab: {fileID: 7849791404790678207, guid: 42913e44bd86c194f80b76492e6fe2fd, type: 3}
@@ -129,6 +228,17 @@ MonoBehaviour:
     sessionEndMode: 0
     allowParticlesToFinish: 1
     animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
   hitLagDuration: 0.06
   hitLagTimeScale: 0.05
   hitLagShape:
@@ -166,6 +276,33 @@ MonoBehaviour:
   references:
     version: 2
     RefIds: []
+--- !u!114 &214857237783937508
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1efc9a3026324a84da09f79a740fc6cf, type: 3}
+  m_Name: Composite Execution
+  m_EditorClassIdentifier: Assembly-CSharp::CompositeSkillPayloadDef
+  helperFacingMode: 0
+  chainContinueMode: 0
+  chainContinueNormalizedTime: 1
+  steps:
+  - rid: 4593112478561861808
+  overrideTargetPlacement: 0
+  targetStandOffDistanceAtCastPoint: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 4593112478561861808
+      type: {class: PayloadStep, ns: , asm: Assembly-CSharp}
+      data:
+        requiredUpgradeId: 
+        payload: {fileID: 3727679946570247180}
 --- !u!114 &3727679946570247180
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -216,6 +353,16 @@ MonoBehaviour:
     damageMultiplier: 1
     hitPolicy: 1
     clearHitCacheOnEnter: 1
+    hitLagEnabled: 0
+    hitLagDuration: 0.06
+    hitLagTimeScale: 0.05
+    hitLagUseCurve: 0
+    hitLagCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
     overrideKnockback: 0
     knockbackDistance: 0
     knockbackDuration: 0.12
@@ -234,3 +381,15 @@ MonoBehaviour:
       prefab: {fileID: 0}
       scale: 1
       spawnPolicy: 1
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  endEventSteps: 

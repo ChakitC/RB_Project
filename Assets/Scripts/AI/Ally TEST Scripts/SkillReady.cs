@@ -10,6 +10,8 @@ public class SkillReady : ConditionalNode
 {
     public SharedVariable<CharacteContext> context;
     [SerializeField, Min(0)] int SlotIndex;
+    [Tooltip("Require this skill's Special Shoot Points round to be available before choosing the cast.")]
+    public bool requireShootPointsReady;
     [Tooltip("Optional graph binding set by a cast that requires a follow-up. Blocks this slot until the follow-up starts in this actor's current life.")]
     public SharedVariable<int> followUpPendingGeneration;
 
@@ -25,8 +27,17 @@ public class SkillReady : ConditionalNode
             followUpPendingGeneration.Value == ctx.LifeGeneration)
             return TaskStatus.Failure;
 
-        return ctx.SkillManager != null && ctx.SkillManager.CanStartCastSlot(SlotIndex)
-            ? TaskStatus.Success
-            : TaskStatus.Failure;
+        var manager = ctx.SkillManager;
+        if (manager == null || !manager.CanStartCastSlot(SlotIndex))
+            return TaskStatus.Failure;
+
+        if (requireShootPointsReady &&
+            (!manager.TryGetSlotSkillDefinition(SlotIndex, out var skill) ||
+             !skill.TryFindPayload(out OpenSpecialShootPointsSkillPayloadDef points) ||
+             !points.TimeoutStatus || ctx.StatusEffects == null || ctx.StatusEffects.HasEffect(points.TimeoutStatus) ||
+             SpecialShootPointTaskUtility.Resolve(ctx)?.CanStartRound() != true))
+            return TaskStatus.Failure;
+
+        return TaskStatus.Success;
     }
 }

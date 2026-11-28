@@ -31,10 +31,21 @@ public sealed class SkillInspectorTests
         object[] args = { skill, null };
         return Convert.ToInt32(EditorType("SkillInspectorVisibility").GetMethod("Evaluate", Flags).Invoke(null, args));
     }
-    ScriptableObject Skill(string payloadType)
+    ScriptableObject Skill(string payloadType) => Skill(payloadType, out _);
+    ScriptableObject Skill(string payloadType, out ScriptableObject component)
     {
         var skill = Make("SkillDefinition");
-        if (payloadType != null) Set(skill, "payload", Make(payloadType));
+        component = null;
+        if (payloadType == null) return skill;
+        var root = Make("CompositeSkillPayloadDef");
+        Set(skill, "payload", root);
+        if (payloadType != "CompositeSkillPayloadDef")
+        {
+            component = Make(payloadType);
+            var step = Activator.CreateInstance(Runtime("PayloadStep"));
+            step.GetType().GetMethod("SetPayload").Invoke(step, new[] { component });
+            root.GetType().GetMethod("AddStep").Invoke(root, new[] { step });
+        }
         return skill;
     }
     ScriptableObject SavedSkill()
@@ -83,8 +94,7 @@ public sealed class SkillInspectorTests
     [Test]
     public void VisibilityFollowsOptionsAndNeverDependsOnStatValues()
     {
-        var skill = Skill("SummonSkillPayloadDef");
-        var payload = (Object)Get(skill, "payload");
+        var skill = Skill("SummonSkillPayloadDef", out var payload);
         foreach (string flag in new[] { "useSkillProjectileCount", "useSkillEffectDuration", "inheritEffectDuration", "inheritAreaRadius", "inheritHealPower" }) Set(payload, flag, false);
         Assert.That(Mask(skill), Is.EqualTo(1));
         Set(skill, "baseHealPower", 999f);
@@ -98,16 +108,16 @@ public sealed class SkillInspectorTests
     [Test]
     public void OptionalStatsFollowPayloadSwitches()
     {
-        var taunt = Skill("TauntSkillPayloadDef");
-        Set((Object)Get(taunt, "payload"), "useSkillStats", false);
+        var taunt = Skill("TauntSkillPayloadDef", out var tauntComponent);
+        Set(tauntComponent, "useSkillStats", false);
         Assert.That(Mask(taunt), Is.Zero);
-        var pickup = Skill("SpawnPickupSkillPayloadDef");
-        Set((Object)Get(pickup, "payload"), "useSkillProjectileCount", true);
+        var pickup = Skill("SpawnPickupSkillPayloadDef", out var pickupComponent);
+        Set(pickupComponent, "useSkillProjectileCount", true);
         Assert.That(Mask(pickup), Is.EqualTo(2));
-        var delivery = Skill("TargetedDeliverySkillPayloadDef");
-        Set((Object)Get(delivery, "payload"), "healMode", Enum.Parse(Runtime("DeliveryHealMode"), "Flat"));
+        var delivery = Skill("TargetedDeliverySkillPayloadDef", out var deliveryComponent);
+        Set(deliveryComponent, "healMode", Enum.Parse(Runtime("DeliveryHealMode"), "Flat"));
         Assert.That(Mask(delivery), Is.EqualTo(48));
-        Set((Object)Get(delivery, "payload"), "healFlatAmount", 99f);
+        Set(deliveryComponent, "healFlatAmount", 99f);
         Assert.That(Mask(delivery), Is.EqualTo(48));
     }
 
@@ -133,17 +143,17 @@ public sealed class SkillInspectorTests
         Set(skill, "skillId", "inspector.test");
         Set(skill, "baseDamage", 73f);
         string guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(skill));
-        Assert.That(Change(skill, false, "ProjectileSkillPayloadDef", true, out var error), Is.True, error);
+        Assert.That(Change(skill, false, "CompositeSkillPayloadDef", true, out var error), Is.True, error);
         var original = (Object)Get(skill, "payload");
         string before = EditorJsonUtility.ToJson(skill);
-        Assert.That(Change(skill, false, "HealAreaSkillPayloadDef", false, out error), Is.False);
+        Assert.That(Change(skill, true, null, false, out error), Is.False);
         Assert.That(EditorJsonUtility.ToJson(skill), Is.EqualTo(before));
-        Assert.That(Change(skill, false, "HealAreaSkillPayloadDef", true, out error), Is.True, error);
-        Assert.That(Get(skill, "payload").GetType().Name, Is.EqualTo("HealAreaSkillPayloadDef"));
+        Assert.That(Change(skill, true, null, true, out error), Is.True, error);
+        Assert.That(Get(skill, "payload"), Is.Null);
         Undo.PerformUndo();
         Assert.That(Get(skill, "payload"), Is.EqualTo(original));
         Undo.PerformRedo();
-        Assert.That(Get(skill, "payload").GetType().Name, Is.EqualTo("HealAreaSkillPayloadDef"));
+        Assert.That(Get(skill, "payload"), Is.Null);
         Assert.That(Get(skill, "skillId"), Is.EqualTo("inspector.test"));
         Assert.That(Get(skill, "baseDamage"), Is.EqualTo(73f));
         Assert.That(AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(skill)), Is.EqualTo(guid));
@@ -153,12 +163,12 @@ public sealed class SkillInspectorTests
     public void ExternalPayloadReferenceBlocksDestruction()
     {
         var skill = SavedSkill();
-        Assert.That(Change(skill, false, "ProjectileSkillPayloadDef", true, out _), Is.True);
+        Assert.That(Change(skill, false, "CompositeSkillPayloadDef", true, out _), Is.True);
         var other = Skill(null);
         Set(other, "payload", Get(skill, "payload"));
         AssetDatabase.CreateAsset(other, Folder + "/Other.asset");
         AssetDatabase.SaveAssetIfDirty(other);
-        Assert.That(Change(skill, false, "HealAreaSkillPayloadDef", true, out var error), Is.False);
+        Assert.That(Change(skill, true, null, true, out var error), Is.False);
         Assert.That(error, Does.Contain("referenced elsewhere"));
         Assert.That(Get(skill, "payload"), Is.EqualTo(Get(other, "payload")));
     }
@@ -169,9 +179,9 @@ public sealed class SkillInspectorTests
         var skill = SavedSkill();
         var child = Skill("HealAreaSkillPayloadDef");
         var list = (System.Collections.IList)Get(skill, "comboSteps");
-        var step = Activator.CreateInstance(Runtime("SkillComboStep"), child, "stable-step", new Vector2(.2f, .8f), false);
+        var step = Activator.CreateInstance(Runtime("SkillComboStep"), child, "stable-step", new Vector2(.2f, .8f), false, Vector2.zero, Vector2.zero);
         list.Add(step);
-        Assert.That(Change(skill, false, "ProjectileSkillPayloadDef", true, out _), Is.True);
+        Assert.That(Change(skill, false, "CompositeSkillPayloadDef", true, out _), Is.True);
         Assert.That(Change(skill, true, null, true, out var error), Is.True, error);
         Assert.That(Get(skill, "payload"), Is.Null);
         Assert.That(Mask(skill), Is.Zero);
@@ -180,7 +190,7 @@ public sealed class SkillInspectorTests
         Assert.That(Runtime("SkillComboStep").GetField("executionSkill").GetValue(list[0]), Is.EqualTo(child));
     }
     [Test]
-    public void CreateMenuStartsWithoutExecution()
+    public void CreateMenuStartsWithEmptyComposite()
     {
         SavedSkill();
         var previous = Selection.activeObject;
@@ -190,7 +200,7 @@ public sealed class SkillInspectorTests
             EditorType("SkillGemAssetMenu").GetMethod("CreateSkillGem", Flags).Invoke(null, null);
             var created = AssetDatabase.LoadMainAssetAtPath(Folder + "/NewSkill.asset");
             Assert.That(created, Is.Not.Null);
-            Assert.That(Get(created, "payload"), Is.Null);
+            Assert.That(Get(created, "payload").GetType().Name, Is.EqualTo("CompositeSkillPayloadDef"));
             Assert.That(Get(created, "comboEnabled"), Is.False);
         }
         finally { Selection.activeObject = previous; }
@@ -243,7 +253,7 @@ public sealed class SkillInspectorTests
         EditorUtility.SetDirty(composite);
         AssetDatabase.SaveAssetIfDirty(skill);
         AssetDatabase.TryGetGUIDAndLocalFileIdentifier(child, out string guid, out long childId);
-        Assert.That(Change(skill, false, "HealAreaSkillPayloadDef", true, out var error), Is.True, error);
+        Assert.That(Change(skill, true, null, true, out var error), Is.True, error);
         Assert.That(child == null, Is.True);
         Undo.PerformUndo();
         Assert.That(Get(skill, "payload"), Is.EqualTo(composite));
@@ -255,11 +265,11 @@ public sealed class SkillInspectorTests
         Assert.That(restoredGuid, Is.EqualTo(guid));
         Assert.That(restoredId, Is.EqualTo(childId));
         Undo.PerformRedo();
-        Assert.That(Get(skill, "payload").GetType().Name, Is.EqualTo("HealAreaSkillPayloadDef"));
+        Assert.That(Get(skill, "payload"), Is.Null);
         AssetDatabase.SaveAssetIfDirty(skill);
         AssetDatabase.ImportAsset(Folder + "/Skill.asset", ImportAssetOptions.ForceUpdate);
         var reloaded = AssetDatabase.LoadMainAssetAtPath(Folder + "/Skill.asset");
-        Assert.That(Get(reloaded, "payload").GetType().Name, Is.EqualTo("HealAreaSkillPayloadDef"));
+        Assert.That(Get(reloaded, "payload"), Is.Null);
     }
 
     [UnityEngine.TestTools.UnityTest]
@@ -268,13 +278,26 @@ public sealed class SkillInspectorTests
         foreach (var type in new[] { "ProjectileSkillPayloadDef", "HealAreaSkillPayloadDef", "PrefabHitboxSkillPayloadDef", "CompositeSkillPayloadDef", "SummonSkillPayloadDef", null })
         {
             var skill = SavedSkill();
-            Assert.That(Change(skill, type == null, type, true, out var error), Is.True, error);
+            Assert.That(Change(skill, type == null, type == null ? null : "CompositeSkillPayloadDef", true, out var error), Is.True, error);
+            Object payload = null;
+            if (type != null && type != "CompositeSkillPayloadDef")
+            {
+                payload = Make(type);
+                AssetDatabase.AddObjectToAsset(payload, skill);
+                var root = (Object)Get(skill, "payload");
+                var step = Activator.CreateInstance(Runtime("PayloadStep"));
+                step.GetType().GetMethod("SetPayload").Invoke(step, new object[] { payload });
+                root.GetType().GetMethod("AddStep").Invoke(root, new[] { step });
+                EditorUtility.SetDirty(root);
+            }
             if (type == "PrefabHitboxSkillPayloadDef")
             {
                 var source = AssetDatabase.LoadMainAssetAtPath("Assets/Data/Skills/Aires/Aires_Parry.asset");
                 Assert.That(source, Is.Not.Null);
-                var payload = (Object)Get(skill, "payload");
-                EditorJsonUtility.FromJsonOverwrite(EditorJsonUtility.ToJson((Object)Get(source, "payload")), payload);
+                var root = (Object)Get(source, "payload");
+                var sourceSteps = (System.Collections.IList)root.GetType().GetProperty("Steps").GetValue(root);
+                var sourceHitbox = (Object)sourceSteps[0].GetType().GetProperty("Payload").GetValue(sourceSteps[0]);
+                EditorUtility.CopySerialized(sourceHitbox, payload);
                 // Preserve the Everything-mask regression case alongside real step/layout data.
                 using var data = new SerializedObject(payload);
                 data.FindProperty("targetMask").intValue = -1;
@@ -294,9 +317,19 @@ public sealed class SkillInspectorTests
             for (int i = 0; i < 10; i++) { host.Repaint(); yield return null; }
             Assert.That(host.Repaints, Is.GreaterThan(0));
             Assert.That(float.IsFinite(host.LastInspectorRect.yMax), Is.True, type + " layout");
+            var trees = (System.Collections.IDictionary)Get(host.Inspector, "stepPayloadEditors");
+            Assert.That(trees.Count, Is.Zero, "Existing steps start folded.");
+            if (payload != null)
+            {
+                using var root = new SerializedObject((Object)Get(skill, "payload"));
+                var expanded = (HashSet<long>)Get(host.Inspector, "expandedStepIds");
+                expanded.Add(root.FindProperty("steps").GetArrayElementAtIndex(0).managedReferenceId);
+                for (int i = 0; i < 10; i++) { host.Repaint(); yield return null; }
+                Assert.That(trees.Contains(payload), Is.True, "Expanding a step draws its own payload.");
+            }
             if (type == "PrefabHitboxSkillPayloadDef")
             {
-                var tree = host.Inspector.GetType().GetField("payloadTree", Flags).GetValue(host.Inspector);
+                var tree = trees[payload];
                 var data = (SerializedObject)tree.GetType().GetProperty("UnitySerializedObject").GetValue(tree);
                 var steps = data.FindProperty("steps");
                 steps.isExpanded = true;

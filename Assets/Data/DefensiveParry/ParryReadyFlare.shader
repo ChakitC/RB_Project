@@ -4,6 +4,7 @@ Shader "RB/Defensive Parry Ready Flare"
     {
         [HDR] _Color ("Gold", Color) = (1, 0.42, 0.025, 1)
         _Intensity ("Intensity", Float) = 1.3
+        [HideInInspector] _CooperativeAspect ("Cooperative flare width / height", Float) = 0
     }
     SubShader
     {
@@ -21,6 +22,7 @@ Shader "RB/Defensive Parry Ready Flare"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Color;
                 float _Intensity;
+                float _CooperativeAspect;
             CBUFFER_END
             struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; };
@@ -41,6 +43,15 @@ Shader "RB/Defensive Parry Ready Flare"
                 float glow = exp2(-p.y * 35) * horizontalFalloff * 0.22
                     + exp2(-p.x * 65) * verticalFalloff * 0.13;
                 float star = exp2(-abs(p.x-p.y*0.36) * 200) * exp2(-(p.x+p.y)*28);
+                if (_CooperativeAspect > 0)
+                {
+                    // Measure both axes in billboard heights so the short rays sit at 45 degrees.
+                    float2 q = float2(p.x * _CooperativeAspect, p.y);
+                    float along = max(q.x, q.y) / min(_CooperativeAspect, 1.0);
+                    float taper = saturate(1.0 - along / 0.36);
+                    float distanceToRay = abs(q.x - q.y);
+                    star += taper * (exp2(-distanceToRay * 190) + 0.18 * exp2(-distanceToRay * 55));
+                }
                 float halo = exp2(-dot(p,p) * 280) * 0.3;
                 float3 gold = _Color.rgb * (horizontal + vertical * 0.85 + glow + halo + star);
                 float3 core = float3(1,0.85,0.38) * pow(saturate(horizontal + vertical), 4) * 0.75;

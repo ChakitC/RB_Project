@@ -1,5 +1,7 @@
 #if UNITY_EDITOR
 using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -55,9 +57,39 @@ public static class ProjectileParryChecks
         }
     }
 
-    public static IEnumerator Flight(string scenario) => RunFlight(scenario, null);
+    public static IEnumerator Flight(string scenario)
+    {
+        if (scenario == "DesignerLifetime")
+        {
+            var copy = Object.Instantiate(AssetDatabase.LoadAssetAtPath<SkillDefinition>(SkillPath));
+            var marker = copy.projectileReleases.Single();
+            var config = Object.Instantiate(marker.projectileConfig);
+            marker.projectileConfig = config;
+            marker.useSkillSpeed = true;
+            copy.projectileSpeed = 15;
+            config.lifeTime = 2.4f;
+            try { yield return RunFlight(scenario, copy); }
+            finally { Object.Destroy(copy); Object.Destroy(config); }
+            yield break;
+        }
+        if (scenario == "DesignerFan" || scenario.StartsWith("Authored") || scenario.StartsWith("Scythe") || scenario == "ReleaseOverrides")
+        {
+            yield return RunFlight(scenario, null);
+            yield break;
+        }
+        // Targeted-contact fixtures exercise the inherited, aim-at-player projectile.
+        var legacy = Object.Instantiate(AssetDatabase.LoadAssetAtPath<SkillDefinition>(SkillPath));
+        foreach (var marker in legacy.projectileReleases)
+        {
+            marker.projectileConfig = null;
+            marker.shotPattern = null;
+            marker.launchFacing = ProjectileReleaseMarker.Facing.SkillAim;
+        }
+        try { yield return RunFlight(scenario, null, legacy); }
+        finally { Object.Destroy(legacy); }
+    }
 
-    static IEnumerator RunFlight(string scenario, SkillDefinition authoredCopy)
+    static IEnumerator RunFlight(string scenario, SkillDefinition authoredCopy, SkillDefinition inherited = null)
     {
         bool customLaunch = scenario == "LaunchPosition";
         bool volley = scenario == "Volley";
@@ -67,7 +99,7 @@ public static class ProjectileParryChecks
         bool nextCast = scenario == "NextCast";
         bool slow = scenario == "WorldSlow";
         bool repeat = scenario == "Repeat";
-        bool self = volley || slow || wall || repeat || nextCast;
+        bool self = volley || slow || wall || repeat || nextCast || scenario == "AuthoredParrySelf";
         bool parry = scenario != "Unguarded" && !customLaunch;
         bool dash = scenario == "TimedDash" || scenario == "EarlyDash" || scenario == "ForwardDash";
         float distance = slow || nextCast || dash ? 10f : 6f;
@@ -79,6 +111,7 @@ public static class ProjectileParryChecks
         Assert.NotNull(enemy, "Action06 must be selectable in TestSkill.");
         room.rectorPrefab = enemy.prefab;
         if (authoredCopy != null) skill = authoredCopy;
+        else if (inherited) skill = inherited;
         room.chargeSkill = skill;
         room.autoParry = false;
         room.startDistance = scenario.StartsWith("Scythe") ? 16f : distance;
@@ -88,6 +121,134 @@ public static class ProjectileParryChecks
         var player = room.Player;
         var attack = room.Rector.DefensiveParryAttack;
         var command = player.interruptionCommand;
+        if (scenario == "AuthoredTrail")
+        {
+            Assert.IsTrue(skill.TryFindPayload(out ProjectileSkillPayloadDef payload));
+            var marker = skill.projectileReleases.Single();
+            var prefab = payload.GetResolvedProjectilePrefab();
+            var pool = ProjectilePool.Instance;
+            var origin = player.transform.position + Vector3.up * 30;
+            var shot = pool.AcquireInactive(prefab, origin, Quaternion.identity);
+            var impactWall = new GameObject("Action06 trail impact").AddComponent<BoxCollider>();
+            try
+            {
+                impactWall.transform.position = origin + Vector3.forward * 55f;
+                impactWall.size = new Vector3(3, 3, .5f);
+                shot.InitFromSkillExecution(payload.ResolveConfig(marker), null, skill, payload, null,
+                    Vector3.forward, prefab, releaseSpeed: payload.ResolveSpeed(marker, skill));
+                pool.ActivateForSpawn(shot);
+                var trail = shot.GetComponentsInChildren<PooledVfxHandle>().Single(h => h.SourcePrefab == payload.ProjectileTrailVfxPrefab);
+                Collider contact = null;
+                shot.PreviewContact += (_, _, collider) => contact = collider;
+                float deadline = Time.realtimeSinceStartup + 12f;
+                while (shot.isActiveAndEnabled && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.AreSame(impactWall, contact);
+                Assert.IsFalse(shot.isActiveAndEnabled);
+                Assert.IsTrue(trail.gameObject.activeInHierarchy && !trail.transform.IsChildOf(shot.transform));
+                Assert.IsTrue(trail.ParticleSystems.All(ps => !ps.isEmitting));
+                Assert.IsTrue(trail.ParticleSystems.Any(ps => ps.particleCount > 0), "Impact must preserve live trail particles.");
+                while (trail.gameObject.activeSelf && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.IsFalse(trail.gameObject.activeSelf, "The detached trail must return to its pool.");
+            }
+            finally
+            {
+                if (shot.isActiveAndEnabled) shot.DespawnForRoomTransition();
+                Object.Destroy(impactWall.gameObject);
+            }
+            yield break;
+        }
+        if (scenario == "AuthoredRecast")
+        {
+            var boss = room.Rector;
+            var manager = boss.SkillManager;
+            var starts = new List<int>();
+            var releases = new List<int>();
+            var shotCounts = new List<int>();
+            manager.CastStarted += cast => starts.Add(cast.RequestId);
+            manager.ProjectileReleased += (id, _) =>
+            {
+                releases.Add(id);
+                shotCounts.Add(Object.FindObjectsByType<Projectile>(FindObjectsSortMode.None)
+                    .Count(shot => shot.SourceSkillDef == skill && Vector3.Distance(shot.transform.position,
+                        ((IBarrierBlockableProjectile)shot).BarrierSpawnPosition) < .001f));
+            };
+            room.StartCharge();
+            Assert.AreEqual(1, starts.Count, room.Status);
+            room.StartCharge();
+            Assert.AreEqual(1, starts.Count, "A second press during windup must not start another cast.");
+            bool accepted = false;
+            float deadline = Time.realtimeSinceStartup + 12f;
+            while (Time.realtimeSinceStartup < deadline &&
+                (releases.Count == 0 || attack.SuccessCount == 0 || boss.AnimDriver.TryGetSkillAnimationPhase(starts[0], out _, out _)))
+            {
+                if (!accepted && attack.WindowOpen)
+                    accepted = command.TryExecuteInterruptionCommand() == InterruptionCommandResult.Success;
+                yield return null;
+            }
+            Assert.AreEqual(1, attack.SuccessCount, attack.LastResult);
+            Assert.AreEqual(1, releases.Count);
+            Assert.IsFalse(boss.AnimDriver.TryGetSkillAnimationPhase(starts[0], out _, out _));
+            Assert.IsTrue(manager.TryGetExternalSkillChargeStatus(skill, out var charge));
+            room.StartCharge();
+            Assert.AreEqual(2, starts.Count, $"{room.Status}, charges {charge.Available}/{charge.Max}, {charge.NextChargeRemaining:F2}s remaining.");
+            Assert.AreNotEqual(starts[0], starts[1]);
+            deadline = Time.realtimeSinceStartup + 10f;
+            while (releases.Count < 2 && Time.realtimeSinceStartup < deadline) yield return null;
+            CollectionAssert.AreEqual(starts, releases, "Both requests must fire the authored volley.");
+            CollectionAssert.AreEqual(new[] { 5, 5 }, shotCounts);
+            yield break;
+        }
+        if (self)
+        {
+            var so = new SerializedObject(command);
+            so.FindProperty("allyParryMinimumDistance").floatValue = 100;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+        if (scenario.StartsWith("AuthoredParry"))
+        {
+            var angles = new List<float>();
+            var contacts = new List<string>();
+            DefensiveParryController guard = null;
+            bool accepted = false, impact = false;
+            float hp = player.HealthSystem.currentHealth;
+            player.DefensiveParry.Impacted += _ => impact = true;
+            if (room.Ally != null) room.Ally.DefensiveParry.Impacted += _ => impact = true;
+            room.Rector.SkillManager.ProjectileReleased += (_, _) =>
+            {
+                var body = player.ColliderRefs?.CharacterPositionCollider;
+                Vector3 center = (body != null && body.enabled ? body : player.cc).bounds.center;
+                foreach (var shot in Object.FindObjectsByType<Projectile>(FindObjectsSortMode.None))
+                    if (shot.SourceSkillDef == skill)
+                    {
+                        angles.Add(Vector3.Angle(shot.Direction, center - shot.transform.position));
+                        shot.PreviewContact += (_, _, col) => contacts.Add($"{col?.name}: guard={guard?.IsExecuting}, ready={guard?.IsReadyFor(attack, attack.RequestId)}, phase={guard?.ActorContext.AnimBrain.ParryPhase}");
+                    }
+            };
+            room.StartCharge();
+            float deadline = Time.realtimeSinceStartup + 10f;
+            while (!impact && Time.realtimeSinceStartup < deadline)
+            {
+                if (!accepted && attack.WindowOpen)
+                {
+                    accepted = command.TryExecuteInterruptionCommand() == InterruptionCommandResult.Success;
+                    guard = attack.Defender;
+                }
+                yield return null;
+            }
+            Assert.IsTrue(accepted, attack.LastResult + " / " + room.Status);
+            Assert.AreEqual(5, angles.Count, "Expected one five-shot volley from the production skill.");
+            Assert.IsTrue(impact, $"Command accepted, shot angles to player at release: {string.Join(", ", angles)} degrees. Contacts: {string.Join(", ", contacts)}. HP {hp} -> {player.HealthSystem.currentHealth}. {attack.LastResult}");
+            Assert.That(angles.Min(), Is.LessThan(.1f), "The center of the fan must aim from the muzzle at the locked player.");
+            Assert.AreEqual(1, attack.SuccessCount);
+            Assert.AreEqual(self, guard.ActorContext == player);
+            yield break;
+        }
+        if (scenario == "DesignerFan" || scenario == "DesignerLifetime")
+        {
+            bool custom = scenario == "DesignerLifetime";
+            yield return DesignerFan(room, skill, custom ? 15f : skill.projectileReleases.Single().projectileConfig.baseSpeed, custom ? 2.4f : 3f);
+            yield break;
+        }
         if (scenario == "AIThreeReleases")
         {
             yield return CombatFlight(room, skill, enemy);
@@ -113,12 +274,6 @@ public static class ProjectileParryChecks
             yield return DashFlight(room, skill, scenario == "EarlyDash", scenario == "ForwardDash");
             yield break;
         }
-        if (self)
-        {
-            var so = new SerializedObject(command);
-            so.FindProperty("allyParryMinimumDistance").floatValue = 100;
-            so.ApplyModifiedPropertiesWithoutUndo();
-        }
         // These scenarios need a shot to remain in flight past the end of the clip.
         bool needsLongFlight = slow || nextCast;
         // Keep the scythe out of flight-only trials. Cast and interruption checks use the full skill.
@@ -126,7 +281,7 @@ public static class ProjectileParryChecks
         if (testSkill != null)
         {
             Assert.IsTrue(skill.TryFindPayload(out ProjectileSkillPayloadDef shotPayload));
-            testSkill.payload = shotPayload;
+            testSkill.payload = CompositeSkillFixture.Wrap(testSkill, shotPayload);
             room.chargeSkill = testSkill;
         }
         // These scenarios exercise two consecutive requests using the same projectile pool.
@@ -153,7 +308,7 @@ public static class ProjectileParryChecks
             }
             so.ApplyModifiedPropertiesWithoutUndo();
             if (volley) testSkill.baseProjectilesCount = 2;
-            testSkill.payload = testPayload;
+            ((CompositeSkillPayloadDef)testSkill.payload).SetStepPayload(0, testPayload);
         }
 
         BarrierRuntime barrierRuntime = null;
@@ -346,6 +501,7 @@ public static class ProjectileParryChecks
             if (testSkill != null)
             {
                 room.chargeSkill = skill;
+                Object.Destroy(testSkill.payload);
                 Object.Destroy(testSkill);
             }
             if (testPayload != null) Object.Destroy(testPayload);
@@ -413,12 +569,15 @@ public static class ProjectileParryChecks
         foreach (var ally in Object.FindObjectsByType<AllyContext>(FindObjectsSortMode.None)) ally.gameObject.SetActive(false);
         var skill = Object.Instantiate(asset);
         Assert.IsTrue(asset.TryFindPayload(out ProjectileSkillPayloadDef projectile));
-        skill.payload = projectile;
+        skill.payload = CompositeSkillFixture.Wrap(skill, projectile);
         skill.ParrySettings.enabled = false;
         skill.projectileSpeed = 2f;
         skill.projectileReleases.Clear();
-        foreach (float time in new[] { .22f, skill.GetCastPointNormalized(), .78f })
-            skill.projectileReleases.Add(new ProjectileReleaseMarker { id = "shot" + skill.projectileReleases.Count, normalizedTime = time });
+        var flightConfig = Object.Instantiate(projectile.ResolveConfig(null));
+        flightConfig.lifeTime = 15f;
+        foreach (float time in new[] { .22f, .5f, .78f })
+            skill.projectileReleases.Add(new ProjectileReleaseMarker { id = "shot" + skill.projectileReleases.Count,
+                normalizedTime = time, projectileConfig = flightConfig, useSkillSpeed = true });
         boss.SkillManager.AssignSkillToSlot(4, skill);
         int request = 0;
         var headings = new System.Collections.Generic.List<Vector3>();
@@ -427,6 +586,8 @@ public static class ProjectileParryChecks
         Projectile first = null;
         Vector3 from = default;
         bool locked = false;
+        var events = new System.Collections.Generic.List<string>();
+        boss.SkillManager.CastCancelled += (cast, reason) => { if (cast.RequestId == request) events.Add("cancel: " + reason); };
         boss.SkillManager.CastStarted += cast =>
         {
             if (cast.SkillDef != skill || request != 0) return;
@@ -436,6 +597,7 @@ public static class ProjectileParryChecks
         boss.SkillManager.ProjectileReleased += (id, marker) =>
         {
             if (id != request) return;
+            events.Add(marker);
             var shot = System.Array.Find(Object.FindObjectsByType<Projectile>(FindObjectsSortMode.None),
                 p => p.SourceSkillDef == skill && !shots.Contains(p));
             if (shot == null) return;
@@ -457,7 +619,7 @@ public static class ProjectileParryChecks
                 yield return null;
             }
             Assert.IsTrue(locked, room.Status);
-            Assert.AreEqual(3, headings.Count, room.Status);
+            Assert.AreEqual(3, headings.Count, room.Status + " / " + string.Join(", ", events));
             for (int i = 1; i < 3; i++)
             {
                 Assert.Greater(Vector3.Angle(headings[i - 1], headings[i]), 2f);
@@ -466,7 +628,94 @@ public static class ProjectileParryChecks
             Assert.IsTrue(first.isActiveAndEnabled);
             Assert.Less(Vector3.Angle(dirs[0], first.transform.position - from), 1f);
         }
-        finally { Object.Destroy(skill); }
+        finally { Object.Destroy(flightConfig); Object.Destroy(skill.payload); Object.Destroy(skill); }
+    }
+
+    static IEnumerator DesignerFan(DefensiveParryTestHarness room, SkillDefinition skill, float speed, float lifetime)
+    {
+        var marker = skill.projectileReleases.Single();
+        Assert.AreEqual(ProjectileReleaseMarker.Facing.SkillAim, marker.launchFacing);
+        Assert.IsTrue(skill.TryFindPayload(out ProjectileSkillPayloadDef payload));
+        var config = payload.ResolveConfig(marker);
+        Assert.AreEqual(speed, payload.ResolveSpeed(marker, skill));
+        Assert.AreEqual(lifetime, config.lifeTime);
+        Assert.AreEqual(ProjectileMotion.Kind.Straight, config.motion.phases.Single().kind);
+        var caster = room.Rector;
+        Projectile[] shots = null;
+        Pose[] expected = null;
+        string releasedId = null;
+        var flightEnds = new List<(float age, bool contacted)>();
+        int commits = 0, volleys = 0, hitStarts = 0;
+        caster.SkillManager.CastCommitted += _ => commits++;
+        caster.AnimBrain.SkillTimelineEventRaised += (_, e) => { if (e == CombatTimelineEventName.HitStart) hitStarts++; };
+        caster.SkillManager.ProjectileReleased += (_, id) =>
+        {
+            volleys++;
+            releasedId = id;
+            var origin = payload.ResolveLaunchPosition(caster.EnegySystem.CastOrigin, marker);
+            var body = room.Player.ColliderRefs?.CharacterPositionCollider;
+            var forward = ((body != null && body.enabled ? body : room.Player.cc).bounds.center - origin).normalized;
+            var frame = Quaternion.LookRotation(forward, caster.EnegySystem.CastOrigin.up);
+            shots = Object.FindObjectsByType<Projectile>(FindObjectsSortMode.None)
+                .Where(p => p.SourceSkillDef == skill && p.config == config)
+                .OrderBy(p => Vector3.SignedAngle(forward, p.Direction, frame * Vector3.up)).ToArray();
+            foreach (var shot in shots)
+            {
+                bool contacted = false;
+                shot.PreviewContact += (_, _, _) => contacted = true;
+                shot.PreviewEnd += (age, _) => flightEnds.Add((age, contacted));
+            }
+            expected = Enumerable.Range(0, 5).Select(i => new Pose(origin,
+                frame * Quaternion.Euler(0f, -20f + 10f * i, 0f))).ToArray();
+        };
+        room.StartCharge();
+        float timeout = Time.realtimeSinceStartup + 20f;
+        while (shots == null && Time.realtimeSinceStartup < timeout) yield return null;
+        Assert.AreEqual(marker.id, releasedId);
+        Assert.AreEqual(5, shots.Length);
+        var ageField = typeof(Projectile).GetField("_age", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var parryField = typeof(Projectile).GetField("parryVolley", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var parry = parryField.GetValue(shots[0]);
+        Assert.IsNotNull(parry);
+        for (int i = 0; i < 5; i++)
+        {
+            Assert.Less(Vector3.Angle(expected[i].forward, shots[i].Direction), .1f);
+            Assert.Less(Vector3.Distance(expected[i].position, ((IBarrierBlockableProjectile)shots[i]).BarrierSpawnPosition), .01f);
+            Assert.AreSame(parry, parryField.GetValue(shots[i]));
+        }
+        var sampled = new bool[shots.Length];
+        var predictions = expected.Select(p => new ProjectileMotion.Flight(config.motion, p, room.Player.transform.position, speed)).ToArray();
+        float largestError = 0;
+        while (shots.Any(p => p.isActiveAndEnabled) && Time.realtimeSinceStartup < timeout)
+        {
+            yield return new WaitForFixedUpdate();
+            for (int i = 0; i < shots.Length; i++)
+            {
+                if (!shots[i].isActiveAndEnabled) continue;
+                float age = (float)ageField.GetValue(shots[i]);
+                float remaining = age - predictions[i].phaseTime;
+                while (remaining > 0f && !predictions[i].Finished) predictions[i].Step(ref remaining, room.Player.transform.position);
+                var actual = shots[i].GetComponent<Rigidbody>().position;
+                float error = Vector3.Distance(predictions[i].pose.position, actual);
+                largestError = Mathf.Max(largestError, error);
+                Assert.LessOrEqual(error, .05f, $"Shot {i} at {age:F3} s");
+                sampled[i] = true;
+            }
+        }
+        Assert.IsTrue(sampled.All(s => s) && shots.All(p => !p.isActiveAndEnabled));
+        var straight = config.motion.phases.Single();
+        float flightLimit = Mathf.Min(lifetime, straight.distance / (speed * straight.speedMultiplier));
+        Assert.AreEqual(shots.Length, flightEnds.Count);
+        foreach (var end in flightEnds)
+        {
+            Assert.That(end.age, Is.LessThanOrEqualTo(flightLimit + Time.fixedDeltaTime + .001f));
+            if (!end.contacted) Assert.That(end.age, Is.EqualTo(flightLimit).Within(Time.fixedDeltaTime + .001f));
+        }
+        Debug.Log($"Action06 fan: maximum pre-contact position error {largestError:F5} m.");
+        Assert.AreEqual(1, volleys);
+        Assert.AreEqual(1, commits);
+        Assert.Greater(hitStarts, 0);
+        Assert.IsTrue(skill.ParrySettings.windows.Any(window => window.projectileReleaseId == marker.id));
     }
 
     static IEnumerator ReleaseOverrides(DefensiveParryTestHarness room, SkillDefinition original)
@@ -477,7 +726,7 @@ public static class ProjectileParryChecks
         var right = Object.Instantiate(payload.DefaultProjectileConfig);
         left.baseSpeed = 2f;
         right.baseSpeed = 5f;
-        skill.payload = payload;
+        skill.payload = CompositeSkillFixture.Wrap(skill, payload);
         skill.baseProjectilesCount = 2;
         skill.ParrySettings.enabled = false;
         skill.ParrySettings.windows = System.Array.Empty<DefensiveParryWindow>();
@@ -522,7 +771,7 @@ public static class ProjectileParryChecks
         {
             manager.ProjectileReleased -= Record;
             room.chargeSkill = original;
-            Object.Destroy(skill);
+            Object.Destroy(skill.payload); Object.Destroy(skill);
             Object.Destroy(left);
             Object.Destroy(right);
         }
@@ -532,7 +781,7 @@ public static class ProjectileParryChecks
     {
         var skill = Object.Instantiate(asset);
         Assert.IsTrue(asset.TryFindPayload(out ProjectileSkillPayloadDef projectile));
-        skill.payload = projectile;
+        skill.payload = CompositeSkillFixture.Wrap(skill, projectile);
         bool legacy = scenario == "ScheduleLegacy";
         bool cancel = scenario == "ScheduleCancel";
         bool parry = scenario == "ScheduleParry";
@@ -566,7 +815,7 @@ public static class ProjectileParryChecks
                 Assert.AreEqual(0, shots);
                 Assert.AreEqual(0, costs);
             }
-            finally { room.chargeSkill = asset; Object.Destroy(skill); }
+            finally { room.chargeSkill = asset; Object.Destroy(skill.payload); Object.Destroy(skill); }
             yield break;
         }
         if (!legacy)
@@ -638,14 +887,14 @@ public static class ProjectileParryChecks
             Assert.AreEqual(commands, attack.SuccessCount);
             Assert.Less(room.Player.HealthSystem.currentHealth, hp, "An unguarded released shot must still hit.");
         }
-        finally { room.chargeSkill = asset; Object.Destroy(skill); }
+        finally { room.chargeSkill = asset; Object.Destroy(skill.payload); Object.Destroy(skill); }
     }
 
     static IEnumerator DashFlight(DefensiveParryTestHarness room, SkillDefinition asset, bool early, bool forward)
     {
         var skill = Object.Instantiate(asset);
         Assert.IsTrue(asset.TryFindPayload(out ProjectileSkillPayloadDef projectile));
-        skill.payload = projectile;
+        skill.payload = CompositeSkillFixture.Wrap(skill, projectile);
         var player = room.Player;
         float hp = player.HealthSystem.currentHealth;
         // This release has no Parry window. Dodge still follows the shot's physical path.
@@ -713,7 +962,7 @@ public static class ProjectileParryChecks
         {
             player.CombatEventBus.EventPublished -= Observe;
             room.chargeSkill = asset;
-            Object.Destroy(skill);
+            Object.Destroy(skill.payload); Object.Destroy(skill);
         }
     }
 }

@@ -1,5 +1,14 @@
 # Skill System
 
+## Duplicating a skill in the Project window
+
+Duplicate the skill asset, then rename the copy. Unity assigns the copy a unique
+skill ID at creation, including new IDs for copied embedded skills that share an
+existing ID. The ID stays stable when the file moves or is renamed. A display
+name that matched the source filename follows the new filename. A custom display
+name stays as authored. The Animation Event VFX Timeline source picker shows the
+asset name and adds the display name in parentheses when they differ.
+
 ## Aerial Cast recoil distance (2026-11-15)
 
 `SkillAerialTrajectory.Map` scales planar motion only through Impact to reach the
@@ -414,9 +423,9 @@ command available it does not summon an actor to play a fallback pose.
 
 ## Skill Inspector authoring (2026-10-21)
 
-Select Single/Combo and an Execution Type first. Assets/Create/Game/Skill creates
-NewSkill.asset without choosing a projectile execution. Existing assets retain
-their serialized layout, IDs, GUIDs and bindings.
+Assets/Create/Game/Skill creates a Single skill with an empty Composite. Choose
+Add Component in Gameplay & Effects to configure its first action. Choose Combo
+to author a sequence or graph of execution skills.
 
 The Inspector orders Skill Type, Identity, Gameplay & Effects, Animation & Timing,
 and Advanced. Gameplay stats follow the execution and its options; Composite
@@ -431,7 +440,7 @@ sub-assets are recognized by their owner path, before Unity updates IsSubAsset.
 Undo registration occurs after adding the new sub-asset so Redo restores its binding.
 
 Animation & Timing groups the clip/transition, cast duration, release and placement
-percentages, chain continuation, and marker summary. Advanced contains party
+percentages, helper facing, chain continuation, and marker summary. Advanced contains party
 placement, Parry, Cutscene, feedback and upgrade tree configuration. Existing
 validation is shown once in the relevant section. Execution options still use
 Odin's payload drawers; root properties use Unity serialized fields.
@@ -576,11 +585,7 @@ body for previewing both actions.
 ## Asset Ownership
 
 Each active skill is authored through one visible `SkillDefinition` asset.
-The skill owns exactly one root `SkillPayloadDef` sub-asset stored in the same
-`.asset` file — either a single-effect payload, or a `CompositeSkillPayloadDef`
-whose steps wrap any number of additional embedded payload sub-assets (see
-**Composite Payloads And Steps** below). Standalone or shared skill payload
-assets are not part of the supported authoring workflow.
+Each executable skill owns one embedded Composite. Its ordered PayloadSteps reference unique gameplay payloads in the same asset. Linear and Graph Combo containers own their child skill references and have no root execution.
 
 `SkillDefinition` owns:
 
@@ -659,23 +664,9 @@ use it to drive HUD hotkey labels.
 
 ## Creating And Editing Skills
 
-Create skills through `Assets > Create > Game > Skill Gem`. The command creates
-a `SkillDefinition` with an embedded projectile payload. Select another value
-under `Execution Type` to replace it with a different payload type.
+Create a skill through **Assets > Create > Game > Skill**, then select **Add Component** under Gameplay & Effects. An empty Composite is an authoring draft. Add at least one component before casting. Component rows support ordering, upgrade gates and Undo. Use the Skill Tree ability cards for node-owned abilities.
 
-The raw payload object reference is intentionally hidden. Use the Execution
-Authoring controls on the skill inspector to:
-
-- create a missing payload
-- change the execution type
-- remove the current execution payload
-
-External payload assets are unsupported. Remove an external reference and create
-a new embedded execution payload instead.
-
-Changing execution type deletes the previous embedded payload after user
-confirmation. Duplicate skill assets must be checked to ensure the duplicate
-references its own embedded payload rather than the source skill's payload.
+For a legacy single payload use **Convert Existing Execution To Composite** in the Inspector. **Tools > RB > Skills > Preview Composite Migration** lists candidates. **Convert Legacy Executions To Composite** wraps each assigned embedded payload in its own asset and preserves its local ID. Existing Composites and Combo containers are skipped. Resolve external references or Timeline drafts at the reported path before retrying.
 
 ## Supported Payloads
 
@@ -690,20 +681,44 @@ Current payload implementations are:
 - `HealAreaSkillPayloadDef`
 - `SummonSkillPayloadDef`
 - `BarrierSkillPayloadDef`
-- `CompositeSkillPayloadDef`
+- `AnimationOnlySkillPayloadDef`
+- `TargetedDeliverySkillPayloadDef`
 
 Reusable dependencies remain normal asset references. Examples include
 projectile prefabs, `ProjectileConfig`, `StatusEffectDef`, audio cues, VFX
 prefabs, and pickup prefabs.
 
+For a Projectile step, choose **Projectile Type (Prefab)** for the collider and
+projectile behaviour. In the same step, **Presentation** holds one-line prefab
+pickers for **Flash**, **Trail** and **Hit**. An empty slot skips that
+effect. Split projectiles inherit these settings, and skill grenade explosions
+use the step's Hit VFX. Multiple skills can share one projectile prefab.
+Weapon shots use the VFX defaults on the Projectile component.
+
+Action06 enables **Fade Trail After Impact** in the Projectile step. When a shot
+hits or expires in gameplay, the trail detaches and stops emitting. Its existing
+particles finish their authored lifetimes while the projectile can already be reused.
+
+Projectile Presentation fields remain editable in the Skill Inspector while a
+Timeline draft is open. With pending edits, use the **Projectile VFX** fields
+at the top of the Inspector. Changes (including clearing an effect) update the
+open draft and survive **Save All** alongside pending marker and launch edits.
+Conflicting edits to the same field still require resolution.
+
+In Edit Mode, play or scrub the main Timeline to preview the projectile's Flash,
+Trail and Hit in the Scene view. The preview samples the muzzle at each release
+and follows the authored shot pattern, speed and motion. Select a ProjectileRelease
+marker to adjust **Preview impact distance (m)**. Shots show Hit VFX where they
+cross that preview plane. The default **0 (Auto)** uses the distance travelled at
+launch speed in 0.6 seconds, capped at 80% of the configured lifetime. A positive
+distance fixes the plane in metres. At impact or expiry the trail stops emitting
+at the last flight position and its existing particles finish. Expiring before
+the plane skips Hit.
+The plane belongs to the editor window. Previewing does not cast the skill.
+
 ### Composite Payloads And Steps
 
-`CompositeSkillPayloadDef` is the payload to use when one skill must do more
-than one thing (e.g. taunt **and** heal **and** buff). It holds an authored
-`[SerializeReference] List<SkillEffectStep>` and is itself the skill's single
-root payload — it uniquely owns `helperFacingMode`, `chainContinueMode`, and
-`chainContinueNormalizedTime`, since those fields describe the skill, not any
-one effect.
+`CompositeSkillPayloadDef` holds the ordered list of steps for every executable skill. The root owns helper facing and chain continuation for the cast.
 
 Gameplay callers read facing, continuation, and placement through
 `SkillDefinition.HelperFacingMode`, `GetChainContinueMode()`,
@@ -742,6 +757,12 @@ their required timeline event names; the skill Inspector treats a missing
 marker on `skillClip` as a blocking error, while the runtime warning remains as
 a final safeguard.
 
+**Open Special Shoot Points** arms an enemy's next opening marker. Set Point
+Count, Active Duration (seconds, zero inherits) and Timeout Status on the
+payload. A follow-up skill can select the same asset in **Advanced → Remove
+Self Status On Completion**. The caster consumes the status on successful
+skill playback completion for that request, including when its AI branch has ended.
+
 Payloads whose listener starts at payload execution can override
 `RequiresTimelineEventAfterCastPoint(eventName)`. `TauntSkillPayloadDef` and
 `TargetedDeliverySkillPayloadDef` require every `TauntApply` / `DeliveryRelease`
@@ -761,14 +782,12 @@ nested composites are not followed, so cycles cannot hang Inspector validation;
 use it instead of `payload as T` when a system needs to know whether a skill
 has, for example, a `ProjectileSkillPayloadDef` anywhere in its execution.
 
-Author a composite through the skill inspector's **Execution Authoring**
-section: pick `Composite` as the Execution Type, then use the **Composite Step
-Payloads** panel to create/replace/remove each `PayloadStep`'s wrapped payload
-(embedded the same way the root payload is) and edit its nested inspector
-inline. This raw panel remains available, but the normal designer path for a
-node-owned ability is the **Ability Cards** workflow described in
-**Node-Centric Ability Authoring** below, which never requires opening this
-Inspector.
+Author components in the Skill Inspector or use Ability Cards for node-owned abilities.
+
+Under **Gameplay & Effects → Effect Steps**, each row shows its execution order,
+effect type and required upgrade ID (or **no upgrade required**) while folded.
+Expand a row to edit its payload or change its order. Existing steps start folded
+when the Inspector opens, and adding a component opens its new row.
 
 Step *structure* — add, reorder, remove, and set `requiredUpgradeId` — can
 also be authored from **Tools > RB > Skills > Active Skill Tree Editor**'s
@@ -788,7 +807,7 @@ resets its scroll offset whenever a sibling/descendant `IMGUIContainer`'s
 measured height changes, which happens on essentially every repaint while the
 window has focus (confirmed reproducing through at least Unity 6000.0.8f1;
 this project is on 6000.0.58f2). Deep payload fields (prefabs, numbers, status
-lists) stay in the skill Inspector's existing Composite Step Payloads section.
+lists) stay in the skill Inspector's Effect Steps section.
 The panel is only enabled when the open tree resolves to exactly one owner and
 that owner is a `SkillDefinition` with an embedded `CompositeSkillPayloadDef`
 root — a tree shared by multiple skill Variants, a tree owned by a
@@ -2552,7 +2571,7 @@ never stops the ones after it, and the composite commits as soon as **one**
 enabled step succeeded. Steps that fail after that are logged with their index
 and reason, but the effects that did land are never made free. A composite whose
 enabled steps all fail — or that has no enabled step at all for the current
-upgrade selection — fails as a whole and commits nothing.
+upgrade selection — fails as a whole and commits nothing. For a single component, a thrown exception reaches the direct `SkillInstance.Cast` caller after the reservation is released.
 
 `SkillCastOrchestrator` raises `CastExecutionFailed`, re-exposed by
 `CharacterSkillManager`, which `SkillCastFeedbackPresenter` renders.
@@ -2791,17 +2810,36 @@ the returned object. Projectile ball, pre-cast window, status loops and animatio
 loops also retain leases. Grenade/status/pre-cast fallback paths no longer bypass the
 central spawn switch. Indicators and editor preview objects retain their own owners.
 
+## Projectile Designer presets at skill release
+
+The release's Shot Pattern overrides the payload's optional Shot Pattern. Its entries supply the
+count and local launch poses at the resolved cast/marker origin. Without a pattern
+the payload uses its existing projectile-count stat and spread angle. The release
+chooses its ProjectileConfig from the marker override or payload/prefab default.
+Assign Projectile Motion there. All entries inherit the same captured target point
+and target lifetime, and the payload reports one successful release if any shot spawns.
+
+From a selected release, **Open Projectile Designer** binds the Scene handles to its marker ID and samples the cast origin at its release frame. **Skill Aim** retains target-directed launch. **Character Forward on Ground** projects the character's release-frame forward onto the horizontal plane. Motion can still use the locked target. Pattern and Motion edits are draft-local until Timeline **Save All** embeds the edited assets in the skill. Editing inherited motion also copies its effective Projectile Config, including speed and collision modules.
+
+During authored Motion, each projectile sweeps its own path with a kinematic Rigidbody. This lets several shots start at the same position even when their visual prefabs have solid child colliders. Returning the projectile to the pool restores its original body mode.
+
+A release can retain its Projectile Config and inherit the skill's speed with **Use skill speed**. Older releases with an explicit config keep its Base Speed. Editing a payload fan's launch offset retains its world-up spread at other aim elevations. Generating a new Fan or Ring explicitly uses the pattern's local firing plane.
+
 ## Projectile Defensive Parry
 
 Main-clip StandardSkills with a projectile payload expose a **ProjectileRelease** track. Right-click the track to add a release at the cursor, or select its label and add at the playhead. Drag a marker to retime it. Its details control the release time and optional Parry Window. **Save All** persists the markers and windows together. A window belongs to the marker's persistent ID, including when two markers cross. Deleting a marker also removes its window in the same Undo operation.
 
+Right-click a release marker and choose **Duplicate ProjectileRelease**, or use the same button in **Event Details**. When markers overlap, choose the release by its number and time in the submenu. The Timeline selects the copy on the next free frame, or a previous free frame at the end of the playable clip. The copy keeps the launch settings, shared preset links and skill defaults. Marker-specific projectile overrides and any linked Parry Window are copied independently. Open and Close shift with the new release and stay within the clip. One Undo removes the copy and its window.
+
 Select a **ProjectileRelease** marker to edit its volley. Enable **Override Launch Offset** and enter coordinates in meters relative to Cast Origin, or click **Create / Select Launch Position** and move the Scene handle at the release frame. Moving the handle enables the override for that marker. A zero offset fires from Cast Origin. Clear the override to inherit the payload offset. With an empty track, the **Cast Point** handle edits the payload offset.
 
-Assign a **Projectile Config** asset on the marker to use its behavior and Base Speed for that volley. Leave it empty to use the payload's config (or the projectile prefab's config) and the skill's Projectile Speed. Click **Save All**. Each marker retains its offset and config when retimed.
+Assign a **Projectile Config** asset on the marker to use its behavior and Base Speed for that volley. **Use skill speed** overrides the speed source independently. Leave the config empty to use the payload's config (or the projectile prefab's config) and the skill's Projectile Speed. Click **Save All**. Each marker retains its offset and config when retimed.
 
-Each release uses the skill's Projectile Count and the payload's Spread Angle. Three simultaneous projectiles use one marker with Count 3. Three distinct volleys use three markers. With an empty track the projectile still fires once at Cast Point. Other composite steps retain their own timing. The first opened hitbox or successful volley commits the reserved cost once. Interruption closes an active hitbox and cancels outstanding releases. A shot already in flight continues independently.
+With both Pattern fields empty, each release uses the skill's Projectile Count and the payload's Spread Angle. Three simultaneous projectiles use one marker with Count 3. Three distinct volleys use three markers. With an empty track the projectile still fires once at Cast Point. Other composite steps retain their own timing. The first opened hitbox or successful volley commits the reserved cost once. Interruption closes an active hitbox and cancels outstanding releases. A shot already in flight continues independently.
 
-**XGRH01_Action06** has one release at 0.5341144 of its main clip and a Parry window from 0.47027028 to 0.61621624. Its two scythe swings share the cast cost with the volley. The boss uses its skill Turn Speed to track the locked target until the final release. Each volley samples the current launch point and target body position. A released projectile keeps its launch direction.
+**XGRH01_Action06** uses **Skill Aim** with zero pattern rotation. At release the center shot aims from the offset muzzle to the locked target's body. Four straight shots flank it at ±10° and ±20°. The marker config sets speed to 95 m/s and the straight motion ends after 90 m or earlier on impact. The two scythe swings and the volley share one cast cost. The Parry window follows the release ID. A command accepted in that window intercepts one projectile on contact with the player or their guarding ally.
+
+While a defender guards an accepted projectile volley, the same cast's melee hitboxes deal damage to that defender without applying knockback. Other actors take the hitbox's configured knockback. The protection ends when the guard ends or the volley is resolved.
 
 **CastReleased** signals the Cast Point. **CharacterSkillManager.ProjectileReleased(requestId, markerId)** signals a successful spawn once per volley. A legacy Cast Point volley supplies a null marker ID.
 

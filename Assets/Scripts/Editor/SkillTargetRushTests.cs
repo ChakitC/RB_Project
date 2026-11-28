@@ -76,7 +76,7 @@ public sealed partial class SkillTargetRushTests
     SkillDefinition Skill()
     {
         var skill = Keep(ScriptableObject.CreateInstance<SkillDefinition>());
-        skill.payload = Keep(ScriptableObject.CreateInstance<SkillArchitectureProbePayload>());
+        skill.payload = Keep(CompositeSkillFixture.Wrap(skill, Keep(ScriptableObject.CreateInstance<SkillArchitectureProbePayload>())));
         skill.skillClip = new ClipTransition { Clip = Clip(.5f) };
         skill.castPointNormalized = .35f; skill.baseManaCost = 25f;
         skill.TargetRush.enabled = true;
@@ -223,7 +223,7 @@ public sealed partial class SkillTargetRushTests
                 Assert.That(pose.Time, Is.EqualTo(playHit ? pose.Weight * .3d : 0d).Within(.000001d));
                 Assert.That(pose.Weight, Is.GreaterThanOrEqualTo(previousWeight));
                 previousWeight = pose.Weight;
-                Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.Zero);
+                Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.Zero);
                 if (!acted && pose.Weight > .2f)
                 {
                     acted = true;
@@ -249,7 +249,7 @@ public sealed partial class SkillTargetRushTests
                         cast.Tick();
                         Assert.That(poseField.GetValue(rushPlayback), Is.Null);
                         Assert.That(user.StoredEnergy, Is.EqualTo(100f));
-                        Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.Zero);
+                        Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.Zero);
                         if (ending == "disable") actor.gameObject.SetActive(true);
                         Assert.That(actor.stateHub.CanMove(), Is.True);
                         yield break;
@@ -286,7 +286,7 @@ public sealed partial class SkillTargetRushTests
             Assert.That(played.Count, Is.EqualTo(1), "Early audio is consumed once and retained across the Hit handoff");
         }
         Evaluate(actor, .3f); Evaluate(actor, .4f);
-        Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.EqualTo(1));
+        Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.EqualTo(1));
         Assert.That(user.StoredEnergy, Is.EqualTo(75f));
     }
 
@@ -511,7 +511,7 @@ public sealed partial class SkillTargetRushTests
             cast.Tick();
             Assert.That(poseField.GetValue(rushPlayback), Is.Null);
             Assert.That(user.StoredEnergy, Is.EqualTo(100f));
-            Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.Zero);
+            Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.Zero);
             if (ending == "disable") actor.gameObject.SetActive(true);
             yield break;
         }
@@ -525,7 +525,7 @@ public sealed partial class SkillTargetRushTests
         Assert.That(pose.Weight, Is.EqualTo(1f));
         Assert.That(actor.AnimDriver.TryEndSkillApproach(result.RequestId), Is.True);
         Evaluate(actor, .2f);
-        Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.EqualTo(1));
+        Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.EqualTo(1));
         Assert.That(user.StoredEnergy, Is.EqualTo(75f));
         Assert.That(poseField.GetValue(rushPlayback), Is.Null);
     }
@@ -552,7 +552,7 @@ public sealed partial class SkillTargetRushTests
         Assert.That(actor.transform.position, Is.EqualTo(Vector3.zero));
         Evaluate(actor, .2f); cast.Tick();
         Assert.That(Phase(actor, result.RequestId), Is.EqualTo(SkillAnimationPhase.Loop), "An accepted deferred Impact cannot skip Loop when close.");
-        Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.Zero);
+        Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.Zero);
         Evaluate(actor, 1f);
         Assert.That(actor.GetComponent<AnimancerComponent>().Layers[0].CurrentState.NormalizedTime, Is.LessThan(.01f),
             "The boundary binds Impact before a slow frame can skip the first Loop cycle.");
@@ -580,7 +580,7 @@ public sealed partial class SkillTargetRushTests
         else { actor.gameObject.SetActive(false); cast.Tick(); }
         Assert.That(cast.HasPendingCast, Is.False);
         Assert.That(user.CurrentEnergy, Is.EqualTo(100f));
-        Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.Zero);
+        Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.Zero);
         actor.gameObject.SetActive(true); target.gameObject.SetActive(true);
         Assert.That(Start(cast, actor, target, skill, user).Started, Is.True, "No stale reservation blocks a replacement cast.");
         cast.CancelPendingCast();
@@ -640,7 +640,7 @@ public sealed partial class SkillTargetRushTests
                 var position = actor.transform.position; cast.Tick();
                 Assert.That(actor.transform.position, Is.EqualTo(position), "Rush cannot move again while Parry owns movement.");
                 Assert.That(Phase(actor, result.RequestId), Is.EqualTo(loop ? SkillAnimationPhase.Loop : SkillAnimationPhase.Start));
-                Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.Zero);
+                Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.Zero);
                 yield return null;
             }
             if (loop) Assert.That(state.NormalizedTime, Is.EqualTo(2.9f).Within(.001f), "Impact belongs to the accepted Loop cycle.");
@@ -659,7 +659,7 @@ public sealed partial class SkillTargetRushTests
             cast.SetTargetRushParrySuspended(result.RequestId, false);
             float deadline = Time.realtimeSinceStartup + 8f;
             while (cast.HasPendingCast && Time.realtimeSinceStartup < deadline) { cast.Tick(); yield return null; }
-            Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.EqualTo(1));
+            Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.EqualTo(1));
             Assert.That(user.StoredEnergy, Is.EqualTo(75f));
         }
     }
@@ -744,7 +744,7 @@ public sealed partial class SkillTargetRushTests
             useAnimationDriver: false, allowTargetRush: true, primaryTarget: SkillTargetHandle.For(target))).Started, Is.False);
         Assert.That(actor.AnimDriver.TryPlaySkill(99, skill, .35f), Is.False);
         Assert.That(actor.AnimDriver.TryPlayChainSkill(99, skill, .35f, false, .5f), Is.False);
-        Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.Zero);
+        Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.Zero);
         Assert.That(user.CurrentEnergy, Is.EqualTo(100f));
     }
 
@@ -761,7 +761,7 @@ public sealed partial class SkillTargetRushTests
         Evaluate(actor, .2f); Assert.That(releases, Is.Zero); cast.Tick();
         Assert.That(Phase(actor, result.RequestId), Is.EqualTo(SkillAnimationPhase.Hit));
         Evaluate(actor, .3f); Evaluate(actor, .4f);
-        Assert.That(releases, Is.EqualTo(1)); Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.EqualTo(1));
+        Assert.That(releases, Is.EqualTo(1)); Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.EqualTo(1));
         Assert.That(user.StoredEnergy, Is.EqualTo(75f)); Assert.That(cast.HasPendingCast, Is.False);
     }
 
@@ -794,7 +794,7 @@ public sealed partial class SkillTargetRushTests
         }
         else target.HealthSystem.Die();
         cast.Tick(); Assert.That(cast.HasPendingCast, Is.False);
-        Assert.That(user.CurrentEnergy, Is.EqualTo(100f)); Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.Zero);
+        Assert.That(user.CurrentEnergy, Is.EqualTo(100f)); Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.Zero);
     }
 
     [Test]
@@ -854,6 +854,7 @@ public sealed partial class SkillTargetRushTests
         AssetDatabase.CreateFolder("Assets", folder.Substring(7));
         AssetDatabase.CreateAsset(skill, folder + "/Skill.asset");
         foreach (var clip in new[] { skill.skillClip.Clip, skill.TargetRush.startClip.Clip, skill.TargetRush.loopClip.Clip }) AssetDatabase.AddObjectToAsset(clip, skill);
+        AssetDatabase.AddObjectToAsset(skill.Component<SkillArchitectureProbePayload>(), skill);
         AssetDatabase.AddObjectToAsset(skill.payload, skill); EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
         var draft = Keep(AnimationTimelineDraftSession.Create(skill, "main"));
         CollectionAssert.AreEqual(new[] { "rush.start", "rush.loop", "main" }, AnimationVfxTimelineSourceFactory.GetEntries(skill).Select(e => e.Id));
@@ -897,7 +898,7 @@ public sealed partial class SkillTargetRushTests
             if (moving) { target.transform.position += Vector3.right * dt; Physics.SyncTransforms(); }
             cast.Tick();
             Vector3 once = actor.transform.position; cast.Tick(); Assert.That(actor.transform.position, Is.EqualTo(once));
-            Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.Zero);
+            Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.Zero);
             if (Phase(actor, result.RequestId) == SkillAnimationPhase.Loop) yield return null;
         }
         Assert.That(Phase(actor, result.RequestId), Is.EqualTo(SkillAnimationPhase.Hit));
@@ -906,7 +907,7 @@ public sealed partial class SkillTargetRushTests
             target.transform.position - actor.transform.forward * skill.TargetRush.stoppingDistance;
         Assert.That(Vector3.ProjectOnPlane(actor.transform.position - endpoint, Vector3.up).magnitude, Is.LessThan(.02f));
         Evaluate(actor, .3f); Evaluate(actor, .4f);
-        Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.EqualTo(1));
+        Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.EqualTo(1));
         Assert.That(user.StoredEnergy, Is.EqualTo(75f));
     }
 
@@ -947,7 +948,7 @@ public sealed partial class SkillTargetRushTests
             yield return null;
         }
         Assert.That(maxLoop, Is.GreaterThan(1f), $"cancel={cancelled}; pending={cast.HasPendingCast}; actor={actor.transform.position}; target={target.transform.position}; timeScale={Time.timeScale}");
-        var payload = (SkillArchitectureProbePayload)skill.payload;
+        var payload = skill.Component<SkillArchitectureProbePayload>();
         Assert.That(payload.Executions, Is.EqualTo(1)); Assert.That(user.StoredEnergy, Is.EqualTo(75f));
         Assert.That(actor.transform.position.x - Origin.x, locked ? Is.EqualTo(0f).Within(.05f) : Is.GreaterThan(1f));
         Assert.That(Vector3.Dot(payload.LastContext.AimDirection, actor.transform.forward), Is.GreaterThan(.99f));
@@ -979,7 +980,7 @@ public sealed partial class SkillTargetRushTests
             if (frames++ < 3) System.Threading.Thread.Sleep(80);
             yield return null;
         }
-        Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.EqualTo(1));
+        Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.EqualTo(1));
         actor.AnimDriver.CancelSkillCastRequest(result.RequestId);
     }
 
@@ -993,7 +994,7 @@ public sealed partial class SkillTargetRushTests
         skill.TargetRush.enabled = true; skill.TargetRush.mode = SkillTargetRushMode.LockedPosition;
         skill.TargetRush.startClip = new ClipTransition { Clip = Clip(.15f), FadeDuration = 0f };
         skill.TargetRush.loopClip = new ClipTransition { Clip = Clip(.1f, true) };
-        var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
+        var payload = skill.Component<PrefabHitboxSkillPayloadDef>();
         typeof(PrefabHitboxSkillPayloadDef).GetField("showDamageNumbers", Hidden).SetValue(payload, false);
         var group = new SkillHitboxLayoutData.HitBoxGroupData { GroupKey = "Strike", Anchor = SkillHitboxLayoutData.AnchorSpace.CasterRoot };
         group.Shapes.Add(new SkillHitboxLayoutData.HitBoxShapeData { Type = SkillHitboxLayoutData.HitBoxType.Box,
@@ -1042,7 +1043,7 @@ public sealed partial class SkillTargetRushTests
         Physics.SyncTransforms();
         while (cast.HasPendingCast && Time.realtimeSinceStartup < deadline) { cast.Tick(); yield return null; }
         Assert.That(cast.HasPendingCast, Is.False);
-        Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.Zero);
+        Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.Zero);
         Assert.That(user.CurrentEnergy, Is.EqualTo(100f));
         if (reason == "disable") actor.gameObject.SetActive(true);
         Assert.That(actor.stateHub.CanMove(), Is.True);

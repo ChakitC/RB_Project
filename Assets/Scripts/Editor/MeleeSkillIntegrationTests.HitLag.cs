@@ -22,7 +22,7 @@ public sealed partial class MeleeSkillIntegrationTests
             var extraCollider = target.gameObject.AddComponent<SphereCollider>();
             var otherCollider = other.gameObject.AddComponent<BoxCollider>();
             var combo = MakeCombo(1, twoWindows: true);
-            var payload = (PrefabHitboxSkillPayloadDef)combo.ComboSteps[0].executionSkill.payload;
+            var payload = combo.ComboSteps[0].executionSkill.Component<PrefabHitboxSkillPayloadDef>();
             Set(payload.Steps[0], "hitLagDuration", .1f); Set(payload.Steps[0], "hitLagTimeScale", .1f);
             Set(payload.Steps[1], "hitLagDuration", .3f); Set(payload.Steps[1], "hitLagTimeScale", .02f);
             Set(payload.Steps[1], "hitLagUseCurve", true);

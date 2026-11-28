@@ -17,7 +17,7 @@ public sealed class ThreeBeatParryTests
         skill.CollectRequiredTimelineValidationIssues(issues);
         Assert.IsEmpty(issues, "Trimmed clips must retain valid payload and VFX markers.");
         Assert.AreEqual(path, AssetDatabase.GetAssetPath(skill.payload), "Never modify production payloads through test copies.");
-        Assert.AreEqual(1, ((PrefabHitboxSkillPayloadDef)skill.payload).Steps.Count);
+        Assert.AreEqual(1, (skill.Component<PrefabHitboxSkillPayloadDef>()).Steps.Count);
         Assert.IsTrue(skill.defensiveParry.IsConfigured);
         Assert.AreEqual(mode, skill.defensiveParry.mode);
         Assert.AreEqual(1, skill.defensiveParry.windows.Length);

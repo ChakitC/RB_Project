@@ -52,6 +52,15 @@ MonoBehaviour:
   comboGraphEdges: []
   placementTimingSource: 0
   placementPointNormalized: 0.35
+  activationZone:
+    enabled: 0
+    direction: 0
+    gap: 0
+    sideOffset: 0
+    width: 2
+    depth: 2
+    minHeight: -0.25
+    maxHeight: 2
   parrySettings:
     enabled: 0
     mode: 0
@@ -107,7 +116,7 @@ MonoBehaviour:
   baseEffectDuration: 0
   baseHealPower: 0
   upgradeTree: {fileID: 0}
-  payload: {fileID: 8480601028678791279}
+  payload: {fileID: 5937963449052683972}
   castCue: {fileID: 0}
   skillClip:
     _FadeDuration: 0.04
@@ -197,7 +206,9 @@ MonoBehaviour:
     castTurnEndNormalized: 0.112500004
   ignoreCharacterCollisionDuringRootMotion: 1
   preserveVerticalRootMotion: 1
+  applyClipRootYaw: 0
   castPointNormalized: 0.28125
+  projectileReleases: []
   skillVfxEvents:
   - cueIndex: 0
     action: 0
@@ -325,6 +336,33 @@ MonoBehaviour:
   references:
     version: 2
     RefIds: []
+--- !u!114 &5937963449052683972
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1efc9a3026324a84da09f79a740fc6cf, type: 3}
+  m_Name: Composite Execution
+  m_EditorClassIdentifier: Assembly-CSharp::CompositeSkillPayloadDef
+  helperFacingMode: 0
+  chainContinueMode: 0
+  chainContinueNormalizedTime: 1
+  steps:
+  - rid: 4593112478561861809
+  overrideTargetPlacement: 0
+  targetStandOffDistanceAtCastPoint: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 4593112478561861809
+      type: {class: PayloadStep, ns: , asm: Assembly-CSharp}
+      data:
+        requiredUpgradeId: 
+        payload: {fileID: 8480601028678791279}
 --- !u!114 &8480601028678791279
 MonoBehaviour:
   m_ObjectHideFlags: 0

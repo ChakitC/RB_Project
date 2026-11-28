@@ -471,6 +471,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SpecialShootPointAnchorSet
   anchors:
   - anchor: {fileID: 3416535660533852618}
+    anchorId: 
     enabled: 1
     localPosition: {x: -0.0000031017562, y: -0.084669776, z: 0.555687}
     localEulerAngles: {x: 0, y: 0, z: 0}
@@ -478,6 +479,7 @@ MonoBehaviour:
     vfxScale: 0.75555557
     hitZone: 2
   - anchor: {fileID: 3883208520798715706}
+    anchorId: 
     enabled: 1
     localPosition: {x: -0.35000014, y: 0.01577165, z: 0.78218496}
     localEulerAngles: {x: 0, y: 0, z: 0}
@@ -485,6 +487,7 @@ MonoBehaviour:
     vfxScale: 0.93333334
     hitZone: 1
   - anchor: {fileID: 8551058396463967369}
+    anchorId: 
     enabled: 1
     localPosition: {x: -0.26724243, y: 0.39546055, z: 0.08955713}
     localEulerAngles: {x: 0, y: 0, z: 0}
@@ -492,6 +495,7 @@ MonoBehaviour:
     vfxScale: 0.75555557
     hitZone: 1
   - anchor: {fileID: 1571060939372200369}
+    anchorId: 
     enabled: 1
     localPosition: {x: 0.26778314, y: 0.88291466, z: -0.045026593}
     localEulerAngles: {x: 0, y: 0, z: 0}
@@ -499,6 +503,7 @@ MonoBehaviour:
     vfxScale: 0.75555557
     hitZone: 1
   - anchor: {fileID: 4664700684279117214}
+    anchorId: 
     enabled: 1
     localPosition: {x: 0.22410348, y: -0.044178445, z: -0.120900735}
     localEulerAngles: {x: 0, y: 0, z: 0}
@@ -506,6 +511,7 @@ MonoBehaviour:
     vfxScale: 0.75555557
     hitZone: 1
   - anchor: {fileID: 4288973242366594889}
+    anchorId: 
     enabled: 1
     localPosition: {x: -0.21887873, y: -0.03990475, z: -0.13149184}
     localEulerAngles: {x: 0, y: 0, z: 0}
@@ -513,11 +519,20 @@ MonoBehaviour:
     vfxScale: 0.75555557
     hitZone: 1
   - anchor: {fileID: 5749392561788699747}
+    anchorId: 
     enabled: 1
     localPosition: {x: -0.00000011329348, y: 0.9253116, z: 0.4666705}
     localEulerAngles: {x: 0, y: 0, z: 0}
     colliderRadius: 0.38
     vfxScale: 0.84444445
+    hitZone: 1
+  - anchor: {fileID: 204128006409901539}
+    anchorId: shoulder.l
+    enabled: 1
+    localPosition: {x: -0.3238133, y: 0.54287404, z: 0.3407451}
+    localEulerAngles: {x: 0, y: 0, z: 0}
+    colliderRadius: 0.47
+    vfxScale: 1
     hitZone: 1
 --- !u!1 &880570072157287298
 GameObject:

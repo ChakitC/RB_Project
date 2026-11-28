@@ -95,7 +95,7 @@ public sealed partial class MeleeSkillIntegrationTests
         var caster = MakeRig(false); var combo = MakeCombo(1, twoWindows: overlap);
         var skill = combo.ComboSteps[0].executionSkill;
         skill.defensiveParry = new SkillDefensiveParrySettings { windowEndNormalized = .95f };
-        var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
+        var payload = skill.Component<PrefabHitboxSkillPayloadDef>();
         if (overlap)
         {
             skill.defensiveParry.hitboxSteps = new[] { 0 };
@@ -385,7 +385,7 @@ public sealed partial class MeleeSkillIntegrationTests
             var secondCollider = target.gameObject.AddComponent<SphereCollider>();
             var otherCollider = other.gameObject.AddComponent<BoxCollider>();
             var combo = MakeCombo(1, twoWindows: true);
-            var payload = (PrefabHitboxSkillPayloadDef)combo.ComboSteps[0].executionSkill.payload;
+            var payload = combo.ComboSteps[0].executionSkill.Component<PrefabHitboxSkillPayloadDef>();
             Set(payload.Steps[0], "cameraShakeStrength", strength);
             Set(payload.Steps[1], "cameraShakeStrength", strength * 3f);
             Set(payload.Steps[0], "cameraShakeDuration", .1f);
@@ -466,7 +466,7 @@ public sealed partial class MeleeSkillIntegrationTests
         if (missingMarker)
             stepSkill.skillClip = new ClipTransition { Clip = MakeClip() };
         else
-            stepSkill.payload = Track(ScriptableObject.CreateInstance<ProjectileSkillPayloadDef>());
+            stepSkill.payload = Track(CompositeSkillFixture.Wrap(stepSkill, Track(ScriptableObject.CreateInstance<ProjectileSkillPayloadDef>())));
         context.baseStats.animProfile.lightMeleeSkill = combo;
 
         Assert.That(context.MeleeController.TryStartMelee(MeleeType.Light), Is.False);
@@ -487,7 +487,7 @@ public sealed partial class MeleeSkillIntegrationTests
         var caster = MakeRig(false);
         var user = caster.GetComponentInChildren<ProbeSkillUserBehaviour>();
         var skill = Track(ScriptableObject.CreateInstance<SkillDefinition>());
-        skill.payload = Track(ScriptableObject.CreateInstance<ProjectileSkillPayloadDef>());
+        skill.payload = Track(CompositeSkillFixture.Wrap(skill, Track(ScriptableObject.CreateInstance<ProjectileSkillPayloadDef>())));
         skill.baseManaCost = 25f;
         var instance = new SkillInstance { def = skill };
         float energy = user.currentEnagy;
@@ -523,7 +523,7 @@ public sealed partial class MeleeSkillIntegrationTests
         skill.castPointNormalized = .4f;
         AddEvent(skill.skillClip, eventTime, CombatTimelineEventName.TauntApply);
         var payload = Track(ScriptableObject.CreateInstance<TauntSkillPayloadDef>());
-        skill.payload = payload;
+        skill.payload = Track(CompositeSkillFixture.Wrap(skill, payload));
         var status = Track(ScriptableObject.CreateInstance<StatusEffectDef>());
         status.effectId = "test.timeline.taunt";
         status.tags.Add(StatusEffectTags.Taunt);
@@ -690,7 +690,7 @@ public sealed partial class MeleeSkillIntegrationTests
         AddEvent(skill.skillClip, .05f, CombatTimelineEventName.HitStart);
         AddEvent(skill.skillClip, .35f, CombatTimelineEventName.HitEnd);
         AddEvent(skill.skillClip, .65f, CombatTimelineEventName.HitEnd);
-        Set(skill.payload, "endEventSteps", new List<int> { 1, 0 });
+        Set(skill.Component<PrefabHitboxSkillPayloadDef>(), "endEventSteps", new List<int> { 1, 0 });
         caster.baseStats.animProfile.lightMeleeSkill = combo;
         Assert.That(caster.MeleeController.TryStartMelee(MeleeType.Light), Is.True);
         var runtime = caster.MeleeController.GetComponentInChildren<SkillHitboxSequenceRuntime>();
@@ -877,7 +877,7 @@ public sealed partial class MeleeSkillIntegrationTests
     {
         var caster = MakeRig(false);
         var skill = MakeSkill();
-        var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
+        var payload = skill.Component<PrefabHitboxSkillPayloadDef>();
         payload.HitboxLayout.Groups[0].AnchorPath = "MissingBone";
         var user = caster.GetComponentInChildren<ProbeSkillUserBehaviour>();
         var context = new SkillCastContext(user, skill, default, caster.AnimBrain, 123,
@@ -893,7 +893,7 @@ public sealed partial class MeleeSkillIntegrationTests
     {
         var caster = MakeRig(false);
         var skill = MakeSkill();
-        var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
+        var payload = skill.Component<PrefabHitboxSkillPayloadDef>();
         var hand = caster.transform.Find("Hand");
         hand.localPosition = new Vector3(3, 4, 5);
         hand.localRotation = Quaternion.Euler(0, 50, 10);
@@ -984,7 +984,7 @@ public sealed partial class MeleeSkillIntegrationTests
         }
         var payload = Track(ScriptableObject.CreateInstance<PrefabHitboxSkillPayloadDef>());
         payload.name = "Melee Hitboxes";
-        skill.payload = payload;
+        skill.payload = Track(CompositeSkillFixture.Wrap(skill, payload));
         var data = new SerializedObject(payload);
         data.FindProperty("anchorMode").enumValueIndex = (int)PrefabHitboxSkillPayloadDef.HitboxAnchorMode.CasterRoot;
         var steps = data.FindProperty("steps"); steps.arraySize = twoWindows ? 2 : 1;
@@ -1015,7 +1015,7 @@ public sealed partial class MeleeSkillIntegrationTests
             skill.skillId = "test.melee." + i;
             skill.name = skill.displayName = "Step " + i;
             // Damage-number pooling is Play Mode presentation, outside these combat assertions.
-            Set(skill.payload, "showDamageNumbers", false);
+            Set(skill.Component<PrefabHitboxSkillPayloadDef>(), "showDamageNumbers", false);
             steps.Add(new SkillComboStep(skill, "step-" + i, new Vector2(.35f, .85f), true));
         }
         combo.comboEnabled = true; Set(combo, "comboSteps", steps);
@@ -1026,7 +1026,7 @@ public sealed partial class MeleeSkillIntegrationTests
         var group = new SkillHitboxLayoutData.HitBoxGroupData { GroupKey = "Strike",
             Anchor = SkillHitboxLayoutData.AnchorSpace.AnimatorRoot, AnchorPath = "Hand" };
         group.Shapes.Add(new SkillHitboxLayoutData.HitBoxShapeData { Type = SkillHitboxLayoutData.HitBoxType.Box });
-        ((PrefabHitboxSkillPayloadDef)skill.payload).ReplaceHitboxLayoutGroups(new List<SkillHitboxLayoutData.HitBoxGroupData> { group });
+        (skill.Component<PrefabHitboxSkillPayloadDef>()).ReplaceHitboxLayoutGroups(new List<SkillHitboxLayoutData.HitBoxGroupData> { group });
     }
 
     AnimationClip MakeClip()

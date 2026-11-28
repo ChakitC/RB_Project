@@ -111,11 +111,14 @@ public static class ThreeBeatParryTestAuthoring
                     vfx.DeleteArrayElementAtIndex(i);
         }
         serialized.ApplyModifiedPropertiesWithoutUndo();
-        var payload = new SerializedObject(skill.payload);
+        if (!skill.TryFindPayload(out PrefabHitboxSkillPayloadDef hitbox) ||
+            AssetDatabase.GetAssetPath(hitbox) != AssetDatabase.GetAssetPath(skill))
+            throw new InvalidOperationException("Expected an embedded Hitbox on the sample.");
+        var payload = new SerializedObject(hitbox);
         payload.FindProperty("steps").arraySize = 1;
         payload.ApplyModifiedPropertiesWithoutUndo();
-        EditorUtility.SetDirty(skill.payload); EditorUtility.SetDirty(skill);
-        AssetDatabase.SaveAssetIfDirty(skill.payload); AssetDatabase.SaveAssetIfDirty(skill);
+        EditorUtility.SetDirty(hitbox); EditorUtility.SetDirty(skill);
+        AssetDatabase.SaveAssetIfDirty(hitbox); AssetDatabase.SaveAssetIfDirty(skill);
         return skill;
     }
 }

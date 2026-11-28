@@ -353,11 +353,14 @@ public sealed partial class DefensiveParryTestHarness : MonoBehaviour
         else
         {
             result = Rector.SkillManager.TryStartExternalSkill(chargeSkill, "DefensiveParryTest",
-                usePlanarRootMotion: true, primaryTarget: SkillTargetHandle.For(Player));
+                usePlanarRootMotion: true, stampCooldown: false, primaryTarget: SkillTargetHandle.For(Player));
         }
-        if (result.Started) SetTestControlsOpen(false);
-        autoRequested = false;
-        autoWindow = -1;
+        if (result.Started)
+        {
+            SetTestControlsOpen(false);
+            autoRequested = false;
+            autoWindow = -1;
+        }
         Status = $"{SkillLabel(chargeSkill)}: {result.Kind}, request {result.RequestId}";
     }
     public void RequestParry()

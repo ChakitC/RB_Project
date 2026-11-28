@@ -62,11 +62,8 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     {
         None = 0,
         Skill = 1,
-        UtilityWarpOut = 2,
-        UtilityWarpIn = 3,
+        Warp = 2,
         ChainSkill = 4,
-        ChainUtilityWarpOut = 5,
-        ChainUtilityWarpIn = 6,
         Melee = 7,
         Dead = 8,
         StatusEffect = 9,
@@ -90,9 +87,14 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         public readonly PlaybackKind Kind;
         public readonly PlaybackPhase Phase;
         public readonly int RequestId;
+        public readonly bool IsChain;
 
         public PlaybackSignal(PlaybackKind kind, PlaybackPhase phase, int requestId)
+            : this(kind, phase, requestId, kind == PlaybackKind.ChainSkill || kind == PlaybackKind.ChainCutscene) { }
+
+        internal PlaybackSignal(PlaybackKind kind, PlaybackPhase phase, int requestId, bool isChain)
         {
+            IsChain = isChain;
             Kind = kind;
             Phase = phase;
             RequestId = requestId;
@@ -145,9 +147,6 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     public event Action MeleeChainWindowClosed;
     public event Action MeleeStepCompleted;
 
-    private Action onMeleeHitStartCache;
-    private Action onMeleeHitEndCache;
-    
 
     // ----- Runtime inputs -----
     public float MoveSpeed01 { get; set; } // 0..1
@@ -1399,7 +1398,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
             return _chainChannel.Kind;
 
         if (IsUtilityPlaybackActive)
-            return PlaybackKind.UtilityWarpOut;
+            return PlaybackKind.Warp;
 
         if (IsSkillPlaybackActive)
             return PlaybackKind.Skill;
@@ -1450,7 +1449,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
         if (!_utilityChannel.Request.TryReleaseCast())
             return;
 
-        EmitPlaybackSignal(PlaybackKind.UtilityWarpOut, PlaybackPhase.CastMoment, _utilityChannel.RequestId);
+        EmitPlaybackSignal(PlaybackKind.Warp, PlaybackPhase.CastMoment, _utilityChannel.RequestId);
     }
 
     internal void NotifySkillStateExited(bool completedNormally)
@@ -1461,7 +1460,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
 
     internal void NotifyUtilityStateExited(bool completedNormally)
     {
-        sessions.Close(_utilityChannel, PlaybackKind.UtilityWarpOut, completedNormally, true, false,
+        sessions.Close(_utilityChannel, PlaybackKind.Warp, completedNormally, true, false,
             _utilityChannel.RequestId == 0, ClearActiveUtilityRequest, EmitPlaybackSignal);
     }
 
@@ -1569,7 +1568,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     private void ArmUtilityRequest(int requestId, float castPointNormalized)
     {
         _utilityChannel.Request.Begin(requestId, castPointNormalized);
-        _utilityChannel.Kind = PlaybackKind.UtilityWarpOut;
+        _utilityChannel.Kind = PlaybackKind.Warp;
     }
 
     private void ClearActiveSkillRequest()
@@ -1584,7 +1583,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
     private void ClearActiveUtilityRequest()
     {
         _utilityChannel.Clear();
-        _utilityChannel.Kind = PlaybackKind.UtilityWarpOut;
+        _utilityChannel.Kind = PlaybackKind.Warp;
     }
 
     private void InterruptActiveSkillRequest()
@@ -1595,7 +1594,7 @@ public sealed partial class CharacterAnimBrain : MonoBehaviour
 
     private void InterruptActiveUtilityRequest()
     {
-        sessions.Close(_utilityChannel, PlaybackKind.UtilityWarpOut, false, false, false, false,
+        sessions.Close(_utilityChannel, PlaybackKind.Warp, false, false, false, false,
             ClearActiveUtilityRequest, EmitPlaybackSignal);
     }
 

@@ -1527,7 +1527,7 @@ public sealed class ActiveSkillTreeEditorWindow : EditorWindow
         {
             DrawSkillStepsBlocked(skill,
                 $"This skill's execution is a single {SkillPayloadAssetUtility.GetPayloadDisplayName(skill.payload.GetType())}. " +
-                "Change its Execution Type to Composite in the skill Inspector to author steps.");
+                "Use Convert Existing Execution To Composite in the Skill Inspector.");
             return;
         }
 

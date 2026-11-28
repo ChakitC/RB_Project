@@ -36,6 +36,10 @@ public sealed class AnimationVfxSourceAssetDropdown : AdvancedDropdown
             (!hitboxesOnly && (asset is CharacterAnimProfileSO || asset is CutsceneDefSO));
     }
 
+    public static string SourceLabel(ScriptableObject asset) =>
+        asset is SkillDefinition skill && !string.IsNullOrWhiteSpace(skill.displayName) && skill.displayName != asset.name
+            ? $"{asset.name} ({skill.displayName})" : asset.name;
+
     public void ShowPicker(Rect rect)
     {
         Show(rect);
@@ -85,8 +89,7 @@ public sealed class AnimationVfxSourceAssetDropdown : AdvancedDropdown
             foreach (var asset in category)
             {
                 string path = AssetDatabase.GetAssetPath(asset);
-                string name = asset is SkillDefinition skill && !string.IsNullOrWhiteSpace(skill.SkillDefinitionDisplayName)
-                    ? skill.SkillDefinitionDisplayName : asset.name;
+                string name = SourceLabel(asset);
                 var item = new AdvancedDropdownItem($"{name} — {path}") { id = id++,
                     icon = AssetDatabase.GetCachedIcon(path) as Texture2D };
                 group.AddChild(item);

@@ -86,7 +86,10 @@ again to reopen the same tab. Toggling the panel does not restart the trial.
 
 - **Parry** selects the Player, Enemy, skill and starting distance. **C** casts,
   **Space** requests a parry and **R** resets. A successful manual cast returns
-  control to the Player automatically. **Trial options** contains automatic
+  control to the Player automatically. For standard skills such as XGRH01_Action06,
+  press **C** again after the animation ends to repeat the cast with the same actors.
+  These manual casts skip the skill cooldown. AI Combat uses the authored cooldown.
+  **Trial options** contains automatic
   parry, AI pause and facing. **Diagnostics** contains contact, HP and logging.
 - **Target Rush** spawns the controller's assigned Rector (`rushEnemyPrefab`) independently of
   the Parry enemy and pauses automatic combat. Select Follow Target or Locked Position. Cast and compare
@@ -1557,7 +1560,9 @@ whose collider radii already exceed the old root-distance threshold.
 At or inside that body gap, companion selection is
 disabled and normal Parry uses the Player if self-guard eligibility passes.
 Cooperative Parry is exempt from this distance restriction and retains its
-existing Player + Ally eligibility checks. The ready cue and command use the same
+existing Player + Ally eligibility checks. When the pair is ready, the gold
+`ParryReadyFlare` adds four short diagonal rays to its long cross, forming an
+eight-point star. Solo and substitute guards use the original cross. The ready cue and command use the same
 selection rule. Distance is checked when selecting a defender, not after the
 enemy has begun its approach, so accepted Blocks continue normally. Set the
 Inspector's Ally Parry Minimum Distance to zero to disable this restriction.
@@ -1608,9 +1613,13 @@ block-animation-profile-editmode.txt and block-animation-profile-playmode.txt.
 
 ## XGRH01 selectable enemy (2026-11-16)
 
-In TestSkill, press F1, choose Enemy > XGRH01 — 8 Actions, then choose Action.b.l,
-Action.b.r, or Action01 through Action06 in Skill. Use Cast Skill or
-C to play it. A 10 m starting distance is useful for viewing this large model.
+In `Assets/Scenes/TestSkill.unity`, press F1, open the **Parry** tab and choose
+**Enemy → XGRH01 — 9 Actions**. The Skill picker offers Action.b.l, Action.b.r
+and Action01 through Action07. Choose **XGRH01_Action07** and press **C** or
+**Cast skill** to try it. To add another manual test skill, select
+**Defensive Parry Test Controls → Defensive Parry Test Harness → Test Enemies**,
+expand the XGRH01 entry and append the skill asset to **Skills**.
+A 10 m starting distance is useful for viewing this large model.
 Action01 has authored weapon hitboxes and Cooperative Parry. Action04 hits
 during the forward scythe swing (frames 38–51), and Action05 hits around the
 left foot as it lands (frames 49–56). Both use base damage 10. Position the target
@@ -1684,7 +1693,7 @@ manual enemy, skill and combat settings.
 
 ## XGRH01 Action06 projectile trial
 
-In TestSkill, press **F1**, choose **Enemy → XGRH01 — 8 Actions**, then **Skill → XGRH01_Action06**. Start at 6 m or 10 m. Press **C** to cast and **Space** when the Parry cue appears. The 60 FPS clip opens the command window at frame 87, fires on the forward weapon swing at frame 105 and closes at frame 114. The straight shot uses the speed on the selected skill asset.
+In TestSkill, press **F1**, choose **Enemy → XGRH01 — 9 Actions**, then **Skill → XGRH01_Action06**. Start at 6 m or 10 m. Press **C** to cast and **Space** when the Parry cue appears. The 60 FPS clip opens the command window at frame 87, fires on the forward weapon swing at frame 105 and closes at frame 114. The straight shot uses the speed on the selected skill asset.
 
 Compare an unguarded hit with an Ally guard or Player fallback. At long range the caster can finish the animation before the shot reaches the defender. Successful contact plays one Parry Impact and disperses the incoming shot.
 

@@ -63,7 +63,20 @@ public sealed partial class SkillAnimationVfxEditorWindow
             loopPlayback = GUILayout.Toggle(loopPlayback, "Repeat All", EditorStyles.toolbarButton, GUILayout.Width(80));
             DrawTimelineCameraToggle();
             using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
+            {
                 if (GUILayout.Button("+ Parry at Playhead", EditorStyles.toolbarButton, GUILayout.Width(125))) AddAllParryAtPlayhead();
+                var segment = sequence.At(allSeconds);
+                using (new EditorGUI.DisabledScope(segment == null || segment.MediaTime(allSeconds) > segment.End))
+                {
+                    if (GUILayout.Button(new GUIContent("+ DashFlare", "Add a dodge warning in the current phase. Loop VFX play on the first cycle."), EditorStyles.toolbarButton, GUILayout.Width(80)))
+                    {
+                        OpenAllEntry(segment, ClampAllMarkerTime(segment.Source, segment.MediaTime(allSeconds)));
+                        var source = GetSource();
+                        if (source?.EntryId == segment.Id) AddDashFlareAtPlayhead(source);
+                        GUIUtility.ExitGUI();
+                    }
+                }
+            }
             GUILayout.Label("Loop cycles", GUILayout.Width(70));
             EditorGUI.BeginChangeCheck();
             int cycles = EditorGUILayout.IntSlider(allLoopCycles, 1, 8, GUILayout.Width(165));
@@ -146,11 +159,14 @@ public sealed partial class SkillAnimationVfxEditorWindow
 
             var events = segment.Source.Transition.SerializedEvents;
             DrawAllParryMarkers(segment, X);
+            int vfxCueIndex = 0;
             int count = Mathf.Max(0, (events?.NormalizedTimes?.Length ?? 1) - 1);
             for (int i = 0; i < count; i++)
             {
                 string name = events.Names != null && i < events.Names.Length ? events.Names[i]?.name : "Event";
                 Enum.TryParse(name, true, out CombatTimelineEventName kind);
+                if (kind == CombatTimelineEventName.Vfx)
+                    name = BuildVfxMarkerLabel(segment.Source, segment.Id, vfxCueIndex++);
                 int row = kind == CombatTimelineEventName.Vfx ? 1 : kind == CombatTimelineEventName.HitStart || kind == CombatTimelineEventName.HitEnd ? 5 : 6;
                 bool editable = (row == 1 || row == 5) && !IsEventReadOnly(segment.Source, kind);
                 DrawAllMarker(segment, events.NormalizedTimes[i], row, name ?? "Event", new Color(1, .7f, .25f), X, editable ? i : -1);

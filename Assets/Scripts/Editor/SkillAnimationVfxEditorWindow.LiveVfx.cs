@@ -63,6 +63,14 @@ public sealed partial class SkillAnimationVfxEditorWindow
                 case ObjectChangeKind.ChangeAssetObjectProperties:
                     stream.GetChangeAssetObjectPropertiesEvent(i, out var asset);
                     id = asset.instanceId;
+                    if (timelineDraft != null && EditorUtility.InstanceIDToObject(id) is ProjectileSkillPayloadDef shot &&
+                        timelineDraft.Working(shot) != null)
+                    {
+                        InvalidateAuthoringStatus();
+                        if (!isPlaying && projectilePreviewSampled && AnimationMode.InAnimationMode())
+                            RequestScrubSample(_playheadInCutscene, true);
+                        Repaint();
+                    }
                     break;
                 case ObjectChangeKind.ChangeGameObjectStructure:
                     stream.GetChangeGameObjectStructureEvent(i, out var components);

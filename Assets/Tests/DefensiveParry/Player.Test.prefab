@@ -5339,9 +5339,6 @@ MonoBehaviour:
   ctx: {fileID: 6530838784543232739}
   stateHub: {fileID: 3729903319867311853}
   brain: {fileID: 9088983150859356461}
-  weaponSystem: {fileID: 6230920573825478580}
-  statusEffectController: {fileID: 5037510039682522691}
-  combatEventBus: {fileID: 5228067887070747632}
   targetMask:
     serializedVersion: 2
     m_Bits: 4194303
@@ -6598,14 +6595,6 @@ MonoBehaviour:
   Targeting: {fileID: 6521714744110804333}
   inventory: {fileID: 5613419523835933114}
   aimTarget: {fileID: 6629620386904557335}
-  maximumCommandPoints: 3
-  currentCommandPoints: 0
-  fillCommandPointsOnStart: 1
-  commandPointRegenPerSecond: 0.25
-  partyCommands: []
-  selectedPartyCommandIndex: 0
-  wrapPartyCommandSelection: 1
-  logPartyCommandExecution: 0
 --- !u!114 &3418451509727270529
 MonoBehaviour:
   m_ObjectHideFlags: 0

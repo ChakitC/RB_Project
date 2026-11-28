@@ -86,6 +86,7 @@ public sealed class TargetedDeliverySmokeTests
     public void ADeadOrDownedTargetStillResolvesButReceivesNothing()
     {
         IdentityProbeContext target = CreateCharacter("downed", maxHealth: 100f, currentHealth: 0f);
+        target.HealthSystem.Down();
         var handle = new SkillTargetHandle(target);
 
         Assert.That(handle.TryResolveLiveContext(out _), Is.True,
@@ -385,7 +386,7 @@ public sealed class TargetedDeliverySmokeTests
         def.baseManaCost = manaCost;
         def.baseCooldown = cooldown;
         def.baseMaxCharges = 1;
-        def.payload = CreateDeliveryPayload();
+        def.payload = Track(CompositeSkillFixture.Wrap(def, CreateDeliveryPayload()));
         return def;
     }
 
@@ -408,7 +409,7 @@ public sealed class TargetedDeliverySmokeTests
 
         SkillDefinition def = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         def.skillId = "test.delivery";
-        def.payload = payload;
+        def.payload = Track(CompositeSkillFixture.Wrap(def, payload));
 
         return new SkillCastContext(user, def, new FinalSkillStats(), primaryTarget: primaryTarget);
     }

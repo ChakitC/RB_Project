@@ -37,6 +37,8 @@ public sealed class SpecialShootPointController : MonoBehaviour
     [SerializeField] private Transform poolRoot;
 
     readonly SpecialShootPointShuffleBag _shuffleBag = new();
+    readonly SpecialShootPointShuffleBag _selectedBag = new();
+    readonly List<int> _selectedAnchors = new();
     readonly List<Collider> _blockerCache = new();
     bool _blockerCacheValid;
     readonly List<int> _drawnAnchorIndices = new();
@@ -62,12 +64,19 @@ public sealed class SpecialShootPointController : MonoBehaviour
     CharacterAnimBrain _brain;
     CharacterAnimDriver _animDriver;
     bool _subscribed;
+    OpenSpecialShootPointsSkillPayloadDef _armedPayload;
+    int _armedCast, _armedLife;
+    StatusEffectDef _timeoutStatus;
+    int _timeoutRound, _timeoutLife;
 
     int _reactionRequestId;
     bool _reactionPending;
 
     /// <summary>Phase changed. Carries the new phase.</summary>
     public event Action<SpecialShootPointPhase> PhaseChanged;
+
+    // Uses the originating skill cast request ID, rather than the controller's round ID.
+    public event Action<int> SkillRoundOpened;
 
     /// <summary>Remaining and total active-window seconds. The HUD owns the shared countdown.</summary>
     public event Action<float, float> ActiveTimeChanged;
@@ -152,6 +161,7 @@ public sealed class SpecialShootPointController : MonoBehaviour
 
     void OnDisable()
     {
+        _armedPayload = null;
         Unsubscribe();
         CancelRound(SpecialShootPointOutcome.Cancelled, startCooldown: false);
         SetPhase(SpecialShootPointPhase.Disabled);
@@ -199,8 +209,14 @@ public sealed class SpecialShootPointController : MonoBehaviour
     /// less uses the profile default.
     /// </param>
     public bool TryStartRound(int requestedCount = 0)
+        => TryStartRound(requestedCount, 0f);
+
+    public bool TryStartRound(int requestedCount, float activeDurationOverride)
+        => TryStartRound(requestedCount, activeDurationOverride, null);
+
+    bool TryStartRound(int requestedCount, float activeDurationOverride, OpenSpecialShootPointsSkillPayloadDef skill)
     {
-        if (!CanStartRound())
+        if (!float.IsFinite(activeDurationOverride) || activeDurationOverride < 0f || !CanStartRound())
             return false;
 
         int count = profile.ResolvePointCount(requestedCount, CountUsableAnchors());
@@ -209,7 +225,18 @@ public sealed class SpecialShootPointController : MonoBehaviour
 
         // The bag resets itself when the source count changes, which is what a model rebuild with a
         // different anchor set looks like from here.
-        if (!_shuffleBag.TryDraw(AnchorCount, count, IsAnchorUsable, _drawnAnchorIndices))
+        if (skill != null && skill.UseSelectedAnchors)
+        {
+            ResolveAnchorSet();
+            if (skill.SelectionIssue(anchorSet != null ? anchorSet.Anchors : anchors, profile, _selectedAnchors) is string issue)
+            {
+                LogAuthoringErrorOnce(issue);
+                return false;
+            }
+            if (!_selectedBag.TryDraw(_selectedAnchors.Count, count, null, _drawnAnchorIndices)) return false;
+            for (int i = 0; i < count; i++) _drawnAnchorIndices[i] = _selectedAnchors[_drawnAnchorIndices[i]];
+        }
+        else if (!_shuffleBag.TryDraw(AnchorCount, count, IsAnchorUsable, _drawnAnchorIndices))
             return false;
 
         _currentRequestId = ++_requestIdCounter;
@@ -239,7 +266,10 @@ public sealed class SpecialShootPointController : MonoBehaviour
 
         _pointsRemaining = _activePoints.Count;
         _warningActive = false;
-        _activeDuration = Mathf.Max(0.05f, profile.activeDuration);
+        _activeDuration = Mathf.Max(0.05f, activeDurationOverride > 0f ? activeDurationOverride : profile.activeDuration);
+        _timeoutStatus = skill != null ? skill.TimeoutStatus : null;
+        _timeoutRound = _currentRequestId;
+        _timeoutLife = ctx != null ? ctx.LifeGeneration : 0;
 
         SetPhase(SpecialShootPointPhase.Telegraph);
         _phaseTimeRemaining = Mathf.Max(0f, profile.telegraphDuration);
@@ -761,12 +791,41 @@ public sealed class SpecialShootPointController : MonoBehaviour
         if (startCooldown)
             StartCooldown();
 
+        var status = outcome == SpecialShootPointOutcome.TimedOut && _timeoutRound == resolvedRequestId ? _timeoutStatus : null;
+        int life = _timeoutLife;
+        _timeoutStatus = null;
         SetPhase(_cooldownRemaining > 0f
             ? SpecialShootPointPhase.Cooldown
             : SpecialShootPointPhase.Idle);
-
+        if (status != null && ctx != null && ctx.LifeGeneration == life && ctx.StatusEffects != null &&
+            (_health == null || _health.IsAlive)) ctx.StatusEffects.ApplyEffect(status, ctx.gameObject);
         RoundResolved?.Invoke(outcome, resolvedRequestId);
         AnyRoundResolved?.Invoke(this, outcome);
+    }
+
+    internal bool ArmSkillRound(SkillCastContext cast, OpenSpecialShootPointsSkillPayloadDef payload)
+    {
+        if (!isActiveAndEnabled || ctx == null || cast.CasterContext != ctx || cast.RequestId <= 0 ||
+            _brain == null || _brain != cast.AnimBrain || ctx.StatusEffects == null) return false;
+        _armedPayload = payload;
+        _armedCast = cast.RequestId;
+        _armedLife = ctx.LifeGeneration;
+        return true;
+    }
+
+    void OnSkillMarker(int request, CombatTimelineEventName marker)
+    {
+        if (marker != CombatTimelineEventName.OpenSpecialShootPoints || _armedPayload == null || request != _armedCast) return;
+        var payload = _armedPayload;
+        _armedPayload = null;
+        if (ctx.LifeGeneration == _armedLife && ctx.StatusEffects != null && !ctx.StatusEffects.HasEffect(payload.TimeoutStatus)
+            && TryStartRound(payload.PointCount, payload.ActiveDuration, payload))
+            SkillRoundOpened?.Invoke(request);
+    }
+
+    void OnSkillInterrupted(int request)
+    {
+        if (_armedCast == request) _armedPayload = null;
     }
 
     void StartCooldown()
@@ -874,6 +933,8 @@ public sealed class SpecialShootPointController : MonoBehaviour
 
         if (_brain != null)
         {
+            _brain.SkillTimelineEventRaised += OnSkillMarker;
+            _brain.SkillCastInterrupted += OnSkillInterrupted;
             _brain.SpecialReactionCompleted += OnSpecialReactionCompleted;
             _brain.SpecialReactionInterrupted += OnSpecialReactionInterrupted;
         }
@@ -897,6 +958,8 @@ public sealed class SpecialShootPointController : MonoBehaviour
 
         if (_brain != null)
         {
+            _brain.SkillTimelineEventRaised -= OnSkillMarker;
+            _brain.SkillCastInterrupted -= OnSkillInterrupted;
             _brain.SpecialReactionCompleted -= OnSpecialReactionCompleted;
             _brain.SpecialReactionInterrupted -= OnSpecialReactionInterrupted;
         }
@@ -918,6 +981,7 @@ public sealed class SpecialShootPointController : MonoBehaviour
 
     void OnOwnerInactive()
     {
+        _armedPayload = null;
         CancelPendingReaction();
         ReleaseAllPoints(silent: true);
 

@@ -29,13 +29,14 @@ public class ProjectileSkillPayloadDef : SkillPayloadDef
     [PropertyOrder(-20)]
     [InfoBox("Projectile execution is self-contained. Assign the projectile prefab here; root-level fallback is no longer used.", InfoMessageType.Info)]
     [SerializeField, BoxGroup("Execution"), AssetsOnly, PreviewField(70, ObjectFieldAlignment.Left)]
-    [LabelText("Projectile Prefab (Owner)")]
+    [LabelText("Projectile Type (Prefab)")]
     private Projectile projectilePrefab;
 
     [PropertyOrder(-19)]
     [SerializeField, BoxGroup("Execution"), AssetsOnly]
     [LabelText("Projectile Config Override")]
     private ProjectileConfig projectileConfigOverride;
+    [SerializeField, BoxGroup("Execution")] public ShotPattern shotPattern;
 
     [PropertyOrder(-18)]
     [SerializeField, BoxGroup("Execution"), LabelText("Spread Angle"), MinValue(0f), SuffixLabel("deg")]
@@ -49,23 +50,50 @@ public class ProjectileSkillPayloadDef : SkillPayloadDef
         marker != null && marker.overrideLaunchOffset ? marker.launchOffset : launchOffset;
     public Vector3 ResolveLaunchPosition(Transform castOrigin) => ResolveLaunchPosition(castOrigin, null);
     public Vector3 ResolveLaunchPosition(Transform castOrigin, ProjectileReleaseMarker marker) =>
+        ResolveLaunchPosition(new Pose(castOrigin.position, castOrigin.rotation), marker);
+    public Vector3 ResolveLaunchPosition(Pose castOrigin, ProjectileReleaseMarker marker) =>
         castOrigin.position + castOrigin.rotation * ResolveLaunchOffset(marker);
     public ProjectileConfig DefaultProjectileConfig => projectileConfigOverride != null
         ? projectileConfigOverride : projectilePrefab != null ? projectilePrefab.config : null;
+
+    public ShotPattern ResolvePattern(ProjectileReleaseMarker marker) =>
+        marker?.shotPattern ? marker.shotPattern : shotPattern;
+    public ProjectileConfig ResolveConfig(ProjectileReleaseMarker marker) =>
+        marker?.projectileConfig ? marker.projectileConfig : DefaultProjectileConfig;
+    public float ResolveSpeed(ProjectileReleaseMarker marker, SkillDefinition skill) =>
+        marker?.SpeedOverride ?? (skill ? skill.projectileSpeed : 20f);
+
+    public static Quaternion LaunchRotation(ProjectileReleaseMarker marker, Quaternion castRotation,
+        Quaternion characterRotation, Vector3 aim)
+    {
+        if (marker?.launchFacing == ProjectileReleaseMarker.Facing.CharacterForwardOnGround)
+        {
+            var flat = Vector3.ProjectOnPlane(characterRotation * Vector3.forward, Vector3.up);
+            if (flat.sqrMagnitude < .0001f) flat = Vector3.Cross(characterRotation * Vector3.right, Vector3.up);
+            return Quaternion.LookRotation(flat, Vector3.up);
+        }
+        return Quaternion.LookRotation(aim.sqrMagnitude > .0001f ? aim : castRotation * Vector3.forward,
+            castRotation * Vector3.up);
+    }
 
     [PropertyOrder(-17)]
     [ShowInInspector, ReadOnly, BoxGroup("Execution"), LabelText("Resolution Rule")]
     private string ResolutionRuleLabel =>
         "Explicit payload prefab only";
 
+    [PropertyOrder(-17)]
+    [SerializeField, BoxGroup("Presentation"), AssetsOnly, DrawWithUnity, LabelText("Flash")]
+    private GameObject projectileSpawnFlashPrefab;
+
     [PropertyOrder(-16)]
-    [SerializeField, BoxGroup("Presentation"), AssetsOnly, PreviewField(70, ObjectFieldAlignment.Left)]
-    [LabelText("Projectile Trail VFX")]
+    [SerializeField, BoxGroup("Presentation"), AssetsOnly, DrawWithUnity, LabelText("Trail")]
     private GameObject projectileTrailVfxPrefab;
 
+    [SerializeField, BoxGroup("Presentation"), PropertyOrder(-16), LabelText("Fade Trail After Impact")]
+    private bool fadeTrailAfterImpact;
+
     [PropertyOrder(-15)]
-    [SerializeField, BoxGroup("Presentation"), AssetsOnly, PreviewField(70, ObjectFieldAlignment.Left)]
-    [LabelText("Projectile Hit VFX")]
+    [SerializeField, BoxGroup("Presentation"), AssetsOnly, DrawWithUnity, LabelText("Hit")]
     private GameObject projectileHitVfxPrefab;
 
     [PropertyOrder(-14)]
@@ -75,10 +103,12 @@ public class ProjectileSkillPayloadDef : SkillPayloadDef
 
     public bool HasExplicitProjectilePrefab => projectilePrefab != null;
     public float SpreadAngle => spreadAngle;
-    public override bool HasExecutionPresentationAssets => projectileTrailVfxPrefab != null || projectileHitVfxPrefab != null;
+    public override bool HasExecutionPresentationAssets => projectileSpawnFlashPrefab != null || projectileTrailVfxPrefab != null || projectileHitVfxPrefab != null;
     public bool HasProjectilePresentationAssets => HasExecutionPresentationAssets;
     public bool HasHitVfxScaleWithoutHitVfx => projectileHitVfxPrefab == null && !Mathf.Approximately(projectileHitVfxScale, 1f);
     public GameObject ProjectileTrailVfxPrefab => projectileTrailVfxPrefab;
+    public bool FadeTrailAfterImpact => fadeTrailAfterImpact;
+    public GameObject ProjectileSpawnFlashPrefab => projectileSpawnFlashPrefab;
     public GameObject ProjectileHitVfxPrefab => projectileHitVfxPrefab;
     public float ProjectileHitVfxScale => Mathf.Max(0.01f, projectileHitVfxScale);
 
@@ -99,6 +129,7 @@ public class ProjectileSkillPayloadDef : SkillPayloadDef
 
         if (projectilePrefab == null)
             issues.Add("Projectile payload has no projectile prefab configured.");
+        if (shotPattern && shotPattern.shots.Count == 0) issues.Add($"Shot pattern {shotPattern.name} is empty.");
     }
 
     /// <summary>
@@ -140,7 +171,7 @@ public class ProjectileSkillPayloadDef : SkillPayloadDef
         var volley = context.CasterContext?.DefensiveParryAttack?.GetProjectileVolley(context.ProjectileReleaseId);
         if (volley != null && !volley.Matches(context)) volley = null;
         var marker = context.ProjectileRelease;
-        var config = marker?.projectileConfig != null ? marker.projectileConfig : DefaultProjectileConfig;
+        var config = ResolveConfig(marker);
         Vector3 origin = ResolveLaunchPosition(context.CastOrigin, marker);
         Vector3 aim = context.AimDirection;
         var target = context.PrimaryTargetContext;
@@ -155,16 +186,36 @@ public class ProjectileSkillPayloadDef : SkillPayloadDef
             if (toTarget.sqrMagnitude > .0001f) aim = toTarget.normalized;
         }
         int spawned = 0;
+        var pattern = ResolvePattern(marker);
+        if (pattern) projectileCount = pattern.shots.Count;
+        var muzzle = new Pose(origin, LaunchRotation(marker, context.CastOrigin.rotation,
+            (context.CasterRoot ? context.CasterRoot : context.CastOrigin).rotation, aim));
+        if (marker?.launchFacing == ProjectileReleaseMarker.Facing.CharacterForwardOnGround) aim = muzzle.forward;
+        ProjectileFlightTarget flightTarget = default;
+        if (config && config.motion)
+        {
+            Vector3 point = origin + muzzle.forward * Mathf.Max(1f, config.baseSpeed);
+            if (context.AimTransform && context.AimTransform != context.CastOrigin)
+                point = context.AimTransform.position;
+            if (context.PrimaryTarget.TryResolveLiveTarget(out var locked, out _))
+            {
+                var body = target != null ? target.ColliderRefs?.CharacterPositionCollider : null;
+                point = body ? body.bounds.center : locked.position;
+            }
+            else if (context.PrimaryTarget.WasAssigned) point = context.PrimaryTarget.LastKnownDeliveryPoint;
+            flightTarget = new ProjectileFlightTarget(point, context.PrimaryTarget);
+        }
 
         for (int i = 0; i < projectileCount; i++)
         {
-            Vector3 dir = ComputeDirection(aim, i, projectileCount);
+            var pose = ResolveShotPose(pattern, muzzle, aim, i, projectileCount);
+            Vector3 dir = pose.forward;
             // Atomic spawn: AcquireInactive hands back a reset-but-inactive instance, so the
             // skill's context, stats, layer, and VFX are all in place before anything runs.
             Projectile projectileInstance = pool.AcquireInactive(
                 prefab,
-                origin,
-                Quaternion.LookRotation(dir, Vector3.up));
+                pose.position,
+                pose.rotation);
             if (projectileInstance == null) continue;
             ProjectileLayerUtility.ApplyForSkillUser(projectileInstance.gameObject, context.User);
 
@@ -179,7 +230,7 @@ public class ProjectileSkillPayloadDef : SkillPayloadDef
                 context.CombatChainId,
                 context.CombatDepth,
                 context.FollowUpProvenance,
-                marker?.SpeedOverride);
+                ResolveSpeed(marker, context.SkillDef), flightTarget);
 
             projectileInstance.BindDodgeTarget(context.PrimaryTarget, dodge);
             projectileInstance.BindParryVolley(volley);
@@ -198,6 +249,10 @@ public class ProjectileSkillPayloadDef : SkillPayloadDef
             SkillExecutionFailureReason.NoEffect,
             "Projectile payload could not spawn a single projectile.");
     }
+
+    public Pose ResolveShotPose(ShotPattern pattern, Pose muzzle, Vector3 aim, int index, int count) =>
+        pattern ? pattern.Resolve(index, muzzle) :
+            new Pose(muzzle.position, Quaternion.LookRotation(ComputeDirection(aim, index, count), Vector3.up));
 
     private Vector3 ComputeDirection(Vector3 baseDirection, int projectileIndex, int projectileCount)
     {

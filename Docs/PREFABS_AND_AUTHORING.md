@@ -622,6 +622,20 @@ panels at 1280 x 720 and 1920 x 1080 after changing these settings.
 
 ## Character Prefab Context
 
+### TestSkill shooting targets
+
+In TestSkill, look right from the party spawn to find GR_NM01 on the left and
+GR_NM02 on the right. Press F1 if the test controls are open, hold the right
+mouse button to aim, and press the left mouse button to shoot. Enter Play Mode
+again to restore both targets to full health.
+
+The scene's `Hit Reaction Targets` group contains stationary instances of the
+two enemy variants. On each model, `EnemyTorsoHitReaction` listens to the owning
+enemy's damage event and triggers Final IK on the assigned torso collider. The
+torso curve and the left and right shoulder weights are on `HitReaction`.
+Both scene instances blend repeated hits over 0.025 s. The shoulder offset
+peaks at 0.035 s and returns to zero at 0.16 s after the last hit.
+
 ### GR_NM01 and GR_NM02 death ragdolls
 
 The TEST STAGE 01 combat encounter uses the Enemy_M_GR_01 and Enemy_M_GR_02
@@ -629,6 +643,7 @@ variants. Each variant has an EnemyDeathRagdoll on its actor root referencing a
 RagdollAnimator on its nested Generic model. Both components are authored on the
 enemy variant. The ragdoll starts disabled, with Free Fall off and blend zero,
 so normal movement, targeting and projectile hit zones use the living rig.
+Both variants enable Ignore Self Collision so their ragdoll limbs can settle on the floor.
 On CharacterDead, the rig initializes while the existing death clip plays.
 After 0.25 seconds, the driver releases the rig and fades the physics blend to
 one and muscle strength to zero over 0.2 seconds. Adjust both timings on the
@@ -1753,6 +1768,9 @@ reference skills with missing or duplicate `skillId` values. If `optionId` is
 empty, runtime save/load uses the skill definition's `skillId`.
 
 `CharacterSkillManager` builds runtime command slots from `ctx.baseStats`.
+In its Inspector, expand **Autonomous Slots** to see each zero-based slot index
+and the assigned skill asset name, or **Empty**. Each label follows the prefab
+assignment and stays visible while that slot's fields are collapsed.
 `CharacterStats` is authoritative for every slot index it defines. Prefab-authored
 `autonomousSlots` are still supported only as legacy fallback slots when
 `CharacterStats` does not define that index. New character prefabs should leave
@@ -2985,7 +3003,7 @@ Player prefabs commonly need:
 - movement/input system
 - `PlayerInventory`
 - `PlayerUIContext`
-- party command controller
+- `PartyCommandController`, referenced by `PlayerContext.partyCommand`. Configure the command list and command points on the controller.
 - ally helper manager
 - field ally manager
 - chain attack coordinator
@@ -3183,13 +3201,83 @@ same boundary for its side-effect-free placement path, while the legacy
 pose-validator callback remains available for helper code that must temporarily
 apply a candidate pose.
 
+## Edit a projectile release on the character
+
+In **Animation Event VFX Timeline**, select the character and its skill entry, click the desired **ProjectileRelease** marker, then click **Open Projectile Designer** below **Projectile Config**. The Timeline samples that frame and selects **Projectile Launch Position**. Drag its Scene handle to move the whole volley. In **Pattern**, rotate the set or adjust individual shots. In **Motion**, select a flight phase and drag its handles. Scrub across the release or press Play on the Timeline to preview flight from the sampled pose.
+
+Set **Launch speed (m/s)** below the release header and press Enter to update the preview. Straight and Seek multiply this value by the phase's **Speed Multiplier**. For a Curve, adjust **Duration** to change traversal time.
+
+Set **Lifetime (s)** for this release. Scrub **Time after release (s)** through its full lifetime. Timeline Play holds the character's final pose while the projectile continues after the clip. Contact, or reaching the end of the final flight phase, can end flight earlier. For a phase that starts after expiry, choose **Extend lifetime** in Motion to reveal its Scene handles. **Use skill speed** follows subsequent changes to the skill's speed while keeping the release's lifetime, curve and impact config.
+
+The Designer header identifies the skill, release time and payload. Select another marker to work on its volley. Use **Save All** or **Revert All** in the Timeline. The first edit to speed, pattern or motion creates a release-local copy of the affected asset. Shared source presets remain available to the other releases. For **Source conflict**, preserve any changes you need before using **Revert All** to reload the external version.
+
+For **XGRH01_Action06**, the release uses **Character Forward on Ground**, a five-shot fan with a total angle of 40°, and one Straight phase. To test collision or Parry, cast the skill in **TestSkill** in Play Mode.
+
+**XGRH01_Action08_Ualtimeat** releases eight `Bullet_GR` projectiles on the last stomp's `HitStart`, about 1.92 seconds into its clip. Its Projectile component owns a flat ring with 45° spacing, a straight flight path and a launch offset 1 m above the cast origin. Move its **ProjectileRelease** marker to retime the volley. **Projectile Speed** on the skill controls its speed.
+
 ## Radial projectile motion preview
+
+**Tools > Combat > Projectile Designer** opens the authoring window for this scene.
+It starts with an eight-shot ring and a straight/return flight, seeded from the
+current scene handles. In **Drag in scene**, drag the cyan **Spread** square,
+the purple **Bend** dot and the red **Target** ring in the same view. The highlighted
+shot controls the shared motion. Orbit to adjust the bend in another plane.
+The grips use the first reachable straight and curve phases; a curve with waypoints
+uses its middle waypoint. To rebuild the example, expand **Change shot layout**,
+choose Ring and 8 shots, then press **Generate new pattern**. Set
+**Firing rotation** to (30, 0, 0) for a tilted ring.
+Opening the Designer enables free 3D perspective navigation. Alt + left-drag
+orbits, middle-drag pans, and the wheel zooms, including over the preview controls.
+**Frame ring** recentres the preview at your current viewing angle and projection.
+
+Press **Fire test** directly in Scene View. A test started in Edit Mode returns
+there automatically after the last shot finishes. The green traces remain at
+their last impact or expiry. Expand **Last test** for per-shot results or press
+**Replay** to compare the paths in motion. The next edit clears the recording.
+Toggle **Moving target** or **Test with wall** and fire again.
+
+The Designer remembers the working draft when its window reopens during the same
+Unity session. Under **Load or save presets**, each picker loads a working copy. **Save As** writes
+that preset to a project asset. Use the same path to update an existing preset.
+For a reproducible example, select **Radial Eight** and **Spread and Return** in
+the two pickers. The ring tilts 30 degrees and the outward leg is 2 metres.
+**Radial Preview Config** references that motion at 4 m/s with a 5-second
+lifetime. These three assets are in `Assets/Scripts/Projectile`.
+
+Under **Editing mode**, choose **Detailed settings**. The **Category** bar switches
+between Pattern, Motion and Range. In Motion, use **Flight phase order** to select,
+add, reorder or remove a phase. The **Selected phase settings** box below shows
+its number and kind. Edit that phase's values and curve waypoints there.
+
+- **Pattern.** Choose Single, Fan or Ring and press **Generate new pattern** to
+  replace the launch arrows. Select an arrow tip or shot index to edit its origin
+  and direction. **Firing rotation** and **Rotate whole pattern** use the middle
+  ray of a fan (halfway between the two middle shots for an even count).
+  A full ring uses the pattern's forward axis. The cyan arrow shows this direction.
+  **Face forward (+Z)** aligns the spread upright with the muzzle's forward axis.
+  **Aim at target** turns it once toward the current range target. Both rotate the
+  existing shots together and support Undo.
+- **Motion.** Add or reorder Straight, Curve and Seek phases. Drag the straight
+  distance handle, curve midpoint, waypoints and tangent handles in Scene View.
+  A knot's fraction places its base along the start-to-end segment; offsets and
+  tangent arms are in metres in the phase's initial frame. A curve ends at the
+  release-time aim point or its local endpoint. Seek turns toward the selected
+  actor at the authored degrees/second; a final Seek continues until contact or
+  lifetime expiry. A lost actor leaves the projectile travelling along its last heading.
+- **Range.** Set muzzle, target, optional wall, speed and lifetime. Enable Moves
+  for a target moving back and forth from its initial point. **Fire test**
+  runs pooled projectiles against physical colliders in the test scene. The green
+  trace and shot list show measured contact position/time; coloured paths show the
+  prediction. Pause or scrub the preview to compare samples. The speed buttons
+  control preview playback. Editing the draft clears the prior recording.
+
+The following compact scene controls are available with the Designer window closed.
 
 Open `Assets/Scenes/ProjectileSpreadPreview.unity` in the Scene view in Edit Mode.
 Choose **XZ**, **XY** or **YZ** to set the burst plane, or enable **Rotate ring**
 and drag a rotation arc at the muzzle for any angle. The target stays in world
 space while all eight spokes and their authored bends rotate together. Use
-**Frame ring** to look straight at the chosen plane. Drag the blue square to
+**Frame ring** to centre the pattern from your current angle. Drag the blue square to
 set the outward travel distance of all eight shots. Drag the red target on the
 ground plane (in the screen plane when looking edge-on to the ground) to reshape the
 return curves. Drag the purple **Return bend** dot on the highlighted shot to move
@@ -4025,6 +4113,11 @@ Open the visual model in **Prefab Mode** and select its **Special Shoot Point An
 Click **Add Point**, choose a bone in the existing Bone Picker (diagram, search or
 **Model pose**), then click **Select Bone**. The new point starts at the bone
 origin. Cancel closes the picker without adding a point. Each point uses its own bone.
+
+Skills can refer to shoot points by **Anchor ID**. Give each point on a model
+a distinct, stable ID. Existing points with a blank ID use their bone name.
+The anchor picker preserves that key when rebinding a point to another bone.
+Reordering the list leaves a skill's selection intact.
 
 Select a point in the Inspector or click its dot in Scene View. Use **Move (W)**
 to drag it onto the armor and **Rotate (E)** to orient it. The line goes back to
@@ -5414,9 +5507,10 @@ Skill Zone unit and the Basement training boss. Their common parent prefab
 `XGRH01_TestEnemy` binds this definition on its EnemyContext.
 
 `XGRH_01.prefab` and the combat model `XGRH01_TestModel.prefab` each carry
-seven Special Shoot Point anchors on the head, chest, both forearms, both
-thighs and base of the tail. The head uses the Head hit zone and the other
-six use Torso. When adjusting placement, update both models. The Skill Zone
+eight Special Shoot Point anchors on the head, chest, left forearm, left shoulder,
+both thighs and two tail bones. The head uses the Head hit zone and the other
+seven use Torso. Action07 uses the same `shoulder.l` ID and local placement
+on both models. When adjusting placement, update both models. The Skill Zone
 unit and training boss inherit the controller and default point profile from
 `XGRH01_TestEnemy/------------ Enemy_System ------------/Combat_System`.
 

@@ -19,6 +19,9 @@ public sealed partial class SkillVfxAuthoringEntry : MonoBehaviour
     [System.NonSerialized] float visualPreviewDuration;
     [System.NonSerialized] GameObject visualPreviewRoot;
     [System.NonSerialized] GameObject visualPreviewSource;
+    [System.NonSerialized] Transform previewPlacement;
+    [System.NonSerialized] Matrix4x4 eventWorldToParent;
+    [System.NonSerialized] Quaternion eventParentRotation;
     [System.NonSerialized] AnimationVfxFollowAnchor visualPreviewFollowAnchor;
     [System.NonSerialized] ParticleSystem[] visualPreviewParticleSystems = System.Array.Empty<ParticleSystem>();
     [System.NonSerialized] bool[] visualPreviewOriginalLooping = System.Array.Empty<bool>();
@@ -451,8 +454,11 @@ public sealed partial class SkillVfxAuthoringEntry : MonoBehaviour
 
         timelinePreviewCompleted = false;
         bool wasTimelineActive = timelinePreviewActive;
+        // A moving loop reaching its stop keeps the particles already emitted along its path.
+        bool reachesStop = action == AnimationVfxAction.StartLoop && allowParticlesToFinishAfterStop &&
+                           timelinePreviewStopTime < 0f && clampedStopTime >= timelinePreviewElapsedTime;
         bool restart = forceRestart || !wasTimelineActive || sampleTime < timelinePreviewElapsedTime ||
-                       !Mathf.Approximately(clampedStopTime, timelinePreviewStopTime) ||
+                       (!reachesStop && !Mathf.Approximately(clampedStopTime, timelinePreviewStopTime)) ||
                        allowParticlesToFinishAfterStop != timelinePreviewAllowFinish ||
                        !Mathf.Approximately(stopExtraLife, timelinePreviewStopExtraLife);
 
@@ -759,6 +765,10 @@ public sealed partial class SkillVfxAuthoringEntry : MonoBehaviour
     void ApplyPlaybackPose(GameObject authoredInstance, GameObject source)
     {
         Transform placement = authoredInstance != null ? authoredInstance.transform : transform;
+        previewPlacement = placement;
+        var parent = placement.parent;
+        eventWorldToParent = parent != null ? parent.worldToLocalMatrix : Matrix4x4.identity;
+        eventParentRotation = parent != null ? parent.rotation : Quaternion.identity;
         visualPreviewRoot.transform.SetParent(null, true);
         visualPreviewRoot.transform.SetPositionAndRotation(placement.position, placement.rotation);
         visualPreviewRoot.transform.localScale = authoredInstance != null
@@ -791,6 +801,25 @@ public sealed partial class SkillVfxAuthoringEntry : MonoBehaviour
         }
     }
 
+    public bool TryGetWorldTimelinePivot(Transform selected, out Transform pivot)
+    {
+        pivot = timelinePreviewActive && !parentToAnchor && selected == previewPlacement &&
+                visualPreviewRoot != null && visualPreviewRoot.activeInHierarchy
+            ? visualPreviewRoot.transform : null;
+        return pivot != null;
+    }
+
+    public void EditWorldTimelinePivot(Transform selected, Vector3 position, Quaternion rotation, Vector3 localScale)
+    {
+        if (!TryGetWorldTimelinePivot(selected, out var pivot)) return;
+        Undo.RecordObject(selected, "Edit World Space VFX Pivot");
+        // The authored parent is now at the playhead. Convert edits using its pose at emission.
+        if (position != pivot.position) selected.localPosition = eventWorldToParent.MultiplyPoint3x4(position);
+        if (rotation != pivot.rotation) selected.localRotation = Quaternion.Inverse(eventParentRotation) * rotation;
+        selected.localScale = localScale;
+        PrefabUtility.RecordPrefabInstancePropertyModifications(selected);
+    }
+
     void RestartTimelineParticles(float sampleTime, float stopTime)
     {
         SetTimelineParticleLooping(true);
@@ -810,16 +839,13 @@ public sealed partial class SkillVfxAuthoringEntry : MonoBehaviour
 
     void AdvanceTimelineParticles(float previousTime, float sampleTime, float stopTime)
     {
-        if (sampleTime <= previousTime)
-            return;
-
         if (stopTime < 0f)
         {
             SimulateTimelineParticles(sampleTime - previousTime, false);
             return;
         }
 
-        if (previousTime < stopTime)
+        if (previousTime < stopTime || (previousTime == stopTime && timelinePreviewStopTime < 0f))
         {
             float beforeStop = Mathf.Min(sampleTime, stopTime) - previousTime;
             if (beforeStop > 0f)

@@ -273,6 +273,7 @@ public sealed class SpecialShootPointAnchorSetEditor : Editor
                 }
             }
             EditorGUILayout.PropertyField(entry.FindPropertyRelative("enabled"));
+            EditorGUILayout.PropertyField(entry.FindPropertyRelative("anchorId"), new GUIContent("Anchor ID", "Used by skill markers. Leave blank to use the bone name."));
             EditorGUILayout.PropertyField(entry.FindPropertyRelative("localPosition"));
             EditorGUILayout.PropertyField(entry.FindPropertyRelative("localEulerAngles"));
             EditorGUILayout.PropertyField(entry.FindPropertyRelative("hitZone"));
@@ -323,7 +324,7 @@ public sealed class SpecialShootPointAnchorSetEditor : Editor
         {
             index = points.arraySize;
             points.arraySize = index + 1;
-            points.GetArrayElementAtIndex(index).boxedValue = new SpecialShootPointAnchor { anchor = bone };
+            points.GetArrayElementAtIndex(index).boxedValue = new SpecialShootPointAnchor { anchor = bone, anchorId = bone.name };
         }
         else
         {
@@ -332,6 +333,7 @@ public sealed class SpecialShootPointAnchorSetEditor : Editor
             var entry = points.GetArrayElementAtIndex(index);
             if (old.anchor != null)
             {
+                if (string.IsNullOrWhiteSpace(old.anchorId)) entry.FindPropertyRelative("anchorId").stringValue = old.Id;
                 Vector3 world = old.anchor.TransformPoint(old.localPosition);
                 Quaternion rotation = old.anchor.rotation * old.LocalRotation;
                 entry.FindPropertyRelative("localPosition").vector3Value = bone.InverseTransformPoint(world);

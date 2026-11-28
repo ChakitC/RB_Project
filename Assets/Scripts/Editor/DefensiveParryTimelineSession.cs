@@ -119,6 +119,22 @@ public sealed class DefensiveParryTimelineSession : ScriptableObject
         parryEnabled = false;
     }
 
+    internal void DuplicateReleaseWindow(ProjectileReleaseMarker source, ProjectileReleaseMarker copy)
+    {
+        if (!IsEnabled || mode != DefensiveParryMode.Projectile) return;
+        int index = windows.FindIndex(w => w.projectileReleaseId == source.id);
+        if (index < 0) return;
+        Undo.RegisterCompleteObjectUndo(this, "Duplicate ProjectileRelease");
+        var window = windows[index].Copy();
+        window.projectileReleaseId = copy.id;
+        float delta = copy.normalizedTime - source.normalizedTime;
+        window.startNormalized = Mathf.Clamp01(StartAt(index) + delta);
+        window.endNormalized = Mathf.Clamp01(EndAt(index) + delta);
+        window.hitboxSteps = System.Array.Empty<int>();
+        windows.Add(window);
+        selectedWindow = windows.Count - 1;
+    }
+
     internal void ToggleReleaseWindow(ProjectileReleaseMarker marker, bool enable)
     {
         Undo.RegisterCompleteObjectUndo(this, "Edit Projectile Parry Window");

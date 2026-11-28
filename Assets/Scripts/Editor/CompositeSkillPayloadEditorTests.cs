@@ -24,6 +24,38 @@ public sealed class CompositeSkillPayloadEditorTests
     }
 
     [Test]
+    public void LegacyExecutionRequiresConversionAndKeepsItsLocalIdAfterReload()
+    {
+        var skill = ScriptableObject.CreateInstance<SkillDefinition>();
+        var path = TempFolder + "/Legacy.asset";
+        AssetDatabase.CreateAsset(skill, path);
+        var child = AddEmbeddedPayload<HealAreaSkillPayloadDef>(skill, "Heal");
+        skill.payload = child;
+        Assert.That(skill.TryGetExecution(out _), Is.False);
+        Assert.That(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(child, out string guid, out long id), Is.True);
+        var issues = new List<PayloadAuthoringIssue>();
+        Assert.That(NodeAbilityAuthoringService.ConvertToCompositePreservingExecution(skill, out var root, issues), Is.True);
+        Undo.FlushUndoRecordObjects();
+        Undo.PerformUndo();
+        Assert.That(skill.payload, Is.SameAs(child));
+        Undo.PerformRedo();
+        root = skill.payload as CompositeSkillPayloadDef;
+        Assert.That(root, Is.Not.Null);
+        Assert.That(AssetDatabase.GetAssetPath(root), Is.EqualTo(path));
+        Assert.That(((PayloadStep)root.Steps.Single()).Payload, Is.SameAs(child));
+        Save(skill, root, child);
+        AssetDatabase.ImportAsset(path);
+        skill = AssetDatabase.LoadAssetAtPath<SkillDefinition>(path);
+        Assert.That(skill.TryFindPayload(out HealAreaSkillPayloadDef loaded), Is.True);
+        Assert.That(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(loaded, out string loadedGuid, out long loadedId), Is.True);
+        Assert.That((loadedGuid, loadedId), Is.EqualTo((guid, id)));
+        Assert.That(NodeAbilityAuthoringService.ConvertToCompositePreservingExecution(skill, out var same, issues), Is.True);
+        Assert.That(same.Steps.Count, Is.EqualTo(1));
+        same.RemoveStep(same.Steps[0]);
+        Assert.That(skill.TryGetExecution(out _), Is.False);
+    }
+
+    [Test]
     public void ValidatorAllowsMultipleReachableEmbeddedPayloads()
     {
         SkillDefinition skill = CreateCompositeSkill("ValidGraph.asset", out CompositeSkillPayloadDef composite);
@@ -163,7 +195,7 @@ public sealed class CompositeSkillPayloadEditorTests
     {
         SkillDefinition skill = CreateSkill("MissingTimeline.asset");
         TauntSkillPayloadDef taunt = AddEmbeddedPayload<TauntSkillPayloadDef>(skill, "Taunt Root");
-        skill.payload = taunt;
+        skill.payload = CompositeSkillFixture.Wrap(skill, taunt);
 
         var issues = new List<string>();
         skill.CollectRequiredTimelineValidationIssues(issues);

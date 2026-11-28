@@ -1,5 +1,35 @@
 # Validation
 
+## Composite execution migration
+
+Run Preview Composite Migration after saving and reloading the migrated skills. It should find zero legacy executions. Compare skill GUIDs, skill IDs, previous payload local file IDs, facing, continuation and placement before/after. Validate Embedded Payloads checks current usage modes including Basic Melee. Existing missing TauntApply / HitStart / HitEnd markers and the retained unused Aires Skill 2 Morph are tracked separately from new errors. Verify cast settlement, gated steps, scheduled releases, helper requests and the Timeline first-hitbox save/undo cycle.
+
+The 2026-11-23 migration wrapped 39 game assets and 9 test assets. All 59 executions use Composite. The 12 Combo containers retain their step references. A second migration found zero candidates. The 8 pre-existing diagnostics on 6 assets matched the pre-migration list by path and error. In Play Mode, Abbygail's Helper command spawned one pickup. Feno's turret spawned once per cast, with zero active barriers before the upgrade and one after it.
+
+## Projectile Designer
+
+Run `ProjectileDesignerTests` in Edit Mode for template geometry, dragging the shared
+bend with and without waypoints, Undo/Redo,
+preset serialization, target loss and fast curves. Run `ProjectileDesignerPlayModeTests`
+in Play Mode for a stationary target, a crossing target, a target inside the spread,
+a thin wall, and a gun/skill sharing one pair of presets. The range tests compare
+pre-contact Rigidbody positions with the shared evaluator at physics ticks with a
+0.05 m tolerance. The gun/skill test uses a temporary gun instance and casts a skill
+through the orchestrator. Existing pooling and legacy casting regressions are in
+`ProjectileLifecycleSmokeTests` and `SkillCastTransactionSmokeTests`.
+
+Run `ReleaseDesignerEditsStayLocalAcrossReorderUndoSaveAndRevert` and
+`ProjectileReleaseCrossDeleteUndoSaveAndReopen` in Edit Mode for release ownership,
+shared presets, marker-bound Parry and draft persistence. In Play Mode,
+`DesignerFanMatchesAction06Release` casts the production Action06 in TestSkill
+and compares the five ground-plane directions, release origin and pre-contact
+physics samples with the predicted positions (0.05 m tolerance).
+`DesignerLifetimeAndSkillSpeedOnAction06` repeats the cast on a temporary copy
+with a 2.4 s lifetime and inherited 15 m/s skill speed, and checks the last expiry.
+For the Editor controls, set the Action06 draft to 15 m/s and 5 s, then drag
+**Time after release (s)** to 4.9 s. The animation holds its last frame while the
+center shot is about 73.5 m from launch. Revert the test draft afterward.
+
 ## Timeline Event Details multi-edit
 
 Run the EditMode filters `SelectionDetails`, `BatchCameraShake`, `HitLagBatch`,
@@ -7539,6 +7569,33 @@ scripts but, as always, **not** the editor tooling â€” the two `Tools/Dialogue/â
 run in Unity to verify.
 
 ## Special Shoot Point validation
+
+The XGRH01 Training prefab and its real behavior tree are exercised by the
+`AICombatP0RuntimeTests.TrainingBossCounter*` Play Mode cases. They check the
+stomp marker, timeout and point-break outcomes, near/far targeting, release,
+completion and retries after interruptions. The two `TrainingStompHits*` tests
+check that stomp hit markers still fire during point cooldown or with a pending
+counter. `TrainingCounterRequiresLineOfSight` places a wall between the actors.
+The Edit Mode
+`SpecialShootPointSmokeTests.TrainingStompAuthorsOneOpeningAtFirstImpact` checks
+the saved training assets, designer picker and timeline lane.
+`OpeningMarkerValidatesAndSurvivesTimelineSave` exercises missing, early and
+duplicate markers, rejects an undersized anchor selection, and checks the saved
+count and selected IDs after reopening and reordering model anchors. The Play Mode
+tests `TrainingMarkerOpensAllThreeSelectedAnchors` and
+`TrainingMarkerOpensTwoOfThreeSelectedAnchors` verify the actual spawned points
+at the XGRH01 stomp marker. Timeline window fixtures pin
+existing windows to their original target and restore the editor selection on
+teardown. Only test-owned windows answer simulated draft prompts.
+
+The 2026-11-24 Training check passed 84 focused Edit Mode cases and 16 Play Mode
+cases. In the Basement-to-arena run, the first stomp impact damaged the player
+and showed two points in the same frame. Telegraph lasted 0.60 s. The HUD read
+3.6 s with about 90% fill. A normal slot 4 cast ended while the timeout status
+was held. Slot 9 then fired and consumed the status at animation completion.
+The broader Timeline editor suite still had 12 failing cases after rerunning
+its 19 initially failing cases, including preview timing, hitbox/parry editing
+and VFX anchor fixtures.
 
 ### Automated (Edit Mode)
 

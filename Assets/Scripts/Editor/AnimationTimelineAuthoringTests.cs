@@ -19,13 +19,39 @@ public sealed partial class AnimationTimelineAuthoringTests
         public void Invoke() { }
     }
     readonly List<Object> objects = new();
+    SkillAnimationVfxEditorWindow[] openTimelines;
+    Object[] originalSelection;
     T Track<T>(T obj) where T : Object { objects.Add(obj); return obj; }
+    SkillAnimationVfxEditorWindow CreateTestWindow()
+    {
+        var window = Track(ScriptableObject.CreateInstance<SkillAnimationVfxEditorWindow>());
+        // Preserve the draft if a simulated selection change prompts during a test.
+        window.confirmTimelineChanges = () => 1;
+        return window;
+    }
     [SetUp] public void Setup()
     {
         folder = "Assets/_TimelineAuthoringTests_" + Guid.NewGuid().ToString("N");
         AssetDatabase.CreateFolder("Assets", folder.Substring(7));
+        originalSelection = Selection.objects;
+        openTimelines = Resources.FindObjectsOfTypeAll<SkillAnimationVfxEditorWindow>()
+            .Where(window => !Field<bool>(window, "selectionLocked")).ToArray();
+        foreach (var window in openTimelines) Field(window, "selectionLocked", true);
     }
     [TearDown] public void Cleanup()
+    {
+        try { ReleaseTestObjects(); }
+        finally
+        {
+            try { Selection.objects = originalSelection.Where(o => o != null).ToArray(); }
+            finally
+            {
+                foreach (var window in openTimelines)
+                    if (window != null) Field(window, "selectionLocked", false);
+            }
+        }
+    }
+    void ReleaseTestObjects()
     {
         foreach (var window in objects.OfType<SkillAnimationVfxEditorWindow>())
             if (window != null)
@@ -76,7 +102,7 @@ public sealed partial class AnimationTimelineAuthoringTests
         var actor = Track(new GameObject("Timeline test actor"));
         authoring = actor.AddComponent<SetAnimationVfxData>(); authoring.SetTimelineSource(skill, "main");
         var selected = Selection.objects; Selection.objects = Array.Empty<Object>();
-        var window = Track(ScriptableObject.CreateInstance<SkillAnimationVfxEditorWindow>());
+        var window = CreateTestWindow();
         Field(window, "previewCameraWithTimeline", false); // Tests opt in when verifying the companion camera.
         Call(window, "OnDisable"); Selection.objects = selected;
         Field(window, "authoringTarget", authoring);
@@ -87,16 +113,401 @@ public sealed partial class AnimationTimelineAuthoringTests
         string path = folder + "/Action06.asset";
         var original = AssetDatabase.LoadAssetAtPath<SkillDefinition>("Assets/Data/Skills/Enemies/XGRH01/XGRH01_Action06.asset");
         var skill = Track(Object.Instantiate(original));
+        // Legacy timeline fixtures exercise the inherited launch config.
+        foreach (var release in skill.projectileReleases)
+        {
+            release.shotPattern = null;
+            release.projectileConfig = null;
+            release.launchFacing = ProjectileReleaseMarker.Facing.SkillAim;
+        }
         skill.skillId = Guid.NewGuid().ToString("N");
         AssetDatabase.CreateAsset(skill, path);
         Assert.IsTrue(original.TryFindPayload(out ProjectileSkillPayloadDef projectile));
         saved = Track(Object.Instantiate(projectile));
+        // The fixture exercises all three VFX slots even when Action06 has no authored flash.
+        using var presentation = new SerializedObject(saved);
+        presentation.FindProperty("projectileSpawnFlashPrefab").objectReferenceValue = projectile.GetResolvedProjectilePrefab().spawnFlashPrefab;
+        presentation.ApplyModifiedPropertiesWithoutUndo();
         AssetDatabase.AddObjectToAsset(saved, skill);
-        skill.payload = saved;
+        skill.payload = CompositeSkillFixture.Wrap(skill, saved);
         EditorUtility.SetDirty(skill);
         AssetDatabase.SaveAssetIfDirty(skill);
         return skill;
     }
+    [Test] public void Action06ProjectileVfxPreviewFollowsReleaseImpactAndInspectorEdits()
+    {
+        var skill = Action06ProjectileCopy(out var payload);
+        var original = AssetDatabase.LoadAssetAtPath<SkillDefinition>("Assets/Data/Skills/Enemies/XGRH01/XGRH01_Action06.asset");
+        var marker = skill.projectileReleases.Single();
+        marker.shotPattern = original.projectileReleases.Single().shotPattern;
+        marker.projectileConfig = original.projectileReleases.Single().projectileConfig;
+        var window = Window(skill, out var tool);
+        AddPreviewBone(tool);
+        float release = marker.normalizedTime;
+        float length = skill.skillClip.Clip.length;
+        var shots = Field<System.Collections.IList>(window, "previewShots");
+        void Seek(float age)
+        {
+            float seconds = release * length + age;
+            Call(window, "ScrubTo", release + age / length);
+            Field(window, "releaseTailSeconds", Mathf.Max(0f, seconds - length));
+            Call(window, "PerformPendingScrubSample");
+        }
+        Transform Visual(int index, string role)
+        {
+            var slot = Field<object>(shots[index], role);
+            var entry = Field<SkillVfxAuthoringEntry>(slot, "entry");
+            return entry && entry.TryGetWorldTimelinePivot(entry.transform, out var pivot) && pivot.gameObject.activeInHierarchy ? pivot : null;
+        }
+        try
+        {
+            Seek(-.01f);
+            Assert.AreEqual(0, shots.Count);
+            Seek(0);
+            Assert.AreEqual(5, shots.Count);
+            var launch = Visual(2, "flash");
+            Assert.IsNotNull(launch);
+            Assert.AreSame(payload.ProjectileSpawnFlashPrefab, Field<GameObject>(Field<object>(shots[2], "flash"), "prefab"));
+            Vector3 muzzle = launch.position;
+            Seek(.3f);
+            Assert.Greater(Vector3.Distance(muzzle, Visual(2, "trail").position), 0.1f);
+            Assert.IsNull(Visual(2, "hit"));
+            float hitAge = .62f;
+            Seek(hitAge);
+            var impact = Visual(2, "hit");
+            Assert.IsNotNull(impact);
+            Assert.AreEqual(.6f * payload.ResolveSpeed(marker, skill), Vector3.Distance(muzzle, impact.position), .05f);
+            var tail = Visual(2, "trail");
+            Assert.IsNotNull(tail);
+            Assert.Less(Vector3.Distance(tail.position, impact.position), .01f);
+            Assert.IsTrue(tail.GetComponentsInChildren<ParticleSystem>().Any(ps => ps.particleCount > 0), "Already emitted particles survive impact.");
+            Assert.Greater(impact.GetComponentsInChildren<ParticleSystem>(true).Length, 0);
+            using var data = new SerializedObject(payload);
+            data.FindProperty("projectileHitVfxPrefab").objectReferenceValue = null;
+            data.ApplyModifiedProperties();
+            Assert.IsFalse(Field<AnimationTimelineDraftSession>(window, "timelineDraft").HasConflict);
+            Seek(hitAge);
+            Assert.IsNull(Visual(2, "hit"));
+            Seek(hitAge + 20f);
+            Assert.IsNull(Visual(2, "trail"), "The tail finishes without looping.");
+            Field(window, "projectileImpactDistance", 8f);
+            Seek(8f / payload.ResolveSpeed(marker, skill) + .02f);
+            Assert.AreEqual(8f, Vector3.Distance(muzzle, Visual(2, "trail").position), .05f, "Explicit preview distance still applies.");
+            Seek(-.01f);
+            Assert.AreEqual(0, shots.Count);
+            Assert.IsTrue(launch == null, "Rewind releases the disposable visual.");
+            Assert.IsFalse(EditorApplication.isPlaying);
+        }
+        finally { Call(window, "StopPreview", true); }
+    }
+
+    [Test] public void ProjectileVfxSyncPreservesTimelineEdits()
+    {
+        var skill = Action06ProjectileCopy(out var shot);
+        var window = Window(skill, out var authoring);
+        AddPreviewBone(authoring);
+        var session = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var local = session.Working(shot);
+        var marker = session.Working(skill).projectileReleases[0];
+        marker.normalizedTime = .43f;
+        Call(window, "SetLaunchOffset", local, Vector3.up);
+        using var source = new SerializedObject(shot);
+        var flash = shot.ProjectileSpawnFlashPrefab;
+        var trail = shot.ProjectileTrailVfxPrefab;
+        var fade = shot.FadeTrailAfterImpact;
+        Undo.IncrementCurrentGroup();
+        source.FindProperty("projectileSpawnFlashPrefab").objectReferenceValue = null;
+        source.FindProperty("projectileTrailVfxPrefab").objectReferenceValue = flash;
+        source.FindProperty("fadeTrailAfterImpact").boolValue = !fade;
+        source.FindProperty("projectileHitVfxPrefab").objectReferenceValue = trail;
+        source.FindProperty("projectileHitVfxScale").floatValue = 2.5f;
+        source.ApplyModifiedProperties();
+        Assert.IsTrue(SkillAnimationVfxEditorWindow.HasInspectorDraft(skill));
+        Assert.IsFalse(session.HasConflict);
+        Assert.AreSame(session, Field<AnimationTimelineDraftSession>(window, "timelineDraft"));
+        Assert.IsNull(local.ProjectileSpawnFlashPrefab);
+        Assert.AreSame(flash, local.ProjectileTrailVfxPrefab);
+        Assert.AreEqual(!fade, local.FadeTrailAfterImpact);
+        Assert.AreSame(trail, local.ProjectileHitVfxPrefab);
+        Assert.AreEqual(2.5f, local.ProjectileHitVfxScale);
+        Assert.AreEqual(Vector3.up, local.LaunchOffset);
+        Assert.AreEqual(.43f, marker.normalizedTime);
+        Undo.FlushUndoRecordObjects();
+        Undo.PerformUndo();
+        Assert.IsFalse(session.HasConflict);
+        Assert.AreSame(flash, local.ProjectileSpawnFlashPrefab);
+        Undo.PerformRedo();
+        Assert.IsFalse(session.HasConflict);
+        Assert.IsNull(local.ProjectileSpawnFlashPrefab);
+        // Save immediately after a second Inspector edit, before a Timeline repaint.
+        source.Update();
+        source.FindProperty("projectileHitVfxScale").floatValue = 3f;
+        source.ApplyModifiedProperties();
+        Assert.IsTrue(window.TrySaveAllChanges(out var error), error);
+        Assert.AreEqual(3f, shot.ProjectileHitVfxScale);
+        Assert.AreEqual(Vector3.up, shot.LaunchOffset);
+        Assert.AreEqual(.43f, skill.projectileReleases[0].normalizedTime);
+    }
+
+    [Test] public void ProjectileVfxSyncKeepsOverlappingEditsAsConflicts()
+    {
+        var skill = Action06ProjectileCopy(out var shot);
+        var session = Session(skill);
+        var local = session.Working(shot);
+        using var draft = new SerializedObject(local);
+        draft.FindProperty("projectileHitVfxScale").floatValue = 2f;
+        draft.ApplyModifiedPropertiesWithoutUndo();
+        using var source = new SerializedObject(shot);
+        source.FindProperty("projectileHitVfxScale").floatValue = 3f;
+        source.ApplyModifiedPropertiesWithoutUndo();
+        Assert.IsFalse(session.Commit(out _));
+        Assert.AreEqual(2f, local.ProjectileHitVfxScale);
+        Assert.AreEqual(3f, shot.ProjectileHitVfxScale);
+        source.FindProperty("projectileHitVfxScale").floatValue = 2f;
+        source.FindProperty("spreadAngle").floatValue = 71f;
+        source.ApplyModifiedPropertiesWithoutUndo();
+        Assert.IsTrue(session.HasConflict, "A change outside Presentation still conflicts.");
+    }
+
+    [Test] public void ReleaseSpeedCanBeEditedWithoutChangingTheInheritedConfig()
+    {
+        var skill = Action06ProjectileCopy(out var payload);
+        var original = payload.DefaultProjectileConfig;
+        float originalSpeed = original.baseSpeed;
+        skill.projectileReleases.Add(new ProjectileReleaseMarker { id = "second", normalizedTime = .8f });
+        var draft = Session(skill);
+        var work = draft.Working(skill);
+        var shot = draft.Working(payload);
+        Undo.IncrementCurrentGroup();
+        draft.SetReleaseSpeed(skill, shot, work.projectileReleases[0], 12f);
+        Assert.AreEqual(12f, shot.ResolveSpeed(work.projectileReleases[0], work));
+        Undo.FlushUndoRecordObjects();
+        Undo.PerformUndo();
+        Assert.IsNull(work.projectileReleases[0].projectileConfig);
+        Undo.PerformRedo();
+        Assert.IsTrue(draft.Commit(out var error), error);
+        var saved = skill.projectileReleases[0].projectileConfig;
+        Assert.AreEqual(12f, saved.baseSpeed);
+        Assert.AreSame(original.motion, saved.motion);
+        Assert.AreEqual(original.lifeTime, saved.lifeTime);
+        Assert.AreEqual(originalSpeed, original.baseSpeed);
+        Assert.AreEqual(skill.projectileSpeed, payload.ResolveSpeed(skill.projectileReleases[1], skill));
+        var reopened = Session(skill);
+        reopened.SetReleaseSpeed(skill, reopened.Working(payload), reopened.Working(skill).projectileReleases[0], 24f);
+        Assert.IsTrue(reopened.Commit(out error), error);
+        Assert.AreSame(saved, skill.projectileReleases[0].projectileConfig);
+        Assert.AreEqual(24f, saved.baseSpeed);
+        var local = reopened.Working(skill).projectileReleases[0];
+        local.useSkillSpeed = true;
+        reopened.SetReleaseLifetime(skill, reopened.Working(payload), local, 7.25f);
+        reopened.Working(skill).projectileSpeed = 16;
+        Assert.IsTrue(reopened.Commit(out error), error);
+        Assert.AreEqual(16f, payload.ResolveSpeed(skill.projectileReleases[0], skill));
+        Assert.AreEqual(7.25f, saved.lifeTime);
+        Assert.AreEqual(24f, saved.baseSpeed);
+        Assert.AreSame(original.motion, saved.motion);
+        Assert.AreEqual(original.lifeTime, payload.ResolveConfig(skill.projectileReleases[1]).lifeTime);
+    }
+
+    [Test] public void ReleaseDesignerEditsStayLocalAcrossReorderUndoSaveAndRevert()
+    {
+        var skill = Action06ProjectileCopy(out var payload);
+        var inheritedConfig = payload.DefaultProjectileConfig;
+        var shared = Track(ScriptableObject.CreateInstance<ShotPattern>());
+        shared.Generate(ShotPattern.Template.Single, 1, 0, 0);
+        AssetDatabase.CreateAsset(shared, folder + "/Shared.asset");
+        payload.shotPattern = shared;
+        skill.projectileReleases.Add(new ProjectileReleaseMarker { id = "other", normalizedTime = .2f });
+        EditorUtility.SetDirty(skill); EditorUtility.SetDirty(payload); AssetDatabase.SaveAssetIfDirty(skill);
+        var d = Session(skill);
+        var originalId = skill.projectileReleases[0].id;
+        var edit = Track(ScriptableObject.CreateInstance<ShotPattern>());
+        edit.Generate(ShotPattern.Template.Fan, 5, 40, 0);
+        var flight = Track(ScriptableObject.CreateInstance<ProjectileMotion>());
+        flight.phases = new() { new ProjectileMotion.Phase { distance = 90 } };
+        var work = d.Working(skill);
+        var marker = work.projectileReleases[0];
+        Assert.IsFalse(d.IsDirty);
+        Undo.IncrementCurrentGroup();
+        d.ApplyReleaseEdit(skill, d.Working(payload), marker, edit);
+        Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
+        Assert.IsNull(work.projectileReleases[0].shotPattern);
+        Undo.PerformRedo();
+        marker = work.projectileReleases[0];
+        Assert.AreEqual(5, marker.shotPattern.shots.Count);
+        d.ApplyReleaseEdit(skill, d.Working(payload), marker, flight);
+        marker.normalizedTime = .1f;
+        work.projectileReleases.Reverse();
+        Assert.IsTrue(d.Commit(out var error), error);
+        var saved = skill.projectileReleases.Find(m => m.id == originalId);
+        Assert.AreSame(shared, payload.ResolvePattern(skill.projectileReleases.Find(m => m.id == "other")));
+        Assert.AreSame(inheritedConfig, payload.DefaultProjectileConfig);
+        Assert.AreEqual(1, shared.shots.Count);
+        var savedMotion = saved.projectileConfig.motion;
+        var savedPattern = saved.shotPattern;
+        Assert.IsTrue(AssetDatabase.IsSubAsset(savedMotion) && AssetDatabase.IsSubAsset(savedPattern));
+        var window = Window(skill, out _);
+        var reopened = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var second = reopened.Working(skill).projectileReleases.Find(m => m.id == originalId);
+        edit.Generate(ShotPattern.Template.Fan, 3, 20, 0);
+        reopened.ApplyReleaseEdit(skill, reopened.Working(payload), second, edit);
+        Assert.IsTrue(reopened.Commit(out error), error);
+        Assert.AreSame(savedPattern, skill.projectileReleases.Find(m => m.id == originalId).shotPattern);
+        Assert.AreEqual(3, savedPattern.shots.Count);
+        flight.phases[0].distance = 8;
+        reopened.ApplyReleaseEdit(skill, reopened.Working(payload), second, flight);
+        savedMotion.phases[0].duration += .5f;
+        EditorUtility.SetDirty(savedMotion);
+        AssetDatabase.SaveAssetIfDirty(savedMotion);
+        Assert.IsTrue(reopened.HasConflict);
+        Assert.IsFalse(window.TrySaveAllChanges(out error));
+        Assert.AreEqual(8, second.projectileConfig.motion.phases[0].distance);
+        window.DiscardChanges();
+        var restored = Field<AnimationTimelineDraftSession>(window, "timelineDraft").Working(skill);
+        Assert.AreEqual(90, restored.projectileReleases.Find(m => m.id == originalId).projectileConfig.motion.phases[0].distance);
+        Assert.AreSame(savedMotion, skill.projectileReleases.Find(m => m.id == originalId).projectileConfig.motion);
+        Assert.AreEqual(90, savedMotion.phases[0].distance);
+        var tilted = Quaternion.Euler(25, 71, 16);
+        var offAxis = ProjectileSkillPayloadDef.LaunchRotation(new ProjectileReleaseMarker {
+            launchFacing = ProjectileReleaseMarker.Facing.CharacterForwardOnGround }, Quaternion.identity, tilted, Vector3.up + Vector3.left);
+        Assert.Less(Vector3.Angle(Vector3.ProjectOnPlane(tilted * Vector3.forward, Vector3.up), offAxis * Vector3.forward), .1f);
+    }
+
+    [Test] public void ProjectileReleaseContextMenuCopiesTheClickedMarker()
+    {
+        var skill = Action06ProjectileCopy(out _);
+        var window = Window(skill, out _);
+        var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Call(window, "BuildTracks", source);
+        Call(window, "EnsureParrySession", source);
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var releases = draft.Working(skill).projectileReleases;
+        releases.Single().normalizedTime = .25f;
+        var clicked = new ProjectileReleaseMarker { id = "clicked", normalizedTime = .75f, overrideLaunchOffset = true, launchOffset = Vector3.up };
+        releases.Add(clicked);
+        Field(window, "selectedRelease", releases[0].id);
+        Field(window, "selectedLaneIndex", -1);
+        Field(window, "selectedEventId", "previous event");
+        var row = new Rect(-500, 40, 2000, 38);
+        GenericMenu MenuAt(float time)
+        {
+            var markerRect = (Rect)Call(window, "GetMarkerRect", row, time);
+            var menu = new GenericMenu();
+            Call(window, "AddReleaseContextItems", menu, source, row, markerRect.center, time);
+            return menu;
+        }
+        var empty = MenuAt(.5f);
+        Assert.AreEqual(1, empty.GetItemCount());
+        Assert.NotNull(GroupMenuAction(empty, "Add ProjectileRelease Here"));
+        var duplicate = GroupMenuAction(MenuAt(.75f), "Duplicate ProjectileRelease");
+        Assert.NotNull(duplicate);
+        duplicate();
+        var copy = releases.Last();
+        Assert.AreEqual(3, releases.Count);
+        Assert.AreEqual(clicked.launchOffset, copy.launchOffset);
+        Assert.AreNotEqual(clicked.id, copy.id);
+        Assert.AreEqual(copy.id, Field<string>(window, "selectedRelease"));
+        Assert.IsNull(Field<string>(window, "selectedEventId"));
+        var tracks = Field<System.Collections.IList>(window, "tracks");
+        var lane = tracks[Field<int>(window, "selectedLaneIndex")];
+        Assert.AreEqual("ProjectileRelease", lane.GetType().GetField("Kind").GetValue(lane).ToString());
+
+        copy.normalizedTime = clicked.normalizedTime;
+        copy.launchOffset = Vector3.left;
+        var overlapping = MenuAt(.75f);
+        Assert.AreEqual(3, overlapping.GetItemCount());
+        var third = GroupMenuAction(overlapping, $"Duplicate ProjectileRelease/Release 3 ({copy.normalizedTime:P1})");
+        Assert.NotNull(third);
+        third();
+        Assert.AreEqual(Vector3.left, releases.Last().launchOffset);
+    }
+
+    [Test] public void DuplicateProjectileReleasePreservesLocalOverridesAndParry()
+    {
+        var skill = Action06ProjectileCopy(out var payload);
+        var window = Window(skill, out var tool);
+        AddPreviewBone(tool);
+        var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Call(window, "EnsureParrySession", source);
+        var parry = Field<DefensiveParryTimelineSession>(window, "parrySession");
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var releases = draft.Working(skill).projectileReleases;
+        var original = releases.Single();
+        original.overrideLaunchOffset = true;
+        original.launchOffset = Vector3.right;
+        original.launchFacing = ProjectileReleaseMarker.Facing.CharacterForwardOnGround;
+        var pattern = Track(ScriptableObject.CreateInstance<ShotPattern>());
+        pattern.Generate(ShotPattern.Template.Fan, 3, 40, 0);
+        var motion = Track(ScriptableObject.CreateInstance<ProjectileMotion>());
+        motion.phases = new() { new ProjectileMotion.Phase { distance = 12 } };
+        draft.ApplyReleaseEdit(skill, draft.Working(payload), original, pattern);
+        draft.ApplyReleaseEdit(skill, draft.Working(payload), original, motion);
+        draft.SetReleaseSpeed(skill, draft.Working(payload), original, 17);
+        parry.SetRange(0, .3f, .6f);
+        Undo.FlushUndoRecordObjects();
+        Undo.IncrementCurrentGroup();
+        Call(window, "DuplicateRelease", source, original);
+        var copy = releases.Last();
+        string id = copy.id;
+        Assert.AreNotEqual(original.id, id);
+        Assert.AreEqual(id, Field<string>(window, "selectedRelease"));
+        Assert.That(copy.normalizedTime, Is.GreaterThan(original.normalizedTime));
+        Assert.AreEqual(copy.normalizedTime, Field<float>(window, "normalizedTime"));
+        float delta = copy.normalizedTime - original.normalizedTime;
+        Assert.AreEqual(.3f + delta, parry.StartAt(1), .00001f);
+        Assert.AreEqual(.6f + delta, parry.EndAt(1), .00001f);
+        Assert.AreEqual(id, parry.windows[1].projectileReleaseId);
+        Assert.AreNotSame(original.shotPattern, copy.shotPattern);
+        Assert.AreNotSame(original.projectileConfig, copy.projectileConfig);
+        Assert.AreNotSame(original.projectileConfig.motion, copy.projectileConfig.motion);
+        Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
+        Assert.AreEqual(1, draft.Working(skill).projectileReleases.Count);
+        Assert.AreEqual(1, parry.WindowCount);
+        Undo.PerformRedo();
+        Assert.AreEqual(id, parry.windows[1].projectileReleaseId);
+        Call(window, "DeleteRelease", source, draft.Working(skill).projectileReleases[0]);
+        Assert.IsTrue(window.TrySaveAllChanges(out var error), error);
+        var reopened = Session(skill).Working(skill);
+        var saved = reopened.projectileReleases.Single();
+        Assert.AreEqual(id, saved.id);
+        Assert.IsTrue(saved.overrideLaunchOffset);
+        Assert.AreEqual(Vector3.right, saved.launchOffset);
+        Assert.AreEqual(ProjectileReleaseMarker.Facing.CharacterForwardOnGround, saved.launchFacing);
+        Assert.IsFalse(saved.useSkillSpeed);
+        Assert.AreEqual(17, saved.projectileConfig.baseSpeed);
+        Assert.AreEqual(3, saved.shotPattern.shots.Count);
+        Assert.AreEqual(12, saved.projectileConfig.motion.phases[0].distance);
+        Assert.AreEqual(id, reopened.ParrySettings.windows.Single().projectileReleaseId);
+    }
+
+    [Test] public void DuplicateProjectileReleaseKeepsDefaultsAndSharedPresetsAtClipEnd()
+    {
+        var skill = Action06ProjectileCopy(out _);
+        var window = Window(skill, out _);
+        var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        Call(window, "EnsureParrySession", source);
+        var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
+        var working = draft.Working(skill);
+        working.skillClip.SerializedEvents.SetNormalizedEndTime(.5f);
+        var frames = working.skillClip.Clip.length * working.skillClip.Clip.frameRate;
+        var releases = working.projectileReleases;
+        var last = releases.Single();
+        last.normalizedTime = (Mathf.CeilToInt(.5f * frames) - 1) / frames;
+        last.useSkillSpeed = true;
+        Call(window, "DuplicateRelease", source, last);
+        var copy = releases.Last();
+        Assert.AreEqual(last.normalizedTime - 1 / frames, copy.normalizedTime, .00001f);
+        Assert.IsNull(copy.projectileConfig);
+        Assert.IsNull(copy.shotPattern);
+        Assert.IsTrue(copy.useSkillSpeed);
+        var preset = Track(ScriptableObject.CreateInstance<ShotPattern>());
+        AssetDatabase.CreateAsset(preset, folder + "/SharedPattern.asset");
+        last.shotPattern = preset;
+        Call(window, "DuplicateRelease", source, last);
+        Assert.AreSame(preset, releases.Last().shotPattern);
+        Assert.AreEqual(last.normalizedTime - 2 / frames, releases.Last().normalizedTime, .00001f);
+    }
+
     [Test] public void ProjectileReleaseCrossDeleteUndoSaveAndReopen()
     {
         var skill = Action06ProjectileCopy(out var payload);
@@ -110,7 +521,8 @@ public sealed partial class AnimationTimelineAuthoringTests
         Assert.IsTrue(AnimationTimelineSnapshotComparer.AreEquivalent(snapshot.ToString(), currentReleaseData));
         var config = ScriptableObject.CreateInstance<ProjectileConfig>();
         AssetDatabase.CreateAsset(config, folder + "/ReleaseConfig.asset");
-        var window = Window(skill, out _);
+        var window = Window(skill, out var tool);
+        AddPreviewBone(tool);
         var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
         Call(window, "EnsureParrySession", source);
         var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
@@ -264,7 +676,7 @@ public sealed partial class AnimationTimelineAuthoringTests
         var tool = actor.GetComponent<SetAnimationVfxData>() ?? actor.AddComponent<SetAnimationVfxData>();
         tool.SetTimelineSource(skill, "main");
         var selection = Selection.objects; Selection.objects = Array.Empty<Object>();
-        var window = Track(ScriptableObject.CreateInstance<SkillAnimationVfxEditorWindow>());
+        var window = CreateTestWindow();
         Call(window, "OnDisable"); Selection.objects = selection;
         Field(window, "authoringTarget", tool); Call(window, "GetSource");
         var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
@@ -314,6 +726,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     public void VerticalRootMotionSettingKeepsOtherDraftEditsAndSupportsUndoSave()
     {
         var skill = Skill(); var window = Window(skill, out var tool);
+        AddPreviewBone(tool);
         var draft = Field<AnimationTimelineDraftSession>(window, "timelineDraft");
         var source = draft.Source(); draft.Move(source, 0, .35f);
         tool.AddPrefabsToSlot(tool.FindSlot(0), new[] { Prefab() });
@@ -343,6 +756,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     [Test] public void VfxCameraShakePreservesUndoSaveAndCueConversions()
     {
         var skill = Skill(); var window = Window(skill, out var tool);
+        AddPreviewBone(tool);
         tool.AddPrefabsToSlot(tool.FindSlot(0), new[] { Prefab() });
         var entry = tool.FindSlot(0).GetComponentInChildren<SkillVfxAuthoringEntry>();
         var data = entry.CreateAnimationData(); data.lifetimeMode = VfxLifetimeMode.Explicit; data.explicitLifetime = 1f;
@@ -1524,7 +1938,7 @@ public sealed partial class AnimationTimelineAuthoringTests
         var skill = Skill();
         skill.castPointNormalized = .05f; // Arm StandardSkill payload before the first hit.
         var payload = Track(ScriptableObject.CreateInstance<PrefabHitboxSkillPayloadDef>()); payload.name = "Workspace payload";
-        AssetDatabase.AddObjectToAsset(payload, skill); skill.payload = payload;
+        AssetDatabase.AddObjectToAsset(payload, skill); skill.payload = CompositeSkillFixture.Wrap(skill, payload);
         var group = new SkillHitboxLayoutData.HitBoxGroupData { GroupKey = "Shared", Anchor = SkillHitboxLayoutData.AnchorSpace.CasterRoot };
         group.Shapes.Add(new SkillHitboxLayoutData.HitBoxShapeData { ShapeName = "Box", Type = SkillHitboxLayoutData.HitBoxType.Box, Size = Vector3.one });
         payload.ReplaceHitboxLayoutGroups(new List<SkillHitboxLayoutData.HitBoxGroupData> { group });
@@ -1572,11 +1986,32 @@ public sealed partial class AnimationTimelineAuthoringTests
         var root = new GameObject("root"); root.transform.SetParent(tool.transform, false);
         new GameObject("c_traj").transform.SetParent(root.transform, false);
     }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void NewVfxUsesAnimatorRootBoneInWorldSpace(bool empty)
+    {
+        Window(Skill(), out var tool);
+        AddPreviewBone(tool);
+        var bone = tool.transform.Find("root");
+        bone.SetLocalPositionAndRotation(new Vector3(1, 2, 3), Quaternion.Euler(0, 35, 0));
+        var slot = tool.FindSlot(0);
+        if (empty) tool.AddEmptyEntryToSlot(slot);
+        else tool.AddPrefabsToSlot(slot, new[] { Prefab() });
+
+        var entry = slot.GetComponentInChildren<SkillVfxAuthoringEntry>();
+        Assert.That(entry.AnimationAnchor, Is.EqualTo(AnimationVfxAnchor.GenericBone));
+        Assert.That(entry.CustomAnchorPath, Is.EqualTo("root"));
+        Assert.That(entry.AnimationAnchorMode, Is.EqualTo(AnimationVfxAnchorMode.WorldSpace));
+        Assert.That(slot.transform.parent, Is.SameAs(bone));
+        Assert.That(entry.GetPlacementTransform().position, Is.EqualTo(bone.position));
+        Assert.That(Quaternion.Angle(entry.GetPlacementTransform().rotation, bone.rotation), Is.LessThan(.01f));
+    }
     [TestCase(false)] [TestCase(true)]
     public void SaveAllRuntimeBonesRejectPreviewOnlyPathAndKeepDraft(bool timingOnly)
     {
         var skill = WorkspaceSkill();
-        var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
+        var payload = skill.Component<PrefabHitboxSkillPayloadDef>();
         if (timingOnly)
         {
             payload.HitboxLayout.Groups[0].AnchorPath = "root/c_traj";
@@ -1683,7 +2118,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     public void RuntimeBoneDependencyCacheStillRejectsAChangedRuntimeModel()
     {
         var skill = WorkspaceSkill();
-        var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
+        var payload = skill.Component<PrefabHitboxSkillPayloadDef>();
         payload.HitboxLayout.Groups[0].Anchor = SkillHitboxLayoutData.AnchorSpace.AnimatorRoot;
         payload.HitboxLayout.Groups[0].AnchorPath = "root/c_traj";
         EditorUtility.SetDirty(payload); AssetDatabase.SaveAssetIfDirty(payload);
@@ -1742,7 +2177,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     [Test]
     public void SaveAllRuntimeBonesChecksRushStartBeforeHitboxSessionOpens()
     {
-        var skill = RushWorkspaceSkill(); var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
+        var skill = RushWorkspaceSkill(); var payload = skill.Component<PrefabHitboxSkillPayloadDef>();
         payload.HitboxLayout.Groups[0].AnchorPath = "root/c_traj";
         EditorUtility.SetDirty(payload); AssetDatabase.SaveAssetIfDirty(payload);
         var window = Window(skill, out var preview); AddPreviewBone(preview);
@@ -1989,7 +2424,7 @@ public sealed partial class AnimationTimelineAuthoringTests
         var adapter = new SkillHitboxTimelineAdapter(); string hit = session.Windows(session.payloads[0])[1].Start.id;
         adapter.SelectHit(session, hit, false); adapter.CreateGroupForHit(session, SkillHitboxLayoutData.HitBoxType.Sphere);
         string other = session.payloads[0].hitboxLayout.Groups[1].GroupKey;
-        var source = (PrefabHitboxSkillPayloadDef)skill.payload;
+        var source = skill.Component<PrefabHitboxSkillPayloadDef>();
         string original = EditorJsonUtility.ToJson(source);
         GroupMenuAction(adapter.CreateGroupMenu(session, session.payloads[0], 0, hit), "Remove Group from This Hit")();
         Assert.That(EditorJsonUtility.ToJson(source), Is.EqualTo(original));
@@ -2479,6 +2914,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     [Test] public void MovingDeletingAndUndoRestoresAllEffectsForTheSameEvent()
     {
         var skill = Skill(); var window = Window(skill, out var tool);
+        AddPreviewBone(tool);
         var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
         var prefab = Prefab();
         tool.AddPrefabsToSlot(tool.FindSlot(0), new[] { prefab, prefab });
@@ -2510,6 +2946,38 @@ public sealed partial class AnimationTimelineAuthoringTests
         Assert.That(skill.SkillVfxEvents.Count(v => v.cueIndex == 1), Is.EqualTo(2));
         Assert.That(skill.SkillVfxEvents.Count(v => v.cueIndex == 0), Is.EqualTo(1));
     }
+    [Test] public void DashFlareAtPlayheadSavesOneShotAboveCaster()
+    {
+        var skill = Skill();
+        var window = Window(skill, out var tool);
+        var source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
+        var menu = new GenericMenu();
+        Call(window, "AddTimelineEventContextItem", menu, source, CombatTimelineEventName.Vfx, .4f, false, 0f);
+        var insert = GroupMenuAction(menu, "VFX/DashFlare");
+        Assert.That(insert, Is.Not.Null);
+        insert();
+        string MarkerLabel(int index)
+        {
+            var marker = Call(window, "FindTimelineEvent", index);
+            return (string)marker.GetType().GetField("DisplayName").GetValue(marker);
+        }
+        Assert.That(MarkerLabel(1), Is.EqualTo("DashFlare"), "The inserted marker must be named before Save All.");
+        Assert.That(MarkerLabel(0), Is.EqualTo("Vfx 1 (Empty)"));
+        Assert.That(source.MarkerCount, Is.EqualTo(3));
+        Assert.That(skill.SkillVfxEvents, Is.Empty);
+        Assert.That(tool.FindSlot(1).GetComponentsInChildren<SkillVfxAuthoringEntry>(true), Has.Length.EqualTo(1));
+        Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
+        var saved = skill.SkillVfxEvents.Single();
+        Assert.That(saved.cueIndex, Is.EqualTo(1));
+        Assert.That(skill.skillClip.SerializedEvents.NormalizedTimes[1], Is.EqualTo(.4f).Within(.001f));
+        Assert.That(saved.prefab, Is.EqualTo(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Data/DefensiveParry/DashFlare.prefab")));
+        Assert.That(saved.action, Is.EqualTo(SkillVfxAction.OneShot));
+        Assert.That(saved.anchor, Is.EqualTo(SkillVfxAnchor.CasterRoot));
+        Assert.That(saved.localPosition, Is.EqualTo(Vector3.up * 2.6f));
+        Call(window, "BuildTimelineEvents", Call(window, "GetSource"));
+        Assert.That(MarkerLabel(1), Is.EqualTo("DashFlare"));
+    }
+
     [Test] public void AddEmptyVfxAtPlayheadAndDiscardRestoresEveryCategory()
     {
         var skill = Skill(); skill.skillClip.SerializedEvents = new AnimancerEvent.Sequence.Serializable();
@@ -2576,6 +3044,13 @@ public sealed partial class AnimationTimelineAuthoringTests
         Assert.That(skill.skillClip.SerializedEvents.GetNormalizedEndTime(), Is.EqualTo(.95f));
     }
 
+    static void CompactEventArrays(AnimancerEvent.Sequence.Serializable events)
+    {
+        // The serializer subscription may be reset by a preceding Play Mode run.
+        typeof(AnimancerEvent.Sequence.Serializable).GetMethod("CompactArrays", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(events, null);
+    }
+
     [Test] public void SaveAllAfterEmptyCallbackCompactionKeepsPendingHitboxAndParry()
     {
         var skill = WorkspaceSkill();
@@ -2592,10 +3067,10 @@ public sealed partial class AnimationTimelineAuthoringTests
             window = Window(skill, out _);
             source = (IAnimationVfxTimelineSource)Call(window, "GetSource");
             hitbox = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
+            compact.SetValue(null, false);
+            CompactEventArrays(skill.skillClip.SerializedEvents);
         }
         finally { compact.SetValue(null, previous); }
-        // Simulate the harmless null-array compaction seen after Editor reload.
-        JsonUtility.ToJson(skill.skillClip);
         Assert.That(skill.skillClip.SerializedEvents.Callbacks, Is.Empty);
         string sourceBefore = EditorJsonUtility.ToJson(skill);
         hitbox.MoveMarker(hitbox.markers.First(m => m.name == CombatTimelineEventName.HitStart).id, .15f);
@@ -2629,9 +3104,10 @@ public sealed partial class AnimationTimelineAuthoringTests
             compact.SetValue(null, true);
             skill.skillClip.SerializedEvents.Callbacks = new IInvokable[3];
             draft = Session(skill);
+            compact.SetValue(null, false);
+            CompactEventArrays(skill.skillClip.SerializedEvents);
         }
         finally { compact.SetValue(null, previous); }
-        JsonUtility.ToJson(skill.skillClip);
         string before = EditorJsonUtility.ToJson(skill), disk = System.IO.File.ReadAllText(AssetDatabase.GetAssetPath(skill));
         string baseline = Field<List<AnimationTimelineDraftSession.Owner>>(draft, "owners")[0].baseline;
         Assert.That(draft.HasConflict, Is.False);
@@ -2658,9 +3134,10 @@ public sealed partial class AnimationTimelineAuthoringTests
             events.Callbacks = new IInvokable[events.NormalizedTimes.Length]; events.Callbacks[1] = callback;
             hitbox = Track(SkillHitboxAuthoringSession.Create(skill));
             timeline = Session(skill);
+            compact.SetValue(null, false);
+            CompactEventArrays(skill.skillClip.SerializedEvents);
         }
         finally { compact.SetValue(null, previous); }
-        JsonUtility.ToJson(skill.skillClip);
         Assert.That(events.Callbacks.Length, Is.EqualTo(2));
         string draftBefore = EditorJsonUtility.ToJson(hitbox);
         void Check(bool expected, string reason = null)
@@ -2683,8 +3160,10 @@ public sealed partial class AnimationTimelineAuthoringTests
         Check(false);
         var clip = skill.skillClip.Clip; skill.skillClip.Clip = Clip(); Check(true); skill.skillClip.Clip = clip;
         Check(false);
-        var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
-        skill.payload = null; Check(true, "Payload identity remains significant."); skill.payload = payload; Check(false);
+        var payload = skill.Component<PrefabHitboxSkillPayloadDef>();
+        var originalRoot = skill.payload;
+        skill.payload = null; Check(true, "Payload identity remains significant.");
+        skill.payload = originalRoot; Check(false);
         payload.HitboxLayout.Groups[0].Shapes[0].Size = Vector3.one * 2;
         Check(true, "Payload changes still block Save All.");
         string external = EditorJsonUtility.ToJson(payload);
@@ -3022,7 +3501,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     [Test] public void HitboxMergePreservesOtherDraftEvents()
     {
         var skill = Skill(); var payload = Track(ScriptableObject.CreateInstance<PrefabHitboxSkillPayloadDef>());
-        skill.payload = payload; AssetDatabase.AddObjectToAsset(payload, skill);
+        skill.payload = CompositeSkillFixture.Wrap(skill, payload); AssetDatabase.AddObjectToAsset(payload, skill);
         skill.skillClip.SerializedEvents.AddEvent(.1f, name: Name(CombatTimelineEventName.HitStart));
         skill.skillClip.SerializedEvents.AddEvent(.6f, name: Name(CombatTimelineEventName.HitEnd));
         EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
@@ -3157,7 +3636,7 @@ public sealed partial class AnimationTimelineAuthoringTests
         hitbox.MoveMarker(marker.id, .09f);
         Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
         Assert.That(skill.skillClip.Events.Any(e => Mathf.Approximately(e.normalizedTime, .09f)), Is.True);
-        Assert.That(((PrefabHitboxSkillPayloadDef)skill.payload).HitboxLayout.Groups[0].Shapes[0].Size, Is.EqualTo(Vector3.one * 2f));
+        Assert.That((skill.Component<PrefabHitboxSkillPayloadDef>()).HitboxLayout.Groups[0].Shapes[0].Size, Is.EqualTo(Vector3.one * 2f));
     }
 
     [Test] public void RushPhasesSaveTogetherAndKeepHitboxMarkersInHit()

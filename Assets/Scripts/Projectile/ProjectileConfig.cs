@@ -6,6 +6,24 @@ public class ProjectileConfig : ScriptableObject
 {
     public float baseSpeed = 30f;
     public float lifeTime = 3f;
+    public ProjectileMotion motion;
+
+    public ProjectileModule ConflictingMovement()
+    {
+        if (!motion || modules == null) return null;
+        foreach (var module in modules)
+            if (module is LobToAimTargetModule || module is PlanarArcModule || module is PlanarCurveModule)
+                return module;
+        return null;
+    }
+
+#if UNITY_EDITOR
+    void OnValidate()
+    {
+        var conflict = ConflictingMovement();
+        if (conflict) Debug.LogWarning($"{name}: remove {conflict.name} to enable authored projectile motion.", this);
+    }
+#endif
 
     [Header("Impact")]
     public bool applyKnockbackOnHit = false;

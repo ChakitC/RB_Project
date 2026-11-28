@@ -10,6 +10,7 @@ using UnityEngine;
 // authoring/preview; only Commit writes the original objects after all preflight checks.
 public sealed partial class AnimationTimelineDraftSession : ScriptableObject
 {
+    internal const string SourceConflictMessage = ": changed outside this Timeline. Revert All to reload before saving.";
     [Serializable] public sealed class Owner
     {
         public ScriptableObject original, working;
@@ -17,7 +18,8 @@ public sealed partial class AnimationTimelineDraftSession : ScriptableObject
         public string baseline;
         [NonSerialized] public string cachedInput, cachedSnapshot;
         [NonSerialized] AnimationTimelineSnapshotComparer.Cache originalComparison, workingComparison;
-        internal bool OriginalMatches(string json) => (originalComparison ??= new()).Matches(baseline, json);
+        internal bool SyncAndCheckSource(string json) => (originalComparison ??= new()).Matches(baseline, json) ||
+            (original is ProjectileSkillPayloadDef && working && TrySyncProjectilePresentation(this, json));
         internal bool WorkingMatches(string json) => (workingComparison ??= new()).Matches(baseline, json);
     }
     [Serializable] sealed class SequenceIds
@@ -30,7 +32,7 @@ public sealed partial class AnimationTimelineDraftSession : ScriptableObject
     public ScriptableObject root;
     public string entry;
     public bool IsDirty => owners.Any(o => o.embedOnSave != null || o.original != null && !o.WorkingMatches(Snapshot(o)));
-    public bool HasConflict => owners.Any(o => o.original == null || o.embedOnSave == null && !o.OriginalMatches(EditorJsonUtility.ToJson(o.original)));
+    public bool HasConflict => owners.Any(o => o.original == null || o.embedOnSave == null && !o.SyncAndCheckSource(EditorJsonUtility.ToJson(o.original)));
 
     void OnEnable()
     {
@@ -85,13 +87,21 @@ public sealed partial class AnimationTimelineDraftSession : ScriptableObject
             foreach (var payload in SkillHitboxAuthoringSession.FindPayloads(skill.payload)) session.AddOwner(payload);
         // Composite payloads can contain editable hitboxes and projectile launch positions.
         if (source?.SourceAsset is SkillDefinition withPayload) session.AddPayloadParents(withPayload.payload);
+        if (source?.SourceAsset is SkillDefinition releaseSkill)
+            foreach (var marker in releaseSkill.projectileReleases)
+            {
+                if (marker == null) continue;
+                session.TrackReleaseAsset(releaseSkill, marker, marker.shotPattern);
+                session.TrackReleaseAsset(releaseSkill, marker, marker.projectileConfig);
+                if (marker.projectileConfig) session.TrackReleaseAsset(releaseSkill, marker, marker.projectileConfig.motion);
+            }
         foreach (var owner in session.owners) session.Remap(owner.working, false);
         return session;
     }
 
     void AddPayloadParents(SkillPayloadDef payload)
     {
-        if (payload is ProjectileSkillPayloadDef) { AddOwner(payload); return; }
+        if (payload is ProjectileSkillPayloadDef || payload is OpenSpecialShootPointsSkillPayloadDef) { AddOwner(payload); return; }
         if (payload is not CompositeSkillPayloadDef composite || owners.Any(o => o.original == payload)) return;
         AddOwner(payload);
         foreach (var step in composite.Steps)
@@ -105,11 +115,13 @@ public sealed partial class AnimationTimelineDraftSession : ScriptableObject
     }
     public T Working<T>(T original) where T : ScriptableObject => owners.FirstOrDefault(o => o.original == original)?.working as T;
     internal ProjectileSkillPayloadDef ProjectileDraft(ProjectileSkillPayloadDef original)
+        => EditablePayload(original);
+
+    internal T EditablePayload<T>(T original) where T : SkillPayloadDef
     {
         var working = Working(original);
         if (working != null) return working;
-        // A window restored by domain reload can still own a draft created before
-        // projectile payloads became editable. Retain its other unsaved edits.
+        // Keep unsaved work if an open window predates this payload's Timeline controls.
         AddOwner(original);
         foreach (var owner in owners) Remap(owner.working, false);
         return Working(original);
@@ -286,6 +298,8 @@ public sealed partial class AnimationTimelineDraftSession : ScriptableObject
         var issues = new List<string>();
         foreach (var owner in owners)
         {
+            if (owner.working is OpenSpecialShootPointsSkillPayloadDef points && points.SelectionIssue(null, null) is string issue)
+                issues.Add(issue);
             if (owner.working is ProjectileSkillPayloadDef shot)
             {
                 Vector3 offset = shot.LaunchOffset;
@@ -297,11 +311,11 @@ public sealed partial class AnimationTimelineDraftSession : ScriptableObject
             if (owner.embedOnSave != null)
             {
                 if (!AssetDatabase.Contains(owner.embedOnSave) || owner.original == null || owner.working == null)
-                    issues.Add("The new Hitbox requires a saved owning skill and a valid draft.");
+                    issues.Add("Embedded timeline data requires a saved owning skill and a valid draft.");
                 continue;
             }
             if (owner.original == null || !AssetDatabase.Contains(owner.original)) issues.Add("Source asset is missing or has not been saved.");
-            else if (!owner.OriginalMatches(EditorJsonUtility.ToJson(owner.original))) issues.Add(owner.original.name + ": changed outside this Timeline. Revert All to reload before saving.");
+            else if (!owner.SyncAndCheckSource(EditorJsonUtility.ToJson(owner.original))) issues.Add(owner.original.name + SourceConflictMessage);
         }
         return issues;
     }

@@ -49,12 +49,13 @@ public sealed class SkillHitboxAuthoringTests
         AddEvent(skill, .1f, CombatTimelineEventName.HitStart); AddEvent(skill, .2f, CombatTimelineEventName.HitEnd);
         AddEvent(skill, .5f, CombatTimelineEventName.HitStart); AddEvent(skill, .6f, CombatTimelineEventName.HitEnd);
         AddEvent(skill, .35f, CombatTimelineEventName.Vfx);
-        var first = Payload("First"); skill.payload = first;
+        var root = Track(CompositeSkillFixture.Wrap(skill, Payload("First")));
+        skill.payload = root;
         if (composite)
         {
-            var root = Track(ScriptableObject.CreateInstance<CompositeSkillPayloadDef>()); skill.payload = root;
-            foreach (var payload in new[] { first, Payload("Second") })
-            { var step = new PayloadStep(); step.SetPayload(payload); root.AddStep(step); }
+            var step = new PayloadStep();
+            step.SetPayload(Payload("Second"));
+            root.AddStep(step);
         }
         return skill;
     }
@@ -81,6 +82,12 @@ public sealed class SkillHitboxAuthoringTests
         }
         so.ApplyModifiedPropertiesWithoutUndo(); return payload;
     }
+    static void EmbedHitboxes(SkillDefinition skill)
+    {
+        AssetDatabase.AddObjectToAsset(skill.payload, skill);
+        foreach (var payload in SkillHitboxAuthoringSession.FindPayloads(skill.payload)) AssetDatabase.AddObjectToAsset(payload, skill);
+    }
+
     static void AddEvent(SkillDefinition skill, float time, CombatTimelineEventName name)
     {
         var asset = StringAsset.Find(CombatTimelineEventNames.ToStringReference(name), out _);
@@ -151,7 +158,7 @@ public sealed class SkillHitboxAuthoringTests
         var leaf = Skill();
         string leafPath = "Assets/__ComboLeaf_" + Guid.NewGuid().ToString("N") + ".asset";
         assets.Add(leafPath); AssetDatabase.CreateAsset(leaf, leafPath);
-        AssetDatabase.AddObjectToAsset(leaf.payload, leaf); AssetDatabase.AddObjectToAsset(leaf.skillClip.Clip, leaf);
+        EmbedHitboxes(leaf); AssetDatabase.AddObjectToAsset(leaf.skillClip.Clip, leaf);
         EditorUtility.SetDirty(leaf); AssetDatabase.SaveAssetIfDirty(leaf);
         var combo = Track(ScriptableObject.CreateInstance<SkillDefinition>()); combo.comboEnabled = true;
         typeof(SkillDefinition).GetField("comboSteps", Hidden).SetValue(combo,
@@ -188,11 +195,11 @@ public sealed class SkillHitboxAuthoringTests
     {
         var skill = Skill();
         string path = "Assets/__SaveAll_" + Guid.NewGuid().ToString("N") + ".asset"; assets.Add(path);
-        AssetDatabase.CreateAsset(skill, path); AssetDatabase.AddObjectToAsset(skill.payload, skill);
+        AssetDatabase.CreateAsset(skill, path); EmbedHitboxes(skill);
         AssetDatabase.AddObjectToAsset(skill.skillClip.Clip, skill); EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
         var other = Skill();
         string otherPath = "Assets/__SaveAllOther_" + Guid.NewGuid().ToString("N") + ".asset"; assets.Add(otherPath);
-        AssetDatabase.CreateAsset(other, otherPath); AssetDatabase.AddObjectToAsset(other.payload, other);
+        AssetDatabase.CreateAsset(other, otherPath); EmbedHitboxes(other);
         AssetDatabase.AddObjectToAsset(other.skillClip.Clip, other); AssetDatabase.SaveAssetIfDirty(other);
         string otherBytes = File.ReadAllText(otherPath); other.baseDamage = 987; EditorUtility.SetDirty(other);
         var combo = Track(ScriptableObject.CreateInstance<SkillDefinition>()); combo.comboEnabled = true;
@@ -252,7 +259,7 @@ public sealed class SkillHitboxAuthoringTests
     {
         var skill = Skill();
         string path = "Assets/__SaveAllValidation_" + Guid.NewGuid().ToString("N") + ".asset"; assets.Add(path);
-        AssetDatabase.CreateAsset(skill, path); AssetDatabase.AddObjectToAsset(skill.payload, skill);
+        AssetDatabase.CreateAsset(skill, path); EmbedHitboxes(skill);
         AssetDatabase.AddObjectToAsset(skill.skillClip.Clip, skill); EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
         var root = Track(new GameObject("Save All Actor")); var tool = root.AddComponent<SetAnimationVfxData>(); tool.SetTimelineSource(skill, "main");
         var hitbox = Session(skill); hitbox.payloads[0].hitboxLayout.Groups[0].Shapes[0].Radius = .81f;
@@ -262,11 +269,11 @@ public sealed class SkillHitboxAuthoringTests
         type.GetField("authoringTarget", Hidden).SetValue(window, tool);
         type.GetField("hitboxSession", Hidden).SetValue(window, hitbox);
         type.GetField("parrySession", Hidden).SetValue(window, parry);
-        string before = File.ReadAllText(path), payload = JsonUtility.ToJson(skill.payload);
+        string before = File.ReadAllText(path), payload = JsonUtility.ToJson(skill.Component<PrefabHitboxSkillPayloadDef>());
         try
         {
             Assert.That(window.TrySaveAllChanges(out var error), Is.False); StringAssert.Contains("Parry:", error);
-            Assert.That(File.ReadAllText(path), Is.EqualTo(before)); Assert.That(JsonUtility.ToJson(skill.payload), Is.EqualTo(payload));
+            Assert.That(File.ReadAllText(path), Is.EqualTo(before)); Assert.That(JsonUtility.ToJson(skill.Component<PrefabHitboxSkillPayloadDef>()), Is.EqualTo(payload));
             parry.start = .1f; parry.end = .2f;
             var badEntry = new GameObject("Missing prefab"); badEntry.transform.SetParent(root.transform, false);
             badEntry.AddComponent<SkillVfxAuthoringEntry>();
@@ -274,7 +281,7 @@ public sealed class SkillHitboxAuthoringTests
             Assert.That(File.ReadAllText(path), Is.EqualTo(before)); Assert.That(skill.defensiveParry, Is.Null);
             Object.DestroyImmediate(badEntry);
             // An external payload edit makes the Hitbox draft stale; Parry must remain untouched.
-            var external = new SerializedObject(skill.payload);
+            var external = new SerializedObject(skill.Component<PrefabHitboxSkillPayloadDef>());
             external.FindProperty("steps").GetArrayElementAtIndex(0).FindPropertyRelative("damageMultiplier").floatValue = 777f;
             external.ApplyModifiedPropertiesWithoutUndo();
             Assert.That(window.TrySaveAllChanges(out error), Is.False); StringAssert.Contains("Hitbox:", error);
@@ -293,7 +300,7 @@ public sealed class SkillHitboxAuthoringTests
     {
         var skill = Skill();
         string path = "Assets/__HitCameraShake_" + Guid.NewGuid().ToString("N") + ".asset"; assets.Add(path);
-        AssetDatabase.CreateAsset(skill, path); AssetDatabase.AddObjectToAsset(skill.payload, skill);
+        AssetDatabase.CreateAsset(skill, path); EmbedHitboxes(skill);
         AssetDatabase.AddObjectToAsset(skill.skillClip.Clip, skill);
         EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
         var session = Session(skill);
@@ -314,7 +321,7 @@ public sealed class SkillHitboxAuthoringTests
             so.ApplyModifiedProperties();
         }
         Undo.FlushUndoRecordObjects();
-        Assert.That(((PrefabHitboxSkillPayloadDef)skill.payload).Steps[0].CameraShakeStrength, Is.Zero);
+        Assert.That((skill.Component<PrefabHitboxSkillPayloadDef>()).Steps[0].CameraShakeStrength, Is.Zero);
         Undo.PerformUndo(); Assert.That(session.payloads[0].steps[0].CameraShakeStrength, Is.Zero);
         Assert.That(session.payloads[0].steps[0].CameraShakeDuration, Is.EqualTo(.2f));
         Undo.PerformRedo(); Assert.That(session.payloads[0].steps[0].CameraShakeStrength, Is.EqualTo(1.25f));
@@ -392,12 +399,12 @@ public sealed class SkillHitboxAuthoringTests
             }
             so.ApplyModifiedPropertiesWithoutUndo();
         }
-        var working = timeline.Working((PrefabHitboxSkillPayloadDef)skill.payload);
+        var working = timeline.Working(skill.Component<PrefabHitboxSkillPayloadDef>());
         if (edited) working.HitboxLayout.Groups[0].Shapes[0].Radius = .83f;
         typeof(AnimationTimelineDraftSession).GetMethod("OnEnable", Hidden).Invoke(timeline, null);
         Assert.That(timeline.HasConflict, Is.False);
         Assert.That(timeline.IsDirty, Is.EqualTo(edited));
-        using (var so = new SerializedObject(skill.payload))
+        using (var so = new SerializedObject(skill.Component<PrefabHitboxSkillPayloadDef>()))
         {
             so.FindProperty("steps").GetArrayElementAtIndex(0).FindPropertyRelative("cameraShakeStrength").floatValue = 2f;
             so.ApplyModifiedPropertiesWithoutUndo();
@@ -422,12 +429,12 @@ public sealed class SkillHitboxAuthoringTests
 
     [Test] public void DraftEditsNeverMutateSourceBeforeSave()
     {
-        var skill = Skill(); string before = JsonUtility.ToJson(skill.payload), clip = JsonUtility.ToJson(skill.skillClip);
+        var skill = Skill(); string before = JsonUtility.ToJson(skill.Component<PrefabHitboxSkillPayloadDef>()), clip = JsonUtility.ToJson(skill.skillClip);
         var session = Session(skill);
         session.Record("Edit shape"); session.payloads[0].hitboxLayout.Groups[0].Shapes[0].Radius = 5;
         session.MoveMarker(session.markers[0].id, .08f);
         Assert.That(session.IsDirty, Is.True);
-        Assert.That(JsonUtility.ToJson(skill.payload), Is.EqualTo(before)); Assert.That(JsonUtility.ToJson(skill.skillClip), Is.EqualTo(clip));
+        Assert.That(JsonUtility.ToJson(skill.Component<PrefabHitboxSkillPayloadDef>()), Is.EqualTo(before)); Assert.That(JsonUtility.ToJson(skill.skillClip), Is.EqualTo(clip));
         session.Reload(); Assert.That(session.IsDirty, Is.False);
     }
 
@@ -512,7 +519,7 @@ public sealed class SkillHitboxAuthoringTests
         secondStep.FindPropertyRelative("overrideKnockback").boolValue = true;
         secondStep.FindPropertyRelative("knockbackProgressCurve").animationCurveValue = AnimationCurve.Linear(0, 0, 1, 1);
         so.ApplyModifiedPropertiesWithoutUndo();
-        string sourceBefore = JsonUtility.ToJson(skill.payload), clipBefore = JsonUtility.ToJson(skill.skillClip);
+        string sourceBefore = JsonUtility.ToJson(skill.Component<PrefabHitboxSkillPayloadDef>()), clipBefore = JsonUtility.ToJson(skill.skillClip);
         string before = JsonUtility.ToJson(session);
         var expected = session.payloads.Select(p => JsonUtility.ToJson(p.steps[0])).ToArray();
         var original = session.Windows(session.payloads[0])[0];
@@ -526,7 +533,7 @@ public sealed class SkillHitboxAuthoringTests
             Assert.That(JsonUtility.ToJson(draft.steps[index]), Is.EqualTo(expected[i]));
             Assert.That(draft.steps[index], Is.Not.SameAs(draft.steps[0]));
         }
-        Assert.That(JsonUtility.ToJson(skill.payload), Is.EqualTo(sourceBefore));
+        Assert.That(JsonUtility.ToJson(skill.Component<PrefabHitboxSkillPayloadDef>()), Is.EqualTo(sourceBefore));
         Assert.That(JsonUtility.ToJson(skill.skillClip), Is.EqualTo(clipBefore));
         string after = JsonUtility.ToJson(session);
         Undo.FlushUndoRecordObjects(); Undo.PerformUndo();
@@ -614,7 +621,7 @@ public sealed class SkillHitboxAuthoringTests
     [Test] public void ExternalPayloadAndTimelineChangesAreDetected()
     {
         var skill = Skill(); var session = Session(skill);
-        ((PrefabHitboxSkillPayloadDef)skill.payload).HitboxLayout.Groups[0].Shapes[0].Radius += 1;
+        (skill.Component<PrefabHitboxSkillPayloadDef>()).HitboxLayout.Groups[0].Shapes[0].Radius += 1;
         Assert.That(session.HasConflict(), Is.True); session.Reload(); Assert.That(session.HasConflict(), Is.False);
         AddEvent(skill, .9f, CombatTimelineEventName.Vfx); Assert.That(session.HasConflict(), Is.True);
     }
@@ -624,8 +631,7 @@ public sealed class SkillHitboxAuthoringTests
         var skill = Skill(true);
         string path = "Assets/__HitboxAuthoringTest_" + Guid.NewGuid().ToString("N") + ".asset"; assets.Add(path);
         AssetDatabase.CreateAsset(skill, path);
-        AssetDatabase.AddObjectToAsset(skill.payload, skill);
-        foreach (var payload in SkillHitboxAuthoringSession.FindPayloads(skill.payload)) AssetDatabase.AddObjectToAsset(payload, skill);
+        EmbedHitboxes(skill);
         AssetDatabase.AddObjectToAsset(skill.skillClip.Clip, skill);
         EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
         var session = Session(skill);
@@ -883,7 +889,7 @@ public sealed class SkillHitboxAuthoringTests
         AssetDatabase.CreateAsset(unrelated, otherPath); AssetDatabase.SaveAssetIfDirty(unrelated);
         string otherBytes = File.ReadAllText(otherPath); unrelated.name = "Unsaved change"; EditorUtility.SetDirty(unrelated);
         var skill = Skill(); string path = "Assets/__HitboxRoundTrip_" + Guid.NewGuid().ToString("N") + ".asset"; assets.Add(path);
-        AssetDatabase.CreateAsset(skill, path); AssetDatabase.AddObjectToAsset(skill.payload, skill); AssetDatabase.AddObjectToAsset(skill.skillClip.Clip, skill);
+        AssetDatabase.CreateAsset(skill, path); EmbedHitboxes(skill); AssetDatabase.AddObjectToAsset(skill.skillClip.Clip, skill);
         EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
         var session = Session(skill); var group = session.payloads[0].hitboxLayout.Groups[0];
         group.Anchor = SkillHitboxLayoutData.AnchorSpace.AnimatorRoot; group.AnchorPath = "Hand"; group.Shapes.Clear();

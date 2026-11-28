@@ -759,9 +759,6 @@ MonoBehaviour:
   ctx: {fileID: 6057287515821574821}
   stateHub: {fileID: 6920049859727206934}
   brain: {fileID: 1052298949838075404}
-  weaponSystem: {fileID: 5960189590804486524}
-  statusEffectController: {fileID: 864914091899881924}
-  combatEventBus: {fileID: 1389136995715077059}
   targetMask:
     serializedVersion: 2
     m_Bits: 64
@@ -1495,8 +1492,9 @@ MonoBehaviour:
   leftLocalRotEuler: {x: 0, y: 0, z: 0}
   leftLocalScale: {x: 1, y: 1, z: 1}
   healthBarPrefab: {fileID: 3196080228300109906, guid: b6b91f21e65c3634eb2a54a84bd884bd, type: 3}
-  healthBarHight: 7.5
-  healthBarBoneName: c_traj
+  healthBarHight: 0
+  healthBarBoneName: spine_02.x
+  healthBarCameraClearance: 5.5
   healthBarLocalOffset: {x: 0, y: 0, z: 0}
   healthBarLocalRotEuler: {x: -90, y: 0, z: 0}
   healthBarLocalScale: {x: 1, y: 1, z: 1}

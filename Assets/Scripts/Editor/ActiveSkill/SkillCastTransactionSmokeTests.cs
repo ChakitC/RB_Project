@@ -262,7 +262,7 @@ public sealed class SkillCastTransactionSmokeTests
     {
         SkillUserSystem user = CreateEnergyUser(100f);
         SkillDefinition def = CreateSkill("test.rollback", manaCost: 25f, cooldown: 12f);
-        def.payload = Track(ScriptableObject.CreateInstance<FailingProbePayload>());
+        def.payload = Track(CompositeSkillFixture.Wrap(def, Track(ScriptableObject.CreateInstance<FailingProbePayload>())));
 
         var instance = new SkillInstance { def = def };
         instance.BindCharges(new SkillChargeState());
@@ -337,7 +337,7 @@ public sealed class SkillCastTransactionSmokeTests
         var orchestrator = new SkillCastOrchestrator(owner.transform);
 
         SkillDefinition def = CreateSkill("test.orchestrator.fail", manaCost: 0f, cooldown: 12f);
-        def.payload = Track(ScriptableObject.CreateInstance<FailingProbePayload>());
+        def.payload = Track(CompositeSkillFixture.Wrap(def, Track(ScriptableObject.CreateInstance<FailingProbePayload>())));
         var instance = new SkillInstance { def = def };
         instance.BindCharges(orchestrator.GetOrCreateCharges(def));
         var user = new ProbeSkillUser(100f);
@@ -619,7 +619,7 @@ public sealed class SkillCastTransactionSmokeTests
         def.baseManaCost = manaCost;
         def.baseCooldown = cooldown;
         def.baseMaxCharges = 1;
-        def.payload = Track(ScriptableObject.CreateInstance<SucceedingProbePayload>());
+        def.payload = Track(CompositeSkillFixture.Wrap(def, Track(ScriptableObject.CreateInstance<SucceedingProbePayload>())));
         return def;
     }
 
@@ -659,7 +659,7 @@ public sealed class SkillCastTransactionSmokeTests
 
         SkillDefinition def = Track(ScriptableObject.CreateInstance<SkillDefinition>());
         def.skillId = "test.casterContext";
-        def.payload = payload;
+        def.payload = Track(CompositeSkillFixture.Wrap(def, payload));
 
         return new SkillCastContext(user, def, stats);
     }

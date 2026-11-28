@@ -1127,6 +1127,11 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1305347242496319457}
   m_SourcePrefab: {fileID: 100100000, guid: 5cc2e3116865eab4ea7f12a6f17870f7, type: 3}
+--- !u!4 &190753186810746572 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1646869821864711056, guid: 5cc2e3116865eab4ea7f12a6f17870f7, type: 3}
+  m_PrefabInstance: {fileID: 1477016179996247388}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &639077948665253544 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -7160410726353073164, guid: 5cc2e3116865eab4ea7f12a6f17870f7, type: 3}
@@ -1208,6 +1213,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SpecialShootPointAnchorSet
   anchors:
   - anchor: {fileID: 3399333869448577233}
+    anchorId: 
     enabled: 1
     localPosition: {x: -0.0000031017562, y: -0.084669776, z: 0.555687}
     localEulerAngles: {x: 0, y: 0, z: 0}
@@ -1215,6 +1221,7 @@ MonoBehaviour:
     vfxScale: 0.75555557
     hitZone: 2
   - anchor: {fileID: 4510353174309821912}
+    anchorId: 
     enabled: 1
     localPosition: {x: -0.35000014, y: 0.01577165, z: 0.78218496}
     localEulerAngles: {x: 0, y: 0, z: 0}
@@ -1222,6 +1229,7 @@ MonoBehaviour:
     vfxScale: 0.93333334
     hitZone: 1
   - anchor: {fileID: 2656835142186504425}
+    anchorId: 
     enabled: 1
     localPosition: {x: -0.26724243, y: 0.39546055, z: 0.08955713}
     localEulerAngles: {x: 0, y: 0, z: 0}
@@ -1229,6 +1237,7 @@ MonoBehaviour:
     vfxScale: 0.75555557
     hitZone: 1
   - anchor: {fileID: 2141498115675158400}
+    anchorId: 
     enabled: 1
     localPosition: {x: 0.26778314, y: 0.88291466, z: -0.045026593}
     localEulerAngles: {x: 0, y: 0, z: 0}
@@ -1236,6 +1245,7 @@ MonoBehaviour:
     vfxScale: 0.75555557
     hitZone: 1
   - anchor: {fileID: 639077948665253544}
+    anchorId: 
     enabled: 1
     localPosition: {x: 0.22410348, y: -0.044178445, z: -0.120900735}
     localEulerAngles: {x: 0, y: 0, z: 0}
@@ -1243,6 +1253,7 @@ MonoBehaviour:
     vfxScale: 0.75555557
     hitZone: 1
   - anchor: {fileID: 7710805376900516535}
+    anchorId: 
     enabled: 1
     localPosition: {x: -0.21887873, y: -0.03990475, z: -0.13149184}
     localEulerAngles: {x: 0, y: 0, z: 0}
@@ -1250,11 +1261,20 @@ MonoBehaviour:
     vfxScale: 0.75555557
     hitZone: 1
   - anchor: {fileID: 1761414547600878869}
+    anchorId: 
     enabled: 1
     localPosition: {x: -0.00000011329348, y: 0.9253116, z: 0.4666705}
     localEulerAngles: {x: 0, y: 0, z: 0}
     colliderRadius: 0.38
     vfxScale: 0.84444445
+    hitZone: 1
+  - anchor: {fileID: 190753186810746572}
+    anchorId: shoulder.l
+    enabled: 1
+    localPosition: {x: -0.3238133, y: 0.54287404, z: 0.3407451}
+    localEulerAngles: {x: 0, y: 0, z: 0}
+    colliderRadius: 0.47
+    vfxScale: 1
     hitZone: 1
 --- !u!4 &2141498115675158400 stripped
 Transform:

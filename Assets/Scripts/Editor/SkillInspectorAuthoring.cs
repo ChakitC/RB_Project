@@ -84,6 +84,9 @@ internal static class SkillInspectorAuthoring
         Func<string, bool> confirm, out string error)
     {
         error = null;
+        if (!combo && executionType == null) executionType = typeof(CompositeSkillPayloadDef);
+        if (!combo && executionType != typeof(CompositeSkillPayloadDef))
+        { error = "Select a payload on a Composite step."; return false; }
         if (skill.IsCombo == combo && (combo ? skill.payload == null : skill.payload?.GetType() == executionType)) return true;
         if (executionType != null && (executionType.IsAbstract || !typeof(SkillPayloadDef).IsAssignableFrom(executionType)))
         { error = "Choose a concrete execution type."; return false; }

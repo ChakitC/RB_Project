@@ -28,6 +28,7 @@ MonoBehaviour:
     depth: 0.8
     minHeight: -0.25
     maxHeight: 2
+  removeSelfStatusOnCompletion: {fileID: 0}
   parrySettings:
     enabled: 0
     mode: 0
@@ -81,7 +82,7 @@ MonoBehaviour:
   baseEffectDuration: 0
   baseHealPower: 0
   upgradeTree: {fileID: 0}
-  payload: {fileID: 2858049750248704585}
+  payload: {fileID: 1726145725109227723}
   castCue: {fileID: 0}
   skillClip:
     _FadeDuration: 0.1
@@ -203,6 +204,7 @@ MonoBehaviour:
   preserveVerticalRootMotion: 0
   applyClipRootYaw: 0
   castPointNormalized: 0
+  projectileReleases: []
   skillVfxEvents:
   - cueIndex: 0
     action: 0
@@ -211,8 +213,8 @@ MonoBehaviour:
     customAnchorPath: root/c_traj
     humanoidBone: 18
     localPosition: {x: 0.022209745, y: 0.22000006, z: 0.29754403}
-    localEulerAngles: {x: 270.93274, y: 358.90186, z: 1.057311}
-    localScale: {x: 6.3294106, y: 6.3294024, z: 6.329395}
+    localEulerAngles: {x: 270.93146, y: 358.90173, z: 1.0574245}
+    localScale: {x: 6.329428, y: 6.329415, z: 6.329403}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -238,9 +240,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root/c_traj
     humanoidBone: 18
-    localPosition: {x: 0.022209737, y: 0.8700005, z: -0.0024557775}
+    localPosition: {x: 0.022209737, y: 0.8700011, z: -0.0024557775}
     localEulerAngles: {x: -0.000010245284, y: 0.000009448742, z: -2.1795098e-12}
-    localScale: {x: 4.546627, y: 4.5466127, z: 4.546627}
+    localScale: {x: 4.546635, y: 4.5466127, z: 4.546635}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -267,8 +269,8 @@ MonoBehaviour:
     customAnchorPath: root/c_traj
     humanoidBone: 18
     localPosition: {x: 0.022209745, y: 0.22000006, z: 0.29754403}
-    localEulerAngles: {x: 270.93356, y: 358.90213, z: 1.0570779}
-    localScale: {x: 6.3294144, y: 6.3294034, z: 6.3293953}
+    localEulerAngles: {x: 270.93292, y: 358.90198, z: 1.0572312}
+    localScale: {x: 6.329438, y: 6.3294206, z: 6.329408}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -294,9 +296,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root/c_traj
     humanoidBone: 18
-    localPosition: {x: 0.022209737, y: 0.8700005, z: -0.0024557775}
+    localPosition: {x: 0.022209737, y: 0.8700011, z: -0.0024557775}
     localEulerAngles: {x: -0.000010245284, y: 0.000009448742, z: -2.1795098e-12}
-    localScale: {x: 4.546629, y: 4.5466127, z: 4.546629}
+    localScale: {x: 4.546637, y: 4.5466127, z: 4.546637}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -323,8 +325,8 @@ MonoBehaviour:
     customAnchorPath: root/c_traj
     humanoidBone: 18
     localPosition: {x: 0.022209745, y: 0.22000006, z: 0.29754403}
-    localEulerAngles: {x: 270.93274, y: 358.90244, z: 1.056793}
-    localScale: {x: 6.3294177, y: 6.329407, z: 6.3293986}
+    localEulerAngles: {x: 270.9323, y: 358.90228, z: 1.0568941}
+    localScale: {x: 6.32944, y: 6.329423, z: 6.329409}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -350,9 +352,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root/c_traj
     humanoidBone: 18
-    localPosition: {x: 0.022209737, y: 0.8700005, z: -0.0024557775}
+    localPosition: {x: 0.022209737, y: 0.8700011, z: -0.0024557775}
     localEulerAngles: {x: -0.000010245284, y: 0.000009448742, z: -2.1795098e-12}
-    localScale: {x: 4.546631, y: 4.5466127, z: 4.546631}
+    localScale: {x: 4.5466385, y: 4.5466127, z: 4.5466385}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -379,8 +381,8 @@ MonoBehaviour:
     customAnchorPath: root/c_traj
     humanoidBone: 18
     localPosition: {x: 0.022209745, y: 0.22000006, z: 0.29754403}
-    localEulerAngles: {x: 270.93274, y: 358.90244, z: 1.056793}
-    localScale: {x: 6.3294177, y: 6.329407, z: 6.3293986}
+    localEulerAngles: {x: 270.9323, y: 358.90228, z: 1.0568941}
+    localScale: {x: 6.32944, y: 6.329423, z: 6.329409}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -406,9 +408,9 @@ MonoBehaviour:
     anchor: 5
     customAnchorPath: root/c_traj
     humanoidBone: 18
-    localPosition: {x: 0.022209737, y: 0.8700005, z: -0.0024557775}
+    localPosition: {x: 0.022209737, y: 0.8700011, z: -0.0024557775}
     localEulerAngles: {x: -0.000010245284, y: 0.000009448742, z: -2.1795098e-12}
-    localScale: {x: 4.5466323, y: 4.5466127, z: 4.5466323}
+    localScale: {x: 4.5466404, y: 4.5466127, z: 4.5466404}
     parentToAnchor: 0
     loopKey: 
     extraLife: 0
@@ -465,6 +467,33 @@ MonoBehaviour:
   references:
     version: 2
     RefIds: []
+--- !u!114 &1726145725109227723
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1efc9a3026324a84da09f79a740fc6cf, type: 3}
+  m_Name: Composite Execution
+  m_EditorClassIdentifier: Assembly-CSharp::CompositeSkillPayloadDef
+  helperFacingMode: 0
+  chainContinueMode: 0
+  chainContinueNormalizedTime: 1
+  steps:
+  - rid: 4593112478561861815
+  overrideTargetPlacement: 0
+  targetStandOffDistanceAtCastPoint: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 4593112478561861815
+      type: {class: PayloadStep, ns: , asm: Assembly-CSharp}
+      data:
+        requiredUpgradeId: 
+        payload: {fileID: 2858049750248704585}
 --- !u!114 &2858049750248704585
 MonoBehaviour:
   m_ObjectHideFlags: 0

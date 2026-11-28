@@ -12,6 +12,7 @@ public sealed class ThirdPersonAimController : WeaponAimSource
     public Vector3 CameraRayOrigin { get; private set; }
     public Vector3 CameraRayDirection { get; private set; } = Vector3.forward;
     public bool HasCameraHit { get; private set; }
+    Transform hitTransform;
 
     public event Action AimPointChanged;
 
@@ -42,7 +43,7 @@ public sealed class ThirdPersonAimController : WeaponAimSource
         if (!isActiveAndEnabled || GameplayCameraDirector.OutputCamera == null)
             return false;
         TickAimPoint();
-        sample = new WeaponAimSample(AimPoint, CameraRayDirection);
+        sample = new WeaponAimSample(AimPoint, CameraRayDirection, hitTransform);
         return sample.IsValid;
     }
 
@@ -80,6 +81,7 @@ public sealed class ThirdPersonAimController : WeaponAimSource
             0f,
             includeHurtboxTriggers: true,
             out RaycastHit cameraHit);
+        hitTransform = HasCameraHit ? cameraHit.transform : null;
         AimPoint = HasCameraHit
             ? cameraHit.point
             : ray.GetPoint(maximumAimDistance);

@@ -6,7 +6,8 @@ public partial class SkillDefinition
     // Preserve serialized assets while making the two execution shapes explicit to consumers.
     public bool TryGetExecution(out SkillPayloadDef execution)
     {
-        execution = IsCombo ? null : payload;
+        execution = !IsCombo && payload is CompositeSkillPayloadDef composite && composite.Steps.Count > 0
+            ? composite : null;
         return execution != null;
     }
 

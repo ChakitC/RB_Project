@@ -10,6 +10,9 @@ public class GunConfig : ItemDefinition
     private bool IsBurst => firingModes == FiringMode.Burst;
     public GameObject BulletPrefab; 
     public GameObject WeaponPrefab;
+    public ShotPattern shotPattern;
+    [Tooltip("Optional config for this gun's primary projectile volley.")]
+    public ProjectileConfig primaryProjectileConfig;
 
     [Header("Upgrade")]
     public WeaponUpgradeCurve upgradeCurve;

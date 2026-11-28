@@ -20,18 +20,30 @@ internal sealed class ProjectilePayloadDesignerDescriptor : PayloadDesignerDescr
         serialized.Update();
 
         EditorGUILayout.LabelField("Execution", EditorStyles.boldLabel);
-        EditorGUILayout.PropertyField(serialized.FindProperty("projectilePrefab"));
+        EditorGUILayout.PropertyField(serialized.FindProperty("projectilePrefab"), new UnityEngine.GUIContent("Projectile Type (Prefab)"));
         EditorGUILayout.PropertyField(serialized.FindProperty("projectileConfigOverride"));
-        EditorGUILayout.PropertyField(serialized.FindProperty("spreadAngle"));
+        var pattern = serialized.FindProperty("shotPattern");
+        EditorGUILayout.PropertyField(pattern);
+        if (!pattern.objectReferenceValue) EditorGUILayout.PropertyField(serialized.FindProperty("spreadAngle"));
         EditorGUILayout.PropertyField(serialized.FindProperty("launchOffset"));
 
         EditorGUILayout.Space();
         EditorGUILayout.LabelField("Presentation", EditorStyles.boldLabel);
-        EditorGUILayout.PropertyField(serialized.FindProperty("projectileTrailVfxPrefab"));
-        EditorGUILayout.PropertyField(serialized.FindProperty("projectileHitVfxPrefab"));
-        EditorGUILayout.PropertyField(serialized.FindProperty("projectileHitVfxScale"));
+        DrawPresentation(serialized);
 
         serialized.ApplyModifiedProperties();
+    }
+
+    internal static void DrawPresentation(SerializedObject serialized)
+    {
+        foreach (var (path, label) in AnimationTimelineDraftSession.ProjectilePresentationFields)
+        {
+            var property = serialized.FindProperty(path);
+            EditorGUI.BeginChangeCheck();
+            EditorGUILayout.PropertyField(property, new UnityEngine.GUIContent(label, property.tooltip));
+            if (EditorGUI.EndChangeCheck() && property.propertyType == SerializedPropertyType.Float)
+                property.floatValue = UnityEngine.Mathf.Max(.01f, property.floatValue);
+        }
     }
 
     protected override PayloadGameplaySummary BuildSummary(ProjectileSkillPayloadDef payload, PayloadDesignerContext context)
@@ -40,14 +52,15 @@ internal sealed class ProjectilePayloadDesignerDescriptor : PayloadDesignerDescr
             ? payload.GetResolvedProjectilePrefab().name
             : "<no projectile prefab assigned>";
 
-        var summary = PayloadGameplaySummary.Of(
-            $"Fires the skill's configured projectile count of '{prefabName}' with a {payload.SpreadAngle:0.#} degree spread.");
+        var summary = PayloadGameplaySummary.Of(payload.shotPattern
+            ? $"Fires {payload.shotPattern.shots.Count} shots of '{prefabName}' using {payload.shotPattern.name}."
+            : $"Fires the skill's configured projectile count of '{prefabName}' with a {payload.SpreadAngle:0.#} degree spread.");
 
         if (!payload.HasExplicitProjectilePrefab)
             summary.AddWarning("No Projectile Prefab assigned -- this ability will do nothing.");
 
         if (payload.HasProjectilePresentationAssets)
-            summary.AddDetail("Has trail and/or hit VFX configured.");
+            summary.AddDetail("Has projectile VFX configured.");
 
         if (payload.HasHitVfxScaleWithoutHitVfx)
             summary.AddWarning("Hit VFX Scale is set, but there is no Projectile Hit VFX assigned.");

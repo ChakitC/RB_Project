@@ -8,6 +8,44 @@ using UnityEngine;
 
 public sealed partial class AnimationTimelineAuthoringTests
 {
+    [Test]
+    public void WorldVfxPivotEditsAtLaterPlayheadUseEventParentPose()
+    {
+        Window(Skill(), out var tool);
+        var slot = tool.FindSlot(0);
+        tool.AddPrefabsToSlot(slot, new[] { Prefab() });
+        var entry = slot.GetComponentInChildren<SkillVfxAuthoringEntry>(true);
+        var cue = entry.CreateAnimationData();
+        cue.anchorMode = AnimationVfxAnchorMode.WorldSpace;
+        cue.lifetimeMode = VfxLifetimeMode.Explicit;
+        cue.explicitLifetime = 3;
+        entry.Configure(cue);
+        var placement = entry.GetPlacementTransform();
+        placement.localPosition = Vector3.right;
+        void SampleActor(float time)
+        {
+            tool.transform.SetPositionAndRotation(Vector3.forward * time, Quaternion.Euler(0, 90 * time, 0));
+            tool.transform.localScale = new Vector3(1 + time, 2, 1);
+        }
+        void Scrub(float time) => entry.SampleTimelinePreview(time - .25f, -1, false, 0, true, SampleActor, .25f);
+        Scrub(.8f);
+        Assert.That(entry.TryGetWorldTimelinePivot(placement, out var pivot), Is.True);
+        Assert.That(Vector3.Distance(pivot.position, placement.position), Is.GreaterThan(.1f));
+        var target = pivot.position + new Vector3(.4f, .6f, -.2f);
+        var rotation = Quaternion.Euler(20, 30, 40) * pivot.rotation;
+        entry.EditWorldTimelinePivot(placement, target, rotation, Vector3.one * 2);
+        foreach (float time in new[] { .8f, .4f, .95f })
+        {
+            Scrub(time);
+            Assert.That(entry.TryGetWorldTimelinePivot(placement, out pivot), Is.True);
+            Assert.That(Vector3.Distance(pivot.position, target), Is.LessThan(.0001f));
+            Assert.That(Quaternion.Angle(pivot.rotation, rotation), Is.LessThan(.05f));
+            Assert.That(placement.localScale, Is.EqualTo(Vector3.one * 2));
+        }
+        entry.StopTimelinePreview();
+        Assert.That(entry.TryGetWorldTimelinePivot(placement, out _), Is.False);
+    }
+
     [TestCase("main", 1)]
     [TestCase("cutscene", 1)]
     [TestCase("cutscene", 2)]

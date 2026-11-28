@@ -105,7 +105,12 @@ public sealed class PartyCommandSkillTests
         Call(state, "Awake");
         ScriptableObject payload = ScriptableObject.CreateInstance(Type.GetType(payloadType + ", Assembly-CSharp-Editor", true));
         created.Add(payload);
-        Set(skill, "payload", payload);
+        var root = ScriptableObject.CreateInstance(T("CompositeSkillPayloadDef"));
+        created.Add(root);
+        var step = Activator.CreateInstance(T("PayloadStep"));
+        Call(step, "SetPayload", payload);
+        Call(root, "AddStep", step);
+        Set(skill, "payload", root);
         Set(skill, "baseManaCost", 10f);
         Set(skill, "baseCooldown", 5f);
         return driver;

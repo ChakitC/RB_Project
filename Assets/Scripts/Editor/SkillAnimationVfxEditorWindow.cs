@@ -77,8 +77,12 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void OnEnable()
     {
+        SceneView.beforeSceneGui += PrepareWorldVfxPivot;
+        SceneView.duringSceneGui += DrawWorldVfxPivot;
         SceneView.duringSceneGui -= DrawActivationZoneScene;
         SceneView.duringSceneGui += DrawActivationZoneScene;
+        SceneView.duringSceneGui -= DrawShootPointPreview;
+        SceneView.duringSceneGui += DrawShootPointPreview;
         SceneView.duringSceneGui -= DrawParryPositionScene;
         SceneView.duringSceneGui += DrawParryPositionScene;
         wantsMouseMove = true;
@@ -113,7 +117,11 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void OnDisable()
     {
+        SceneView.beforeSceneGui -= PrepareWorldVfxPivot;
+        SceneView.duringSceneGui -= DrawWorldVfxPivot;
+        ReleaseWorldVfxPivot();
         SceneView.duringSceneGui -= DrawActivationZoneScene;
+        SceneView.duringSceneGui -= DrawShootPointPreview;
         SceneView.duringSceneGui -= DrawParryPositionScene;
         CleanupParryPositionPreview();
         EndTimelinePan();
@@ -750,6 +758,8 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         var menu = new GenericMenu();
         if (background || tracks[trackIndex].Kind == TrackKind.Animation)
             AddTimelineBackgroundContextItems(menu, source, time, clickInCutscene, capturedCutsceneTime);
+        else if (tracks[trackIndex].Kind == TrackKind.ProjectileRelease)
+            AddReleaseContextItems(menu, source, viewport.Content(GetTrackRect(contentArea, trackIndex)), current.mousePosition, time);
         else AddTimelineRowContextItems(menu, source, trackIndex, time, clickInCutscene, capturedCutsceneTime);
         if (menu.GetItemCount() > 0) menu.ShowAsContext();
         current.Use();
@@ -778,12 +788,6 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
     {
         Track track = tracks[trackIndex];
         time = SnapTime(source, time, track.Kind == TrackKind.Point ? .999f : 1f);
-        if (track.Kind == TrackKind.ProjectileRelease)
-        {
-            if (!Application.isPlaying) menu.AddItem(new GUIContent("Add ProjectileRelease Here"), false,
-                () => AddRelease(source, time));
-            return;
-        }
         if (track.Kind == TrackKind.Parry)
         {
             AddParryContextItems(menu, source, time, clickInCutscene);
@@ -828,18 +832,36 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         if (ResolveOrCreateEventNameAsset(eventName) == null) { menu.AddDisabledItem(new GUIContent(path + " (missing event asset)")); return; }
         if (!AllowsDuplicateEvent(effective, eventName) && effective.Transition?.SerializedEvents?.Names?.Any(n => n != null && n.name == eventName.ToString()) == true)
         { menu.AddDisabledItem(new GUIContent(path + " (already exists)")); return; }
-        menu.AddItem(new GUIContent(path), false, () =>
+        void AddHere(bool dashFlare)
         {
             _playheadInCutscene = clickInCutscene;
             if (clickInCutscene) _cutsceneNormalizedTime = capturedCutsceneTime;
             normalizedTime = clickInCutscene ? 0 : time;
-            AddEventAtPlayhead(GetSource(), eventName);
+            if (dashFlare) AddDashFlareAtPlayhead(GetSource());
+            else AddEventAtPlayhead(GetSource(), eventName);
             if (!clickInCutscene) ScrubTo(time);
             Repaint();
+        }
+        menu.AddItem(new GUIContent(path), false, () => AddHere(false));
+        if (eventName == CombatTimelineEventName.Vfx)
+            menu.AddItem(new GUIContent("VFX/DashFlare"), false, () => AddHere(true));
+    }
+
+    void AddDashFlareAtPlayhead(IAnimationVfxTimelineSource source)
+    {
+        const string guid = "4d1c0f17a967ee742931e4549bf2ec73";
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(guid));
+        if (prefab == null) { ShowNotification(new GUIContent("DashFlare prefab is missing.")); return; }
+        InsertTimelineEvent(source, CombatTimelineEventName.Vfx, false, new AnimationVfxCue
+        {
+            prefab = prefab, anchor = AnimationVfxAnchor.CasterRoot, localPosition = Vector3.up * 2.6f
         });
     }
 
     void AddEventAtPlayhead(IAnimationVfxTimelineSource source, CombatTimelineEventName eventName, bool useActiveEntry = false)
+        => InsertTimelineEvent(source, eventName, useActiveEntry, null);
+
+    void InsertTimelineEvent(IAnimationVfxTimelineSource source, CombatTimelineEventName eventName, bool useActiveEntry, AnimationVfxCue initialEffect)
     {
         if (Application.isPlaying || source == null || eventName == CombatTimelineEventName.None)
             return;
@@ -858,7 +880,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
                 authoringTarget?.SetActiveAuthoringEntry("cutscene");
                 multiMode.SetMode(true);
                 normalizedTime = _cutsceneNormalizedTime;
-                AddEventAtPlayhead(source, eventName);
+                InsertTimelineEvent(source, eventName, true, initialEffect);
             }
             finally
             {
@@ -870,7 +892,8 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         }
 
         bool isVfxEvent = eventName == CombatTimelineEventName.Vfx;
-        if (isVfxEvent && source.MarkerCount > 0 &&
+        if (initialEffect != null && (authoringTarget == null || IsEventReadOnly(source, eventName))) return;
+        if (isVfxEvent && (source.MarkerCount > 0 || initialEffect != null) &&
             authoringTarget != null && !authoringTarget.PrepareTimelineAuthoring(source))
         {
             return;
@@ -919,9 +942,23 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         if (isVfxEvent && authoringTarget != null)
         {
             TimelineEvent added = FindTimelineEvent(selectedEventIndex);
-            if (added.VfxCueIndex >= 0)
+            if (initialEffect != null)
+            {
+                if (!authoringTarget.CopyTimelineVfxSlotEntries(source, added.VfxCueIndex, new[] { initialEffect }))
+                {
+                    Undo.RevertAllDownToGroup(addGroup);
+                    selectedEventId = null;
+                    selectedEventIndex = -1;
+                    BuildTimelineEvents(source);
+                    ShowNotification(new GUIContent("Could not create the DashFlare cue."));
+                    return;
+                }
+            }
+            else if (added.VfxCueIndex >= 0)
                 authoringTarget.EnsureTimelineVfxSlot(source, added.VfxCueIndex);
         }
+        InvalidateAuthoringStatus();
+        BuildTimelineEvents(source);
         Undo.CollapseUndoOperations(addGroup);
     }
 
@@ -1083,7 +1120,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
                 Enum.TryParse(displayName, true, out CombatTimelineEventName eventName);
                 int cueIndex = eventName == CombatTimelineEventName.Vfx ? vfxCueIndex++ : -1;
                 if (cueIndex >= 0)
-                    displayName = BuildVfxMarkerLabel(source, cueIndex);
+                    displayName = BuildVfxMarkerLabel(source, source.EntryId, cueIndex);
                 timelineEvents.Add(new TimelineEvent(i, Mathf.Clamp01(times[i]), displayName, eventName, cueIndex));
             }
         }
@@ -1116,24 +1153,70 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
                 displayName = "Event " + (i + 1);
             Enum.TryParse(displayName, true, out CombatTimelineEventName eventName);
             int cueIndex = eventName == CombatTimelineEventName.Vfx ? vfxCueIndex++ : -1;
-            if (cueIndex >= 0 && cueSource != null)
-                displayName = BuildVfxMarkerLabel(cueSource, cueIndex);
+            if (cueIndex >= 0)
+                displayName = BuildVfxMarkerLabel(cueSource, "cutscene", cueIndex);
             _cutsceneTimelineEvents.Add(new TimelineEvent(i, Mathf.Clamp01(times[i]), displayName, eventName, cueIndex));
         }
     }
 
-    static string BuildVfxMarkerLabel(IAnimationVfxCueSource source, int cueIndex)
+    readonly Dictionary<string, Dictionary<int, string>> draftVfxLabels = new();
+    SetAnimationVfxData labelTarget;
+    ScriptableObject labelSource;
+    double nextLabelRefresh;
+
+    string BuildVfxMarkerLabel(IAnimationVfxCueSource source, string entryId, int cueIndex)
     {
+        if (authoringTarget != null)
+        {
+            double now = EditorApplication.timeSinceStartup;
+            if (labelTarget != authoringTarget || labelSource != authoringTarget.TimelineSourceAsset || now >= nextLabelRefresh)
+            {
+                draftVfxLabels.Clear();
+                labelTarget = authoringTarget;
+                labelSource = authoringTarget.TimelineSourceAsset;
+                nextLabelRefresh = now + StatusRefreshInterval;
+            }
+            if (!draftVfxLabels.TryGetValue(entryId, out var labels))
+            {
+                labels = ReadSlotLabels(entryId);
+                draftVfxLabels.Add(entryId, labels);
+            }
+            if (labels.TryGetValue(cueIndex, out var draftLabel)) return draftLabel;
+        }
         int count = 0;
         string first = null;
-        for (int i = 0; i < source.CueCount; i++)
+        for (int i = 0; source != null && i < source.CueCount; i++)
         {
             IAnimationVfxCue cue = source.GetCue(i);
             if (cue == null || cue.CueIndex != cueIndex)
                 continue;
             count++;
-            first ??= cue.Prefab != null ? cue.Prefab.name : cue.Action == AnimationVfxAction.StopLoop ? $"Stop {cue.LoopKey}" : cue.Action.ToString();
+            first ??= EffectLabel(cue.Prefab, cue.Action, cue.LoopKey);
         }
+        return FormatVfxLabel(cueIndex, first, count);
+    }
+
+    Dictionary<int, string> ReadSlotLabels(string entryId)
+    {
+        var labels = new Dictionary<int, string>();
+        var root = authoringTarget.GetTimelineVfxAuthoringRoot(entryId);
+        if (root == null) return labels;
+        foreach (var slot in root.GetComponentsInChildren<SkillVfxAuthoringSlot>(true))
+        {
+            if (!slot.MatchesAuthoring(authoringTarget, entryId)) continue;
+            var effects = slot.GetComponentsInChildren<SkillVfxAuthoringEntry>(true);
+            var first = effects.Length > 0 ? effects[0] : null;
+            string name = first != null ? EffectLabel(first.Prefab, first.AnimationAction, first.LoopKey) : null;
+            labels[slot.CueIndex] = FormatVfxLabel(slot.CueIndex, name, effects.Length);
+        }
+        return labels;
+    }
+
+    static string EffectLabel(GameObject prefab, AnimationVfxAction action, string loopKey) =>
+        prefab != null ? prefab.name : action == AnimationVfxAction.StopLoop ? $"Stop {loopKey}" : action.ToString();
+
+    static string FormatVfxLabel(int cueIndex, string first, int count)
+    {
         if (count == 0) return $"Vfx {cueIndex + 1} (Empty)";
         return count == 1 ? first : $"{first} +{count - 1}";
     }
@@ -1187,6 +1270,8 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
 
     void StopPreview(bool rewind)
     {
+        ClearProjectileVfx();
+        releaseTailSeconds = 0f;
         EndTimelinePan();
         CancelBoxSelection();
         StopTimelineCameraPreview();
@@ -1226,6 +1311,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
     // tick (OnEditorUpdate), which also ticks the player loop so those temp allocations get freed.
     void ScrubTo(float nextTime)
     {
+        releaseTailSeconds = 0f;
         StopTimelineCameraPreview();
         StopAudioPreview();
         isPlaying = false;
@@ -1296,6 +1382,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         else
         {
             hitboxDragVfxPending = false;
+            ClearProjectileVfx();
             authoringTarget?.StopTimelineVfxPreview();
         }
     }
@@ -1338,6 +1425,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
         if (forceRestart) rushPreviewLoops = 0;
         float mediaTime = normalizedTime + (isPlaying && GetSource()?.EntryId == SkillTargetRushSettings.LoopEntry ? rushPreviewLoops : 0);
         SampleVfxWithEventPose(clip, mediaTime, forceRestart);
+        SampleProjectileVfx(GetSource(), clip, forceRestart);
     }
 
     // Samples the cutscene clip's VFX cues against its own authoring container while the playhead
@@ -1345,6 +1433,7 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
     // populated by BuildTimelineEvents whenever the source is a multi-mode in its primary (Main) mode.
     void SampleCutsceneTimelineVfx(AnimationClip cutsceneClip, bool forceRestart)
     {
+        ClearProjectileVfx();
         if (authoringTarget == null || cutsceneClip == null)
             return;
 
@@ -1476,8 +1565,34 @@ public sealed partial class SkillAnimationVfxEditorWindow : EditorWindow
                 previewAudioService?.TickEditorPreview();
                 if (next >= 1f)
                 {
-                    if (loopPlayback)
+                    float tail = ReleaseTailDuration();
+                    float elapsedTail = releaseTailSeconds + Mathf.Max(0, (next - 1f) * clip.length);
+                    if (projectileVfxInFlight || normalizedTime < 1f)
                     {
+                        float previousTime = normalizedTime;
+                        normalizedTime = 1f;
+                        releaseTailSeconds = elapsedTail;
+                        SampleProjectileVfx(mainSource, clip, false);
+                        normalizedTime = previousTime;
+                        if (projectileVfxInFlight) tail = Mathf.Max(tail, elapsedTail + .001f);
+                    }
+                    if (tail > 0 && (elapsedTail < tail || !loopPlayback))
+                    {
+                        if (normalizedTime < 1f)
+                        {
+                            ConfigureMainPreview(mainSource, animator, clip);
+                            previewSession.Sample(1f);
+                            normalizedTime = 1f;
+                            SampleTimelineVfx(clip, false);
+                            authoringTarget?.CompleteTimelineVfxPreviewSession();
+                            StopAudioPreview();
+                        }
+                        releaseTailSeconds = Mathf.Min(elapsedTail, tail);
+                        isPlaying = elapsedTail < tail;
+                    }
+                    else if (loopPlayback)
+                    {
+                        releaseTailSeconds = 0f;
                         IAnimationVfxTimelineSource loopSource = mainSource;
                         AnimationClip cutsceneClip = GetCutsceneClip(loopSource);
                         Animator cutsceneAnimator = authoringTarget?.CutscenePreviewAnimator;

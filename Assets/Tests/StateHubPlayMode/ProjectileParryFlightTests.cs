@@ -1,9 +1,20 @@
 using System;
 using System.Collections;
 using UnityEngine.TestTools;
+using UnityEngine.SceneManagement;
 
 public sealed class ProjectileParryFlightTests
 {
+    [UnityTearDown]
+    public IEnumerator UnloadProjectileArena()
+    {
+        var arena = SceneManager.GetSceneByPath("Assets/Scenes/TestSkill.unity");
+        if (!arena.IsValid() || !arena.isLoaded) yield break;
+        // Flight loads the arena in Single mode. Release its obstacles before the next physics fixture.
+        if (SceneManager.sceneCount == 1) SceneManager.CreateScene("Projectile test cleanup");
+        yield return SceneManager.UnloadSceneAsync(arena);
+    }
+
     static IEnumerator Trial(string scenario)
         => (IEnumerator)Type.GetType("ProjectileParryChecks, Assembly-CSharp-Editor", true)
             .GetMethod("Flight").Invoke(null, new object[] { scenario });
@@ -19,6 +30,12 @@ public sealed class ProjectileParryFlightTests
         (IEnumerator)Type.GetType("ProjectileParryChecks, Assembly-CSharp-Editor", true)
             .GetMethod("MixedFlight").Invoke(null, null);
 
+    [UnityTest] public IEnumerator DesignerFanMatchesAction06Release() => Trial("DesignerFan");
+    [UnityTest] public IEnumerator Action06TrailFinishesAfterImpact() => Trial("AuthoredTrail");
+    [UnityTest] public IEnumerator AuthoredAction06FanCanBeParried() => Trial("AuthoredParry");
+    [UnityTest] public IEnumerator AuthoredAction06CanRecastAfterParryWithoutReset() => Trial("AuthoredRecast");
+    [UnityTest] public IEnumerator AuthoredAction06FanCanBeParriedByPlayer() => Trial("AuthoredParrySelf");
+    [UnityTest] public IEnumerator DesignerLifetimeAndSkillSpeedOnAction06() => Trial("DesignerLifetime");
     [UnityTest] public IEnumerator AICombatTracksPlayerThroughThreeReleases() => Trial("AIThreeReleases");
     [UnityTest] public IEnumerator ScytheFirstHitDamagesAndPushes() => Trial("ScytheFirst");
     [UnityTest] public IEnumerator ScytheSecondHitDamagesAndPushes() => Trial("ScytheSecond");

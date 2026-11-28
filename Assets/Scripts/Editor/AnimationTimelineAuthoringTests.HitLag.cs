@@ -29,12 +29,12 @@ public sealed partial class AnimationTimelineAuthoringTests
         Assert.That(hits.payloads[0].steps[0].HitLagCurve, Is.Not.SameAs(hits.payloads[0].steps[1].HitLagCurve));
         Assert.That(JsonUtility.ToJson(untouched.CreateAnimationData()), Is.EqualTo(vfx));
         Assert.That(JsonUtility.ToJson(stop.CreateAnimationData()), Is.EqualTo(blocked));
-        Assert.That(((PrefabHitboxSkillPayloadDef)skill.payload).Steps[0].HitLagEnabled, Is.False);
+        Assert.That((skill.Component<PrefabHitboxSkillPayloadDef>()).Steps[0].HitLagEnabled, Is.False);
         Call(window, "BuildCameraShakeRows", source);
         var rows = (IEnumerable)window.GetType().GetField("cameraShakeRows", Hidden).GetValue(window);
         Assert.That(rows.Cast<object>().Count(r => (bool)r.GetType().GetField("HitLag").GetValue(r)), Is.EqualTo(2));
         Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
-        foreach (var step in ((PrefabHitboxSkillPayloadDef)skill.payload).Steps)
+        foreach (var step in (skill.Component<PrefabHitboxSkillPayloadDef>()).Steps)
         {
             Assert.That(step.HitLagEnabled, Is.True); Assert.That(step.HitLagDuration, Is.EqualTo(.3f));
             Assert.That(step.HitLagTimeScale, Is.EqualTo(.1f)); Assert.That(step.HitLagCurve.postWrapMode, Is.EqualTo(WrapMode.PingPong));
@@ -64,7 +64,7 @@ public sealed partial class AnimationTimelineAuthoringTests
         var skill = WorkspaceSkill();
         // SerializedProperty array allocation bypasses C# field initializers.
         // Model an imported legacy asset whose newly introduced fields use them.
-        using (var so = new SerializedObject(skill.payload))
+        using (var so = new SerializedObject(skill.Component<PrefabHitboxSkillPayloadDef>()))
         {
             var steps = so.FindProperty("steps");
             for (int i = 0; i < steps.arraySize; i++)

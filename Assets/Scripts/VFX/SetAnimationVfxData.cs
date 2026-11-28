@@ -660,10 +660,7 @@ public class SetAnimationVfxData : MonoBehaviour
             if (prefabs[i] == null)
                 continue;
 
-            AnimationVfxCue cue = CreateEmptyCue(slot.CueIndex);
-            cue.prefab = prefabs[i];
-            SkillVfxAuthoringEntry entry = CreateEntryObject(slot.transform, cue, "Create Animation VFX Entry");
-            ApplyStoredPose(GetAnimationCharacterRoot(), entry, cue);
+            AddNewEntryToSlot(slot, prefabs[i]);
         }
 
         MarkHierarchyDirty(GetSourceRoot());
@@ -676,7 +673,7 @@ public class SetAnimationVfxData : MonoBehaviour
         if (!PrepareTimelineAuthoring() || slot == null || !ContainsAuthoringTransform(slot.transform))
             return;
 
-        CreateEntryObject(slot.transform, CreateEmptyCue(slot.CueIndex), "Create Animation VFX Entry");
+        AddNewEntryToSlot(slot, null);
         MarkHierarchyDirty(GetSourceRoot());
 #endif
     }
@@ -1369,16 +1366,24 @@ public class SetAnimationVfxData : MonoBehaviour
         return SkillVfxAnchorResolver.CreateContext(character);
     }
 
-    static AnimationVfxCue CreateEmptyCue(int cueIndex)
+    void AddNewEntryToSlot(SkillVfxAuthoringSlot slot, GameObject prefab)
     {
-        return new AnimationVfxCue
+        const string undoLabel = "Create Animation VFX Entry";
+        var cue = new AnimationVfxCue
         {
-            cueIndex = cueIndex,
+            cueIndex = slot.CueIndex,
+            prefab = prefab,
             action = AnimationVfxAction.OneShot,
-            anchor = AnimationVfxAnchor.CastOrigin,
+            anchor = AnimationVfxAnchor.GenericBone,
+            customAnchorPath = "root",
+            anchorMode = AnimationVfxAnchorMode.WorldSpace,
             localScale = Vector3.one,
             allowParticlesToFinish = true,
         };
+        if (slot.GetComponentInChildren<SkillVfxAuthoringEntry>(true) == null)
+            ParentSlotToModelBone(ResolveScanRoot(slot.AuthoringEntry), slot, new[] { cue }, undoLabel);
+        var entry = CreateEntryObject(slot.transform, cue, undoLabel);
+        ApplyStoredPose(GetAnimationCharacterRoot(), entry, cue);
     }
 
     bool TryGetAuthoringRoots(out Transform character, out Transform root)

@@ -64,7 +64,7 @@ public sealed class AITargetFacingTests
         clip.SetCurve("Hand", typeof(Transform), "localPosition.x", AnimationCurve.Linear(0f, 0f, length, 0f));
         var skill = Keep(ScriptableObject.CreateInstance<SkillDefinition>());
         skill.name = skill.skillId = "test.facing";
-        skill.payload = Keep(ScriptableObject.CreateInstance<SkillArchitectureProbePayload>());
+        skill.payload = Keep(CompositeSkillFixture.Wrap(skill, Keep(ScriptableObject.CreateInstance<SkillArchitectureProbePayload>())));
         skill.skillClip = new ClipTransition { Clip = clip, FadeDuration = 0f };
         skill.castPointNormalized = castPoint; skill.baseManaCost = skill.baseCooldown = 0f;
         var result = actor.SkillManager.TryStartExternalSkill(skill, "Facing test", primaryTarget: SkillTargetHandle.For(target));

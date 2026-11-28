@@ -19,7 +19,7 @@ public sealed class RectorThreeBeatSingleSkillTests
         var issues = new List<string>();
         skill.CollectExecutionValidationIssues(issues); skill.CollectRequiredTimelineValidationIssues(issues);
         Assert.IsEmpty(issues);
-        Assert.AreEqual(3, ((PrefabHitboxSkillPayloadDef)skill.payload).Steps.Count);
+        Assert.AreEqual(3, (skill.Component<PrefabHitboxSkillPayloadDef>()).Steps.Count);
     }
 
     [Test]

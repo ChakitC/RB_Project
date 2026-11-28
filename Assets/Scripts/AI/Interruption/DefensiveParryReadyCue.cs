@@ -38,6 +38,7 @@ public sealed class DefensiveParryReadyCue : MonoBehaviour
     float phaseTime, width, heightScale, intensity;
     float startWidth, startHeight, startIntensity;
     static readonly int IntensityId = Shader.PropertyToID("_Intensity");
+    static readonly int CooperativeAspectId = Shader.PropertyToID("_CooperativeAspect");
     public bool IsVisible => cue != null && cue.gameObject.activeSelf;
     // Eligibility ends immediately; the disappearing tail is presentation only.
     public bool IsReady { get; private set; }
@@ -99,7 +100,11 @@ public sealed class DefensiveParryReadyCue : MonoBehaviour
         Vector3 viewport = viewCamera.WorldToViewportPoint(position);
         if (viewport.z <= viewCamera.nearClipPlane || viewport.x < 0f || viewport.x > 1f || viewport.y < 0f || viewport.y > 1f)
         { HideImmediately(false); ReportPresentation("Offscreen"); return; }
-        if (hasThreat) SetPresentationReady(eligible);
+        if (hasThreat)
+        {
+            SetPresentationReady(eligible);
+            properties.SetFloat(CooperativeAspectId, threat.IsCooperative ? viewCamera.aspect * screenWidth / screenHeight : 0f);
+        }
         if (!PrepareCue()) { HideImmediately(false); ReportPresentation("MissingRendererOrMaterial"); return; }
         if ((viewCamera.cullingMask & (1 << cueRenderer.gameObject.layer)) == 0)
         { HideImmediately(false); ReportPresentation("CameraExcludesLayer"); return; }

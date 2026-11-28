@@ -240,6 +240,12 @@ public sealed partial class SkillAnimationVfxEditorWindow
         var events = source.Transition.SerializedEvents;
         string name = events.Names != null && index < events.Names.Length ? events.Names[index]?.name : "Event";
         Enum.TryParse(name, true, out CombatTimelineEventName kind);
+        int cue = 0;
+        if (kind == CombatTimelineEventName.Vfx)
+        {
+            for (int i = 0; i < index; i++) if (events.Names[i]?.name == "Vfx") cue++;
+            name = BuildVfxMarkerLabel(source, source.EntryId, cue);
+        }
         GUILayout.Label(name ?? "Event", EditorStyles.boldLabel);
         GUILayout.Label(source.EntryId == "cutscene" ? "Cutscene" : source.DisplayName, EditorStyles.wordWrappedMiniLabel);
         bool readOnly = IsEventReadOnly(source, kind) || EditorApplication.isPlayingOrWillChangePlaymode;
@@ -255,6 +261,11 @@ public sealed partial class SkillAnimationVfxEditorWindow
             }
         }
         if (readOnly) EditorGUILayout.HelpBox("This track is read only, or Unity is in Play Mode.", MessageType.Info);
+        if (kind == CombatTimelineEventName.OpenSpecialShootPoints)
+        {
+            using (new EditorGUI.DisabledScope(readOnly)) DrawShootPointDetails(source);
+            return;
+        }
         if (kind == CombatTimelineEventName.HitStart && selectedEventId?.StartsWith("hit:", StringComparison.Ordinal) == true &&
             hitboxSession != null && hitboxSession.skill == source.SourceAsset)
         {
@@ -272,8 +283,6 @@ public sealed partial class SkillAnimationVfxEditorWindow
             }
         }
         if (kind != CombatTimelineEventName.Vfx) return;
-        int cue = 0;
-        for (int i = 0; i < index; i++) if (events.Names != null && i < events.Names.Length && events.Names[i]?.name == "Vfx") cue++;
         string previousEntry = authoringTarget.ActiveAuthoringEntryId;
         try
         {

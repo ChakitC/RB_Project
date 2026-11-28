@@ -36,9 +36,9 @@ public sealed partial class AnimationTimelineAuthoringTests
         Assert.That(session.HasConflict(), Is.False); Assert.That(timeline.HasConflict, Is.False);
         Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
         var saved = AssetDatabase.LoadAssetAtPath<SkillDefinition>(path);
-        var payload = saved.payload as PrefabHitboxSkillPayloadDef;
+        var payload = saved.Component<PrefabHitboxSkillPayloadDef>();
         Assert.That(payload, Is.Not.Null); Assert.That(AssetDatabase.GetAssetPath(payload), Is.EqualTo(path));
-        Assert.That(AssetDatabase.LoadAllAssetsAtPath(path).OfType<SkillPayloadDef>().Count(), Is.EqualTo(1));
+        Assert.That(AssetDatabase.LoadAllAssetsAtPath(path).OfType<SkillPayloadDef>().Count(), Is.EqualTo(2));
         Assert.That(payload.HitboxLayout.Groups.Single().Shapes.Count, Is.EqualTo(1));
         Assert.That(payload.Steps.Single().DamageMultiplier, Is.EqualTo(1));
         var reopened = Track(SkillHitboxAuthoringSession.Create(saved));
@@ -148,7 +148,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     public void NestedHitsKeepTheirOwnEndsAfterSave()
     {
         var skill = Skill(); var payload = Track(ScriptableObject.CreateInstance<PrefabHitboxSkillPayloadDef>());
-        AssetDatabase.AddObjectToAsset(payload, skill); skill.payload = payload; EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
+        AssetDatabase.AddObjectToAsset(payload, skill); skill.payload = CompositeSkillFixture.Wrap(skill, payload); EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
         var window = Window(skill, out _); Field(window, "normalizedTime", .4f);
         Assert.That(window.TryAddHitAtPlayhead(out var error), Is.True, error);
         var session = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
@@ -179,8 +179,16 @@ public sealed partial class AnimationTimelineAuthoringTests
         var window = Window(skill, out _); Field(window, "normalizedTime", .4f);
         Assert.That(window.TryAddHitAtPlayhead(out var error), Is.True, error);
         Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
-        Assert.That(((PrefabHitboxSkillPayloadDef)skill.payload).Steps.Count, Is.EqualTo(2));
+        Assert.That((skill.Component<PrefabHitboxSkillPayloadDef>()).Steps.Count, Is.EqualTo(2));
         Assert.That(((Callback)skill.skillClip.SerializedEvents.Callbacks[0]).value, Is.EqualTo("keep"));
+    }
+
+    SkillAnimationVfxEditorWindow Action06Window(SkillDefinition skill)
+    {
+        var window = Window(skill, out var tool);
+        var model = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Tests/XGRH01/XGRH01_TestModel.prefab");
+        Object.Instantiate(model, tool.transform).transform.SetAsFirstSibling();
+        return window;
     }
 
     [Test]
@@ -190,10 +198,10 @@ public sealed partial class AnimationTimelineAuthoringTests
         string projectileBefore = EditorJsonUtility.ToJson(projectile);
         string parryBefore = JsonUtility.ToJson(skill.ParrySettings);
         float release = skill.castPointNormalized;
-        var window = Window(skill, out _);
+        var window = Action06Window(skill);
         Field(window, "normalizedTime", release + .05f);
         Assert.That(window.TryAddHitAtPlayhead(out var error), Is.True, error);
-        Assert.That(skill.payload, Is.SameAs(projectile), "Creating the draft must leave the saved skill intact.");
+        Assert.That(skill.Component<ProjectileSkillPayloadDef>(), Is.SameAs(projectile), "Creating the draft must leave the saved skill intact.");
         Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
         Assert.That(skill.payload, Is.TypeOf<CompositeSkillPayloadDef>());
         Assert.That(skill.TryFindPayload(out ProjectileSkillPayloadDef saved), Is.True);
@@ -210,7 +218,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     public void FirstHitboxRevertKeepsProjectileLaunchEdits()
     {
         var skill = Action06ProjectileCopy(out var projectile);
-        var window = Window(skill, out _);
+        var window = Action06Window(skill);
         var working = Field<AnimationTimelineDraftSession>(window, "timelineDraft").Working(projectile);
         var edited = projectile.LaunchOffset + Vector3.up;
         Call(window, "SetLaunchOffset", working, edited);
@@ -218,7 +226,7 @@ public sealed partial class AnimationTimelineAuthoringTests
         window.RevertHitboxChanges();
         Assert.That(working.LaunchOffset, Is.EqualTo(edited));
         Assert.That(window.TrySaveAllChanges(out error), Is.True, error);
-        Assert.That(skill.payload, Is.SameAs(projectile));
+        Assert.That(skill.Component<ProjectileSkillPayloadDef>(), Is.SameAs(projectile));
         Assert.That(projectile.LaunchOffset, Is.EqualTo(edited));
     }
 

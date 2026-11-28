@@ -79,7 +79,7 @@ public sealed partial class AnimationTimelineAuthoringTests
             Assert.That(JsonUtility.ToJson(session), Is.EqualTo(before));
             Undo.PerformRedo(); Assert.That(JsonUtility.ToJson(session), Is.EqualTo(after));
             Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
-            var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
+            var payload = skill.Component<PrefabHitboxSkillPayloadDef>();
             Assert.That(payload.HitboxLayout.Groups.Select(g => g.GroupKey), Is.EqualTo(new[] { "Shared", "Shared_Copy" }));
             Assert.That(payload.Steps[0].GroupKeys, Is.EqualTo(new[] { "Shared" }));
             Assert.That(payload.Steps[1].GroupKeys, Is.EqualTo(new[] { "Shared", "Shared_Copy" }));
@@ -97,15 +97,13 @@ public sealed partial class AnimationTimelineAuthoringTests
         string clipboard = SessionState.GetString(SkillHitboxTimelineAdapter.GroupClipboardKey, "");
         try
         {
-            var skill = WorkspaceSkill(); var first = (PrefabHitboxSkillPayloadDef)skill.payload;
+            var skill = WorkspaceSkill(); var first = skill.Component<PrefabHitboxSkillPayloadDef>();
             var second = Track(ScriptableObject.CreateInstance<PrefabHitboxSkillPayloadDef>());
             JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(first), second); second.name = "Other Hitbox";
-            var composite = Track(ScriptableObject.CreateInstance<CompositeSkillPayloadDef>());
-            AssetDatabase.AddObjectToAsset(second, skill); AssetDatabase.AddObjectToAsset(composite, skill);
-            foreach (var payload in new[] { first, second })
-            { var step = new PayloadStep(); step.SetPayload(payload); composite.AddStep(step); }
-            skill.payload = composite;
-            EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
+            AssetDatabase.AddObjectToAsset(second, skill);
+            var composite = (CompositeSkillPayloadDef)skill.payload;
+            var added = new PayloadStep(); added.SetPayload(second); composite.AddStep(added);
+            EditorUtility.SetDirty(composite); EditorUtility.SetDirty(skill); AssetDatabase.SaveAssetIfDirty(skill);
             var window = Window(skill, out _);
             var session = Field<SkillHitboxAuthoringSession>(window, "hitboxSession");
             var adapter = Field<SkillHitboxTimelineAdapter>(window, "hitboxPanel");

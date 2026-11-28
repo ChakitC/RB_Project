@@ -1,8 +1,32 @@
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 public sealed class ProjectileSpreadPreviewTests
 {
+    [TestCase(false)]
+    [TestCase(true)]
+    public void FrameRingKeepsTheChosenViewingAngleAndProjection(bool orthographic)
+    {
+        var view = SceneView.lastActiveSceneView ?? EditorWindow.GetWindow<SceneView>();
+        var pivot = view.pivot;
+        var rotation = view.rotation;
+        var size = view.size;
+        var projection = view.orthographic;
+        try
+        {
+            var angle = Quaternion.Euler(21, 37, 0);
+            view.LookAt(pivot, angle, size, orthographic, true);
+            var center = pivot + Vector3.right;
+            ProjectileSpreadPreview.FrameRing(view, center, 7f);
+            Assert.That(view.orthographic, Is.EqualTo(orthographic));
+            Assert.That(Quaternion.Angle(angle, view.rotation), Is.LessThan(.05f));
+            Assert.That(Vector3.Distance(view.pivot, center), Is.LessThan(.001f));
+            Assert.That(view.size, Is.EqualTo(7f).Within(.001f));
+        }
+        finally { view.LookAt(pivot, rotation, size, projection, true); }
+    }
+
     [TestCase(0.15f, 0f, 0f)]
     [TestCase(2f, 0f, 2f)]
     [TestCase(4f, -8f, 3f)]

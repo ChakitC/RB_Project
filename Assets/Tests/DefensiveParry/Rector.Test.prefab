@@ -3746,9 +3746,6 @@ MonoBehaviour:
   ctx: {fileID: 2051509402577002897}
   stateHub: {fileID: 6888664161866937477}
   brain: {fileID: 5141047713374118960}
-  weaponSystem: {fileID: 6582638231958283938}
-  statusEffectController: {fileID: 3772492716986634946}
-  combatEventBus: {fileID: 7598644777895207050}
   targetMask:
     serializedVersion: 2
     m_Bits: 4294967295

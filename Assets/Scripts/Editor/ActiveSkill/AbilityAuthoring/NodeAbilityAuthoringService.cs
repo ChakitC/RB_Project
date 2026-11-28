@@ -82,6 +82,12 @@ internal static class NodeAbilityAuthoringService
         out CompositeSkillPayloadDef composite,
         List<PayloadAuthoringIssue> issues)
     {
+        if (skill != null && skill.IsCombo)
+        {
+            composite = null;
+            issues?.Add(PayloadAuthoringIssue.Error("Combo containers execute their child skills."));
+            return false;
+        }
         composite = skill?.payload as CompositeSkillPayloadDef;
         if (composite != null)
             return true;
@@ -117,8 +123,8 @@ internal static class NodeAbilityAuthoringService
             var newComposite = ScriptableObject.CreateInstance<CompositeSkillPayloadDef>();
             newComposite.name = "Composite Execution";
             newComposite.hideFlags = HideFlags.None;
-            Undo.RegisterCreatedObjectUndo(newComposite, "Create Composite Payload");
             AssetDatabase.AddObjectToAsset(newComposite, skill);
+            Undo.RegisterCreatedObjectUndo(newComposite, "Create Composite Payload");
 
             if (existingRoot != null)
             {

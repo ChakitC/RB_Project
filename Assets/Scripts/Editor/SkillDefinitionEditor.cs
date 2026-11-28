@@ -9,9 +9,8 @@ using UnityEngine;
 [CustomEditor(typeof(SkillDefinition)), CanEditMultipleObjects]
 public sealed class SkillDefinitionEditor : OdinEditor
 {
-    private PropertyTree payloadTree;
-    private SkillPayloadDef cachedPayload;
     private readonly Dictionary<SkillPayloadDef, PropertyTree> stepPayloadEditors = new();
+    private readonly HashSet<long> expandedStepIds = new();
     readonly List<SkillValidationIssue> diagnostics = new();
     bool advanced;
     bool showAll;
@@ -23,7 +22,6 @@ public sealed class SkillDefinitionEditor : OdinEditor
 
     protected override void OnDisable()
     {
-        DestroyPayloadEditor();
         DestroyStepPayloadEditors();
         base.OnDisable();
     }
@@ -43,7 +41,15 @@ public sealed class SkillDefinitionEditor : OdinEditor
         bool locked = SkillAnimationVfxEditorWindow.HasInspectorDraft(skill);
         if (locked)
         {
-            EditorGUILayout.HelpBox("This skill has pending Timeline edits or a source conflict. Resolve the Timeline state before editing here.", MessageType.Warning);
+            EditorGUILayout.HelpBox("The Timeline has pending changes. Projectile VFX can be edited here. Resolve the Timeline changes to edit other settings.", MessageType.Info);
+            using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
+            {
+                if (skill.payload is ProjectileSkillPayloadDef shot) DrawPendingProjectileVfx(shot, "Projectile VFX");
+                if (skill.payload is CompositeSkillPayloadDef composite)
+                    for (int i = 0; i < composite.Steps.Count; i++)
+                        if (composite.Steps[i] is PayloadStep step && step.Payload is ProjectileSkillPayloadDef projectile)
+                            DrawPendingProjectileVfx(projectile, $"Step {i + 1} · Projectile VFX");
+            }
             if (GUILayout.Button("Resolve Timeline Changes") && SkillAnimationVfxEditorWindow.PrepareInspectorEdit(skill))
             { serializedObject.Update(); locked = false; }
         }
@@ -86,13 +92,12 @@ public sealed class SkillDefinitionEditor : OdinEditor
                     else Field("comboSteps", "Combo Steps");
                     if (GUILayout.Button("Assign Missing Step IDs"))
                     { serializedObject.ApplyModifiedProperties(); skill.EnsureComboStepIds(); serializedObject.Update(); }
-                    if (skill.payload != null && GUILayout.Button("Remove Unused Root Execution")) ChangeType(skill, true, null, true);
+                    if (skill.payload != null && GUILayout.Button("Remove Unused Root Execution")) ChangeType(skill, true);
                 }
                 else
                 {
                     // Commit root edits before the nested editor touches sub-assets.
                     serializedObject.ApplyModifiedProperties();
-                    DrawEmbeddedPayloadInspector(skill);
                     DrawCompositeStepAuthoring(skill);
                     serializedObject.Update();
                 }
@@ -106,44 +111,38 @@ public sealed class SkillDefinitionEditor : OdinEditor
         serializedObject.ApplyModifiedProperties();
     }
 
+    static void DrawPendingProjectileVfx(ProjectileSkillPayloadDef projectile, string label)
+    {
+        using var serialized = new SerializedObject(projectile);
+        EditorGUILayout.LabelField(label, EditorStyles.boldLabel);
+        ProjectilePayloadDesignerDescriptor.DrawPresentation(serialized);
+        serialized.ApplyModifiedProperties();
+    }
+
     void DrawType(SkillDefinition skill)
     {
         EditorGUILayout.LabelField("Skill Type", EditorStyles.boldLabel);
         int mode = EditorGUILayout.Popup("Mode", skill.IsCombo ? 1 : 0, new[] { "Single", "Combo" });
-        if ((mode == 1) != skill.IsCombo) ChangeType(skill, mode == 1, null);
+        if ((mode == 1) != skill.IsCombo) ChangeType(skill, mode == 1);
         if (skill.IsCombo) return;
-        var types = SkillPayloadAssetUtility.GetPayloadTypes();
-        int selected = -1;
-        for (int i = 0; i < types.Count; i++) if (types[i] == skill.payload?.GetType()) selected = i;
-        string[] labels = new[] { "Choose Execution Type" }.Concat(types.Select(SkillPayloadAssetUtility.GetPayloadDisplayName)).ToArray();
-        int next = EditorGUILayout.Popup("Execution Type", selected + 1, labels);
-        if (next != selected + 1) ChangeType(skill, false, next == 0 ? null : types[next - 1]);
-        EditorGUILayout.LabelField(ExecutionDescription(skill.payload), EditorStyles.wordWrappedMiniLabel);
+        if (skill.payload is CompositeSkillPayloadDef) return;
+        if (GUILayout.Button(skill.payload == null ? "Create Composite Execution" : "Convert Existing Execution To Composite"))
+        {
+            serializedObject.ApplyModifiedProperties();
+            var issues = new List<PayloadAuthoringIssue>();
+            if (!NodeAbilityAuthoringService.ConvertToCompositePreservingExecution(skill, out _, issues))
+                operationError = string.Join("\n", issues);
+            serializedObject.Update();
+            GUIUtility.ExitGUI();
+        }
     }
 
-    static string ExecutionDescription(SkillPayloadDef p) => p switch
-    {
-        ProjectileSkillPayloadDef => "Launch projectiles using the assigned projectile prefab.",
-        PrefabHitboxSkillPayloadDef => "Apply hits through animation-driven hitboxes. Author their timing in the Timeline.",
-        HealAreaSkillPayloadDef => "Heal characters around the cast position.",
-        ApplyStatusSkillPayloadDef => "Apply configured status effects.",
-        TauntSkillPayloadDef => "At the TauntApply marker, draw nearby enemies' attention.",
-        SummonSkillPayloadDef => "Spawn summons with selected inherited skill stats.",
-        SpawnPickupSkillPayloadDef => "Spawn collectible pickups.",
-        TargetedDeliverySkillPayloadDef => "Deliver healing or status effects to a selected target.",
-        MorphSkillPayloadDef => "Temporarily change the character's model or animation.",
-        CompositeSkillPayloadDef => "Combine effects, including effects unlocked by upgrades.",
-        BarrierSkillPayloadDef => "Deploy barriers with their own health, radius and lifetime.",
-        null => "Choose what this skill does. Its other values are kept when execution changes.",
-        _ => "Custom execution. All skill stats remain available."
-    };
-
-    void ChangeType(SkillDefinition skill, bool combo, Type type, bool removeRoot = false)
+    void ChangeType(SkillDefinition skill, bool combo)
     {
         serializedObject.ApplyModifiedProperties();
         // Invalid legacy combos may still contain a root payload.
-        SkillInspectorAuthoring.ChangeType(skill, combo, type, Confirm, out operationError);
-        DestroyPayloadEditor(); DestroyStepPayloadEditors();
+        SkillInspectorAuthoring.ChangeType(skill, combo, null, Confirm, out operationError);
+        DestroyStepPayloadEditors();
         serializedObject.Update();
         GUIUtility.ExitGUI();
     }
@@ -187,6 +186,7 @@ public sealed class SkillDefinitionEditor : OdinEditor
                 using var execution = new SerializedObject(skill.payload);
                 execution.Update();
                 EditorGUI.BeginChangeCheck();
+                EditorGUILayout.PropertyField(execution.FindProperty("helperFacingMode"), new GUIContent("Helper Facing"));
                 EditorGUILayout.PropertyField(execution.FindProperty("chainContinueMode"), new GUIContent("Chain Continue Mode"));
                 if (showAll || skill.payload.GetChainContinueMode() == ChainStepContinueMode.OnAttackNormalizedTime)
                     EditorGUILayout.PropertyField(execution.FindProperty("chainContinueNormalizedTime"), new GUIContent("Chain Continue Time (normalized)"));
@@ -226,6 +226,7 @@ public sealed class SkillDefinitionEditor : OdinEditor
 
     void DrawAdvanced(SkillDefinition skill)
     {
+        Field("removeSelfStatusOnCompletion", "Remove Self Status On Completion");
         EditorGUILayout.LabelField("Party Command Placement", EditorStyles.boldLabel);
         Fields("partyCommandPlacementMode", "partyCommandNoTargetPlacement", "partyCommandTargetDistance", "partyCommandPlayerDistance");
         EditorGUILayout.LabelField("Parry", EditorStyles.boldLabel);
@@ -295,7 +296,7 @@ public sealed class SkillDefinitionEditor : OdinEditor
             {
                 do
                 {
-                    if (field.name == "m_Script" || field.name == "chainContinueMode" ||
+                    if (field.name == "m_Script" || field.name == "helperFacingMode" || field.name == "chainContinueMode" ||
                         field.name == "chainContinueNormalizedTime") continue;
                     EditorGUILayout.PropertyField(field, true);
                 } while (field.NextVisible(false));
@@ -308,46 +309,11 @@ public sealed class SkillDefinitionEditor : OdinEditor
         {
             foreach (var property in tree.RootProperty.Children)
             {
-                if (property.Name == "chainContinueMode" || property.Name == "chainContinueNormalizedTime") continue;
+                if (property.Name == "helperFacingMode" || property.Name == "chainContinueMode" || property.Name == "chainContinueNormalizedTime") continue;
                 property.Draw();
             }
         }
         finally { tree.EndDraw(); }
-    }
-
-    private void DrawEmbeddedPayloadInspector(SkillDefinition skill)
-    {
-        if (skill.payload == null || !SkillPayloadAssetUtility.IsEmbedded(skill, skill.payload))
-            return;
-
-        RefreshPayloadEditor(skill.payload);
-        if (payloadTree == null)
-            return;
-
-        EditorGUILayout.Space(4f);
-        EditorGUILayout.BeginVertical(EditorStyles.helpBox);
-        DrawPayloadTree(payloadTree);
-        EditorGUILayout.EndVertical();
-    }
-
-    private void RefreshPayloadEditor(SkillPayloadDef payload)
-    {
-        if (cachedPayload == payload && payloadTree != null)
-            return;
-
-        DestroyPayloadEditor();
-        cachedPayload = payload;
-        if (cachedPayload != null)
-            payloadTree = PropertyTree.Create(cachedPayload);
-    }
-
-    private void DestroyPayloadEditor()
-    {
-        if (payloadTree != null)
-            payloadTree.Dispose();
-
-        payloadTree = null;
-        cachedPayload = null;
     }
 
     private void DrawCompositeStepAuthoring(SkillDefinition skill)
@@ -360,26 +326,29 @@ public sealed class SkillDefinitionEditor : OdinEditor
 
         IReadOnlyList<SkillEffectStep> steps = composite.Steps;
         List<Type> stepPayloadTypes = SkillPayloadAssetUtility.GetPayloadTypes()
-            .Where(t => t != typeof(CompositeSkillPayloadDef))
+            .Where(t => t != typeof(CompositeSkillPayloadDef) && t.Assembly != typeof(SkillDefinitionEditor).Assembly)
             .ToList();
 
         var liveWrappedPayloads = new HashSet<SkillPayloadDef>();
-        bool hasPayloadStep = false;
-        for (int i = 0; i < steps.Count; i++)
-        {
-            if (steps[i] is PayloadStep)
-            {
-                hasPayloadStep = true;
-                break;
-            }
-        }
+        EditorGUILayout.LabelField($"Effect Steps ({steps.Count})", EditorStyles.boldLabel);
+        using var root = new SerializedObject(composite);
+        var placement = root.FindProperty("overrideTargetPlacement");
+        EditorGUILayout.PropertyField(placement);
+        if (placement.boolValue) EditorGUILayout.PropertyField(root.FindProperty("targetStandOffDistanceAtCastPoint"));
+        root.ApplyModifiedProperties();
 
-        if (hasPayloadStep)
+        var types = stepPayloadTypes.Select(SkillPayloadAssetUtility.GetPayloadDisplayName).Prepend("Add Component...").ToArray();
+        int add = EditorGUILayout.Popup(0, types);
+        if (add > 0)
         {
-            EditorGUILayout.Space(8f);
-            EditorGUILayout.LabelField("Composite Step Payloads", EditorStyles.boldLabel);
+            Undo.RegisterCompleteObjectUndo(composite, "Add Skill Component");
+            composite.AddStep(new PayloadStep());
+            SkillPayloadAssetUtility.CreateEmbeddedStepPayload(skill, composite, steps.Count - 1, stepPayloadTypes[add - 1], null);
+            root.Update();
+            expandedStepIds.Add(root.FindProperty("steps").GetArrayElementAtIndex(steps.Count - 1).managedReferenceId);
+            GUIUtility.ExitGUI();
         }
-
+        var list = root.FindProperty("steps");
         for (int i = 0; i < steps.Count; i++)
         {
             if (steps[i] is not PayloadStep payloadStep)
@@ -388,8 +357,32 @@ public sealed class SkillDefinitionEditor : OdinEditor
             SkillPayloadDef wrapped = payloadStep.Payload;
 
             EditorGUILayout.BeginVertical(EditorStyles.helpBox);
-            EditorGUILayout.LabelField($"Step {i}: Payload", EditorStyles.miniBoldLabel);
-
+            var row = list.GetArrayElementAtIndex(i);
+            long stepId = row.managedReferenceId;
+            string effect = wrapped != null ? SkillPayloadAssetUtility.GetPayloadDisplayName(wrapped.GetType()) : "Missing Payload";
+            var upgrade = row.FindPropertyRelative("requiredUpgradeId");
+            bool gated = !string.IsNullOrWhiteSpace(upgrade.stringValue);
+            string title = gated ? $"{i + 1}. {effect}" : $"{i + 1}. {effect} (no upgrade required)";
+            bool expanded = EditorGUILayout.Foldout(expandedStepIds.Contains(stepId), title, true);
+            if (gated) EditorGUILayout.LabelField($"Requires upgrade: {upgrade.stringValue}", EditorStyles.wordWrappedMiniLabel);
+            if (!expanded)
+            {
+                expandedStepIds.Remove(stepId);
+                EditorGUILayout.EndVertical();
+                continue;
+            }
+            expandedStepIds.Add(stepId);
+            EditorGUILayout.PropertyField(upgrade);
+            root.ApplyModifiedProperties();
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                using (new EditorGUI.DisabledScope(i == 0))
+                    if (GUILayout.Button("Move Up"))
+                    { list.MoveArrayElement(i, i - 1); root.ApplyModifiedProperties(); GUIUtility.ExitGUI(); }
+                using (new EditorGUI.DisabledScope(i == steps.Count - 1))
+                    if (GUILayout.Button("Move Down"))
+                    { list.MoveArrayElement(i, i + 1); root.ApplyModifiedProperties(); GUIUtility.ExitGUI(); }
+            }
             if (stepPayloadTypes.Count == 0)
             {
                 EditorGUILayout.HelpBox("No concrete SkillPayloadDef types were found.", MessageType.Error);
@@ -432,16 +425,12 @@ public sealed class SkillDefinitionEditor : OdinEditor
                     }
                 }
 
-                using (new EditorGUI.DisabledScope(wrapped == null))
+                if (GUILayout.Button("Remove Component") && (wrapped == null || ConfirmChildRemoval(wrapped, composite, i)))
                 {
-                    if (GUILayout.Button("Remove Step Payload"))
-                    {
-                        if (ConfirmChildRemoval(wrapped, composite, i))
-                        {
-                            SkillPayloadAssetUtility.RemoveEmbeddedStepPayload(skill, composite, i, wrapped);
-                            GUIUtility.ExitGUI();
-                        }
-                    }
+                    SkillPayloadAssetUtility.RemoveEmbeddedStepPayload(skill, composite, i, wrapped);
+                    composite.RemoveStep(payloadStep);
+                    EditorUtility.SetDirty(composite);
+                    GUIUtility.ExitGUI();
                 }
             }
 
@@ -504,6 +493,7 @@ public sealed class SkillDefinitionEditor : OdinEditor
 
     private void DestroyStepPayloadEditors()
     {
+        expandedStepIds.Clear();
         foreach (PropertyTree editor in stepPayloadEditors.Values)
         {
             if (editor != null)

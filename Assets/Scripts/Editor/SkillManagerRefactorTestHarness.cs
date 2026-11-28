@@ -98,11 +98,11 @@ public sealed class SkillManagerRefactorTestHarness : IDisposable
         var payload = ScriptableObject.CreateInstance<SkillArchitectureProbePayload>();
         var clip = new AnimationClip();
         clip.SetCurve("", typeof(Transform), "localPosition.x", AnimationCurve.Linear(0, 0, 1, 0));
-        skill.payload = payload;
+        skill.payload = CompositeSkillFixture.Wrap(skill, payload);
         skill.skillClip = new ClipTransition { Clip = clip };
         skill.baseCooldown = 60f;
         skill.baseManaCost = 0f;
-        assets.Add(skill); assets.Add(payload); assets.Add(clip);
+        assets.Add(skill.payload); assets.Add(skill); assets.Add(payload); assets.Add(clip);
         return skill;
     }
 
@@ -134,7 +134,7 @@ public sealed class SkillManagerRefactorTestHarness : IDisposable
         Assert.That(result.Kind, Is.EqualTo(SkillCastStartKind.WaitingForAnimation));
         test.AssertCharges(0, 0); test.AssertCharges(1, 0);
         test.AdvanceToCastPoint();
-        Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.EqualTo(1));
+        Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.EqualTo(1));
         test.Manager.ClearSlot(0);
         test.Manager.AssignSkillToSlot(0, skill);
         test.AssertCharges(0, 0); test.AssertCharges(1, 0);
@@ -153,7 +153,7 @@ public sealed class SkillManagerRefactorTestHarness : IDisposable
             externalAnimationRequestId: requestId);
         Assert.That(result.Kind, Is.EqualTo(SkillCastStartKind.ImmediateSuccess));
         Assert.That(result.RequestId, Is.EqualTo(requestId));
-        Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.EqualTo(1));
+        Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.EqualTo(1));
         Assert.That(test.Manager.TryCancelActiveCast(SkillCastCancelReason.Disabled), Is.False);
         bool stillPlaying = (bool)typeof(CharacterAnimBrain).GetMethod("TryGetActiveSkillNormalizedTime", Hidden)
             .Invoke(test.caster.AnimBrain, new object[] { requestId, 0f });
@@ -185,9 +185,9 @@ public sealed class SkillManagerRefactorTestHarness : IDisposable
         staleSignal(first.RequestId);
         Assert.That(test.Manager.TryGetActiveCast(out var active), Is.True);
         Assert.That(active.RequestId, Is.EqualTo(second.RequestId));
-        Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.Zero);
+        Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.Zero);
         test.AdvanceToCastPoint();
-        Assert.That(((SkillArchitectureProbePayload)skill.payload).Executions, Is.EqualTo(1));
+        Assert.That((skill.Component<SkillArchitectureProbePayload>()).Executions, Is.EqualTo(1));
     }
 
     public static void HelperVariant(bool sameDefinition)
@@ -218,11 +218,11 @@ public sealed class SkillManagerRefactorTestHarness : IDisposable
         Assert.That(test.Manager.TryGetActiveCast(out _), Is.False);
         Assert.That(test.Manager.TryGetHelperProcChargeStatus(second, out var refunded), Is.True);
         Assert.That(refunded.Available, Is.EqualTo(1));
-        Assert.That(((SkillArchitectureProbePayload)firstSkill.payload).Executions, Is.Zero);
+        Assert.That((firstSkill.Component<SkillArchitectureProbePayload>()).Executions, Is.Zero);
         Assert.That(test.Manager.TrySelectLoadoutOption(key, "first", false), Is.True);
         Assert.That(test.Manager.TryStartHelperProcSkill(first, "refactor").Started, Is.True);
         test.AdvanceToCastPoint();
-        Assert.That(((SkillArchitectureProbePayload)firstSkill.payload).Executions, Is.EqualTo(1));
+        Assert.That((firstSkill.Component<SkillArchitectureProbePayload>()).Executions, Is.EqualTo(1));
         Assert.That(test.Manager.TrySelectLoadoutOption(key, "second", false), Is.True);
         Assert.That(test.Manager.TryGetHelperProcChargeStatus(second, out var alternate), Is.True);
         Assert.That(alternate.Available, Is.EqualTo(sameDefinition ? 0 : 1));

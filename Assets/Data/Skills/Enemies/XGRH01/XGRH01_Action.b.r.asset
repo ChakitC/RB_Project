@@ -255,13 +255,13 @@ MonoBehaviour:
     _Events:
       _NormalizedTimes:
       - 0.4189189
+      - 0.4845626
       - 0.72331077
       - NaN
-      _Callbacks:
-      - rid: -2
-      - rid: -2
+      _Callbacks: []
       _Names:
       - {fileID: 11400000, guid: a1d9c7b1f0f54a2b8c1d6e7f90123456, type: 2}
+      - {fileID: 11400000, guid: 2cad3fd5894dfa94abdb12699d19be91, type: 2}
       - {fileID: 11400000, guid: b2e8d6c4a1b347c98d0e1f2a34567890, type: 2}
     _Clip: {fileID: -7502008349162837536, guid: e3421477a7be90349a79f9e29ea85898, type: 3}
     _NormalizedStartTime: 0
@@ -342,8 +342,37 @@ MonoBehaviour:
   ignoreCharacterCollisionDuringRootMotion: 1
   preserveVerticalRootMotion: 0
   applyClipRootYaw: 1
-  castPointNormalized: 0.35
-  skillVfxEvents: []
+  castPointNormalized: 0.054030877
+  projectileReleases: []
+  skillVfxEvents:
+  - cueIndex: 0
+    action: 0
+    prefab: {fileID: 6778483323890361888, guid: 2495b513574bae94f81a89c75ca8fd2a, type: 3}
+    anchor: 5
+    customAnchorPath: root
+    humanoidBone: 18
+    localPosition: {x: -0.35802802, y: 3.6995323, z: 3.0781212}
+    localEulerAngles: {x: 338.5243, y: 0.013828583, z: 26.798067}
+    localScale: {x: 10.88377, y: 7.587304, z: 4.542597}
+    parentToAnchor: 0
+    loopKey: 
+    extraLife: 0
+    lifetimeMode: 0
+    explicitLifetime: 0
+    sessionEndMode: 0
+    allowParticlesToFinish: 1
+    animClip: {fileID: 0}
+    cameraShakeStrength: 0
+    cameraShakeDuration: 0
+    cameraShakeDisabled: 0
+    cameraShakeFrequency: 0
+    cameraShakeStrengthMode: 0
+    cameraShakeStrengthCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
   hitLagDuration: 0.06
   hitLagTimeScale: 0.05
   hitLagShape:
@@ -380,6 +409,4 @@ MonoBehaviour:
   cancelPreCastOnStagger: 1
   references:
     version: 2
-    RefIds:
-    - rid: -2
-      type: {class: , ns: , asm: }
+    RefIds: []

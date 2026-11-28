@@ -31,7 +31,7 @@ the shared `CharacteContext` base, and staying `null` is the normal case.
 ```text
 Behavior Tree trigger
     -> Telegraph (default 0.6 s; points visible, colliders disabled)
-    -> Active challenge (default 4.0 s)
+    -> Active challenge (duration from the skill or enemy profile)
         -> all points destroyed
             -> Special Point stagger reward added immediately
             -> Special Point Mini Stun (one-shot, full animation root motion)
@@ -39,7 +39,7 @@ Behavior Tree trigger
                 -> stagger at max:    existing ChainReady flow
                                       -> F Chain Attack or ChainReady timeout
                                       -> existing Full Stun handoff
-        -> time expires   -> no Mini Stun, no reward, no extra punishment
+        -> time expires   -> TimedOut; skill-opened rounds can grant the caster a status
         -> cancellation   -> no Mini Stun, no reward
     -> cooldown (default 8.0 s, measured from challenge resolution)
 ```
@@ -47,6 +47,30 @@ Behavior Tree trigger
 Rounds carry no partial progress. Every runtime point resets to full HP on the next activation.
 
 ## Activation and selection
+
+Enemy skills can add **Open Special Shoot Points** to their Composite. Place one
+`OpenSpecialShootPoints` marker on the **Special Shoot Points** timeline lane after
+Cast Point for a Standard Skill. The marker begins Telegraph. Point Count and
+Active Duration use the enemy profile when set to zero. A positive duration
+overrides only this round's hittable window and HUD countdown.
+When a skill marker successfully opens its round, the controller raises
+`SkillRoundOpened(int castRequestId)` on that actor. Direct BT rounds do not
+raise this event. `CurrentRequestId` identifies the point round independently.
+
+Select the marker to edit **Point Count** in Event Details, or enable **Use
+Profile Count**. **All Anchors** uses the existing rotation. In **Selected
+Anchors**, tick the points on the preview model. Selecting three points with
+count three opens all three. Count two opens two distinct points from that
+pool. Orange Scene view rings mark the candidates at the scrubbed pose. Save
+All commits the count and selection to the same Composite payload; Revert All
+discards the draft. A selected pool with too few points, missing/disabled IDs,
+ambiguous IDs or a count above the runtime profile maximum cannot open a round.
+
+An accepted skill round continues after the casting animation ends. On timeout
+the caster receives the configured Timeout Status. Cancellation, rejection and
+destroying all points award no status. While the caster already has that status,
+subsequent casts skip the opening and still execute their other payloads. BT
+rounds continue to use their original profile and outcome rules.
 
 | Rule | Behaviour |
 |---|---|

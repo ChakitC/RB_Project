@@ -307,7 +307,7 @@ public static class ActiveSkillStatusEffectAuthoringSmokeTests
         {
             tree.treeId = "smoke.route.metadata";
             skill.name = "Route Metadata Probe";
-            skill.payload = payload;
+            skill.payload = CompositeSkillFixture.Wrap(skill, payload);
 
             List<SkillUpgradeValidationIssue> issues = SkillUpgradeTreeValidator.Validate(
                 tree,
@@ -321,6 +321,7 @@ public static class ActiveSkillStatusEffectAuthoringSmokeTests
         }
         finally
         {
+            UnityEngine.Object.DestroyImmediate(skill.payload);
             UnityEngine.Object.DestroyImmediate(payload);
             UnityEngine.Object.DestroyImmediate(skill);
             UnityEngine.Object.DestroyImmediate(tree);
@@ -333,7 +334,7 @@ public static class ActiveSkillStatusEffectAuthoringSmokeTests
         var payload = ScriptableObject.CreateInstance<ProbePayloadWithNonSerializedRoute>();
         try
         {
-            skill.payload = payload;
+            skill.payload = CompositeSkillFixture.Wrap(skill, payload);
             SkillStatusRouteResolutionResult resolution = SkillStatusRouteResolver.ResolveDetailed(skill);
 
             Equal(0, resolution.Routes.Count,
@@ -345,6 +346,7 @@ public static class ActiveSkillStatusEffectAuthoringSmokeTests
         }
         finally
         {
+            UnityEngine.Object.DestroyImmediate(skill.payload);
             UnityEngine.Object.DestroyImmediate(payload);
             UnityEngine.Object.DestroyImmediate(skill);
         }

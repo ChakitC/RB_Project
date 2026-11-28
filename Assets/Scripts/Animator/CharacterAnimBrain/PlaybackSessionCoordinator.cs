@@ -3,7 +3,7 @@ using System;
 internal sealed class PlaybackSessionCoordinator
 {
     internal readonly PlaybackChannel Skill = new() { Kind = CharacterAnimBrain.PlaybackKind.Skill };
-    internal readonly PlaybackChannel Utility = new() { Kind = CharacterAnimBrain.PlaybackKind.UtilityWarpOut };
+    internal readonly PlaybackChannel Utility = new() { Kind = CharacterAnimBrain.PlaybackKind.Warp };
     internal readonly PlaybackChannel Chain = new();
     internal readonly PlaybackChannel SpecialReaction = new() { Kind = CharacterAnimBrain.PlaybackKind.SpecialReaction };
     private StateHub commandControlHub;

@@ -17,6 +17,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     public void ExistingVfxShakeOnlyEditEnablesSaveAndPersists(string property)
     {
         var skill = Skill(); var window = Window(skill, out var tool);
+        AddPreviewBone(tool);
         tool.AddPrefabsToSlot(tool.FindSlot(0), new[] { Prefab() });
         var entry = tool.FindSlot(0).GetComponentInChildren<SkillVfxAuthoringEntry>();
         var data = entry.CreateAnimationData();
@@ -75,6 +76,7 @@ public sealed partial class AnimationTimelineAuthoringTests
             Object owner;
             if (vfx)
             {
+                AddPreviewBone(tool);
                 tool.AddPrefabsToSlot(tool.FindSlot(0), new[] { Prefab() });
                 entry = tool.FindSlot(0).GetComponentInChildren<SkillVfxAuthoringEntry>();
                 var cue = entry.CreateAnimationData(); cue.lifetimeMode = VfxLifetimeMode.Explicit; cue.explicitLifetime = 1;
@@ -216,7 +218,7 @@ public sealed partial class AnimationTimelineAuthoringTests
                 }
                 else
                 {
-                    var saved = ((PrefabHitboxSkillPayloadDef)skill.payload).Steps[0];
+                    var saved = (skill.Component<PrefabHitboxSkillPayloadDef>()).Steps[0];
                     Assert.That(saved.CameraShakeEnabled, Is.False);
                     Assert.That(saved.CameraShakeStrength, Is.EqualTo(.75f));
                     Assert.That(saved.CameraShakeDuration, Is.EqualTo(.6f));
@@ -307,7 +309,7 @@ public sealed partial class AnimationTimelineAuthoringTests
                 Undo.PerformRedo(); Assert.That(Raw(), Is.EqualTo(expected).Within(.002));
             }
             Assert.That(window.TrySaveAllChanges(out var error), Is.True, error);
-            var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
+            var payload = skill.Component<PrefabHitboxSkillPayloadDef>();
             using var saved = new SerializedObject(payload);
             Assert.That(saved.FindProperty("steps").GetArrayElementAtIndex(0).FindPropertyRelative("cameraShakeDuration").floatValue,
                 Is.EqualTo(.6f).Within(.002));
@@ -319,6 +321,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     {
         var previousFocus = EditorWindow.focusedWindow;
         var skill = Skill(); var window = Window(skill, out var tool);
+        AddPreviewBone(tool);
         var slot = tool.FindSlot(0);
         tool.AddEmptyEntryToSlot(slot); tool.AddEmptyEntryToSlot(slot);
         var entries = slot.GetComponentsInChildren<SkillVfxAuthoringEntry>(true);

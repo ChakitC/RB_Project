@@ -12,7 +12,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     {
         var skill = Skill();
         var payload = Track(ScriptableObject.CreateInstance<PrefabHitboxSkillPayloadDef>());
-        skill.payload = payload; AssetDatabase.AddObjectToAsset(payload, skill);
+        skill.payload = CompositeSkillFixture.Wrap(skill, payload); AssetDatabase.AddObjectToAsset(payload, skill);
         var startName = Track(ScriptableObject.CreateInstance<Animancer.StringAsset>());
         var endName = Track(ScriptableObject.CreateInstance<Animancer.StringAsset>());
         startName.name = "HitStart"; endName.name = "HitEnd";
@@ -84,6 +84,7 @@ public sealed partial class AnimationTimelineAuthoringTests
     public void CachedVfxStatusRefreshesPlacementWithoutActivePreview()
     {
         var skill = Skill(); var window = Window(skill, out var tool);
+        AddPreviewBone(tool);
         tool.AddPrefabsToSlot(tool.FindSlot(0), new[] { Prefab() });
         var entry = tool.FindSlot(0).GetComponentInChildren<SkillVfxAuthoringEntry>();
         var cue = entry.CreateAnimationData();

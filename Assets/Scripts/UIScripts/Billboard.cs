@@ -3,24 +3,37 @@ using UnityEngine;
 [DefaultExecutionOrder(10200)]
 public class Billboard : MonoBehaviour
 {
-    private Transform mainCameraTransform;
+    float clearance;
+    Vector3 localAnchor, originalScale;
 
-    void Start()
+    public void SetCameraClearance(float meters)
     {
-        ResolveMainCamera();
+        clearance = meters;
+        localAnchor = transform.localPosition;
+        originalScale = transform.localScale;
     }
 
     void LateUpdate()
     {
-        ResolveMainCamera();
-        if (mainCameraTransform == null) return;
+        var camera = GameplayCameraDirector.OutputCamera;
+        if (!camera) return;
+        transform.rotation = camera.transform.rotation;
+        if (clearance <= 0f || !transform.parent) return;
 
-        transform.rotation = mainCameraTransform.rotation;
-    }
+        var anchor = transform.parent.TransformPoint(localAnchor);
+        var screen = camera.WorldToViewportPoint(anchor);
+        float minDepth = camera.nearClipPlane + .01f;
+        if ((camera.cullingMask & (1 << gameObject.layer)) == 0 || screen.z <= minDepth)
+        {
+            transform.localPosition = localAnchor;
+            transform.localScale = originalScale;
+            return;
+        }
 
-    void ResolveMainCamera()
-    {
-        Camera mainCamera = GameplayCameraDirector.OutputCamera;
-        mainCameraTransform = mainCamera != null ? mainCamera.transform : null;
+        // Keep the anchor's screen position and apparent size as the bar clears the mesh.
+        float depth = Mathf.Max(minDepth, screen.z - clearance);
+        transform.localScale = camera.orthographic ? originalScale : originalScale * (depth / screen.z);
+        screen.z = depth;
+        transform.position = camera.ViewportToWorldPoint(screen);
     }
 }

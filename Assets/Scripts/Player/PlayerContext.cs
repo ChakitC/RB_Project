@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 
 [DefaultExecutionOrder(-200)]
@@ -31,17 +30,6 @@ public class PlayerContext : CharacteContext
     [Header("Aim Target Reference")]
     public Transform aimTarget;
 
-    // Legacy party-command data is kept hidden here so existing scenes/prefabs
-    // can bootstrap the new controller component without losing authoring data.
-    [SerializeField, HideInInspector, Min(0f)] private float maximumCommandPoints = 3f;
-    [SerializeField, HideInInspector, Min(0f)] private float currentCommandPoints;
-    [SerializeField, HideInInspector] private bool fillCommandPointsOnStart = true;
-    [SerializeField, HideInInspector, Min(0f)] private float commandPointRegenPerSecond = 0.25f;
-    [SerializeField, HideInInspector] private PartyCommandDefinition[] partyCommands = Array.Empty<PartyCommandDefinition>();
-    [SerializeField, HideInInspector] private int selectedPartyCommandIndex;
-    [SerializeField, HideInInspector] private bool wrapPartyCommandSelection = true;
-    [SerializeField, HideInInspector] private bool logPartyCommandExecution;
-
     public override bool UsesWorldSlow => false;
     public override bool IsSprinting => movement != null && movement.IsSprinting;
     public override void CancelSprint() => movement?.CancelSprint();
@@ -57,7 +45,6 @@ public class PlayerContext : CharacteContext
         Instance = this;
         ResolveReferences();
         PrepareRuntimeModules();
-        TryMigrateLegacyPartyCommandConfiguration();
     }
 
     void OnDestroy()
@@ -128,33 +115,5 @@ public class PlayerContext : CharacteContext
 
         if (Application.isPlaying && Targeting == null)
             Targeting = gameObject.AddComponent<PlayerTargetingController>();
-    }
-
-    void TryMigrateLegacyPartyCommandConfiguration()
-    {
-        if (!HasLegacyPartyCommandConfiguration())
-            return;
-
-        if (partyCommand == null)
-            partyCommand = GetComponent<PartyCommandController>();
-
-        if (partyCommand == null)
-            partyCommand = gameObject.AddComponent<PartyCommandController>();
-
-        partyCommand.ImportLegacyConfiguration(
-            maximumCommandPoints,
-            currentCommandPoints,
-            fillCommandPointsOnStart,
-            commandPointRegenPerSecond,
-            partyCommands,
-            selectedPartyCommandIndex,
-            wrapPartyCommandSelection,
-            logPartyCommandExecution,
-            overwriteIfPartyCommandsEmpty: true);
-    }
-
-    bool HasLegacyPartyCommandConfiguration()
-    {
-        return partyCommands != null && partyCommands.Length > 0;
     }
 }

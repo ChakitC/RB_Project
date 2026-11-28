@@ -26,7 +26,7 @@ public static class SkillArchitectureTestHarness
         var payload = ScriptableObject.CreateInstance<SkillArchitectureProbePayload>();
         var clip = new AnimationClip();
         clip.SetCurve("", typeof(Transform), "localPosition.x", AnimationCurve.Linear(0, 0, 1, 0));
-        skill.payload = payload; skill.skillClip = new ClipTransition { Clip = clip };
+        skill.payload = CompositeSkillFixture.Wrap(skill, payload); skill.skillClip = new ClipTransition { Clip = clip };
         var target = SkillTargetHandle.For(caster);
         var events = new List<ActiveSkillCastInfo>();
         var order = new List<string>();
@@ -58,7 +58,7 @@ public static class SkillArchitectureTestHarness
         finally
         {
             orchestrator.CancelPendingCast();
-            Object.DestroyImmediate(skill); Object.DestroyImmediate(payload); Object.DestroyImmediate(clip);
+            Object.DestroyImmediate(skill.payload); Object.DestroyImmediate(skill); Object.DestroyImmediate(payload); Object.DestroyImmediate(clip);
             energyRig.TearDown(); rig.Cleanup();
         }
     }
@@ -75,7 +75,7 @@ public static class SkillArchitectureTestHarness
         var payload = ScriptableObject.CreateInstance<SkillArchitectureProbePayload>();
         var clip = new AnimationClip();
         clip.SetCurve("", typeof(Transform), "localPosition.x", AnimationCurve.Linear(0, 0, 1, 0));
-        skill.payload = payload;
+        skill.payload = CompositeSkillFixture.Wrap(skill, payload);
         skill.skillClip = new ClipTransition { Clip = clip };
         skill.baseManaCost = 25f;
         skill.baseCooldown = 10f;
@@ -143,6 +143,7 @@ public static class SkillArchitectureTestHarness
             caster.AnimDriver.CancelSkillCastRequest(requestId);
             rig.Cleanup();
             energyRig.TearDown();
+            Object.DestroyImmediate(skill.payload);
             Object.DestroyImmediate(skill);
             Object.DestroyImmediate(payload);
             Object.DestroyImmediate(clip);
@@ -196,7 +197,7 @@ public static class SkillArchitectureTestHarness
             skill.skillId = "test.usage." + Guid.NewGuid().ToString("N");
             AssetDatabase.CreateAsset(skill, folder + "/Step.asset");
             var payload = ScriptableObject.CreateInstance<TauntSkillPayloadDef>();
-            AssetDatabase.AddObjectToAsset(payload, skill); skill.payload = payload;
+            AssetDatabase.AddObjectToAsset(payload, skill); skill.payload = CompositeSkillFixture.Wrap(skill, payload);
             var status = ScriptableObject.CreateInstance<StatusEffectDef>();
             status.effectId = "test.usage.taunt"; status.tags.Add(StatusEffectTags.Taunt); status.separatePerSource = true;
             AssetDatabase.AddObjectToAsset(status, skill);

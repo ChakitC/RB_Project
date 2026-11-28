@@ -1567,7 +1567,7 @@ public class AllyHelperManager : MonoBehaviour
         switch (signal.Kind)
         {
             case CharacterAnimBrain.PlaybackKind.Skill:
-            case CharacterAnimBrain.PlaybackKind.UtilityWarpOut:
+            case CharacterAnimBrain.PlaybackKind.Warp when !signal.IsChain:
                 break;
             default:
                 return;

@@ -97,8 +97,13 @@ public static class RectorThreeBeatSkillAuthoring
             Window(.27f, .35f, .36574584f, 1, false),
             Window(.536f, .67f, .69060773f, 2, true)
         };
-        EditorUtility.CopySerialized(source.payload, payload);
-        var payloadData = new SerializedObject(payload);
+        if (!source.TryFindPayload(out PrefabHitboxSkillPayloadDef sourceHits) ||
+            !skill.TryFindPayload(out PrefabHitboxSkillPayloadDef hits) || AssetDatabase.GetAssetPath(hits) != SkillPath)
+            throw new InvalidOperationException("Rector requires an embedded Hitbox in each skill.");
+        NodeAbilityAuthoringService.CopyRootOwnedExecutionFields(source.payload, payload);
+        EditorUtility.SetDirty(payload);
+        EditorUtility.CopySerialized(sourceHits, hits);
+        var payloadData = new SerializedObject(hits);
         var steps = payloadData.FindProperty("steps");
         if (steps.arraySize != 3) throw new InvalidOperationException("Expected Rector's three payload steps.");
         for (int i = 0; i < steps.arraySize; i++)
@@ -112,7 +117,7 @@ public static class RectorThreeBeatSkillAuthoring
         var issues = new System.Collections.Generic.List<string>();
         skill.CollectExecutionValidationIssues(issues); skill.CollectRequiredTimelineValidationIssues(issues);
         if (issues.Count > 0 || !parry.IsConfigured) throw new InvalidOperationException(string.Join("\n", issues));
-        EditorUtility.SetDirty(clip); EditorUtility.SetDirty(payload); EditorUtility.SetDirty(skill);
+        EditorUtility.SetDirty(clip); EditorUtility.SetDirty(hits); EditorUtility.SetDirty(skill);
         AssetDatabase.SaveAssetIfDirty(skill);
     }
 

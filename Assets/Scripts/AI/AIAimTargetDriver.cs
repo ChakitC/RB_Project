@@ -49,10 +49,12 @@ public sealed class AIAimTargetDriver : WeaponAimSource
         if (!isActiveAndEnabled) return false;
         CacheReferences();
         Vector3 point;
+        Transform selected = null;
         if (_overrideTarget != null)
         {
             if (_overrideIsActor && !_overrideHandle.IsLive) return false;
             if (!TryResolveTargetPoint(_overrideTarget, _preferChainAttackPoint, out point)) return false;
+            selected = _overrideTarget;
         }
         else if (_hasOverridePoint)
             point = _overridePoint;
@@ -63,10 +65,11 @@ public sealed class AIAimTargetDriver : WeaponAimSource
             if (!state.HasLiveTarget || !state.Target.IsLive) return false;
             point = followLastSeenPosition && state.Reason == AITargetSelectionReason.Memory
                 ? state.LastSeenPosition : state.AimPosition;
+            if (state.Reason != AITargetSelectionReason.Memory) selected = state.Target.Context.transform;
         }
         Transform reference = forwardReference != null ? forwardReference : (_context != null ? _context.transform : transform);
         // The AI's sight line replaces the player's camera ray; facing admission stays in AI tasks.
-        sample = new WeaponAimSample(point, point - reference.position);
+        sample = new WeaponAimSample(point, point - reference.position, selected);
         if (aimTarget != null) aimTarget.position = point;
         return sample.IsValid;
     }

@@ -224,12 +224,11 @@ public class GrenadeExplodeModule : ProjectileModule
     // falloff: ใช้ของโมดูล (ไม่ดึงจาก def)
     var usedFalloff = damageFalloff;
 
-    // Prefer the skill override when present, otherwise fall back to the projectile/module explosion VFX.
-    GameObject usedVfxPrefab = fromSkill && execution != null && execution.ProjectileHitVfxPrefab != null
+    GameObject usedVfxPrefab = execution != null
         ? execution.ProjectileHitVfxPrefab
         : (p.hitVfxPrefab != null ? p.hitVfxPrefab : explosionVfxPrefab);
 
-    float usedVfxScale = fromSkill && execution != null && execution.ProjectileHitVfxPrefab != null
+    float usedVfxScale = execution != null
         ? execution.ProjectileHitVfxScale
         : (p.vfxScale > 0f ? p.vfxScale : vfxScale);
 

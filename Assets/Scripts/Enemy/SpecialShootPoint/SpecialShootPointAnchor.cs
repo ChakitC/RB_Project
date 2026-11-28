@@ -15,6 +15,10 @@ public class SpecialShootPointAnchor
     [Tooltip("Bone or transform the point rides. Required.")]
     public Transform anchor;
 
+    [Tooltip("Stable key used by skill markers. An empty key uses the bone name.")]
+    public string anchorId;
+    public string Id => string.IsNullOrWhiteSpace(anchorId) ? (anchor != null ? anchor.name : "") : anchorId.Trim();
+
     [Tooltip("Uncheck to keep the anchor authored but out of the shuffle bag.")]
     public bool enabled = true;
 

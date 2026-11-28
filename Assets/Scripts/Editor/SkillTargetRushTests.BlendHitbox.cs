@@ -35,7 +35,7 @@ public sealed partial class SkillTargetRushTests
             int close = skill.skillClip.Events.Add(.8f, () => { });
             skill.skillClip.Events.SetName(close, CombatTimelineEventNames.ToStringReference(CombatTimelineEventName.HitEnd));
         }
-        var payload = (PrefabHitboxSkillPayloadDef)skill.payload;
+        var payload = skill.Component<PrefabHitboxSkillPayloadDef>();
         typeof(PrefabHitboxSkillPayloadDef).GetField("showDamageNumbers", Hidden).SetValue(payload, false);
         var group = new SkillHitboxLayoutData.HitBoxGroupData { GroupKey = "Strike", Anchor = SkillHitboxLayoutData.AnchorSpace.CasterRoot };
         group.Shapes.Add(new SkillHitboxLayoutData.HitBoxShapeData { Type = SkillHitboxLayoutData.HitBoxType.Box,
@@ -141,7 +141,7 @@ public sealed partial class SkillTargetRushTests
         var cast = Cast(actor); var user = User();
         var result = Start(cast, actor, target, skill, user); Assert.That(result.Started, Is.True);
         float deadline = Time.realtimeSinceStartup + 5f;
-        var payload = (SkillArchitectureProbePayload)skill.payload;
+        var payload = skill.Component<SkillArchitectureProbePayload>();
         while (payload.Executions == 0 && Time.realtimeSinceStartup < deadline) { cast.Tick(); yield return null; }
         Assert.That(payload.Executions, Is.EqualTo(1)); Assert.That(user.StoredEnergy, Is.EqualTo(75f));
         Assert.That(Phase(actor, result.RequestId), Is.EqualTo(SkillAnimationPhase.Loop));

@@ -42,6 +42,9 @@ public sealed class SkillVfxTimelineSource : IAnimationVfxTimelineSource, IAnima
                 new[] { hitbox.HitboxStartEventName, hitbox.HitboxEndEventName },
                 allowDuplicateEvents: true));
         }
+        if (skill != null && skill.TryFindPayload(out OpenSpecialShootPointsSkillPayloadDef _))
+            lanes.Add(new AnimationVfxTimelineLane("Special Shoot Points", AnimationVfxTimelineLaneKind.Events,
+                new[] { CombatTimelineEventName.OpenSpecialShootPoints }));
         if (skill != null && skill.TryFindPayload(out TargetedDeliverySkillPayloadDef _))
         {
             // Without its own lane the release marker lands in the generic "Other Events" row,

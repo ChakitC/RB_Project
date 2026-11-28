@@ -526,9 +526,9 @@ public sealed class CharacterAnimBrainSmokeTests
         rig.ClearSignals();
         Assert.That(rig.Brain.TryPlayUtilityWarpOut(42), Is.True);
         oldEnd();
-        Assert.That(rig.Signals, Is.EqualTo(new[] { "UtilityWarpOut:Interrupted:41", "UtilityWarpOut:Started:42" }));
+        Assert.That(rig.Signals, Is.EqualTo(new[] { "Warp:Interrupted:41", "Warp:Started:42" }));
         rig.EndUtilityClip();
-        Assert.That(rig.Signals, Does.Contain("UtilityWarpOut:Completed:42"));
+        Assert.That(rig.Signals, Does.Contain("Warp:Completed:42"));
     }
 
     [Test]
@@ -684,19 +684,74 @@ public sealed class CharacterAnimBrainSmokeTests
     {
         Rig rig = CreateRig();
 
+        var origins = new List<bool>();
+        var utilityCasts = new List<int>();
+        var chainCasts = new List<int>();
+        rig.Brain.PlaybackEvent += s => origins.Add(s.IsChain);
+        rig.Brain.SkillCastMomentReached += utilityCasts.Add;
+        rig.Brain.ChainCastMomentReached += chainCasts.Add;
+
         bool started = rig.Brain.TryPlayUtilityWarpOut(202);
         Assert.That(started, Is.True);
-        Assert.That(rig.Signals, Is.EqualTo(new[] { "UtilityWarpOut:Started:202" }));
+        Assert.That(rig.Signals, Is.EqualTo(new[] { "Warp:Started:202" }));
 
         rig.ClearSignals();
         rig.EndUtilityClip();
 
         Assert.That(rig.Signals, Is.EqualTo(new[]
         {
-            "UtilityWarpOut:CastMoment:202",
-            "UtilityWarpOut:Completed:202",
+            "Warp:CastMoment:202",
+            "Warp:Completed:202",
         }));
         Assert.That(rig.Brain.IsUtilityActive, Is.False);
+        Assert.That(origins, Is.EqualTo(new[] { false, false, false }));
+        Assert.That(utilityCasts, Is.EqualTo(new[] { 202 }));
+        Assert.That(chainCasts, Is.Empty);
+        Assert.That(rig.SkillCompletedCount, Is.EqualTo(1));
+        Assert.That(rig.ChainCompletedIds, Is.Empty);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ChainWarpUsesDirectionalClipAndCastPointAndOnlyChainEvents(bool warpIn)
+    {
+        Rig rig = CreateRig(profile =>
+        {
+            profile.utilityWarpInCastPointNormalized = .75f;
+            profile.utilityWarpOutCastPointNormalized = .25f;
+        });
+        var origins = new List<bool>();
+        var chainCasts = new List<int>();
+        var utilityCasts = new List<int>();
+        rig.Brain.PlaybackEvent += s => origins.Add(s.IsChain);
+        rig.Brain.ChainCastMomentReached += chainCasts.Add;
+        rig.Brain.SkillCastMomentReached += utilityCasts.Add;
+        bool StartWarp(int id) => warpIn ? rig.Brain.TryPlayChainUtilityWarpIn(id) : rig.Brain.TryPlayChainUtilityWarpOut(id);
+
+        Assert.That(StartWarp(203), Is.True);
+        Assert.That(rig.Brain.CurrentPlaybackKind, Is.EqualTo(CharacterAnimBrain.PlaybackKind.Warp));
+        Assert.That(rig.Brain.IsChainUtilityPlaybackActive, Is.True);
+        var state = rig.Brain.GetComponent<AnimancerComponent>().Layers[0].CurrentState;
+        Assert.That(state.Clip.name, Is.EqualTo(warpIn ? "warpIn" : "warpOut"));
+        float castPoint = warpIn ? .75f : .25f;
+        state.NormalizedTime = castPoint - .05f;
+        rig.Tick();
+        Assert.That(chainCasts, Is.Empty);
+        state.NormalizedTime = castPoint + .05f;
+        rig.Tick();
+        Assert.That(chainCasts, Is.EqualTo(new[] { 203 }));
+        rig.EndChainClip();
+        Assert.That(StartWarp(204), Is.True);
+        rig.Brain.CancelChainPlaybackRequest(204);
+
+        Assert.That(rig.Signals, Is.EqualTo(new[] { "Warp:Started:203", "Warp:CastMoment:203", "Warp:Completed:203",
+            "Warp:Started:204", "Warp:Interrupted:204" }));
+        Assert.That(origins, Is.All.True);
+        Assert.That(rig.ChainCompletedIds, Is.EqualTo(new[] { 203 }));
+        Assert.That(rig.ChainInterruptedIds, Is.EqualTo(new[] { 204 }));
+        Assert.That(utilityCasts, Is.Empty);
+        Assert.That(rig.SkillCompletedCount, Is.Zero);
+        Assert.That(rig.SkillInterruptedIds, Is.Empty);
     }
 
     // ---- Chain playback -----------------------------------------------------------------------

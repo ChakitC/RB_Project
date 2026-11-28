@@ -126,38 +126,6 @@ public sealed class PartyCommandController : MonoBehaviour
         RegenerateCommandPoints();
     }
 
-    public void ImportLegacyConfiguration(
-        float legacyMaximumCommandPoints,
-        float legacyCurrentCommandPoints,
-        bool legacyFillCommandPointsOnStart,
-        float legacyCommandPointRegenPerSecond,
-        PartyCommandDefinition[] legacyPartyCommands,
-        int legacySelectedPartyCommandIndex,
-        bool legacyWrapPartyCommandSelection,
-        bool legacyLogPartyCommandExecution,
-        bool overwriteIfPartyCommandsEmpty = true)
-    {
-        if (legacyPartyCommands == null || legacyPartyCommands.Length == 0)
-            return;
-
-        if (overwriteIfPartyCommandsEmpty && HasAuthoringConfiguration())
-            return;
-
-        maximumCommandPoints = Mathf.Max(0f, legacyMaximumCommandPoints);
-        currentCommandPoints = legacyCurrentCommandPoints;
-        fillCommandPointsOnStart = legacyFillCommandPointsOnStart;
-        commandPointRegenPerSecond = Mathf.Max(0f, legacyCommandPointRegenPerSecond);
-        partyCommands = legacyPartyCommands;
-        selectedPartyCommandIndex = legacySelectedPartyCommandIndex;
-        wrapPartyCommandSelection = legacyWrapPartyCommandSelection;
-        logPartyCommandExecution = legacyLogPartyCommandExecution;
-
-        _partyCommandReadyAt.Clear();
-        InitializeRuntimeStateFromSerializedData();
-        NotifyCommandPointsChanged();
-        RaisePartyCommandLabel();
-    }
-
     void ResolveReferences()
     {
         if (playerContext == null)
@@ -183,11 +151,6 @@ public sealed class PartyCommandController : MonoBehaviour
             currentCommandPoints = Mathf.Clamp(currentCommandPoints, 0f, maximumCommandPoints);
 
         NormalizeSelectedPartyCommandSelection();
-    }
-
-    bool HasAuthoringConfiguration()
-    {
-        return partyCommands != null && partyCommands.Length > 0;
     }
 
     void RegenerateCommandPoints()
